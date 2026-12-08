@@ -481,7 +481,12 @@ export type AuthorizationInput = z.infer<typeof AuthorizationInputSchema>;
 
 export const Cvss4VectorRegex = /^CVSS:4\.0\/[A-Za-z0-9:/._-]+$/;
 
-export const FindingInputSchema = z.strictObject({
+/**
+ * Unrefined field set for findings. Zod 4 refuses `.partial()`, `.pick()` and `.omit()` on an
+ * object that carries refinements, so update/PATCH schemas derive from this base and re-apply
+ * `refineFindingInput`.
+ */
+export const FindingInputBaseSchema = z.strictObject({
   title: z.string().trim().min(1).max(300),
   description: longTextString,
   affectedAsset: singleLineString.optional(),
@@ -503,6 +508,21 @@ export const FindingInputSchema = z.strictObject({
   references: z.array(singleLineString).max(MAX_LIST_ITEMS).default([]),
   internalOnly: z.boolean().default(false),
 });
+
+export function refineFindingInput(
+  finding: { readonly cvssScore?: number | undefined; readonly cvssVector?: string | undefined },
+  ctx: z.RefinementCtx,
+): void {
+  if (finding.cvssScore !== undefined && finding.cvssVector === undefined) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['cvssVector'],
+      message: 'cvssVector is required when cvssScore is provided',
+    });
+  }
+}
+
+export const FindingInputSchema = FindingInputBaseSchema.superRefine(refineFindingInput);
 export const FindingInput = FindingInputSchema;
 export type FindingInput = z.infer<typeof FindingInputSchema>;
 
@@ -512,20 +532,31 @@ export const ExternalOwnerSchema = z.strictObject({
 });
 export type ExternalOwner = z.infer<typeof ExternalOwnerSchema>;
 
-export const ActionInputSchema = z
-  .strictObject({
-    title: z.string().trim().min(1).max(300),
-    description: longTextString.optional(),
-    linkedFindingIds: z.array(shortString).max(MAX_LIST_ITEMS).default([]),
-    ownerUserId: shortString.optional(),
-    ownerExternal: ExternalOwnerSchema.optional(),
-    dueDate: isoDateOrDateTime,
-    resources: longTextString.optional(),
-  })
-  .refine((action) => !(action.ownerUserId !== undefined && action.ownerExternal !== undefined), {
-    path: ['ownerExternal'],
-    message: 'Specify at most one of ownerUserId or ownerExternal',
-  });
+/** Unrefined field set for actions; see `FindingInputBaseSchema` for why it is exported. */
+export const ActionInputBaseSchema = z.strictObject({
+  title: z.string().trim().min(1).max(300),
+  description: longTextString.optional(),
+  linkedFindingIds: z.array(shortString).max(MAX_LIST_ITEMS).default([]),
+  ownerUserId: shortString.optional(),
+  ownerExternal: ExternalOwnerSchema.optional(),
+  dueDate: isoDateOrDateTime,
+  resources: longTextString.optional(),
+});
+
+export function refineActionInput(
+  action: { readonly ownerUserId?: string | undefined; readonly ownerExternal?: unknown },
+  ctx: z.RefinementCtx,
+): void {
+  if (action.ownerUserId !== undefined && action.ownerExternal !== undefined) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['ownerExternal'],
+      message: 'Specify at most one of ownerUserId or ownerExternal',
+    });
+  }
+}
+
+export const ActionInputSchema = ActionInputBaseSchema.superRefine(refineActionInput);
 export const ActionInput = ActionInputSchema;
 export type ActionInput = z.infer<typeof ActionInputSchema>;
 
