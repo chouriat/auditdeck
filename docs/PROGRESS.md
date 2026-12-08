@@ -11,7 +11,7 @@ See docs/PLAN.md for tasks. Mark each task done here when its PR merges.
 ## Milestone 1 — Domain core (`packages/core`)
 
 - [x] 1.1 Types and schemas
-- [ ] 1.2 Risk engine
+- [x] 1.2 Risk engine
 - [ ] 1.3 Checklist generator
 - [ ] 1.4 Status machines and publish gate
 - [ ] 1.5 Permissions

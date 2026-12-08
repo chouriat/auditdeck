@@ -4,3 +4,4 @@ export * from './enums.js';
 export * from './schemas.js';
 export * from './content-loader.js';
 export * from './risk.js';
+export * from './checklist.js';
