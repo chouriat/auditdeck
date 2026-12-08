@@ -16,12 +16,14 @@ concurrency:
 jobs:
   gitleaks:
     name: Secret scan (gitleaks)
+    timeout-minutes: 10
     runs-on: ubuntu-latest
     steps:
       - name: Checkout full history
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Install and run gitleaks
         run: |
@@ -36,10 +38,13 @@ jobs:
 
   verify:
     name: Lint, typecheck, unit tests & build
+    timeout-minutes: 20
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Setup pnpm
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
@@ -71,6 +76,7 @@ jobs:
 
   integration:
     name: Integration tests (Postgres)
+    timeout-minutes: 20
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -91,6 +97,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Setup pnpm
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
@@ -109,6 +117,7 @@ jobs:
 
   e2e:
     name: Playwright E2E
+    timeout-minutes: 30
     if: github.event_name == 'pull_request' && github.base_ref == 'main'
     runs-on: ubuntu-latest
     services:
@@ -142,6 +151,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Setup pnpm
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
