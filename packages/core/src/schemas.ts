@@ -481,28 +481,33 @@ export type AuthorizationInput = z.infer<typeof AuthorizationInputSchema>;
 
 export const Cvss4VectorRegex = /^CVSS:4\.0\/[A-Za-z0-9:/._-]+$/;
 
-export const FindingInputSchema = z.strictObject({
-  title: z.string().trim().min(1).max(300),
-  description: longTextString,
-  affectedAsset: singleLineString.optional(),
-  areaKey: shortString,
-  linkedItemIds: z.array(shortString).max(MAX_LIST_ITEMS).default([]),
-  likelihood: z.number().int().min(1).max(5),
-  impact: z.number().int().min(1).max(5),
-  cvssVector: z
-    .string()
-    .trim()
-    .max(MAX_SHORT_TEXT_LENGTH)
-    .regex(Cvss4VectorRegex, 'cvssVector must be a valid CVSS:4.0/... vector')
-    .optional(),
-  cvssScore: z.number().min(0).max(10).optional(),
-  classification: FindingClassificationSchema.optional(),
-  sharedWithAuditee: z.boolean().default(false),
-  stepsToReproduce: longTextString.optional(),
-  remediation: longTextString.optional(),
-  references: z.array(singleLineString).max(MAX_LIST_ITEMS).default([]),
-  internalOnly: z.boolean().default(false),
-});
+export const FindingInputSchema = z
+  .strictObject({
+    title: z.string().trim().min(1).max(300),
+    description: longTextString,
+    affectedAsset: singleLineString.optional(),
+    areaKey: shortString,
+    linkedItemIds: z.array(shortString).max(MAX_LIST_ITEMS).default([]),
+    likelihood: z.number().int().min(1).max(5),
+    impact: z.number().int().min(1).max(5),
+    cvssVector: z
+      .string()
+      .trim()
+      .max(MAX_SHORT_TEXT_LENGTH)
+      .regex(Cvss4VectorRegex, 'cvssVector must be a valid CVSS:4.0/... vector')
+      .optional(),
+    cvssScore: z.number().min(0).max(10).optional(),
+    classification: FindingClassificationSchema.optional(),
+    sharedWithAuditee: z.boolean().default(false),
+    stepsToReproduce: longTextString.optional(),
+    remediation: longTextString.optional(),
+    references: z.array(singleLineString).max(MAX_LIST_ITEMS).default([]),
+    internalOnly: z.boolean().default(false),
+  })
+  .refine((finding) => !(finding.cvssScore !== undefined && finding.cvssVector === undefined), {
+    path: ['cvssVector'],
+    message: 'cvssVector is required when cvssScore is provided',
+  });
 export const FindingInput = FindingInputSchema;
 export type FindingInput = z.infer<typeof FindingInputSchema>;
 
