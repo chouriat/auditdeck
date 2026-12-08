@@ -221,6 +221,7 @@ export const ObjectiveProfileDefSchema = z
     key: AuditObjectiveSchema,
     label: singleLineString,
     question: singleLineString,
+    findingScheme: FindingSchemeSchema.optional(),
     modules: z.array(ModuleKeySchema).max(MAX_LIST_ITEMS),
     suggestedTemplates: z.array(shortString).min(1).max(MAX_LIST_ITEMS),
     requiredFields: z.array(ProfileFieldDefSchema).max(MAX_LIST_ITEMS).optional(),
@@ -322,6 +323,14 @@ export const AuditProfilesConfigSchema = z
         });
       }
       seenObjectives.add(objective.key);
+
+      if (objective.findingScheme && !config.findingSchemes[objective.findingScheme]) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['objectives', idx, 'findingScheme'],
+          message: `Objective "${objective.key}" references undefined findingScheme "${objective.findingScheme}"`,
+        });
+      }
     }
 
     for (const expectedObjective of AuditObjectiveValues) {
