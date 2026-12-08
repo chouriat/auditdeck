@@ -111,7 +111,8 @@ describe('Task 1.4: audit status transition machine (FR-11, FR-31, FR-95, FR-96,
 
         for (const role of RoleValues) {
           checked += 1;
-          const res = canTransition(from, to, role, internalVulnProfile, readyInternalAudit);
+          // Publishing needs child data (fails closed without it); an empty set is a clean audit.
+          const res = canTransition(from, to, role, internalVulnProfile, readyInternalAudit, {});
 
           if (!isEdgeValid) {
             expect(res.allowed).toBe(false);
@@ -322,6 +323,29 @@ describe('Task 1.4: audit status transition machine (FR-11, FR-31, FR-95, FR-96,
       },
     );
     expect(allowedPublish).toEqual({ allowed: true, reasons: [] });
+
+    // Fails closed when child data is omitted, even if every audit-resident gate passes:
+    // otherwise an unverified High finding (FR-43) could be published by skipping `data`.
+    const noData = canTransition(
+      'IN_REVIEW',
+      'PUBLISHED',
+      'LEAD_AUDITOR',
+      externalVuln,
+      externalAuditWithOpinion,
+    );
+    expect(noData.allowed).toBe(false);
+    expect(noData.reasonCode).toBe('PRECONDITION_FAILED');
+    expect(noData.reasons.join(' ')).toMatch(/must be supplied/i);
+  });
+
+  it('rejects prototype keys as status values instead of throwing', () => {
+    const profile = resolveProfile(config, 'INTERNAL', ['VULNERABILITY_CONFIGURATION']);
+    for (const key of ['constructor', 'toString', '__proto__', 'hasOwnProperty']) {
+      const audit = canTransition(key as never, 'PUBLISHED', 'OWNER', profile, {});
+      expect(audit.reasonCode).toBe('INVALID_TRANSITION');
+      const finding = canTransitionFinding(key as never, 'OPEN');
+      expect(finding.reasonCode).toBe('INVALID_TRANSITION');
+    }
   });
 });
 

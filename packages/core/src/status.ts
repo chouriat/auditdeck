@@ -901,6 +901,9 @@ const AUDIT_RESIDENT_PUBLISH_GATES: readonly GateKeyType[] = Object.freeze([
   GateKey.root_cause_recorded_for_incidents,
 ]);
 
+const PUBLISH_DATA_REQUIRED_REASON =
+  'Publish gate data (findings, checklist items, control statuses, risk entries, SE campaigns) must be supplied to evaluate publishing.';
+
 function allowedRolesForAuditTransition(
   from: AuditStatusType,
   to: AuditStatusType,
@@ -981,7 +984,7 @@ function collectDraftExitReasons(
  * 1. `INVALID_TRANSITION` (disallowed state graph edge)
  * 2. `FORBIDDEN_ROLE` (role lacks permission — checked before preconditions so 403 never leaks 422 state)
  * 3. `PRECONDITION_FAILED` (leaving `DRAFT` requires authorization, required profile details, and signed RoE;
- *    entering `PUBLISHED` requires publish blockers to be empty)
+ *    entering `PUBLISHED` requires `data` and empty publish blockers; without `data` it always fails closed)
  */
 export function canTransition(
   from: AuditStatusType,
@@ -994,7 +997,9 @@ export function canTransition(
   audit: AuditForStatusCheck,
   data?: PublishGateData,
 ): TransitionCheckResult {
-  const allowedTargets = ALLOWED_AUDIT_TRANSITIONS[from];
+  const allowedTargets = Object.hasOwn(ALLOWED_AUDIT_TRANSITIONS, from)
+    ? ALLOWED_AUDIT_TRANSITIONS[from]
+    : undefined;
   if (!allowedTargets || !allowedTargets.includes(to)) {
     return Object.freeze({
       allowed: false,
@@ -1036,18 +1041,19 @@ export function canTransition(
         });
       }
     } else {
+      // Fail closed: without child data (findings, items, controls, risk entries, SE campaigns)
+      // FR-43 and the data-backed gates cannot be evaluated, so publishing is never allowed.
+      // Audit-resident blockers are still reported so the caller sees everything it can fix.
       const auditOnlyProfile = {
         ...profile,
         publishGates: profile.publishGates.filter((g) => AUDIT_RESIDENT_PUBLISH_GATES.includes(g)),
       };
       const blockers = publishBlockers(audit, auditOnlyProfile, {});
-      if (blockers.length > 0) {
-        return Object.freeze({
-          allowed: false,
-          reasonCode: 'PRECONDITION_FAILED',
-          reasons: Object.freeze(blockers.map((b) => b.message)),
-        });
-      }
+      return Object.freeze({
+        allowed: false,
+        reasonCode: 'PRECONDITION_FAILED',
+        reasons: Object.freeze([...blockers.map((b) => b.message), PUBLISH_DATA_REQUIRED_REASON]),
+      });
     }
   }
 
@@ -1093,7 +1099,9 @@ export function canTransitionFinding(
   to: FindingStatusType,
   role?: RoleType,
 ): TransitionCheckResult {
-  const allowedTargets = ALLOWED_FINDING_TRANSITIONS[from];
+  const allowedTargets = Object.hasOwn(ALLOWED_FINDING_TRANSITIONS, from)
+    ? ALLOWED_FINDING_TRANSITIONS[from]
+    : undefined;
   if (!allowedTargets || !allowedTargets.includes(to)) {
     return Object.freeze({
       allowed: false,
