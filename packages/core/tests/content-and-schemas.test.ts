@@ -269,8 +269,18 @@ describe('Task 1.1: domain enums, input schemas, and OrgSettings', () => {
       impact: 4,
       cvssVector: 'CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:L/VA:N/SC:N/SI:N/SA:N',
     });
-    expect(finding.status).toBe('OPEN');
+    expect('status' in finding).toBe(false);
     expect(finding.sharedWithAuditee).toBe(false);
+    expect(() =>
+      FindingInput.parse({
+        title: 'Client-supplied status rejected',
+        description: 'New findings must not set initial status.',
+        areaKey: 'AC',
+        likelihood: 4,
+        impact: 4,
+        status: 'VERIFIED',
+      }),
+    ).toThrow();
     expect(() =>
       FindingInput.parse({
         title: 'Bad likelihood',
@@ -296,6 +306,56 @@ describe('Task 1.1: domain enums, input schemas, and OrgSettings', () => {
       dueDate: '2027-01-07',
       ownerExternal: { name: 'Platform Team', email: 'platform@acme.test' },
     });
-    expect(action.status).toBe('TODO');
+    expect('status' in action).toBe(false);
+    expect(() =>
+      ActionInput.parse({
+        title: 'Client-supplied action status rejected',
+        dueDate: '2027-01-07',
+        status: 'DONE',
+      }),
+    ).toThrow();
+  });
+
+  it('enforces upper bounds on long text (20000), single-line text, and arrays (200)', () => {
+    const okFinding = FindingInput.parse({
+      title: 'Max length description accepted',
+      description: 'a'.repeat(20_000),
+      areaKey: 'AC',
+      likelihood: 2,
+      impact: 2,
+    });
+    expect(okFinding.description).toHaveLength(20_000);
+
+    expect(() =>
+      FindingInput.parse({
+        title: 'Over-long description rejected',
+        description: 'a'.repeat(20_001),
+        areaKey: 'AC',
+        likelihood: 2,
+        impact: 2,
+      }),
+    ).toThrow();
+
+    expect(() =>
+      FindingInput.parse({
+        title: 'Over-long references array rejected',
+        description: 'Valid description',
+        areaKey: 'AC',
+        likelihood: 2,
+        impact: 2,
+        references: Array.from({ length: 201 }, (_, i) => `REF-${i}`),
+      }),
+    ).toThrow();
+  });
+
+  it('rejects ActionInput when both ownerUserId and ownerExternal are set', () => {
+    expect(() =>
+      ActionInput.parse({
+        title: 'Conflicting owners',
+        dueDate: '2027-01-07',
+        ownerUserId: 'usr_123',
+        ownerExternal: { name: 'External Owner', email: 'ext@acme.test' },
+      }),
+    ).toThrow(/Specify at most one of ownerUserId or ownerExternal/);
   });
 });
