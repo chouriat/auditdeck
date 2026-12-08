@@ -95,6 +95,17 @@ describe('SPEC §7.2 layering rules (no-restricted-imports)', () => {
     );
     expect(componentDbMessages.some((msg) => msg.ruleId === 'no-restricted-imports')).toBe(true);
 
+    for (const nonServerFile of ['apps/web/src/lib/data.ts', 'apps/web/src/hooks/useAudit.ts']) {
+      const messages = await lintSnippet(
+        nonServerFile,
+        "import { type OrgScopedQuery } from '@auditdeck/db';\n\nexport type { OrgScopedQuery };\n",
+      );
+      expect(
+        messages.some((msg) => msg.ruleId === 'no-restricted-imports'),
+        `Expected @auditdeck/db to be blocked in ${nonServerFile}`,
+      ).toBe(true);
+    }
+
     const serverPrismaMessages = await lintSnippet(
       'apps/web/src/server/services/audit.ts',
       "import { PrismaClient } from '@prisma/client';\n\nexport { PrismaClient };\n",
@@ -106,5 +117,19 @@ describe('SPEC §7.2 layering rules (no-restricted-imports)', () => {
       "import { APP_NAME } from '@auditdeck/core';\nimport { type OrgScopedQuery } from '@auditdeck/db';\n\nexport { APP_NAME, type OrgScopedQuery };\n",
     );
     expect(validServerMessages).toEqual([]);
+  });
+
+  it('forbids relative imports that reach into another workspace package', async () => {
+    const messages = await lintSnippet(
+      'packages/core/src/check.ts',
+      "import { type OrgScopedQuery } from '../../db/src/index.js';\n\nexport type { OrgScopedQuery };\n",
+    );
+    expect(messages.some((msg) => msg.ruleId === 'import-x/no-relative-packages')).toBe(true);
+
+    const samePackageMessages = await lintSnippet(
+      'packages/core/src/nested/check.ts',
+      "import { APP_NAME } from '../index.js';\n\nexport { APP_NAME };\n",
+    );
+    expect(samePackageMessages).toEqual([]);
   });
 });
