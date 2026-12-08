@@ -1,6 +1,5 @@
-# AuditDeck system template: seed content for the checklist library.
-# Schema: see 01-SPEC.md §8.1 (TemplateContent). Validate with Zod before seeding.
-# Copy to content/checklist-library.yaml in the repo.
+# AuditDeck system template: technical security audit of websites, APIs and mobile apps.
+# Schema: docs/SPEC.md §8.1 (TemplateContent). Validate with Zod before seeding.
 # References: ASVS = OWASP ASVS 5.0, WSTG = OWASP Web Security Testing Guide, MASVS = OWASP MASVS v2.
 # Auditors must only test systems they are authorized to test (see area IG-01).
 
@@ -14,6 +13,10 @@ x-targets:
 key: web-app-security-audit
 name: Web & App Security Audit
 version: 1
+description: The original 10-area technical checklist. Primary template for vulnerability and configuration audits and the technical part of penetration tests.
+objectives: [VULNERABILITY_CONFIGURATION, PENETRATION_SOCIAL_ENGINEERING]
+recommendedParties: [INTERNAL, SECOND_PARTY, EXTERNAL]
+reportTitle: "{targetKind} Security Audit Checklist for {target}"
 
 areas:
   # ---------------------------------------------------------------- 1

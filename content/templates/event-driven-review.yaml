@@ -1,0 +1,180 @@
+# AuditDeck system template: event-driven security review.
+# Started by an event: incident or breach, major change or release, merger or acquisition, new regulation,
+# new critical vendor, or a regulator or customer request. Areas apply depending on the trigger type
+# (item field `triggers`). Combine with other templates for technical depth.
+# Schema: docs/SPEC.md §8.1.
+
+x-targets:
+  org: &org [ORGANIZATION]
+  any: &any [ORGANIZATION, INFRASTRUCTURE, WEBSITE, WEB_API, MOBILE_IOS, MOBILE_ANDROID, OTHER]
+
+key: event-driven-review
+name: Event-Driven Security Review
+version: 1
+description: Focused review after an incident or a significant change.
+objectives: [EVENT_DRIVEN]
+recommendedParties: [INTERNAL, SECOND_PARTY, EXTERNAL]
+reportTitle: "Event-Driven Security Review: {trigger} at {auditee}"
+
+areas:
+  - key: EVI
+    number: 1
+    title: Incident and Breach Review
+    objective: Understand what happened, contain it, meet obligations and prevent a repeat.
+    items:
+      - key: EVI-01
+        title: Timeline of the incident established
+        why: A shared, evidenced timeline is the basis for root cause and reporting.
+        howToTest:
+          - Build the timeline from logs, tickets and interviews in the timeline module (detection, containment, eradication, recovery).
+        passCriteria: Timeline complete with sources for each entry.
+        tools: [SIEM, ticketing system]
+        references: [NIST SP 800-61r3]
+        controls: [ISO27001-2022/A.5.26, SOC2/CC7.4]
+        triggers: [SECURITY_INCIDENT, DATA_BREACH]
+        defaultSeverity: HIGH
+        appliesTo: *any
+        remediationHint: Preserve logs early; assign a timeline owner.
+      - key: EVI-02
+        title: Containment and eradication verified
+        why: Attackers often keep persistence after the first clean-up.
+        howToTest:
+          - Check compromised accounts were reset, keys rotated, malicious artefacts removed and indicators of compromise searched across the estate.
+        passCriteria: No remaining access or indicators found.
+        tools: [EDR, SIEM queries]
+        references: []
+        controls: [ISO27001-2022/A.5.26]
+        triggers: [SECURITY_INCIDENT, DATA_BREACH]
+        defaultSeverity: CRITICAL
+        appliesTo: *any
+        remediationHint: Rotate all credentials that could have been exposed.
+      - key: EVI-03
+        title: Regulatory and contractual notifications made on time
+        why: Late notification brings fines and loss of trust.
+        howToTest:
+          - Check deadlines (GDPR 72 hours, NIS2 24-hour early warning and 72-hour notification, customer contracts) against actual notification times.
+        passCriteria: All required notifications sent on time and recorded.
+        tools: [incident records]
+        references: []
+        controls: [GDPR/33, GDPR/34, NIS2/23, PCIDSS-4.0.1/12.10]
+        triggers: [SECURITY_INCIDENT, DATA_BREACH]
+        defaultSeverity: CRITICAL
+        appliesTo: *org
+        remediationHint: Keep a pre-approved notification playbook with deadlines.
+      - key: EVI-04
+        title: Root cause identified
+        why: Fixing symptoms leaves the door open.
+        howToTest:
+          - Use 5 whys or a fishbone analysis; record root cause and contributing factors.
+        passCriteria: Root cause recorded and agreed by system owners.
+        tools: []
+        references: []
+        controls: [ISO27001-2022/A.5.27, SOC2/CC7.5]
+        triggers: [SECURITY_INCIDENT, DATA_BREACH]
+        defaultSeverity: HIGH
+        appliesTo: *any
+        remediationHint: Hold a blameless post-incident review.
+      - key: EVI-05
+        title: Lessons learned turned into actions
+        why: The same incident must not happen twice.
+        howToTest:
+          - Check each lesson has a Next Steps action with an owner and date.
+        passCriteria: All lessons have actions.
+        tools: []
+        references: []
+        controls: [ISO27001-2022/A.5.27]
+        triggers: [SECURITY_INCIDENT, DATA_BREACH]
+        defaultSeverity: MEDIUM
+        appliesTo: *org
+        remediationHint: Track actions to completion and re-test.
+
+  - key: EVC
+    number: 2
+    title: Change Review
+    objective: A major change, release, acquisition or new vendor did not weaken security.
+    items:
+      - key: EVC-01
+        title: Security impact of the change assessed
+        why: Changes alter the attack surface and risk profile.
+        howToTest:
+          - Review the change description, architecture diagrams and data flows before and after.
+          - Update the risk register for new or changed risks.
+        passCriteria: Documented security impact assessment approved before go-live.
+        tools: [architecture review]
+        references: []
+        controls: [SOC2/CC3.4, ISO27001-2022/A.8.32]
+        triggers: [MAJOR_CHANGE_OR_RELEASE, MERGER_OR_ACQUISITION, NEW_CRITICAL_VENDOR]
+        defaultSeverity: HIGH
+        appliesTo: *any
+        remediationHint: Make security review a release gate for major changes.
+      - key: EVC-02
+        title: New or changed components tested
+        why: New code and infrastructure carry new vulnerabilities.
+        howToTest:
+          - Run the relevant areas of web-app-security-audit on the changed components.
+        passCriteria: Technical checks done; no open Critical/High findings.
+        tools: [OWASP ZAP, Burp Suite]
+        references: []
+        controls: [ISO27001-2022/A.8.8]
+        triggers: [MAJOR_CHANGE_OR_RELEASE, MERGER_OR_ACQUISITION]
+        defaultSeverity: HIGH
+        appliesTo: *any
+        remediationHint: Add the web-app-security-audit template to this audit.
+      - key: EVC-03
+        title: Acquired environment integrated securely
+        why: Acquired companies bring unknown assets, accounts and past compromises.
+        howToTest:
+          - Inventory acquired assets and identities; check for signs of past compromise before connecting networks.
+        passCriteria: Inventory complete; compromise assessment done before integration.
+        tools: [EDR, identity provider]
+        references: []
+        controls: [ISO27001-2022/A.5.9]
+        triggers: [MERGER_OR_ACQUISITION]
+        defaultSeverity: HIGH
+        appliesTo: *org
+        remediationHint: Keep networks separate until assessed.
+      - key: EVC-04
+        title: New critical vendor assessed before go-live
+        why: A vendor with access to data or systems extends your attack surface.
+        howToTest:
+          - Run a second-party audit with the vendor-security-assessment template.
+        passCriteria: Assessment complete; critical findings resolved before go-live.
+        tools: []
+        references: []
+        controls: [ISO27001-2022/A.5.19, SOC2/CC9.2]
+        triggers: [NEW_CRITICAL_VENDOR]
+        defaultSeverity: HIGH
+        appliesTo: *org
+        remediationHint: Gate vendor onboarding on the assessment.
+
+  - key: EVR
+    number: 3
+    title: Regulatory or Customer Request
+    objective: Respond to a new obligation or an external request with evidence.
+    items:
+      - key: EVR-01
+        title: New requirements mapped to existing controls
+        why: Shows quickly where the gaps are.
+        howToTest:
+          - Import or select the framework; map its requirements to existing controls; list gaps.
+        passCriteria: Gap list with owners and dates.
+        tools: [compliance module]
+        references: []
+        controls: [ISO27001-2022/A.5.31]
+        triggers: [NEW_REGULATION, REGULATOR_OR_CUSTOMER_REQUEST]
+        defaultSeverity: MEDIUM
+        appliesTo: *org
+        remediationHint: Plan a full compliance audit if gaps are significant.
+      - key: EVR-02
+        title: Requested evidence provided completely and on time
+        why: Late or incomplete answers to regulators or customers create their own findings.
+        howToTest:
+          - Track each request item in evidence requests with due dates.
+        passCriteria: All items provided by the deadline.
+        tools: [evidence requests module]
+        references: []
+        controls: []
+        triggers: [REGULATOR_OR_CUSTOMER_REQUEST]
+        defaultSeverity: MEDIUM
+        appliesTo: *org
+        remediationHint: Assign one coordinator for external requests.

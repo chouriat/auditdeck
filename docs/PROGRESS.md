@@ -17,6 +17,8 @@ See docs/PLAN.md for tasks. Mark each task done here when its PR merges.
 - [ ] 1.5 Permissions
 - [ ] 1.6 Next-steps and follow-up logic
 - [ ] 1.7 Report model builder
+- [ ] 1.8 Audit profile engine
+- [ ] 1.9 Module calculations
 
 ## Milestone 2 — Data and auth
 
@@ -28,7 +30,7 @@ See docs/PLAN.md for tasks. Mark each task done here when its PR merges.
 
 ## Milestone 3 — Targets and templates
 
-- [ ] 3.1 Targets
+- [ ] 3.1 Auditees and targets
 - [ ] 3.2 Template library
 
 ## Milestone 4 — The audit workspace
@@ -44,6 +46,17 @@ See docs/PLAN.md for tasks. Mark each task done here when its PR merges.
 - [ ] 5.1 Findings CRUD
 - [ ] 5.2 Manual verification
 - [ ] 5.3 Risk matrix view
+
+## Milestone 5B — Audit-type modules
+
+- [ ] 5.4 External audit: classification and opinion
+- [ ] 5.5 Compliance: control mapping and coverage
+- [ ] 5.6 Evidence requests and auditee responders
+- [ ] 5.7 Second-party corrective action plans
+- [ ] 5.8 Rules of engagement and attack narrative
+- [ ] 5.9 Social engineering campaigns
+- [ ] 5.10 Risk register
+- [ ] 5.11 Event-driven: trigger and timeline
 
 ## Milestone 6 — Next steps, reports, dashboard
 

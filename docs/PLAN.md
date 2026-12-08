@@ -1,6 +1,7 @@
 # AuditDeck — Implementation Plan (for Gemini)
 
-> Read `01-SPEC.md` first. FR-/NFR- IDs refer to it. Seed content is `03-checklist-library.yaml`.
+> Read `docs/SPEC.md` first. FR-/NFR- IDs refer to it. Seed content is in `content/`: `audit-profiles.yaml`, `frameworks.yaml`, `templates/*.yaml`.
+> **v1.1 (2026-12-08):** audit parties and objectives added (SPEC §3A, §4.10). Tasks 1.1–1.9, 2.1–2.2, 3.1, 4.1, 6.2, 6.5 changed and milestone 5B added. Tasks 0.1–0.3 are unaffected.
 > Workflow: one task = one branch = one pull request. Claude reviews each PR (see `04-HANDOFF.md`).
 
 ## Ground rules for the coder
@@ -45,47 +46,64 @@
 
 ## Milestone 1 — Domain core (`packages/core`, pure TS, no I/O)
 
+Build order: 1.1 → 1.2 → 1.3 → 1.8 → 1.4 → 1.5 → 1.6 → 1.9 → 1.7 (1.4 and 1.7 use the profile engine from 1.8).
+
 ### 1.1 Types and schemas
-- Enums: `TargetType`, `Role`, `AuditStatus`, `ItemResult`, `RiskLevel`, `FindingStatus`, `ActionStatus`.
-- Zod schemas: `TemplateContentSchema` (SPEC §8.1; ignore top-level keys starting with `x-`), `TargetInput`, `ScopeInput`, `AuthorizationInput`, `FindingInput`, `ActionInput`, `OrgSettings` (with defaults).
+- Enums: `TargetType` (incl. `INFRASTRUCTURE`, `ORGANIZATION`), `Role` (incl. `AUDITEE_RESPONDER`), `AuditStatus`, `ItemResult`, `RiskLevel`, `FindingStatus`, `ActionStatus`, `AuditParty`, `AuditObjective`, `FindingClassification`, `AuditOpinion`, `ControlStatus`, `EvidenceRequestStatus`, `CapDecision`, `RiskTreatment`, `RiskStatus`, `SeCampaignType`, `EventTrigger`, `ModuleKey`, `GateKey`, `ReportSectionKey`.
+- Zod schemas: `TemplateContentSchema` (SPEC §8.1; ignore top-level keys starting with `x-`), `AuditProfilesConfigSchema` (SPEC §8.2), `FrameworkCatalogSchema`, `TargetInput`, `AuditeeInput`, `ScopeInput`, `AuthorizationInput`, `FindingInput`, `ActionInput`, `OrgSettings` (with defaults).
+- A `loadContent(files)` function that validates the whole content set together (cross-file checks): item keys unique across all templates, every `controls` ref exists in the catalog, every `triggers` value is a known trigger, every `suggestedTemplates` key exists. It takes parsed objects (no file I/O in `core`); a small loader in `packages/db` reads the YAML files.
 - Export inferred types.
-- **Verify:** unit tests parse `03-checklist-library.yaml` (copied to `content/checklist-library.yaml`) successfully: 10 areas, 57 items, unique keys; and reject: duplicate item key, unknown severity, empty `appliesTo`.
+- **Verify:** unit tests load the real `content/` set: 6 templates, 120 items, 5 frameworks, 3 parties, 5 objectives, all cross-checks pass. Rejection tests: duplicate item key across two templates, unknown severity, empty `appliesTo`, unknown control ref, unknown module key in profiles.
 
 ### 1.2 Risk engine (FR-41, FR-42, FR-44)
 - `riskScore(likelihood, impact)`, `riskLevel(score)`, `severityToLikelihoodImpact(severity)`, `buildRiskMatrix(findings)` → 5×5 counts, `dueDateFor(level, from, settings)`.
 - **Verify:** table-driven tests over all 25 cells; boundary tests (4→LOW, 5→MEDIUM, 9→MEDIUM, 10→HIGH, 16→HIGH, 20→CRITICAL); inputs outside 1–5 throw.
 
-### 1.3 Checklist generator (FR-22, FR-30, FR-35)
-- `generateAuditItems(templateContent, targetType)` → ordered items with snapshot of guidance; excludes items whose `appliesTo` lacks the target type; keeps areas with zero items out of progress math but still lists them in the report as "No applicable items".
-- `progress(items)` per area and overall.
-- **Verify:** WEBSITE target gets no `MOBILE_*`-only items (e.g. no SC-07, EH-06); MOBILE_IOS gets no SM-04; counts per area asserted in a snapshot test.
+### 1.3 Checklist generator (FR-22, FR-30, FR-35, FR-93)
+- `generateAuditItems(templates[], targetTypes[], trigger?)` → ordered items (template order, then area, then item) with `templateKey` and a snapshot of guidance; keeps an item if any target type is in its `appliesTo`; items with `triggers` are kept only if `trigger` is listed; areas with zero items stay out of progress math but are listed in the report as "No applicable items".
+- `progress(items)` per template, per area and overall.
+- **Verify:** WEBSITE target gets no `MOBILE_*`-only items (e.g. no SC-07, EH-06); MOBILE_IOS gets no SM-04; WEBSITE + MOBILE_IOS gets both; `event-driven-review` with `SECURITY_INCIDENT` yields only EVI items; with `NEW_CRITICAL_VENDOR` yields EVC-01 and EVC-04; snapshot test of counts per area.
 
 ### 1.4 Status machines and publish gate (FR-31, FR-43, FR-11)
-- `canTransition(from, to, role)` and `publishBlockers(audit, findings)` → list of reasons: missing authorization, unverified High/Critical findings, items still `NOT_STARTED` (warning, not blocker), findings without remediation (warning).
+- `canTransition(from, to, role, profile, audit)` and `publishBlockers(audit, profile, data)` → list of reasons. Always: missing authorization, unverified High/Critical findings (FR-43); warnings: items still `NOT_STARTED`, findings without remediation. Plus every `GateKey` in the resolved profile (e.g. `opinion_recorded`, `all_findings_classified`, `rules_of_engagement_signed`, `risks_above_appetite_have_treatment`, `root_cause_recorded_for_incidents`). Leaving `DRAFT` also requires the profile's required fields (e.g. independence declaration, rules of engagement).
+- Implement each gate as a small pure function in a `gates` map keyed by `GateKey`, so the YAML can only refer to gates that exist.
 - Finding status transitions (e.g. `VERIFIED` only from `FIXED`).
 - **Verify:** tests for each allowed and forbidden transition and each blocker.
 
 ### 1.5 Permissions (SPEC §2)
 - `can(role, action, ctx)` with a single permission table; actions like `audit.create`, `audit.publish`, `item.update`, `finding.verify`, `template.edit`, `member.manage`, `report.view`, `action.updateStatus`.
-- Context covers "assigned to audit" and "shared with viewer".
+- Context covers "assigned to audit", "shared with viewer" and "responder on audit". `AUDITEE_RESPONDER` can only: read findings with `sharedWithAuditee`, answer evidence requests addressed to them, upload evidence for those, create corrective action plans.
 - **Verify:** exhaustive test matrix (role × action) matching SPEC §2.
 
 ### 1.6 Next-steps and follow-up logic (FR-51, FR-52)
 - `draftActionsFromFindings(findings, settings, now)` (group findings with identical remediation text), `proposeFollowUps(audit, findings, settings, now)`.
 - **Verify:** unit tests: one Critical + two Medium → 3 actions with 7/90/90-day due dates; re-test date = latest Critical/High due + 7 days; periodic = publish date + `reauditMonths`.
 
-### 1.7 Report model builder (FR-61)
-- `buildReportModel(audit, items, findings, actions, followUps, org)` → a plain JSON `ReportModel` (this is what gets snapshotted). Includes title rule (Website vs App), per-area item lines with icons (✅ ❌ ⚠️ ➖ ⬜), top 5 findings by risk, risk matrix, actions table, appendix data.
-- **Verify:** snapshot test from a fixture audit.
+### 1.7 Report model builder (FR-61, FR-102)
+- `buildReportModel(audit, profile, items, findings, actions, followUps, moduleData, org)` → a plain JSON `ReportModel` (this is what gets snapshotted). Includes the title from the primary objective's pattern (Website vs App for technical audits), cover block (party, objectives, auditee, period, assessor), profile sections in the order fixed by FR-102, per-template per-area item lines with icons (✅ ❌ ⚠️ ➖ ⬜), top 5 findings by risk, risk matrix, actions table, appendix data.
+- **Verify:** snapshot tests from fixture audits: internal vulnerability audit (original format), external ISO 27001 compliance audit, second-party vendor audit, pentest with SE campaign, risk assessment, incident-driven review.
+
+### 1.8 Audit profile engine (FR-90, FR-91, FR-95, FR-96)
+- `resolveProfile(config, party, objectives, context?)` → `{ requiredFields, optionalFields, modules, suggestedTemplates, findingScheme, reportTitle, reportSections, publishGates, recommendations }`. Union of modules, sections and gates, de-duplicated; report title from the primary objective; finding scheme `CONFORMITY` wins over `RISK_LEVEL`.
+- `validateAuditDetails(profile, partyDetails, objectiveDetails)` → field errors for missing/invalid required fields.
+- `recommend(config, party, objectives, trigger?)` → suggestion list (non-blocking).
+- **Verify:** test every party × every non-empty objective set (3 × 31 = 93 combinations) resolves without error; EXTERNAL always has `CONFORMITY` and `opinion_recorded`; PENETRATION_SOCIAL_ENGINEERING always has `rules_of_engagement_signed`; objective order changes only the title.
+
+### 1.9 Module calculations (FR-97, FR-99, FR-100, FR-101)
+- Compliance: `deriveControlStatus(mappedItems)` (rules in FR-97) and `coverage(controls)` per framework.
+- Social engineering: `campaignRates(metrics)` → open, click, submit, report rates and validation (e.g. clicked ≤ delivered ≤ sent).
+- Risk register: `riskEntryLevels(entry)` (inherent and residual via 1.2), `aboveAppetite(entry, appetite)`, `buildRiskMatrices(entries)` → inherent and residual 5×5.
+- Event-driven: `deadlineStatus(deadline, now)` → `ON_TRACK | DUE_SOON (≤ 3 days) | OVERDUE`.
+- **Verify:** table-driven tests for each function, including the control-status precedence (FAIL beats PARTIAL beats NOT_STARTED) and invalid campaign metrics.
 
 ## Milestone 2 — Data and auth
 
 ### 2.1 Prisma schema and migrations
-- Implement SPEC §8 with enums, relations, indexes, `onDelete` rules (cascade audit → items/findings/comments; restrict template version deletion if used).
+- Implement SPEC §8 (including auditees, audit party/objectives, audit targets and templates, the compliance, second-party, pentest/SE, risk and event-driven models) with enums, relations, indexes, `onDelete` rules (cascade audit → items/findings/comments; restrict template version deletion if used).
 - **Verify:** `pnpm db:migrate` on a fresh DB; `prisma validate`.
 
 ### 2.2 Seed and repositories
-- Idempotent seed: system template + version 1 from `content/checklist-library.yaml` (upsert by `key` + `version`); in dev only, a demo org with owner `owner@example.test` and a demo website target.
+- Idempotent seed via the 1.1 `loadContent` validation: all system templates from `content/templates/*.yaml` (upsert by `key` + `version`), framework catalog from `content/frameworks.yaml`. Audit profiles are read from `content/audit-profiles.yaml` at startup (validated, cached), not stored in the DB. In dev only, a demo org (with its `isSelf` auditee) and owner `owner@example.test`, a demo supplier auditee, and a demo website target.
 - Repositories per aggregate (`targets`, `templates`, `audits`, `items`, `findings`, `actions`, `evidence`, `reports`, `members`, `activity`), all `orgId`-first.
 - **Verify:** integration tests with Testcontainers: seeding twice creates one template version; a repository call with org B's id never returns org A's rows.
 
@@ -109,9 +127,9 @@
 
 ## Milestone 3 — Targets and templates
 
-### 3.1 Targets (FR-10)
-- API + list/detail/create/edit UI. Identifier fields change with target type (URLs/domains for web, bundle IDs/store links for mobile).
-- **Verify:** standard endpoint tests; E2E creates a WEBSITE target.
+### 3.1 Auditees and targets (FR-10, FR-92)
+- API + list/detail/create/edit UI for auditees and their targets. The org's `isSelf` auditee is created with the org and cannot be deleted. Identifier fields change with target type (URLs/domains for web, bundle IDs/store links for mobile, IP ranges/cloud accounts for infrastructure, none for organization).
+- **Verify:** standard endpoint tests; E2E creates a supplier auditee with a WEBSITE target.
 
 ### 3.2 Template library (FR-20, FR-21, FR-23)
 - Library page listing system + org templates and versions; item viewer.
@@ -121,9 +139,10 @@
 
 ## Milestone 4 — The audit workspace
 
-### 4.1 New audit wizard (FR-30, FR-11)
-- Steps: target → template version → scope + authorization (upload doc via evidence flow from 4.4, or allow later but publish is blocked) → summary showing item counts per area → create.
-- **Verify:** E2E creates an audit; DB has items matching the generator count.
+### 4.1 New audit wizard (FR-30, FR-11, FR-90 to FR-93)
+- Steps: audit type (3 party cards, 5 objective cards with their question, multi-select, first selected = primary, recommendations shown) → auditee and targets (internal = own org, preselected) → details form generated from the profile's field definitions → templates (preselected from `suggestedTemplates`, editable) → scope + authorization (upload doc via evidence flow from 4.4, or allow later but publish is blocked) → summary with item counts per template and area → create.
+- Event-driven: trigger is asked in the details step and filters items.
+- **Verify:** E2E creates (a) an internal vulnerability audit of a website and (b) an external ISO 27001 compliance audit; DB items match the generator; missing required details block "Create" with field errors.
 
 ### 4.2 Workspace layout and item results (FR-32, FR-33, FR-37)
 - Three-pane layout from SPEC §9.5; area progress; filters; keyboard shortcuts (P pass, F fail, R partial, N n/a, J/K next/prev item).
@@ -156,6 +175,42 @@
 - 5×5 grid (likelihood on Y, impact on X), counts per cell, legend; click → filtered findings list. Accessible table fallback.
 - **Verify:** fixture with known findings renders correct counts (component test).
 
+## Milestone 5B — Audit-type modules
+
+Each task adds one module tab to the workspace, shown only when the resolved profile includes that module.
+
+### 5.4 External audit: classification and opinion (FR-95)
+- Classification select on findings when the scheme is `CONFORMITY`; opinion form (value + statement) for Lead/Owner; independence declaration step enforced at `DRAFT → IN_PROGRESS`.
+- **Verify:** publish blocked until all findings classified and opinion recorded; integration tests for the gates.
+
+### 5.5 Compliance: control mapping and coverage (FR-97)
+- Framework catalog API (+ YAML import); "Controls" tab per in-scope framework with derived status (recomputed when an item result changes), override with justification, coverage %.
+- **Verify:** failing GOV-01 sets ISO27001-2022/A.5.1 and SOC2/CC5.3 to Not met; override without justification → 422.
+
+### 5.6 Evidence requests and auditee responders (FR-94, FR-97)
+- Evidence request list; invite responder (email, scoped to one audit); responder portal to upload evidence and answer requests.
+- **Verify:** responder sees only their audit's requests and shared findings; 404 on another audit; internal evidence never visible.
+
+### 5.7 Second-party corrective action plans (FR-94)
+- "Share with auditee" toggle on findings; CAP form for responders; accept/reject by the lead; accepted CAP → Next Steps action owned by the auditee with the CAP date.
+- **Verify:** E2E: lead shares a finding, responder submits a CAP, lead accepts, action appears.
+
+### 5.8 Rules of engagement and attack narrative (FR-99)
+- RoE form with signed document (evidence) and gate at `DRAFT → IN_PROGRESS`; attack narrative as an ordered list of steps linked to findings and evidence; CVSS vector required for High/Critical findings in this profile.
+- **Verify:** start blocked without RoE; reorder steps persists; High finding without CVSS → 422.
+
+### 5.9 Social engineering campaigns (FR-99)
+- Campaign form: type, approval (required before metrics), dates, population, metrics; rates from `campaignRates`; aggregate-only storage and display.
+- **Verify:** metrics entry blocked until approval; invalid metrics (clicked > delivered) → 422; report shows rates and no names.
+
+### 5.10 Risk register (FR-100)
+- Asset register per auditee; risks table with inherent/residual scoring, treatment, owner, acceptance; above-appetite flag; inherent and residual matrices; "Create actions from mitigations".
+- **Verify:** ACCEPT by an Auditor role → 403; risk above appetite without treatment blocks publish; matrices show correct counts.
+
+### 5.11 Event-driven: trigger and timeline (FR-101)
+- Trigger panel with deadline status; timeline entries with evidence; root cause and lessons learned fields; dashboard shortcut "Start event-driven audit".
+- **Verify:** incident audit cannot publish without root cause; overdue deadline shows a warning badge.
+
 ## Milestone 6 — Next steps, reports, dashboard
 
 ### 6.1 Actions (FR-50, FR-51)
@@ -167,7 +222,8 @@
 - Preview page; publish = `publishBlockers` empty → build model → save `ReportSnapshot` (version n+1) → enqueue PDF job.
 - PDF job renders the snapshot HTML route with Playwright Chromium to PDF and stores it in object storage.
 - Downloads: `.md`, `.pdf`.
-- **Verify:** golden-file test for Markdown output from the fixture; E2E publishes and downloads both formats; the Markdown begins with `🔒 **Website Security Audit Checklist for`.
+- Renderers implement every `ReportSectionKey` (opinion, trigger summary, timeline, control conformity, coverage, risk register, matrices, attack narrative, SE results, corrective action plan, evidence request status).
+- **Verify:** golden-file tests for Markdown output from the six 1.7 fixtures; E2E publishes and downloads both formats; the vulnerability audit's Markdown begins with `🔒 **Website Security Audit Checklist for`; the external compliance report contains the opinion and control table.
 
 ### 6.3 Follow-ups (FR-52)
 - On publish, create proposed `ScheduledAudit` rows (re-test + periodic); Lead can edit dates; "Start follow-up audit" pre-fills the wizard with the same target and the failed items highlighted.
@@ -177,7 +233,8 @@
 - Viewer sees shared published reports and can update status of actions assigned to them. Share links: random 32-byte token (store SHA-256 hash), expiry ≤ 30 days, revoke.
 - **Verify:** revoked/expired link → 404; viewer cannot see draft audit (404).
 
-### 6.5 Dashboard (FR-70)
+### 6.5 Dashboard (FR-70, FR-103)
+- Filters and counts by party and objective; overdue event-driven deadlines; open CAPs awaiting decision.
 - **Verify:** counts match seeded fixture.
 
 ## Milestone 7 — Hardening and release (MVP)
@@ -215,13 +272,14 @@
 | Milestone | Tasks | Size (PRs) |
 |---|---|---|
 | M0 Foundation | 0.1–0.3 | 3 |
-| M1 Core | 1.1–1.7 | 7 |
+| M1 Core | 1.1–1.9 | 9 |
 | M2 Data & auth | 2.1–2.5 | 5 |
 | M3 Targets & templates | 3.1–3.2 | 2–3 |
 | M4 Workspace | 4.1–4.5 | 5 |
 | M5 Findings | 5.1–5.3 | 3 |
+| M5B Audit-type modules | 5.4–5.11 | 8 |
 | M6 Steps, reports | 6.1–6.5 | 5 |
 | M7 Hardening | 7.1–7.3 | 3 |
-| **MVP total** | | **~34 PRs** |
+| **MVP total** | | **~44 PRs** |
 
-M1 can be built in parallel with M2 since `core` has no dependencies.
+M1 can be built in parallel with M2 since `core` has no dependencies. Milestone 5B tasks are independent of each other and can be done in any order after 5.1.

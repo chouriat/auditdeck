@@ -6,7 +6,7 @@ out/
 coverage/
 pnpm-lock.yaml
 apps/web/AGENTS.md
-content/checklist-library.yaml
+content/**/*.yaml
 docs/HANDOFF.md
 docs/PLAN.md
 docs/SPEC.md

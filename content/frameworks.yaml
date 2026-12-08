@@ -1,0 +1,114 @@
+# AuditDeck framework catalog (seed). Used by the compliance module (SPEC FR-97).
+# Control titles are short paraphrases written for AuditDeck, not the official text.
+# Organizations that hold a licence to a standard can import their full catalog with the same schema.
+# Control reference format used in templates: "<framework key>/<control id>", e.g. "ISO27001-2022/A.5.15".
+
+version: 1
+
+frameworks:
+  - key: ISO27001-2022
+    name: ISO/IEC 27001:2022
+    kind: STANDARD
+    controls:
+      - { id: "6.1.2", title: Information security risk assessment process }
+      - { id: "6.1.3", title: Information security risk treatment and Statement of Applicability }
+      - { id: "9.2", title: Internal audit programme }
+      - { id: "9.3", title: Management review }
+      - { id: "A.5.1", title: Information security policies }
+      - { id: "A.5.2", title: Security roles and responsibilities }
+      - { id: "A.5.9", title: Inventory of information and assets }
+      - { id: "A.5.15", title: Access control rules }
+      - { id: "A.5.18", title: Granting, reviewing and removing access rights }
+      - { id: "A.5.19", title: Security in supplier relationships }
+      - { id: "A.5.20", title: Security requirements in supplier agreements }
+      - { id: "A.5.23", title: Security of cloud services }
+      - { id: "A.5.24", title: Incident management planning }
+      - { id: "A.5.26", title: Responding to incidents }
+      - { id: "A.5.27", title: Learning from incidents }
+      - { id: "A.5.29", title: Security during disruption }
+      - { id: "A.5.30", title: ICT readiness for business continuity }
+      - { id: "A.5.31", title: Legal, regulatory and contractual requirements }
+      - { id: "A.5.34", title: Privacy and protection of personal data }
+      - { id: "A.5.35", title: Independent review of information security }
+      - { id: "A.6.1", title: Personnel screening }
+      - { id: "A.6.3", title: Security awareness and training }
+      - { id: "A.6.5", title: Responsibilities after termination or change of employment }
+      - { id: "A.8.2", title: Privileged access rights }
+      - { id: "A.8.5", title: Secure authentication }
+      - { id: "A.8.8", title: Technical vulnerability management }
+      - { id: "A.8.9", title: Configuration management }
+      - { id: "A.8.13", title: Information backup }
+      - { id: "A.8.15", title: Logging }
+      - { id: "A.8.16", title: Monitoring activities }
+      - { id: "A.8.24", title: Use of cryptography }
+      - { id: "A.8.25", title: Secure development life cycle }
+      - { id: "A.8.32", title: Change management }
+
+  - key: SOC2
+    name: SOC 2 Trust Services Criteria (2017, revised points of focus 2022)
+    kind: ATTESTATION
+    controls:
+      - { id: "CC1.4", title: Commitment to competence (hiring and training) }
+      - { id: "CC2.2", title: Internal communication of security responsibilities }
+      - { id: "CC3.2", title: Identification and analysis of risks }
+      - { id: "CC3.4", title: Assessment of changes that affect controls }
+      - { id: "CC4.1", title: Ongoing and separate evaluations of controls }
+      - { id: "CC5.3", title: Policies and procedures deployed }
+      - { id: "CC6.1", title: Logical access security }
+      - { id: "CC6.2", title: User registration and authorization }
+      - { id: "CC6.3", title: Role-based access, review and removal }
+      - { id: "CC6.7", title: Protection of data in transmission }
+      - { id: "CC7.1", title: Detection of configuration changes and vulnerabilities }
+      - { id: "CC7.2", title: Monitoring for anomalies }
+      - { id: "CC7.3", title: Evaluation of security events }
+      - { id: "CC7.4", title: Incident response }
+      - { id: "CC7.5", title: Recovery from incidents }
+      - { id: "CC8.1", title: Change management }
+      - { id: "CC9.2", title: Vendor and business partner risk management }
+      - { id: "A1.2", title: Backup and recovery infrastructure }
+      - { id: "A1.3", title: Recovery plan testing }
+
+  - key: PCIDSS-4.0.1
+    name: PCI DSS v4.0.1
+    kind: STANDARD
+    controls:
+      - { id: "2.2", title: System components configured and managed securely }
+      - { id: "6.3", title: Security vulnerabilities identified and addressed }
+      - { id: "6.5", title: Changes to system components managed securely }
+      - { id: "7.2", title: Access to system components appropriately defined and assigned }
+      - { id: "8.4", title: Multi-factor authentication implemented }
+      - { id: "10.2", title: Audit logs implemented }
+      - { id: "11.3", title: Internal and external vulnerability scans }
+      - { id: "11.4", title: Penetration testing }
+      - { id: "12.1", title: Information security policy }
+      - { id: "12.3", title: Risks identified, evaluated and managed }
+      - { id: "12.6", title: Security awareness education }
+      - { id: "12.8", title: Third-party service provider risk management }
+      - { id: "12.10", title: Incident response }
+
+  - key: NIS2
+    name: EU NIS2 Directive (2022/2555), Article 21 and 23
+    kind: REGULATION
+    controls:
+      - { id: "21.2.a", title: Risk analysis and information system security policies }
+      - { id: "21.2.b", title: Incident handling }
+      - { id: "21.2.c", title: Business continuity, backup, disaster recovery and crisis management }
+      - { id: "21.2.d", title: Supply chain security }
+      - { id: "21.2.e", title: Security in acquisition, development and maintenance, incl. vulnerability handling }
+      - { id: "21.2.f", title: Assessing the effectiveness of security measures }
+      - { id: "21.2.g", title: Cyber hygiene and training }
+      - { id: "21.2.h", title: Cryptography and encryption }
+      - { id: "21.2.i", title: HR security, access control and asset management }
+      - { id: "21.2.j", title: Multi-factor authentication and secured communications }
+      - { id: "23", title: Incident reporting obligations }
+
+  - key: GDPR
+    name: EU General Data Protection Regulation
+    kind: REGULATION
+    controls:
+      - { id: "28", title: Processor obligations and contracts }
+      - { id: "30", title: Records of processing activities }
+      - { id: "32", title: Security of processing }
+      - { id: "33", title: Breach notification to the supervisory authority }
+      - { id: "34", title: Communication of a breach to data subjects }
+      - { id: "35", title: Data protection impact assessment }

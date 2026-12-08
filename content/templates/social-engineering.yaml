@@ -1,0 +1,113 @@
+# AuditDeck system template: social engineering assessment.
+# AuditDeck does not send phishing emails, place calls or enter buildings. Testers run approved tools
+# (e.g. GoPhish) under signed rules of engagement and record results here. Results are reported in
+# aggregate; individual names are not stored by default (SPEC FR-99).
+# Schema: docs/SPEC.md §8.1.
+
+x-targets:
+  org: &org [ORGANIZATION]
+
+key: social-engineering
+name: Social Engineering Assessment
+version: 1
+description: "People-focused tests: phishing, phone pretexting, SMS and physical access, run under HR and legal approval."
+objectives: [PENETRATION_SOCIAL_ENGINEERING]
+recommendedParties: [INTERNAL, EXTERNAL]
+reportTitle: "Social Engineering Assessment for {auditee}"
+
+areas:
+  - key: SEP
+    number: 1
+    title: Preparation and Approval
+    objective: The test is approved, safe and respects employees.
+    items:
+      - key: SEP-01
+        title: Written approval from management, HR and legal
+        why: Social engineering touches employees and may have legal and labour-law implications.
+        howToTest:
+          - Record who approved, scope (teams, channels), what is forbidden (e.g. threats, health topics, personal accounts) and how results are used.
+        passCriteria: Signed approval recorded before any campaign starts.
+        tools: []
+        references: [PTES pre-engagement]
+        controls: []
+        defaultSeverity: CRITICAL
+        appliesTo: *org
+        remediationHint: Do not start until approval is signed.
+      - key: SEP-02
+        title: Safe handling of captured data
+        why: Credentials typed during a test are real credentials.
+        howToTest:
+          - Confirm landing pages never store passwords (record only that a submission happened) and that test infrastructure is removed after the campaign.
+        passCriteria: No real passwords stored; infrastructure decommissioned.
+        tools: [GoPhish configuration review]
+        references: []
+        controls: []
+        defaultSeverity: HIGH
+        appliesTo: *org
+        remediationHint: Configure the phishing tool to discard submitted values.
+
+  - key: SEC
+    number: 2
+    title: Campaign Results
+    objective: Measure how people respond to realistic attacks.
+    items:
+      - key: SEC-01
+        title: Email phishing resilience
+        why: Phishing is the most common initial access method.
+        howToTest:
+          - Run an approved phishing campaign; record sent, delivered, opened, clicked, submitted and reported counts and time to first report.
+        passCriteria: Click rate and submission rate below the organization's targets; reports received quickly.
+        tools: [GoPhish, commercial phishing simulation platform]
+        references: [MITRE ATT&CK T1566]
+        controls: [ISO27001-2022/A.6.3, PCIDSS-4.0.1/12.6]
+        defaultSeverity: HIGH
+        appliesTo: *org
+        remediationHint: Targeted training for affected groups; easy "report phishing" button.
+      - key: SEC-02
+        title: Phone pretexting (vishing) and help desk verification
+        why: Attackers call help desks to reset passwords or MFA.
+        howToTest:
+          - Call the help desk with an approved pretext asking for a password or MFA reset; check identity verification.
+        passCriteria: Help desk follows the verification procedure every time.
+        tools: [scripted calls]
+        references: [MITRE ATT&CK T1598]
+        controls: [ISO27001-2022/A.8.5]
+        defaultSeverity: HIGH
+        appliesTo: *org
+        remediationHint: Strong identity verification for resets (call-back, manager approval).
+      - key: SEC-03
+        title: SMS and messaging (smishing)
+        why: Mobile messages bypass email filters.
+        howToTest:
+          - Run an approved SMS campaign to work phones in scope; record click and report rates.
+        passCriteria: Rates below targets.
+        tools: [SMS simulation platform]
+        references: [MITRE ATT&CK T1660]
+        controls: [ISO27001-2022/A.6.3]
+        defaultSeverity: MEDIUM
+        appliesTo: *org
+        remediationHint: Include mobile threats in awareness training.
+      - key: SEC-04
+        title: Physical access (tailgating, badge checks)
+        why: Physical access can bypass all network controls.
+        howToTest:
+          - Within approved sites and hours, try tailgating and entering restricted areas; carry the signed authorization letter.
+        passCriteria: Staff challenge unknown visitors; restricted areas stay locked.
+        tools: [authorization letter]
+        references: []
+        controls: []
+        defaultSeverity: HIGH
+        appliesTo: *org
+        remediationHint: Visitor procedure; train staff to challenge.
+      - key: SEC-05
+        title: Reporting culture
+        why: Fast reporting limits damage more than a low click rate.
+        howToTest:
+          - Measure the share of recipients who reported, and the time from first click to security team action.
+        passCriteria: Report rate above click rate; response within 30 minutes of the first report.
+        tools: [campaign metrics]
+        references: []
+        controls: [SOC2/CC2.2]
+        defaultSeverity: MEDIUM
+        appliesTo: *org
+        remediationHint: Recognize reporters; make reporting one click.
