@@ -1,0 +1,368 @@
+# AuditDeck system template: security program compliance audit.
+# Checks the organization-level controls that ISO 27001, SOC 2, PCI DSS, NIS2 and GDPR have in common.
+# Each item maps to framework controls in content/frameworks.yaml; control status is derived from the mapped items.
+# Schema: docs/SPEC.md §8.1.
+
+x-targets:
+  org: &org [ORGANIZATION]
+  orgInfra: &orgInfra [ORGANIZATION, INFRASTRUCTURE]
+
+key: security-program-compliance
+name: Security Program Compliance Audit
+version: 1
+description: Governance, people and process controls for a compliance audit. Combine with web-app-security-audit for technical controls.
+objectives: [COMPLIANCE]
+recommendedParties: [INTERNAL, EXTERNAL, SECOND_PARTY]
+reportTitle: "Compliance Audit Report: {frameworks} for {auditee}"
+
+areas:
+  - key: GOV
+    number: 1
+    title: Governance and Policies
+    objective: Security is directed by approved policies with clear ownership.
+    items:
+      - key: GOV-01
+        title: Information security policy approved and communicated
+        why: Every framework requires a management-approved policy as the basis of the program.
+        howToTest:
+          - Obtain the policy set; check approval by management, version, review date (within 12 months).
+          - Sample 5 employees and confirm they can find the policy.
+        passCriteria: Approved, current policy set communicated to staff.
+        tools: [document review, interviews]
+        references: []
+        controls: [ISO27001-2022/A.5.1, SOC2/CC5.3, PCIDSS-4.0.1/12.1, NIS2/21.2.a]
+        defaultSeverity: HIGH
+        appliesTo: *org
+        remediationHint: Write, approve and publish the policy set; schedule annual review.
+      - key: GOV-02
+        title: Security roles and responsibilities assigned
+        why: Without named owners, controls are not operated.
+        howToTest:
+          - Check an appointed security lead and documented responsibilities (RACI) for key controls.
+        passCriteria: Named owner for each control family; responsibilities documented.
+        tools: [document review]
+        references: []
+        controls: [ISO27001-2022/A.5.2, SOC2/CC2.2]
+        defaultSeverity: MEDIUM
+        appliesTo: *org
+        remediationHint: Appoint a security lead and publish a RACI.
+      - key: GOV-03
+        title: Legal, regulatory and contractual requirements identified
+        why: The organization must know which obligations apply before it can meet them.
+        howToTest:
+          - Review the register of applicable laws, regulations, standards and customer contract clauses.
+        passCriteria: Register exists, is owned and reviewed at least yearly.
+        tools: [document review]
+        references: []
+        controls: [ISO27001-2022/A.5.31, NIS2/21.2.a]
+        defaultSeverity: MEDIUM
+        appliesTo: *org
+        remediationHint: Create and maintain a compliance obligations register.
+      - key: GOV-04
+        title: Internal audit and management review performed
+        why: Frameworks require the program to check and improve itself.
+        howToTest:
+          - Review the internal audit programme and the last management review minutes and actions.
+        passCriteria: Internal audit within 12 months; management review with tracked actions.
+        tools: [document review]
+        references: []
+        controls: [ISO27001-2022/9.2, ISO27001-2022/9.3, ISO27001-2022/A.5.35, SOC2/CC4.1, NIS2/21.2.f]
+        defaultSeverity: MEDIUM
+        appliesTo: *org
+        remediationHint: Plan internal audits yearly; hold management reviews with minutes.
+
+  - key: RSK
+    number: 2
+    title: Risk Management
+    objective: Risks are assessed and treated with a repeatable method.
+    items:
+      - key: RSK-01
+        title: Risk assessment method defined and performed
+        why: Controls must be chosen based on assessed risk.
+        howToTest:
+          - Review the method (criteria, scales, appetite) and the latest risk assessment.
+        passCriteria: Documented method; assessment within 12 months and after major changes.
+        tools: [document review]
+        references: []
+        controls: [ISO27001-2022/6.1.2, SOC2/CC3.2, PCIDSS-4.0.1/12.3, NIS2/21.2.a]
+        defaultSeverity: HIGH
+        appliesTo: *org
+        remediationHint: Run a risk assessment audit (objective RISK_ASSESSMENT) with the risk-assessment template.
+      - key: RSK-02
+        title: Risk treatment plan and Statement of Applicability maintained
+        why: Shows which controls apply and why, and who treats each risk.
+        howToTest:
+          - Check treatment decisions, owners, deadlines and the Statement of Applicability (ISO) or control matrix.
+        passCriteria: Every high risk has a treatment with owner and date.
+        tools: [document review]
+        references: []
+        controls: [ISO27001-2022/6.1.3]
+        defaultSeverity: MEDIUM
+        appliesTo: *org
+        remediationHint: Maintain the treatment plan alongside the risk register.
+
+  - key: AST
+    number: 3
+    title: Asset and Access Management
+    objective: Assets are known and access to them is granted, reviewed and removed correctly.
+    items:
+      - key: AST-01
+        title: Asset inventory maintained
+        why: Unknown assets are unprotected assets.
+        howToTest:
+          - Compare the inventory with cloud consoles, MDM and identity provider for a sample of assets.
+        passCriteria: Inventory complete for the sample; each asset has an owner.
+        tools: [CMDB, cloud console]
+        references: []
+        controls: [ISO27001-2022/A.5.9, NIS2/21.2.i]
+        defaultSeverity: MEDIUM
+        appliesTo: *orgInfra
+        remediationHint: Automate discovery and assign owners.
+      - key: AST-02
+        title: Joiner, mover and leaver access process
+        why: Leavers with active accounts are a frequent breach cause.
+        howToTest:
+          - Sample leavers from HR in the period; check accounts were disabled within the policy deadline.
+          - Sample new joiners; check access was approved.
+        passCriteria: All sampled leavers removed on time; all joiners approved.
+        tools: [HR export, identity provider logs]
+        references: []
+        controls: [ISO27001-2022/A.5.18, ISO27001-2022/A.6.5, SOC2/CC6.2, SOC2/CC6.3, PCIDSS-4.0.1/7.2]
+        defaultSeverity: HIGH
+        appliesTo: *org
+        remediationHint: Connect HR system to identity provider for automatic deprovisioning.
+      - key: AST-03
+        title: Periodic access reviews performed
+        why: Access accumulates over time beyond what people need.
+        howToTest:
+          - Review evidence of the last access reviews for critical systems and privileged accounts.
+        passCriteria: Reviews at least every 6 months for privileged access, 12 months for others, with removals actioned.
+        tools: [document review]
+        references: []
+        controls: [ISO27001-2022/A.5.18, ISO27001-2022/A.8.2, SOC2/CC6.3]
+        defaultSeverity: MEDIUM
+        appliesTo: *org
+        remediationHint: Schedule recurring reviews with sign-off.
+      - key: AST-04
+        title: MFA enforced for remote, administrative and cloud access
+        why: Required by PCI DSS and NIS2; blocks most credential attacks.
+        howToTest:
+          - Check identity provider policies and sample admin, VPN and cloud console logins.
+        passCriteria: MFA enforced with no unapproved exceptions.
+        tools: [identity provider console]
+        references: []
+        controls: [ISO27001-2022/A.8.5, PCIDSS-4.0.1/8.4, NIS2/21.2.j, SOC2/CC6.1]
+        defaultSeverity: HIGH
+        appliesTo: *orgInfra
+        remediationHint: Enforce MFA by policy; track exceptions with expiry.
+
+  - key: OPS
+    number: 4
+    title: Operations Security
+    objective: Systems are hardened, patched, monitored and changed under control.
+    items:
+      - key: OPS-01
+        title: Vulnerability management process
+        why: Known vulnerabilities must be found and fixed within defined times.
+        howToTest:
+          - Check scan schedule and coverage, remediation SLAs, and SLA compliance for the period.
+        passCriteria: Regular scans of all in-scope systems; SLAs met or exceptions approved.
+        tools: [scanner reports, ticketing system]
+        references: []
+        controls: [ISO27001-2022/A.8.8, SOC2/CC7.1, PCIDSS-4.0.1/6.3, PCIDSS-4.0.1/11.3, NIS2/21.2.e]
+        defaultSeverity: HIGH
+        appliesTo: *orgInfra
+        remediationHint: Define SLAs; run a vulnerability and configuration audit for technical detail.
+      - key: OPS-02
+        title: Secure configuration baselines
+        why: Default configurations are rarely secure.
+        howToTest:
+          - Check documented baselines (e.g. CIS) and evidence of compliance checks.
+        passCriteria: Baselines defined and checked automatically.
+        tools: [CIS-CAT, cloud security posture tools]
+        references: []
+        controls: [ISO27001-2022/A.8.9, PCIDSS-4.0.1/2.2]
+        defaultSeverity: MEDIUM
+        appliesTo: *orgInfra
+        remediationHint: Adopt CIS benchmarks and monitor drift.
+      - key: OPS-03
+        title: Change management
+        why: Unreviewed changes cause outages and introduce vulnerabilities.
+        howToTest:
+          - Sample changes from the period; check approval, testing and rollback plan.
+        passCriteria: All sampled production changes approved and tested.
+        tools: [ticketing system, git history]
+        references: []
+        controls: [ISO27001-2022/A.8.32, SOC2/CC8.1, PCIDSS-4.0.1/6.5]
+        defaultSeverity: MEDIUM
+        appliesTo: *orgInfra
+        remediationHint: Require reviewed pull requests and change tickets.
+      - key: OPS-04
+        title: Logging and monitoring
+        why: Required to detect and investigate incidents.
+        howToTest:
+          - Check log sources, retention, protection and evidence that alerts are reviewed.
+        passCriteria: Security logs centralized, retained per policy, alerts triaged.
+        tools: [SIEM]
+        references: []
+        controls: [ISO27001-2022/A.8.15, ISO27001-2022/A.8.16, SOC2/CC7.2, PCIDSS-4.0.1/10.2]
+        defaultSeverity: MEDIUM
+        appliesTo: *orgInfra
+        remediationHint: Centralize logs; assign alert ownership.
+      - key: OPS-05
+        title: Cryptography and data in transit
+        why: Protects confidentiality of data.
+        howToTest:
+          - Review the cryptography policy, key management and TLS use for data in transit.
+        passCriteria: Policy exists; strong encryption for data in transit and at rest; keys managed.
+        tools: [document review, testssl.sh]
+        references: []
+        controls: [ISO27001-2022/A.8.24, SOC2/CC6.7, NIS2/21.2.h]
+        defaultSeverity: MEDIUM
+        appliesTo: *orgInfra
+        remediationHint: Document crypto standards and key rotation.
+      - key: OPS-06
+        title: Secure development life cycle
+        why: Security must be built in, not added after release.
+        howToTest:
+          - Check secure coding standards, code review, security testing in CI and developer training.
+        passCriteria: Security requirements and testing are part of every release.
+        tools: [document review, CI configuration]
+        references: []
+        controls: [ISO27001-2022/A.8.25, NIS2/21.2.e]
+        defaultSeverity: MEDIUM
+        appliesTo: *org
+        remediationHint: Add SAST, dependency and secret scanning to CI.
+
+  - key: PPL
+    number: 5
+    title: People
+    objective: Staff are trustworthy, trained and aware.
+    items:
+      - key: PPL-01
+        title: Background screening
+        why: Reduces insider risk for sensitive roles.
+        howToTest:
+          - Sample new hires; check screening proportional to role, within the law.
+        passCriteria: Screening done for all sampled hires.
+        tools: [HR records]
+        references: []
+        controls: [ISO27001-2022/A.6.1, SOC2/CC1.4]
+        defaultSeverity: LOW
+        appliesTo: *org
+        remediationHint: Define screening levels by role.
+      - key: PPL-02
+        title: Security awareness training
+        why: People are the target of phishing and social engineering.
+        howToTest:
+          - Check training content, completion rates, and phishing simulation results.
+        passCriteria: At least 95% completion yearly; onboarding training for new staff.
+        tools: [LMS reports]
+        references: []
+        controls: [ISO27001-2022/A.6.3, SOC2/CC2.2, PCIDSS-4.0.1/12.6, NIS2/21.2.g]
+        defaultSeverity: MEDIUM
+        appliesTo: *org
+        remediationHint: Run yearly training plus a social engineering test.
+
+  - key: SUP
+    number: 6
+    title: Suppliers
+    objective: Suppliers who handle data or systems meet security requirements.
+    items:
+      - key: SUP-01
+        title: Supplier inventory and risk assessment
+        why: Supply chain attacks bypass the organization's own controls.
+        howToTest:
+          - Review the supplier list, criticality ratings and due-diligence records for critical suppliers.
+        passCriteria: Critical suppliers assessed before onboarding and at least yearly.
+        tools: [vendor management records]
+        references: []
+        controls: [ISO27001-2022/A.5.19, ISO27001-2022/A.5.23, SOC2/CC9.2, PCIDSS-4.0.1/12.8, NIS2/21.2.d]
+        defaultSeverity: MEDIUM
+        appliesTo: *org
+        remediationHint: Use second-party audits (vendor-security-assessment) for critical suppliers.
+      - key: SUP-02
+        title: Security clauses in supplier contracts
+        why: Requirements must be enforceable.
+        howToTest:
+          - Sample contracts; check security, breach notification, audit rights and data processing terms.
+        passCriteria: All sampled critical supplier contracts include the clauses.
+        tools: [contract review]
+        references: []
+        controls: [ISO27001-2022/A.5.20, GDPR/28]
+        defaultSeverity: MEDIUM
+        appliesTo: *org
+        remediationHint: Adopt a standard security addendum and DPA.
+
+  - key: RES
+    number: 7
+    title: Incidents and Resilience
+    objective: Incidents are handled and reported correctly; the business can recover.
+    items:
+      - key: RES-01
+        title: Incident response plan and regulatory reporting
+        why: NIS2 and GDPR impose short reporting deadlines.
+        howToTest:
+          - Review the plan, contact lists and reporting procedure (NIS2 early warning within 24 hours; GDPR 72 hours).
+          - Review records of incidents in the period.
+        passCriteria: Plan current and tested; incidents recorded and reported on time.
+        tools: [document review, incident records]
+        references: []
+        controls: [ISO27001-2022/A.5.24, ISO27001-2022/A.5.26, SOC2/CC7.3, SOC2/CC7.4, PCIDSS-4.0.1/12.10, NIS2/21.2.b, NIS2/23, GDPR/33, GDPR/34]
+        defaultSeverity: HIGH
+        appliesTo: *org
+        remediationHint: Update the plan; run a tabletop exercise including reporting.
+      - key: RES-02
+        title: Lessons learned from incidents
+        why: Repeated incidents show the program is not improving.
+        howToTest:
+          - Check post-incident reviews and that their actions were completed.
+        passCriteria: Every significant incident has a review with completed actions.
+        tools: [incident records]
+        references: []
+        controls: [ISO27001-2022/A.5.27, SOC2/CC7.5]
+        defaultSeverity: LOW
+        appliesTo: *org
+        remediationHint: Make post-incident review mandatory; use event-driven audits.
+      - key: RES-03
+        title: Business continuity and backup
+        why: The business must survive outages and ransomware.
+        howToTest:
+          - Review BCP/DR plans, RTO/RPO, backup reports and the last recovery test.
+        passCriteria: Plans approved; recovery tested within 12 months; RTO/RPO met.
+        tools: [document review]
+        references: []
+        controls: [ISO27001-2022/A.5.29, ISO27001-2022/A.5.30, ISO27001-2022/A.8.13, SOC2/A1.2, SOC2/A1.3, NIS2/21.2.c]
+        defaultSeverity: HIGH
+        appliesTo: *org
+        remediationHint: Test recovery at least yearly.
+
+  - key: PRV
+    number: 8
+    title: Privacy
+    objective: Personal data is processed lawfully and securely.
+    items:
+      - key: PRV-01
+        title: Records of processing and DPIAs
+        why: GDPR requires knowing what personal data is processed and assessing high-risk processing.
+        howToTest:
+          - Review the records of processing; check DPIAs for high-risk processing.
+        passCriteria: Records current; DPIAs exist where required.
+        tools: [document review]
+        references: []
+        controls: [GDPR/30, GDPR/35, ISO27001-2022/A.5.34]
+        defaultSeverity: MEDIUM
+        appliesTo: *org
+        remediationHint: Maintain records of processing; run DPIAs before new high-risk processing.
+      - key: PRV-02
+        title: Security of processing appropriate to risk
+        why: GDPR Article 32 requires measures appropriate to the risk.
+        howToTest:
+          - Check that technical audit results cover systems with personal data and that gaps are tracked.
+        passCriteria: Systems with personal data covered by technical audits; gaps tracked.
+        tools: []
+        references: []
+        controls: [GDPR/32]
+        defaultSeverity: MEDIUM
+        appliesTo: *org
+        remediationHint: Prioritize technical audits for systems holding personal data.

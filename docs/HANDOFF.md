@@ -2,7 +2,7 @@
 
 ## 1. Workflow
 
-1. Create an empty private GitHub repo (e.g. `auditdeck`). Add `docs/SPEC.md`, `docs/PLAN.md` (files 01 and 02) and `content/checklist-library.yaml` (file 03) in the first commit.
+1. The repo `chouriat/auditdeck` holds `docs/SPEC.md`, `docs/PLAN.md`, this file, and the seed content in `content/`.
 2. For each task in `PLAN.md`, in order: give Gemini the **kickoff prompt** once per session, then the **task prompt** with the task number.
 3. Gemini opens one pull request per task.
 4. Ask Claude (in this project) to review the PR: "Review PR #N against the spec". Claude checks it with the **review checklist** below, comments on the PR, and can push fixes ("improvements") on the same branch when you ask.
@@ -17,7 +17,9 @@ auditors use to run checklist-based audits of websites, APIs and mobile apps.
 Source of truth, in this repository:
 - docs/SPEC.md   (requirements; FR-/NFR- IDs)
 - docs/PLAN.md   (ordered tasks with "Verify" steps and ground rules)
-- content/checklist-library.yaml (seed checklist)
+- content/audit-profiles.yaml (3 audit parties, 5 audit objectives -> profiles)
+- content/frameworks.yaml (compliance control catalog)
+- content/templates/*.yaml (seed checklists; the original 10 areas are web-app-security-audit.yaml)
 
 Rules:
 - Implement exactly one PLAN task per pull request. Do not start the next task.
@@ -44,6 +46,21 @@ Then implement, run `pnpm lint && pnpm typecheck && pnpm test` (and test:e2e if 
 fix failures, update docs/PROGRESS.md, and open the PR.
 ```
 
+## 3A. Note for Gemini about spec v1.1 (audit types)
+
+Paste this once if your session started before the audit-types update:
+
+```
+The spec changed to v1.1 (docs/SPEC.md §3A and §4.10; PLAN Milestone 1 and new Milestone 5B).
+Every audit now has a party (INTERNAL, SECOND_PARTY, EXTERNAL) and one or more objectives
+(COMPLIANCE, VULNERABILITY_CONFIGURATION, PENETRATION_SOCIAL_ENGINEERING, RISK_ASSESSMENT,
+EVENT_DRIVEN). Behaviour per type is data in content/audit-profiles.yaml, resolved by a pure
+function in packages/core (task 1.8). Do not hard-code per-type behaviour in UI or route
+handlers: read it from the resolved profile. Seed content moved to content/templates/ (6
+templates, 120 items) plus content/frameworks.yaml. Item keys are unique across all templates.
+Follow the Milestone 1 build order stated in PLAN.md (1.8 comes before 1.4 and 1.7).
+```
+
 ## 4. Claude review checklist (used on every PR)
 
 **Scope and spec**
@@ -53,10 +70,11 @@ fix failures, update docs/PROGRESS.md, and open the PR.
 **Architecture**
 - [ ] Business logic in `packages/core`; no Prisma in components; no React/Node imports in `core`.
 - [ ] Repositories are `orgId`-first; no unscoped queries.
+- [ ] Per-audit-type behaviour comes from the resolved profile, not `if (party === ...)` scattered in UI or handlers.
 - [ ] Route handlers use `handler()` with permission + Zod input.
 
 **Security (the app holds vulnerability data)**
-- [ ] Authorization checked server-side for every read and write; cross-org → 404.
+- [ ] Authorization checked server-side for every read and write; cross-org → 404; auditee responders limited to their audit.
 - [ ] Input validated; no string-built SQL; no `dangerouslySetInnerHTML` on user content without sanitization.
 - [ ] No secrets, tokens or personal data in logs, URLs or client bundles.
 - [ ] Cookies, headers, CSRF/origin checks intact; file handling per SPEC §7.3.
@@ -79,4 +97,7 @@ Review output: a verdict (Approve / Request changes), a list of issues tagged **
 | Hosting | Vercel + Neon + R2, or one Docker Compose VPS | Any Node host |
 | Scope of automation | Checklist + findings + reports; no active scanning; passive checks in Phase 2 | — |
 | "Generative" | Generic template engine for any target; optional AI drafts in Phase 2 | AI-generated checklists per target (could be added to 8.3) |
+| Audit types | 3 parties × 5 objectives, any combination, behaviour driven by `content/audit-profiles.yaml` | Fixed list of audit kinds |
+| Social engineering | Recorded from external tools, aggregate results only | Built-in phishing sender (not recommended) |
+| Framework texts | Short paraphrased control titles; licensed catalogs imported by the org | Bundling full standard texts (licensing issue) |
 | Language | English UI, i18n-ready | French first |

@@ -5,7 +5,7 @@ A web app (mobile app later) that security auditors use to run checklist-based a
 - [Product spec](docs/SPEC.md)
 - [Implementation plan](docs/PLAN.md)
 - [Handoff: build and review process](docs/HANDOFF.md)
-- [Checklist library (seed content)](content/checklist-library.yaml)
+- [Checklist templates (seed content)](content/templates/) and [audit types](content/audit-profiles.yaml)
 
 ## Getting started
 

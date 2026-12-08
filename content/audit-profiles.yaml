@@ -1,0 +1,212 @@
+# AuditDeck audit types: who runs the audit (party) and what it is for (objective).
+# Every audit has exactly one party and one or more objectives (the first is the primary one).
+# packages/core resolves (party, objectives) into a profile: wizard fields, enabled modules,
+# suggested templates, finding classification, publish gates and report sections.
+# This file is data, not code: changing audit behaviour should rarely need a code change.
+# Schema: docs/SPEC.md §3A and §8.2.
+
+version: 1
+
+parties:
+  - key: INTERNAL
+    label: Internal (first-party) audit
+    description: Run by the organization's own security, audit or GRC team, or by a contractor acting for it, to check internal controls and prepare for outside reviews.
+    auditeeIsSelf: true
+    requiredFields:
+      - key: purpose
+        label: Purpose
+        type: enum
+        options: [ROUTINE_CONTROL_CHECK, READINESS_FOR_EXTERNAL_AUDIT, MANAGEMENT_REQUEST, OTHER]
+      - key: independenceNote
+        label: Auditor independence
+        type: text
+        help: Confirm auditors do not audit their own work or systems they operate.
+    optionalFields:
+      - key: upcomingExternalAudit
+        label: Upcoming external audit (framework and date)
+        type: text
+    findingScheme: RISK_LEVEL
+    reportAudience: Management of the audited organization
+    reportSections: [internal_readiness]
+    publishGates: [independence_note_present]
+
+  - key: SECOND_PARTY
+    label: Second-party audit
+    description: Run by a customer, partner or parent company to verify how a supplier protects their data under a contract or vendor program.
+    auditeeIsSelf: false
+    requiredFields:
+      - key: auditee
+        label: Audited supplier (auditee)
+        type: auditee
+      - key: contractReference
+        label: Contract, DPA or vendor program reference
+        type: text
+      - key: dataShared
+        label: Data categories the supplier processes
+        type: list
+      - key: contractualRequirements
+        label: Contractual security requirements being verified
+        type: list
+    optionalFields:
+      - key: correctiveActionDeadlineDays
+        label: Days the supplier has to answer with a corrective action plan
+        type: number
+        default: 30
+    findingScheme: RISK_LEVEL
+    modules: [auditee_responses]
+    reportAudience: The requesting customer; a findings extract goes to the supplier
+    reportSections: [contract_requirements, corrective_action_plan]
+    publishGates: [contract_reference_present]
+
+  - key: EXTERNAL
+    label: External (third-party) audit
+    description: Run by an independent assessor, such as a licensed CPA firm, ISO certification body or Qualified Security Assessor, for formal attestation, certification or regulatory proof.
+    auditeeIsSelf: false
+    requiredFields:
+      - key: auditee
+        label: Audited organization (client)
+        type: auditee
+      - key: assessorFirm
+        label: Assessing firm
+        type: text
+      - key: accreditation
+        label: Accreditation
+        type: enum
+        options: [CPA_FIRM_AICPA, ISO_CERTIFICATION_BODY, PCI_QSA, OTHER_ACCREDITED, NONE]
+      - key: engagementType
+        label: Engagement type
+        type: enum
+        options: [SOC2_TYPE1, SOC2_TYPE2, ISO27001_STAGE1, ISO27001_STAGE2, ISO27001_SURVEILLANCE, ISO27001_RECERTIFICATION, PCI_DSS_ROC, REGULATORY_ASSESSMENT, INDEPENDENT_PENTEST, OTHER]
+      - key: independenceDeclaration
+        label: Independence and conflict-of-interest declaration
+        type: text
+      - key: periodUnderReview
+        label: Period under review
+        type: dateRange
+        help: Required for SOC 2 Type 2 and other period-based attestations.
+    optionalFields:
+      - key: samplingMethod
+        label: Sampling method
+        type: text
+    findingScheme: CONFORMITY
+    reportAudience: The audited organization and, where applicable, the certification body or regulator
+    reportSections: [assessor_statement, opinion]
+    publishGates: [independence_declaration_present, opinion_recorded, all_findings_classified]
+
+objectives:
+  - key: COMPLIANCE
+    label: Compliance audit
+    question: Do we meet the requirements of a framework, regulation or contract?
+    modules: [control_mapping, evidence_requests]
+    suggestedTemplates: [security-program-compliance, vendor-security-assessment]
+    requiredFields:
+      - key: frameworks
+        label: Frameworks in scope
+        type: frameworkList
+    reportTitle: "Compliance Audit Report: {frameworks} for {auditee}"
+    reportSections: [control_conformity, framework_coverage, evidence_request_status]
+    publishGates: [every_in_scope_control_has_status]
+
+  - key: VULNERABILITY_CONFIGURATION
+    label: Vulnerability and configuration audit
+    question: Are our systems free of known weaknesses and configured to a secure baseline?
+    modules: [scanner_import, configuration_baselines]
+    suggestedTemplates: [web-app-security-audit]
+    optionalFields:
+      - key: baselines
+        label: Configuration baselines (e.g. CIS benchmark name and version)
+        type: list
+    reportTitle: "{targetKind} Security Audit Checklist for {target}"
+    reportSections: [area_checklists, scan_coverage]
+    publishGates: [high_findings_manually_verified]
+
+  - key: PENETRATION_SOCIAL_ENGINEERING
+    label: Penetration testing and social engineering
+    question: Can an attacker actually get in, through technology or through people?
+    modules: [rules_of_engagement, attack_narrative, social_engineering_campaigns]
+    suggestedTemplates: [web-app-security-audit, social-engineering]
+    requiredFields:
+      - key: rulesOfEngagement
+        label: Rules of engagement
+        type: rulesOfEngagement
+      - key: testApproach
+        label: Test approach
+        type: enum
+        options: [BLACK_BOX, GREY_BOX, WHITE_BOX]
+    reportTitle: "Penetration Test Report for {target}"
+    reportSections: [attack_narrative, area_checklists, social_engineering_results]
+    publishGates: [rules_of_engagement_signed, high_findings_manually_verified, high_findings_have_cvss, social_engineering_approved]
+
+  - key: RISK_ASSESSMENT
+    label: Risk assessment audit
+    question: What are our most significant security risks, and are they treated?
+    modules: [asset_register, risk_register]
+    suggestedTemplates: [risk-assessment]
+    requiredFields:
+      - key: methodology
+        label: Methodology
+        type: enum
+        options: [ISO_27005, NIST_SP_800_30, FAIR, CUSTOM]
+      - key: riskAppetite
+        label: Risk appetite (highest residual score accepted without escalation, 1-25)
+        type: number
+        default: 9
+    reportTitle: "Security Risk Assessment for {auditee}"
+    reportSections: [risk_register, inherent_vs_residual_matrix, treatment_plan]
+    publishGates: [risks_above_appetite_have_treatment, accepted_risks_have_approver]
+
+  - key: EVENT_DRIVEN
+    label: Event-driven audit
+    question: Something happened or changed. Are we still secure, and what must we fix?
+    modules: [trigger_event, timeline]
+    suggestedTemplates: [event-driven-review]
+    requiredFields:
+      - key: trigger
+        label: Trigger
+        type: trigger
+        options: [SECURITY_INCIDENT, DATA_BREACH, MAJOR_CHANGE_OR_RELEASE, MERGER_OR_ACQUISITION, NEW_REGULATION, NEW_CRITICAL_VENDOR, REGULATOR_OR_CUSTOMER_REQUEST, OTHER]
+      - key: triggerDate
+        label: Date of the event
+        type: date
+      - key: deadline
+        label: Deadline for audit completion
+        type: date
+    optionalFields:
+      - key: triggerReference
+        label: Incident, change or ticket reference
+        type: text
+    reportTitle: "Event-Driven Security Review: {trigger} at {auditee}"
+    reportSections: [trigger_summary, timeline, root_cause_and_lessons, area_checklists]
+    publishGates: [root_cause_recorded_for_incidents]
+
+findingSchemes:
+  RISK_LEVEL:
+    description: Likelihood x impact on the 5x5 matrix (LOW, MEDIUM, HIGH, CRITICAL).
+  CONFORMITY:
+    description: Risk level plus a conformity classification required on every finding.
+    classifications:
+      - key: MAJOR_NONCONFORMITY
+        label: Major nonconformity
+        help: A requirement is not met at all, or a failure that puts the certification or attestation at risk.
+      - key: MINOR_NONCONFORMITY
+        label: Minor nonconformity
+        help: A single or isolated lapse in meeting a requirement.
+      - key: OBSERVATION
+        label: Observation
+        help: Not a nonconformity, but could become one.
+      - key: OPPORTUNITY_FOR_IMPROVEMENT
+        label: Opportunity for improvement
+        help: A suggestion; no requirement is breached.
+    opinions: [CONFORMS, CONFORMS_WITH_EXCEPTIONS, DOES_NOT_CONFORM, NO_OPINION]
+
+# Suggestions shown in the wizard; they never block a combination.
+recommendations:
+  - when: { party: EXTERNAL }
+    suggestObjectives: [COMPLIANCE]
+    note: External audits usually aim at certification or attestation; independent pentests are also common.
+  - when: { party: SECOND_PARTY }
+    suggestObjectives: [COMPLIANCE]
+    suggestTemplates: [vendor-security-assessment]
+  - when: { objective: EVENT_DRIVEN, trigger: SECURITY_INCIDENT }
+    suggestObjectives: [VULNERABILITY_CONFIGURATION]
+    note: After an incident, re-check the affected systems technically as well.

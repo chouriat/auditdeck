@@ -1,0 +1,148 @@
+# AuditDeck system template: risk assessment audit.
+# The checklist confirms the assessment is complete and sound. The risks themselves are recorded in the
+# risk register module (assets, threats, inherent and residual risk, treatment), see SPEC FR-100.
+# Schema: docs/SPEC.md §8.1.
+
+x-targets:
+  org: &org [ORGANIZATION]
+
+key: risk-assessment
+name: Security Risk Assessment
+version: 1
+description: Identify assets, threats and vulnerabilities; score inherent and residual risk; agree treatment.
+objectives: [RISK_ASSESSMENT]
+recommendedParties: [INTERNAL, EXTERNAL]
+reportTitle: "Security Risk Assessment for {auditee}"
+
+areas:
+  - key: RAC
+    number: 1
+    title: Context and Method
+    objective: The assessment has a clear scope, method and risk appetite.
+    items:
+      - key: RAC-01
+        title: Scope and context defined
+        why: Risks only make sense against business objectives and boundaries.
+        howToTest:
+          - Record business processes, locations, systems and interested parties in scope.
+        passCriteria: Scope statement approved by the risk owner.
+        tools: [workshops]
+        references: [ISO/IEC 27005:2022, NIST SP 800-30r1]
+        controls: [ISO27001-2022/6.1.2]
+        defaultSeverity: MEDIUM
+        appliesTo: *org
+        remediationHint: Write and approve a scope statement.
+      - key: RAC-02
+        title: Risk criteria and appetite approved
+        why: Without agreed scales and appetite, scores cannot be compared or acted on.
+        howToTest:
+          - Check likelihood and impact scales (AuditDeck uses 1-5) and the appetite threshold are approved by management.
+        passCriteria: Scales and appetite documented and approved.
+        tools: []
+        references: [ISO/IEC 27005:2022]
+        controls: [ISO27001-2022/6.1.2, SOC2/CC3.2]
+        defaultSeverity: MEDIUM
+        appliesTo: *org
+        remediationHint: Agree the appetite with management before scoring.
+
+  - key: RAI
+    number: 2
+    title: Identification
+    objective: Assets, threats and vulnerabilities are identified.
+    items:
+      - key: RAI-01
+        title: Critical assets identified and valued
+        why: Protection effort should follow asset value.
+        howToTest:
+          - Fill the asset register with owner and confidentiality, integrity and availability values (1-5).
+        passCriteria: All critical assets in the register with owner and CIA values.
+        tools: [asset register module]
+        references: []
+        controls: [ISO27001-2022/A.5.9]
+        defaultSeverity: MEDIUM
+        appliesTo: *org
+        remediationHint: Run asset workshops with process owners.
+      - key: RAI-02
+        title: Threats identified from a recognized catalog
+        why: Catalogs reduce blind spots.
+        howToTest:
+          - Map threats per asset using a catalog (e.g. ISO 27005 annex, ENISA threat landscape, MITRE ATT&CK).
+        passCriteria: Each critical asset has relevant threats recorded.
+        tools: [ENISA Threat Landscape, MITRE ATT&CK]
+        references: []
+        controls: [SOC2/CC3.2]
+        defaultSeverity: MEDIUM
+        appliesTo: *org
+        remediationHint: Use a threat catalog as a prompt list.
+      - key: RAI-03
+        title: Vulnerabilities and existing controls considered
+        why: Residual risk depends on what is already in place and what is known to be weak.
+        howToTest:
+          - Link findings from technical and compliance audits to the relevant risks; list existing controls.
+        passCriteria: Risks reference current audit findings and controls.
+        tools: [AuditDeck findings]
+        references: []
+        controls: [ISO27001-2022/6.1.2]
+        defaultSeverity: MEDIUM
+        appliesTo: *org
+        remediationHint: Link open findings to risks.
+
+  - key: RAE
+    number: 3
+    title: Analysis and Evaluation
+    objective: Risks are scored consistently and compared to appetite.
+    items:
+      - key: RAE-01
+        title: Inherent and residual risk scored
+        why: Shows the value of existing controls and where the gaps are.
+        howToTest:
+          - Score likelihood and impact before and after existing controls for every risk.
+        passCriteria: Every risk has inherent and residual scores with a short justification.
+        tools: [risk register module]
+        references: []
+        controls: [ISO27001-2022/6.1.2]
+        defaultSeverity: MEDIUM
+        appliesTo: *org
+        remediationHint: Calibrate scores in a group session.
+      - key: RAE-02
+        title: Risks above appetite escalated
+        why: Management must decide on risks it has not agreed to carry.
+        howToTest:
+          - Check every residual score above appetite has a treatment decision by an authorized owner.
+        passCriteria: No risk above appetite without a decision.
+        tools: []
+        references: []
+        controls: [ISO27001-2022/6.1.3]
+        defaultSeverity: HIGH
+        appliesTo: *org
+        remediationHint: Present the top risks to management.
+
+  - key: RAT
+    number: 4
+    title: Treatment and Monitoring
+    objective: Each risk has an owner, a decision and a follow-up.
+    items:
+      - key: RAT-01
+        title: Treatment decisions recorded
+        why: A risk register without decisions changes nothing.
+        howToTest:
+          - Check each risk has mitigate, transfer, avoid or accept, with owner and due date; accepted risks signed by an authorized approver.
+        passCriteria: All risks have a decision; acceptances signed.
+        tools: [risk register module]
+        references: []
+        controls: [ISO27001-2022/6.1.3, PCIDSS-4.0.1/12.3]
+        defaultSeverity: HIGH
+        appliesTo: *org
+        remediationHint: Turn mitigations into Next Steps actions.
+      - key: RAT-02
+        title: Review cycle defined
+        why: Risks change with the business and threat landscape.
+        howToTest:
+          - Check the risk register is reviewed at least yearly and after major changes or incidents.
+        passCriteria: Review cycle documented; next review scheduled.
+        tools: []
+        references: []
+        controls: [SOC2/CC3.4, NIS2/21.2.a]
+        defaultSeverity: LOW
+        appliesTo: *org
+        remediationHint: Schedule the next assessment with follow-up scheduling.

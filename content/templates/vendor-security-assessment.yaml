@@ -1,0 +1,175 @@
+# AuditDeck system template: second-party vendor (supplier) security assessment.
+# Used by a customer, partner or parent company to verify how a supplier protects their data.
+# Items are answered from supplier evidence; the supplier can respond to findings with a corrective action plan.
+# Schema: docs/SPEC.md §8.1.
+
+x-targets:
+  org: &org [ORGANIZATION]
+  any: &any [ORGANIZATION, INFRASTRUCTURE, WEBSITE, WEB_API, MOBILE_IOS, MOBILE_ANDROID, OTHER]
+
+key: vendor-security-assessment
+name: Vendor Security Assessment
+version: 1
+description: Second-party assessment of a supplier against contractual and baseline security requirements.
+objectives: [COMPLIANCE]
+recommendedParties: [SECOND_PARTY]
+reportTitle: "Vendor Security Assessment of {auditee}"
+
+areas:
+  - key: VCT
+    number: 1
+    title: Contract and Data Handling
+    objective: The supplier's obligations are clear and the data it holds is known.
+    items:
+      - key: VCT-01
+        title: Data processed by the supplier is documented
+        why: The assessment depth depends on what data the supplier holds.
+        howToTest:
+          - Confirm data categories, volumes, locations (countries) and sub-processors with the supplier.
+        passCriteria: Data map agreed with the supplier and matches the contract.
+        tools: [questionnaire]
+        references: []
+        controls: [GDPR/28, GDPR/30]
+        defaultSeverity: MEDIUM
+        appliesTo: *org
+        remediationHint: Require a data map as a contract annex.
+      - key: VCT-02
+        title: Contract includes security, breach notification and audit rights
+        why: Requirements that are not in the contract cannot be enforced.
+        howToTest:
+          - Check the contract/DPA for security measures, breach notification deadline, audit rights, sub-processor approval and data return/deletion.
+        passCriteria: All clauses present.
+        tools: [contract review]
+        references: []
+        controls: [ISO27001-2022/A.5.20, GDPR/28]
+        defaultSeverity: HIGH
+        appliesTo: *org
+        remediationHint: Amend the contract with the standard security addendum.
+      - key: VCT-03
+        title: Sub-processors disclosed and controlled
+        why: Data passed on to fourth parties carries the same risk.
+        howToTest:
+          - Obtain the sub-processor list and how the supplier assesses them.
+        passCriteria: List provided; supplier assesses its own critical suppliers.
+        tools: [questionnaire]
+        references: []
+        controls: [SOC2/CC9.2, NIS2/21.2.d]
+        defaultSeverity: MEDIUM
+        appliesTo: *org
+        remediationHint: Require notice and approval before new sub-processors.
+
+  - key: VCR
+    number: 2
+    title: Certifications and Independent Assurance
+    objective: Rely on independent evidence where it exists and is in scope.
+    items:
+      - key: VCR-01
+        title: Current certifications or attestation reports reviewed
+        why: An ISO 27001 certificate or SOC 2 report can replace many questions, if its scope covers the service.
+        howToTest:
+          - Obtain the ISO 27001 certificate and Statement of Applicability, or the SOC 2 Type 2 report, or PCI AOC.
+          - Check validity dates, scope (does it cover the service you buy?) and auditor exceptions.
+        passCriteria: Valid report or certificate whose scope covers the service; exceptions reviewed.
+        tools: [document review]
+        references: []
+        controls: [ISO27001-2022/A.5.19]
+        defaultSeverity: MEDIUM
+        appliesTo: *org
+        remediationHint: If none exists, rely on this assessment and request a pentest report.
+      - key: VCR-02
+        title: Recent independent penetration test
+        why: Shows the service was tested by someone independent.
+        howToTest:
+          - Request an executive summary of a penetration test within 12 months and status of high findings.
+        passCriteria: Test within 12 months; no open Critical/High findings past due.
+        tools: [document review]
+        references: []
+        controls: [PCIDSS-4.0.1/11.4]
+        defaultSeverity: MEDIUM
+        appliesTo: *any
+        remediationHint: Require annual independent testing in the contract.
+
+  - key: VSC
+    number: 3
+    title: Security Controls
+    objective: The supplier's baseline controls protect the customer's data.
+    items:
+      - key: VSC-01
+        title: Access to customer data is restricted and protected by MFA
+        why: Supplier staff accounts are a common route to customer data.
+        howToTest:
+          - Ask who can access customer data, how access is approved and reviewed, and whether MFA is enforced.
+        passCriteria: Least privilege, reviewed access, MFA for all access to customer data.
+        tools: [questionnaire, evidence screenshots]
+        references: []
+        controls: [ISO27001-2022/A.5.15, ISO27001-2022/A.8.5, SOC2/CC6.1]
+        defaultSeverity: HIGH
+        appliesTo: *org
+        remediationHint: Enforce MFA and quarterly access reviews.
+      - key: VSC-02
+        title: Encryption in transit and at rest
+        why: Protects data if storage or networks are compromised.
+        howToTest:
+          - Request evidence of TLS configuration and storage encryption; verify public endpoints with testssl.sh where in scope.
+        passCriteria: TLS 1.2+ in transit; encryption at rest with managed keys.
+        tools: [testssl.sh, questionnaire]
+        references: []
+        controls: [ISO27001-2022/A.8.24, SOC2/CC6.7, NIS2/21.2.h]
+        defaultSeverity: HIGH
+        appliesTo: *any
+        remediationHint: Enable encryption at rest; enforce modern TLS.
+      - key: VSC-03
+        title: Vulnerability and patch management
+        why: Unpatched supplier systems put customer data at risk.
+        howToTest:
+          - Ask for patch SLAs and evidence of recent scans and remediation.
+        passCriteria: Defined SLAs (e.g. Critical within 14 days) with evidence of compliance.
+        tools: [questionnaire]
+        references: []
+        controls: [ISO27001-2022/A.8.8, SOC2/CC7.1]
+        defaultSeverity: MEDIUM
+        appliesTo: *org
+        remediationHint: Agree patch SLAs in the contract.
+      - key: VSC-04
+        title: Logging and monitoring of access to customer data
+        why: Needed to detect misuse and support investigations.
+        howToTest:
+          - Ask what is logged, retention, and whether the customer can get logs on request.
+        passCriteria: Access to customer data logged and retained at least 12 months.
+        tools: [questionnaire]
+        references: []
+        controls: [ISO27001-2022/A.8.15, SOC2/CC7.2]
+        defaultSeverity: MEDIUM
+        appliesTo: *org
+        remediationHint: Agree log retention and access in the contract.
+
+  - key: VIR
+    number: 4
+    title: Incidents and Continuity
+    objective: The supplier tells you quickly about incidents and keeps the service running.
+    items:
+      - key: VIR-01
+        title: Breach notification within the contractual deadline
+        why: The customer has its own legal deadlines (e.g. GDPR 72 hours).
+        howToTest:
+          - Review the supplier's incident process and the notification deadline (ideally 24-48 hours).
+          - Ask about incidents in the last 24 months.
+        passCriteria: Process meets the contract deadline; past incidents disclosed and handled.
+        tools: [questionnaire]
+        references: []
+        controls: [ISO27001-2022/A.5.24, GDPR/33, NIS2/23]
+        defaultSeverity: HIGH
+        appliesTo: *org
+        remediationHint: Set a notification deadline shorter than the customer's legal deadline.
+      - key: VIR-02
+        title: Backup, recovery and exit plan
+        why: The customer must be able to recover its data if the supplier fails or the contract ends.
+        howToTest:
+          - Review RTO/RPO commitments, last recovery test, and the data export and deletion process at contract end.
+        passCriteria: Tested recovery; documented data return and certified deletion.
+        tools: [questionnaire]
+        references: []
+        controls: [ISO27001-2022/A.8.13, ISO27001-2022/A.5.30, SOC2/A1.2]
+        defaultSeverity: MEDIUM
+        appliesTo: *org
+        remediationHint: Add exit and deletion terms to the contract.
