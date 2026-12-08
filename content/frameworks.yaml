@@ -18,7 +18,7 @@ frameworks:
       - { id: "A.5.2", title: Security roles and responsibilities }
       - { id: "A.5.9", title: Inventory of information and assets }
       - { id: "A.5.15", title: Access control rules }
-      - { id: "A.5.18", title: Granting, reviewing and removing access rights }
+      - { id: "A.5.18", title: "Granting, reviewing and removing access rights" }
       - { id: "A.5.19", title: Security in supplier relationships }
       - { id: "A.5.20", title: Security requirements in supplier agreements }
       - { id: "A.5.23", title: Security of cloud services }
@@ -27,7 +27,7 @@ frameworks:
       - { id: "A.5.27", title: Learning from incidents }
       - { id: "A.5.29", title: Security during disruption }
       - { id: "A.5.30", title: ICT readiness for business continuity }
-      - { id: "A.5.31", title: Legal, regulatory and contractual requirements }
+      - { id: "A.5.31", title: "Legal, regulatory and contractual requirements" }
       - { id: "A.5.34", title: Privacy and protection of personal data }
       - { id: "A.5.35", title: Independent review of information security }
       - { id: "A.6.1", title: Personnel screening }
@@ -56,7 +56,7 @@ frameworks:
       - { id: "CC5.3", title: Policies and procedures deployed }
       - { id: "CC6.1", title: Logical access security }
       - { id: "CC6.2", title: User registration and authorization }
-      - { id: "CC6.3", title: Role-based access, review and removal }
+      - { id: "CC6.3", title: "Role-based access, review and removal" }
       - { id: "CC6.7", title: Protection of data in transmission }
       - { id: "CC7.1", title: Detection of configuration changes and vulnerabilities }
       - { id: "CC7.2", title: Monitoring for anomalies }
@@ -81,7 +81,7 @@ frameworks:
       - { id: "11.3", title: Internal and external vulnerability scans }
       - { id: "11.4", title: Penetration testing }
       - { id: "12.1", title: Information security policy }
-      - { id: "12.3", title: Risks identified, evaluated and managed }
+      - { id: "12.3", title: "Risks identified, evaluated and managed" }
       - { id: "12.6", title: Security awareness education }
       - { id: "12.8", title: Third-party service provider risk management }
       - { id: "12.10", title: Incident response }
@@ -92,13 +92,13 @@ frameworks:
     controls:
       - { id: "21.2.a", title: Risk analysis and information system security policies }
       - { id: "21.2.b", title: Incident handling }
-      - { id: "21.2.c", title: Business continuity, backup, disaster recovery and crisis management }
+      - { id: "21.2.c", title: "Business continuity, backup, disaster recovery and crisis management" }
       - { id: "21.2.d", title: Supply chain security }
-      - { id: "21.2.e", title: Security in acquisition, development and maintenance, incl. vulnerability handling }
+      - { id: "21.2.e", title: "Security in acquisition, development and maintenance, incl. vulnerability handling" }
       - { id: "21.2.f", title: Assessing the effectiveness of security measures }
       - { id: "21.2.g", title: Cyber hygiene and training }
       - { id: "21.2.h", title: Cryptography and encryption }
-      - { id: "21.2.i", title: HR security, access control and asset management }
+      - { id: "21.2.i", title: "HR security, access control and asset management" }
       - { id: "21.2.j", title: Multi-factor authentication and secured communications }
       - { id: "23", title: Incident reporting obligations }
 

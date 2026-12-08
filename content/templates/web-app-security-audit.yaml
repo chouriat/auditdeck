@@ -676,7 +676,7 @@ areas:
         title: Incident response plan exists and is exercised
         why: A plan shortens breach impact and meets legal notification deadlines.
         howToTest:
-          - Review the plan: roles, contacts, severity levels, communication, legal/regulatory notification (e.g. GDPR 72 hours).
+          - "Review the plan: roles, contacts, severity levels, communication, legal/regulatory notification (e.g. GDPR 72 hours)."
           - Check the date of the last tabletop exercise.
         passCriteria: Current plan; exercised within 12 months.
         tools: [document review]

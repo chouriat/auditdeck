@@ -1,0 +1,556 @@
+import { z } from 'zod';
+
+import {
+  AuditObjectiveSchema,
+  AuditObjectiveValues,
+  AuditOpinionSchema,
+  AuditPartySchema,
+  AuditPartyValues,
+  EventTriggerSchema,
+  FindingClassificationSchema,
+  FindingSchemeSchema,
+  FrameworkKindSchema,
+  GateKeySchema,
+  ModuleKeySchema,
+  ProfileFieldTypeSchema,
+  ReportSectionKeySchema,
+  RiskLevelSchema,
+  TargetTypeSchema,
+} from './enums.js';
+
+export const MAX_SHORT_TEXT_LENGTH = 200;
+export const MAX_SINGLE_LINE_TEXT_LENGTH = 2_000;
+export const MAX_LONG_TEXT_LENGTH = 20_000;
+export const MAX_LIST_ITEMS = 200;
+export const MAX_FRAMEWORK_CONTROLS = 5_000;
+
+const shortString = z.string().trim().min(1).max(MAX_SHORT_TEXT_LENGTH);
+const singleLineString = z.string().trim().min(1).max(MAX_SINGLE_LINE_TEXT_LENGTH);
+const longTextString = z.string().trim().min(1).max(MAX_LONG_TEXT_LENGTH);
+const boundedUrl = z.url().max(MAX_SINGLE_LINE_TEXT_LENGTH);
+const boundedEmail = z.email().max(320);
+const isoDateOrDateTime = z.union([z.iso.datetime(), z.iso.date()]);
+
+function stripTopLevelExtensionKeys(input: unknown): unknown {
+  if (typeof input !== 'object' || input === null || Array.isArray(input)) {
+    return input;
+  }
+
+  const cleaned: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(input)) {
+    if (!key.startsWith('x-')) {
+      cleaned[key] = value;
+    }
+  }
+  return cleaned;
+}
+
+// ---- Template content schema (SPEC §8.1) ----
+
+export const ControlReferenceSchema = z
+  .string()
+  .trim()
+  .max(MAX_SHORT_TEXT_LENGTH)
+  .regex(/^[^/\s]+\/[^/\s]+$/, 'Control reference must use "<frameworkKey>/<controlId>" format');
+
+export const TemplateItemSchema = z.strictObject({
+  key: shortString,
+  title: singleLineString,
+  why: longTextString,
+  howToTest: z.array(longTextString).min(1).max(MAX_LIST_ITEMS),
+  passCriteria: longTextString,
+  tools: z.array(singleLineString).max(MAX_LIST_ITEMS),
+  references: z.array(singleLineString).max(MAX_LIST_ITEMS),
+  defaultSeverity: RiskLevelSchema,
+  appliesTo: z.array(TargetTypeSchema).min(1).max(MAX_LIST_ITEMS),
+  remediationHint: longTextString,
+  controls: z.array(ControlReferenceSchema).max(MAX_LIST_ITEMS).optional(),
+  triggers: z.array(EventTriggerSchema).min(1).max(MAX_LIST_ITEMS).optional(),
+});
+export type TemplateItem = z.infer<typeof TemplateItemSchema>;
+
+export const TemplateAreaSchema = z.strictObject({
+  key: shortString,
+  number: z.number().int().min(1),
+  title: singleLineString,
+  objective: longTextString,
+  items: z.array(TemplateItemSchema).min(1).max(MAX_LIST_ITEMS),
+});
+export type TemplateArea = z.infer<typeof TemplateAreaSchema>;
+
+const TemplateContentObjectSchema = z
+  .strictObject({
+    key: z
+      .string()
+      .trim()
+      .max(MAX_SHORT_TEXT_LENGTH)
+      .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, 'Template key must be lowercase kebab-case'),
+    name: singleLineString,
+    version: z.number().int().min(1),
+    description: longTextString.optional(),
+    objectives: z.array(AuditObjectiveSchema).min(1).max(MAX_LIST_ITEMS),
+    recommendedParties: z.array(AuditPartySchema).min(1).max(MAX_LIST_ITEMS),
+    reportTitle: singleLineString.optional(),
+    areas: z.array(TemplateAreaSchema).min(1).max(MAX_LIST_ITEMS),
+  })
+  .superRefine((template, ctx) => {
+    const seenAreaKeys = new Set<string>();
+    const seenItemKeys = new Set<string>();
+
+    for (const [areaIdx, area] of template.areas.entries()) {
+      if (area.number !== areaIdx + 1) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['areas', areaIdx, 'number'],
+          message: `Area numbers must be contiguous starting at 1 (expected ${areaIdx + 1}, got ${area.number})`,
+        });
+      }
+
+      if (seenAreaKeys.has(area.key)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['areas', areaIdx, 'key'],
+          message: `Duplicate area key "${area.key}" in template "${template.key}"`,
+        });
+      }
+      seenAreaKeys.add(area.key);
+
+      for (const [itemIdx, item] of area.items.entries()) {
+        if (seenItemKeys.has(item.key)) {
+          ctx.addIssue({
+            code: 'custom',
+            path: ['areas', areaIdx, 'items', itemIdx, 'key'],
+            message: `Duplicate item key "${item.key}" in template "${template.key}"`,
+          });
+        }
+        seenItemKeys.add(item.key);
+      }
+    }
+  });
+
+export const TemplateContentSchema = z.preprocess(
+  stripTopLevelExtensionKeys,
+  TemplateContentObjectSchema,
+);
+export type TemplateContent = z.infer<typeof TemplateContentSchema>;
+
+// ---- Audit profiles config schema (SPEC §8.2) ----
+
+export const ProfileFieldDefSchema = z
+  .strictObject({
+    key: shortString,
+    label: singleLineString,
+    type: ProfileFieldTypeSchema,
+    options: z.array(shortString).min(1).max(MAX_LIST_ITEMS).optional(),
+    default: z
+      .union([
+        z.string().max(MAX_SINGLE_LINE_TEXT_LENGTH),
+        z.number(),
+        z.boolean(),
+        z.array(z.string().max(MAX_SINGLE_LINE_TEXT_LENGTH)).max(MAX_LIST_ITEMS),
+      ])
+      .optional(),
+    help: longTextString.optional(),
+  })
+  .superRefine((field, ctx) => {
+    if (field.type === 'enum' && (!field.options || field.options.length === 0)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['options'],
+        message: `Enum field "${field.key}" must declare non-empty options`,
+      });
+    }
+
+    if (field.type === 'trigger' && field.options) {
+      for (const [idx, opt] of field.options.entries()) {
+        if (!EventTriggerSchema.safeParse(opt).success) {
+          ctx.addIssue({
+            code: 'custom',
+            path: ['options', idx],
+            message: `Unknown trigger option "${opt}" on field "${field.key}"`,
+          });
+        }
+      }
+    }
+  });
+export type ProfileFieldDef = z.infer<typeof ProfileFieldDefSchema>;
+
+function checkUniqueFieldKeys(
+  fields: readonly ProfileFieldDef[],
+  ctx: z.RefinementCtx,
+  ownerLabel: string,
+): void {
+  const seen = new Set<string>();
+  for (const field of fields) {
+    if (seen.has(field.key)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['requiredFields'],
+        message: `Duplicate field key "${field.key}" in ${ownerLabel}`,
+      });
+    }
+    seen.add(field.key);
+  }
+}
+
+export const PartyProfileDefSchema = z
+  .strictObject({
+    key: AuditPartySchema,
+    label: singleLineString,
+    description: longTextString,
+    auditeeIsSelf: z.boolean(),
+    requiredFields: z.array(ProfileFieldDefSchema).max(MAX_LIST_ITEMS),
+    optionalFields: z.array(ProfileFieldDefSchema).max(MAX_LIST_ITEMS).optional(),
+    findingScheme: FindingSchemeSchema,
+    modules: z.array(ModuleKeySchema).max(MAX_LIST_ITEMS).optional(),
+    reportAudience: singleLineString,
+    reportSections: z.array(ReportSectionKeySchema).max(MAX_LIST_ITEMS),
+    publishGates: z.array(GateKeySchema).max(MAX_LIST_ITEMS),
+  })
+  .superRefine((party, ctx) => {
+    checkUniqueFieldKeys(
+      [...party.requiredFields, ...(party.optionalFields ?? [])],
+      ctx,
+      `party "${party.key}"`,
+    );
+  });
+export type PartyProfileDef = z.infer<typeof PartyProfileDefSchema>;
+
+export const ObjectiveProfileDefSchema = z
+  .strictObject({
+    key: AuditObjectiveSchema,
+    label: singleLineString,
+    question: singleLineString,
+    modules: z.array(ModuleKeySchema).max(MAX_LIST_ITEMS),
+    suggestedTemplates: z.array(shortString).min(1).max(MAX_LIST_ITEMS),
+    requiredFields: z.array(ProfileFieldDefSchema).max(MAX_LIST_ITEMS).optional(),
+    optionalFields: z.array(ProfileFieldDefSchema).max(MAX_LIST_ITEMS).optional(),
+    reportTitle: singleLineString,
+    reportSections: z.array(ReportSectionKeySchema).max(MAX_LIST_ITEMS),
+    publishGates: z.array(GateKeySchema).max(MAX_LIST_ITEMS),
+  })
+  .superRefine((objective, ctx) => {
+    checkUniqueFieldKeys(
+      [...(objective.requiredFields ?? []), ...(objective.optionalFields ?? [])],
+      ctx,
+      `objective "${objective.key}"`,
+    );
+  });
+export type ObjectiveProfileDef = z.infer<typeof ObjectiveProfileDefSchema>;
+
+export const FindingClassificationDefSchema = z.strictObject({
+  key: FindingClassificationSchema,
+  label: singleLineString,
+  help: longTextString,
+});
+export type FindingClassificationDef = z.infer<typeof FindingClassificationDefSchema>;
+
+export const FindingSchemeDefSchema = z.strictObject({
+  description: longTextString,
+  classifications: z.array(FindingClassificationDefSchema).min(1).max(MAX_LIST_ITEMS).optional(),
+  opinions: z.array(AuditOpinionSchema).min(1).max(MAX_LIST_ITEMS).optional(),
+});
+export type FindingSchemeDef = z.infer<typeof FindingSchemeDefSchema>;
+
+export const ProfileRecommendationSchema = z.strictObject({
+  when: z
+    .strictObject({
+      party: AuditPartySchema.optional(),
+      objective: AuditObjectiveSchema.optional(),
+      trigger: EventTriggerSchema.optional(),
+    })
+    .refine(
+      (when) =>
+        when.party !== undefined || when.objective !== undefined || when.trigger !== undefined,
+      {
+        message:
+          'Recommendation condition must define at least one of party, objective, or trigger',
+      },
+    ),
+  suggestObjectives: z.array(AuditObjectiveSchema).min(1).max(MAX_LIST_ITEMS).optional(),
+  suggestTemplates: z.array(shortString).min(1).max(MAX_LIST_ITEMS).optional(),
+  note: longTextString.optional(),
+});
+export type ProfileRecommendation = z.infer<typeof ProfileRecommendationSchema>;
+
+export const AuditProfilesConfigSchema = z
+  .strictObject({
+    version: z.number().int().min(1),
+    parties: z.array(PartyProfileDefSchema).min(1).max(MAX_LIST_ITEMS),
+    objectives: z.array(ObjectiveProfileDefSchema).min(1).max(MAX_LIST_ITEMS),
+    findingSchemes: z.partialRecord(FindingSchemeSchema, FindingSchemeDefSchema),
+    recommendations: z.array(ProfileRecommendationSchema).max(MAX_LIST_ITEMS),
+  })
+  .superRefine((config, ctx) => {
+    const seenParties = new Set<string>();
+    for (const [idx, party] of config.parties.entries()) {
+      if (seenParties.has(party.key)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['parties', idx, 'key'],
+          message: `Duplicate party "${party.key}" in audit profiles config`,
+        });
+      }
+      seenParties.add(party.key);
+
+      if (!config.findingSchemes[party.findingScheme]) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['parties', idx, 'findingScheme'],
+          message: `Party "${party.key}" references undefined findingScheme "${party.findingScheme}"`,
+        });
+      }
+    }
+
+    for (const expectedParty of AuditPartyValues) {
+      if (!seenParties.has(expectedParty)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['parties'],
+          message: `Missing required party definition "${expectedParty}"`,
+        });
+      }
+    }
+
+    const seenObjectives = new Set<string>();
+    for (const [idx, objective] of config.objectives.entries()) {
+      if (seenObjectives.has(objective.key)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['objectives', idx, 'key'],
+          message: `Duplicate objective "${objective.key}" in audit profiles config`,
+        });
+      }
+      seenObjectives.add(objective.key);
+    }
+
+    for (const expectedObjective of AuditObjectiveValues) {
+      if (!seenObjectives.has(expectedObjective)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['objectives'],
+          message: `Missing required objective definition "${expectedObjective}"`,
+        });
+      }
+    }
+  });
+export type AuditProfilesConfig = z.infer<typeof AuditProfilesConfigSchema>;
+
+// ---- Framework catalog schema (SPEC FR-97) ----
+
+export const FrameworkControlDefSchema = z.strictObject({
+  id: z
+    .string()
+    .trim()
+    .min(1)
+    .max(MAX_SHORT_TEXT_LENGTH)
+    .regex(/^[^/\s]+$/, 'Control ID must not contain "/" or whitespace'),
+  title: singleLineString,
+});
+export type FrameworkControlDef = z.infer<typeof FrameworkControlDefSchema>;
+
+export const FrameworkDefSchema = z
+  .strictObject({
+    key: z
+      .string()
+      .trim()
+      .min(1)
+      .max(MAX_SHORT_TEXT_LENGTH)
+      .regex(/^[^/\s]+$/, 'Framework key must not contain "/" or whitespace'),
+    name: singleLineString,
+    kind: FrameworkKindSchema,
+    version: z.number().int().min(1).optional(),
+    controls: z.array(FrameworkControlDefSchema).min(1).max(MAX_FRAMEWORK_CONTROLS),
+  })
+  .superRefine((framework, ctx) => {
+    const seenControls = new Set<string>();
+    for (const [idx, control] of framework.controls.entries()) {
+      if (seenControls.has(control.id)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['controls', idx, 'id'],
+          message: `Duplicate control ID "${control.id}" in framework "${framework.key}"`,
+        });
+      }
+      seenControls.add(control.id);
+    }
+  });
+export type FrameworkDef = z.infer<typeof FrameworkDefSchema>;
+
+export const FrameworkCatalogSchema = z
+  .strictObject({
+    version: z.number().int().min(1),
+    frameworks: z.array(FrameworkDefSchema).min(1).max(MAX_LIST_ITEMS),
+  })
+  .superRefine((catalog, ctx) => {
+    const seenFrameworks = new Set<string>();
+    for (const [idx, framework] of catalog.frameworks.entries()) {
+      if (seenFrameworks.has(framework.key)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['frameworks', idx, 'key'],
+          message: `Duplicate framework key "${framework.key}" in catalog`,
+        });
+      }
+      seenFrameworks.add(framework.key);
+    }
+  });
+export type FrameworkCatalog = z.infer<typeof FrameworkCatalogSchema>;
+
+// ---- Domain input and settings schemas (SPEC §4 & §8) ----
+
+export const ContactPersonSchema = z.strictObject({
+  name: shortString,
+  email: boundedEmail.optional(),
+  role: shortString.optional(),
+});
+export type ContactPerson = z.infer<typeof ContactPersonSchema>;
+
+export const AuditeeInputSchema = z.strictObject({
+  name: shortString,
+  isSelf: z.boolean().default(false),
+  contacts: z.array(ContactPersonSchema).max(MAX_LIST_ITEMS).optional(),
+});
+export const AuditeeInput = AuditeeInputSchema;
+export type AuditeeInput = z.infer<typeof AuditeeInputSchema>;
+
+export const TargetIdentifiersSchema = z.strictObject({
+  urls: z.array(boundedUrl).max(MAX_LIST_ITEMS).default([]),
+  domains: z.array(singleLineString).max(MAX_LIST_ITEMS).default([]),
+  bundleIds: z.array(singleLineString).max(MAX_LIST_ITEMS).default([]),
+  apiBaseUrls: z.array(boundedUrl).max(MAX_LIST_ITEMS).default([]),
+  ipRanges: z.array(singleLineString).max(MAX_LIST_ITEMS).default([]),
+  cloudAccounts: z.array(singleLineString).max(MAX_LIST_ITEMS).default([]),
+});
+export type TargetIdentifiers = z.infer<typeof TargetIdentifiersSchema>;
+
+export const TargetTechStackSchema = z.strictObject({
+  notes: longTextString.optional(),
+  technologies: z.array(singleLineString).max(MAX_LIST_ITEMS).default([]),
+});
+export type TargetTechStack = z.infer<typeof TargetTechStackSchema>;
+
+export const TargetInputSchema = z.strictObject({
+  auditeeId: shortString,
+  name: shortString,
+  type: TargetTypeSchema,
+  identifiers: TargetIdentifiersSchema.default({
+    urls: [],
+    domains: [],
+    bundleIds: [],
+    apiBaseUrls: [],
+    ipRanges: [],
+    cloudAccounts: [],
+  }),
+  environment: z.string().trim().min(1).max(100),
+  techStack: TargetTechStackSchema.optional(),
+  ownerContact: ContactPersonSchema.optional(),
+});
+export const TargetInput = TargetInputSchema;
+export type TargetInput = z.infer<typeof TargetInputSchema>;
+
+export const ScopeInputSchema = z
+  .strictObject({
+    inScope: z.array(singleLineString).min(1).max(MAX_LIST_ITEMS),
+    outOfScope: z.array(singleLineString).max(MAX_LIST_ITEMS).default([]),
+    windowStart: isoDateOrDateTime.optional(),
+    windowEnd: isoDateOrDateTime.optional(),
+  })
+  .superRefine((scope, ctx) => {
+    if (scope.windowStart && scope.windowEnd) {
+      if (Date.parse(scope.windowEnd) < Date.parse(scope.windowStart)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['windowEnd'],
+          message: 'windowEnd must not be earlier than windowStart',
+        });
+      }
+    }
+  });
+export const ScopeInput = ScopeInputSchema;
+export type ScopeInput = z.infer<typeof ScopeInputSchema>;
+
+export const AuthorizationInputSchema = z.strictObject({
+  name: shortString,
+  role: shortString,
+  date: isoDateOrDateTime,
+  documentEvidenceId: shortString.optional(),
+});
+export const AuthorizationInput = AuthorizationInputSchema;
+export type AuthorizationInput = z.infer<typeof AuthorizationInputSchema>;
+
+export const Cvss4VectorRegex = /^CVSS:4\.0\/[A-Za-z0-9:/._-]+$/;
+
+export const FindingInputSchema = z.strictObject({
+  title: z.string().trim().min(1).max(300),
+  description: longTextString,
+  affectedAsset: singleLineString.optional(),
+  areaKey: shortString,
+  linkedItemIds: z.array(shortString).max(MAX_LIST_ITEMS).default([]),
+  likelihood: z.number().int().min(1).max(5),
+  impact: z.number().int().min(1).max(5),
+  cvssVector: z
+    .string()
+    .trim()
+    .max(MAX_SHORT_TEXT_LENGTH)
+    .regex(Cvss4VectorRegex, 'cvssVector must be a valid CVSS:4.0/... vector')
+    .optional(),
+  cvssScore: z.number().min(0).max(10).optional(),
+  classification: FindingClassificationSchema.optional(),
+  sharedWithAuditee: z.boolean().default(false),
+  stepsToReproduce: longTextString.optional(),
+  remediation: longTextString.optional(),
+  references: z.array(singleLineString).max(MAX_LIST_ITEMS).default([]),
+  internalOnly: z.boolean().default(false),
+});
+export const FindingInput = FindingInputSchema;
+export type FindingInput = z.infer<typeof FindingInputSchema>;
+
+export const ExternalOwnerSchema = z.strictObject({
+  name: shortString,
+  email: boundedEmail.optional(),
+});
+export type ExternalOwner = z.infer<typeof ExternalOwnerSchema>;
+
+export const ActionInputSchema = z
+  .strictObject({
+    title: z.string().trim().min(1).max(300),
+    description: longTextString.optional(),
+    linkedFindingIds: z.array(shortString).max(MAX_LIST_ITEMS).default([]),
+    ownerUserId: shortString.optional(),
+    ownerExternal: ExternalOwnerSchema.optional(),
+    dueDate: isoDateOrDateTime,
+    resources: longTextString.optional(),
+  })
+  .refine((action) => !(action.ownerUserId !== undefined && action.ownerExternal !== undefined), {
+    path: ['ownerExternal'],
+    message: 'Specify at most one of ownerUserId or ownerExternal',
+  });
+export const ActionInput = ActionInputSchema;
+export type ActionInput = z.infer<typeof ActionInputSchema>;
+
+export const SlaDaysSchema = z.strictObject({
+  CRITICAL: z.number().int().min(1).default(7),
+  HIGH: z.number().int().min(1).default(30),
+  MEDIUM: z.number().int().min(1).default(90),
+  LOW: z.number().int().min(1).default(180),
+});
+export type SlaDays = z.infer<typeof SlaDaysSchema>;
+
+export const DEFAULT_SLA_DAYS: Readonly<SlaDays> = Object.freeze({
+  CRITICAL: 7,
+  HIGH: 30,
+  MEDIUM: 90,
+  LOW: 180,
+});
+
+export const OrgSettingsSchema = z.strictObject({
+  slaDays: SlaDaysSchema.default(DEFAULT_SLA_DAYS),
+  reauditMonths: z.number().int().min(1).max(60).default(12),
+  evidenceRetentionDays: z.number().int().min(1).nullable().default(null),
+  requireMfaForAllMembers: z.boolean().default(false),
+  aiAssistEnabled: z.boolean().default(false),
+  allowIndividualSeMetrics: z.boolean().default(false),
+});
+export const OrgSettings = OrgSettingsSchema;
+export type OrgSettings = z.infer<typeof OrgSettingsSchema>;
