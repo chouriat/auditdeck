@@ -1,0 +1,11 @@
+node_modules/
+dist/
+.next/
+out/
+.turbo/
+coverage/
+pnpm-lock.yaml
+content/checklist-library.yaml
+docs/HANDOFF.md
+docs/PLAN.md
+docs/SPEC.md
