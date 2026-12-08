@@ -5,6 +5,7 @@ out/
 .turbo/
 coverage/
 pnpm-lock.yaml
+apps/web/AGENTS.md
 content/checklist-library.yaml
 docs/HANDOFF.md
 docs/PLAN.md

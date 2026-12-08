@@ -21,5 +21,5 @@ pnpm dev
 Local endpoints:
 
 - **Web app:** http://localhost:3000
-- **MinIO console:** http://localhost:9001
+- **S3 console (Silo):** http://localhost:9001
 - **Mailpit inbox:** http://localhost:8025

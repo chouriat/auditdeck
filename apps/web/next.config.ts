@@ -17,9 +17,6 @@ const nextConfig: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
   agentRules: false,
-  experimental: {
-    agentUpgrade: false,
-  },
   transpilePackages: [
     '@auditdeck/core',
     '@auditdeck/db',
