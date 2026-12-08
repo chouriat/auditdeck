@@ -139,11 +139,11 @@ describe('apps/web/src/env.ts and .env.example', () => {
       NODE_ENV: 'production',
       APP_URL: 'https://audit.example.com',
       BETTER_AUTH_URL: 'https://audit.example.com',
-      BETTER_AUTH_SECRET: 'prod-verified-strong-secret-key-at-least-32-chars',
-      DATABASE_URL: 'postgresql://prod_user:prod_strong_pwd@db.internal:5432/auditdeck',
+      BETTER_AUTH_SECRET: 's'.repeat(48),
+      DATABASE_URL: 'postgresql://prod_user:prod_pwd@db.internal:5432/auditdeck',
       S3_ENDPOINT: 'https://s3.eu-west-1.amazonaws.com',
-      S3_ACCESS_KEY_ID: 'AKIAEXAMPLEPRODKEY',
-      S3_SECRET_ACCESS_KEY: 'prod-s3-secret-access-key-value',
+      S3_ACCESS_KEY_ID: 'AKIAEXAMPLE',
+      S3_SECRET_ACCESS_KEY: 'p'.repeat(24),
       S3_FORCE_PATH_STYLE: 'false',
     });
 
@@ -163,5 +163,18 @@ describe('apps/web/src/env.ts and .env.example', () => {
 
     expect(commands.length).toBeGreaterThan(0);
     expect(commands.length).toBeLessThanOrEqual(6);
+  });
+
+  it('passes every envSchema variable through Turborepo strict mode for dev and test:e2e', () => {
+    const turboConfig = JSON.parse(readFileSync(path.join(repoRoot, 'turbo.json'), 'utf8')) as {
+      tasks?: Record<string, { passThroughEnv?: string[] }>;
+    };
+    const devPassThrough = turboConfig.tasks?.['dev']?.passThroughEnv ?? [];
+    const e2ePassThrough = turboConfig.tasks?.['test:e2e']?.passThroughEnv ?? [];
+
+    for (const key of envKeys) {
+      expect(devPassThrough, `turbo.json dev.passThroughEnv missing ${key}`).toContain(key);
+      expect(e2ePassThrough, `turbo.json test:e2e.passThroughEnv missing ${key}`).toContain(key);
+    }
   });
 });
