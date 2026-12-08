@@ -5,7 +5,7 @@ See docs/PLAN.md for tasks. Mark each task done here when its PR merges.
 ## Milestone 0 — Foundation
 
 - [x] 0.1 Monorepo scaffold
-- [ ] 0.2 Local infrastructure
+- [x] 0.2 Local infrastructure
 - [ ] 0.3 CI pipeline
 
 ## Milestone 1 — Domain core (`packages/core`)

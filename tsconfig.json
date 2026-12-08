@@ -4,6 +4,11 @@
     "noEmit": true,
     "types": ["node"]
   },
-  "include": ["vitest.config.ts", "tests/**/*.ts", "packages/*/tests/**/*.ts"],
+  "include": [
+    "vitest.config.ts",
+    "vitest.integration.config.ts",
+    "tests/**/*.ts",
+    "packages/*/tests/**/*.ts"
+  ],
   "exclude": ["node_modules", "dist", ".next"]
 }
