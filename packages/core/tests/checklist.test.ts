@@ -339,3 +339,21 @@ describe('Task 1.3: progress and custom items (FR-32, FR-35)', () => {
     expect(progress(almostDone).overall).toEqual({ completed: 199, total: 200, percent: 99 });
   });
 });
+
+describe('progress() with hostile area/template keys', () => {
+  it('keeps "__proto__" as an ordinary key instead of replacing the record prototype', () => {
+    const result = progress([
+      { templateKey: '__proto__', areaKey: '__proto__', result: 'PASS' },
+      { areaKey: 'AC', result: 'NOT_STARTED' },
+    ]);
+
+    expect(Object.keys(result.byArea).sort()).toEqual(['AC', '__proto__']);
+    expect(Object.getPrototypeOf(result.byArea)).toBe(Object.prototype);
+    expect(Object.keys(result.byTemplate)).toEqual(['__proto__']);
+    expect(Object.getOwnPropertyDescriptor(result.byArea, '__proto__')?.value).toEqual({
+      completed: 1,
+      total: 1,
+      percent: 100,
+    });
+  });
+});
