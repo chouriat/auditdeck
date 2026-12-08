@@ -15,6 +15,7 @@ interface WorkflowStep {
 
 interface WorkflowJob {
   if?: string;
+  'timeout-minutes'?: number;
   permissions?: Record<string, string>;
   services?: Record<
     string,
@@ -103,5 +104,23 @@ describe('.github/workflows/ci.yml pipeline (Task 0.3)', () => {
     const gitleaksRun = gitleaksSteps.map((s) => s.run ?? '').join('\n');
     expect(gitleaksRun).toContain('sha256sum -c');
     expect(gitleaksRun).toContain('gitleaks git --verbose --redact');
+  });
+
+  it('does not persist the GITHUB_TOKEN after checkout and bounds every job with a timeout', () => {
+    const jobs = Object.entries(workflow.jobs ?? {});
+    expect(jobs.length).toBeGreaterThan(0);
+
+    for (const [jobName, job] of jobs) {
+      expect(job['timeout-minutes'], `${jobName} must set timeout-minutes`).toBeGreaterThan(0);
+
+      for (const step of job.steps ?? []) {
+        if (step.uses?.startsWith('actions/checkout@')) {
+          expect(
+            step.with?.['persist-credentials'],
+            `${jobName} checkout must set persist-credentials: false`,
+          ).toBe(false);
+        }
+      }
+    }
   });
 });
