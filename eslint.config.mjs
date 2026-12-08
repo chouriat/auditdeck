@@ -2,7 +2,7 @@ import { builtinModules } from 'node:module';
 
 import js from '@eslint/js';
 import eslintConfigPrettier from 'eslint-config-prettier';
-import { importX } from 'eslint-plugin-import-x';
+import { createNodeResolver, importX } from 'eslint-plugin-import-x';
 import tseslint from 'typescript-eslint';
 
 const nodeBuiltins = Array.from(new Set(builtinModules.map((mod) => mod.replace(/^node:/, ''))));
@@ -67,6 +67,20 @@ export default tseslint.config(
     plugins: {
       'import-x': importX,
     },
+    settings: {
+      // Resolve TypeScript sources behind NodeNext `.js` specifiers so import-x rules
+      // (notably no-relative-packages) can see which workspace package a path lands in.
+      'import-x/resolver-next': [
+        createNodeResolver({
+          extensions: ['.ts', '.tsx', '.mts', '.cts', '.js', '.jsx', '.mjs', '.cjs', '.json'],
+          extensionAlias: {
+            '.js': ['.ts', '.tsx', '.js'],
+            '.mjs': ['.mts', '.mjs'],
+            '.cjs': ['.cts', '.cjs'],
+          },
+        }),
+      ],
+    },
     rules: {
       '@typescript-eslint/consistent-type-imports': [
         'error',
@@ -78,6 +92,7 @@ export default tseslint.config(
         { argsIgnorePattern: '^_', varsIgnorePattern: '^_' },
       ],
       'import-x/no-duplicates': 'error',
+      'import-x/no-relative-packages': 'error',
       'import-x/order': [
         'error',
         {
@@ -192,7 +207,11 @@ export default tseslint.config(
     },
   },
   {
-    files: ['apps/web/src/app/**/*.{ts,tsx}', 'apps/web/src/components/**/*.{ts,tsx}'],
+    // Only the server layer (services, handler wrapper) may touch org-scoped repositories.
+    // Everything else in apps/web (pages, route files, components, hooks, lib) goes through
+    // apps/web/src/server services or @auditdeck/api-client.
+    files: ['apps/web/**/*.{ts,tsx}'],
+    ignores: ['apps/web/src/server/**'],
     rules: {
       'no-restricted-imports': [
         'error',
@@ -202,7 +221,7 @@ export default tseslint.config(
             {
               group: ['@auditdeck/db', '@auditdeck/db/**', '**/packages/db/**'],
               message:
-                'UI components and route handlers must call services in apps/web/src/server or @auditdeck/api-client, never @auditdeck/db directly (SPEC §7.2).',
+                'Only apps/web/src/server may import @auditdeck/db; UI, route files and other modules must call services in apps/web/src/server or @auditdeck/api-client (SPEC §7.2).',
             },
           ],
         },
