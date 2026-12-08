@@ -439,24 +439,24 @@ export function progress(items: readonly ProgressItemInput[]): ChecklistProgress
     }
   }
 
-  const byTemplate: Record<string, ProgressSummary> = {};
-  for (const [tplKey, counter] of templateCounters.entries()) {
-    byTemplate[tplKey] = toProgressSummary(counter);
-  }
+  // Object.fromEntries defines own properties, so user-supplied keys such as "__proto__"
+  // (custom item areaKey) become ordinary entries instead of replacing the record's prototype.
+  const summarize = (counters: Map<string, MutableCounter>): Record<string, ProgressSummary> =>
+    Object.fromEntries(
+      [...counters.entries()].map(([key, counter]) => [key, toProgressSummary(counter)]),
+    );
 
-  const byArea: Record<string, ProgressSummary> = {};
-  for (const [areaKey, counter] of areaCounters.entries()) {
-    byArea[areaKey] = toProgressSummary(counter);
-  }
-
-  const byTemplateArea: Record<string, Readonly<Record<string, ProgressSummary>>> = {};
-  for (const [tplKey, nestedAreas] of templateAreaCounters.entries()) {
-    const areaRecord: Record<string, ProgressSummary> = {};
-    for (const [areaKey, counter] of nestedAreas.entries()) {
-      areaRecord[areaKey] = toProgressSummary(counter);
-    }
-    byTemplateArea[tplKey] = Object.freeze(areaRecord);
-  }
+  const byTemplate = summarize(templateCounters);
+  const byArea = summarize(areaCounters);
+  const byTemplateArea: Record<
+    string,
+    Readonly<Record<string, ProgressSummary>>
+  > = Object.fromEntries(
+    [...templateAreaCounters.entries()].map(([tplKey, nestedAreas]) => [
+      tplKey,
+      Object.freeze(summarize(nestedAreas)),
+    ]),
+  );
 
   return Object.freeze({
     overall: toProgressSummary(overallCounter),
