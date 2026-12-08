@@ -1,0 +1,745 @@
+# AuditDeck system template: seed content for the checklist library.
+# Schema: see 01-SPEC.md §8.1 (TemplateContent). Validate with Zod before seeding.
+# Copy to content/checklist-library.yaml in the repo.
+# References: ASVS = OWASP ASVS 5.0, WSTG = OWASP Web Security Testing Guide, MASVS = OWASP MASVS v2.
+# Auditors must only test systems they are authorized to test (see area IG-01).
+
+x-targets:
+  all: &all [WEBSITE, WEB_API, MOBILE_IOS, MOBILE_ANDROID, OTHER]
+  web: &web [WEBSITE, WEB_API]
+  site: &site [WEBSITE]
+  mobile: &mobile [MOBILE_IOS, MOBILE_ANDROID]
+  webmob: &webmob [WEBSITE, WEB_API, MOBILE_IOS, MOBILE_ANDROID]
+
+key: web-app-security-audit
+name: Web & App Security Audit
+version: 1
+
+areas:
+  # ---------------------------------------------------------------- 1
+  - key: IG
+    number: 1
+    title: Information Gathering
+    objective: Know exactly what is being audited, how it is built and where it runs.
+    items:
+      - key: IG-01
+        title: Scope and written authorization are recorded
+        why: Testing without permission is illegal in most jurisdictions and out-of-scope testing can harm third parties.
+        howToTest:
+          - Confirm a signed authorization naming the authorizer, targets, dates and permitted techniques.
+          - List in-scope and out-of-scope hosts, apps and environments.
+        passCriteria: Authorization document uploaded; scope lists and testing window filled in.
+        tools: []
+        references: [WSTG-INFO-00]
+        defaultSeverity: CRITICAL
+        appliesTo: *all
+        remediationHint: Obtain signed authorization before any testing.
+      - key: IG-02
+        title: Domain, DNS and hosting details collected
+        why: Ownership, registrar, DNS and hosting provider determine attack surface and who must fix what.
+        howToTest:
+          - Run WHOIS/RDAP on each domain; note registrar, expiry, registrar lock.
+          - Enumerate DNS records (A, AAAA, CNAME, MX, TXT, CAA, NS).
+          - Identify hosting/CDN/WAF provider from IPs and headers.
+        passCriteria: Inventory recorded; domain auto-renew and registrar lock enabled; CAA record present.
+        tools: [whois, dig, dnsx, securitytrails]
+        references: [WSTG-INFO-02, WSTG-INFO-04]
+        defaultSeverity: LOW
+        appliesTo: *web
+        remediationHint: Enable registrar lock and auto-renew; add CAA records restricting certificate issuers.
+      - key: IG-03
+        title: Subdomains enumerated and checked for takeover
+        why: Forgotten subdomains pointing at deprovisioned services can be taken over to serve malicious content.
+        howToTest:
+          - Enumerate subdomains from certificate transparency logs and passive DNS.
+          - Check dangling CNAMEs to cloud services (S3, Azure, Heroku, GitHub Pages).
+        passCriteria: All subdomains accounted for; no dangling records.
+        tools: [subfinder, crt.sh, amass, nuclei takeover templates]
+        references: [WSTG-CONF-10]
+        defaultSeverity: HIGH
+        appliesTo: *web
+        remediationHint: Remove DNS records for decommissioned services.
+      - key: IG-04
+        title: Technology stack fingerprinted
+        why: Knowing CMS, frameworks, libraries and versions drives which known vulnerabilities apply.
+        howToTest:
+          - Identify server, framework, CMS, JS libraries and versions from headers, HTML, and scripts.
+          - For mobile, decompile/inspect the package for SDKs and frameworks.
+        passCriteria: Stack documented on the target record with versions.
+        tools: [Wappalyzer, WhatWeb, httpx, MobSF]
+        references: [WSTG-INFO-02, WSTG-INFO-08]
+        defaultSeverity: LOW
+        appliesTo: *all
+        remediationHint: Reduce version disclosure (see EH-04).
+      - key: IG-05
+        title: Architecture, entry points and data flows mapped
+        why: You cannot test what you have not mapped; APIs, admin panels and file uploads are high-value entry points.
+        howToTest:
+          - Crawl the application and review sitemap.xml, robots.txt, JS bundles and API specs.
+          - List roles, sensitive functions (payments, admin, uploads, exports) and third-party integrations.
+          - Draw a simple data-flow diagram including where personal data is stored.
+        passCriteria: Entry-point list and data-flow diagram attached as evidence.
+        tools: [OWASP ZAP spider, Burp Suite, Postman, katana]
+        references: [WSTG-INFO-06, WSTG-INFO-07, WSTG-INFO-10]
+        defaultSeverity: MEDIUM
+        appliesTo: *all
+        remediationHint: Maintain an up-to-date architecture and data inventory.
+      - key: IG-06
+        title: security.txt and disclosure policy present
+        why: Researchers need a clear channel to report vulnerabilities.
+        howToTest:
+          - Request /.well-known/security.txt and check Contact and Expires fields.
+        passCriteria: Valid, unexpired security.txt with a monitored contact.
+        tools: [curl]
+        references: [RFC 9116]
+        defaultSeverity: LOW
+        appliesTo: *web
+        remediationHint: Publish security.txt per RFC 9116.
+
+  # ---------------------------------------------------------------- 2
+  - key: VS
+    number: 2
+    title: Vulnerability Scanning
+    objective: Find known weaknesses with tools, then confirm and prioritize them by hand.
+    items:
+      - key: VS-01
+        title: Authenticated and unauthenticated DAST scans run
+        why: Automated scanners quickly find common misconfigurations and injection points.
+        howToTest:
+          - Run a baseline and a full active scan within the agreed window, logged out and logged in per role.
+          - Export results and attach them.
+        passCriteria: Scan reports attached for each role; scan coverage noted.
+        tools: [OWASP ZAP, Burp Suite Pro, nuclei, Nikto]
+        references: [WSTG-INFO-00]
+        defaultSeverity: MEDIUM
+        appliesTo: *web
+        remediationHint: Integrate a baseline DAST scan into CI/CD.
+      - key: VS-02
+        title: Infrastructure and port scan performed
+        why: Exposed admin ports, databases and outdated services are frequent breach paths.
+        howToTest:
+          - Scan in-scope IPs for open TCP/UDP ports and service versions.
+          - Flag databases, admin panels, SSH/RDP exposed to the internet.
+        passCriteria: Only intended services are reachable publicly.
+        tools: [nmap, masscan, Shodan]
+        references: [WSTG-CONF-01]
+        defaultSeverity: HIGH
+        appliesTo: *web
+        remediationHint: Restrict management ports to VPN/allowlists; close unused ports.
+      - key: VS-03
+        title: Mobile app static and dynamic analysis performed
+        why: Mobile binaries often embed secrets, insecure configs and debug flags.
+        howToTest:
+          - Run static analysis on the IPA/APK; run dynamic analysis on a test device.
+        passCriteria: Reports attached; no high-severity issues unreviewed.
+        tools: [MobSF, Frida, objection, jadx]
+        references: [MASVS-CODE-4, MASTG]
+        defaultSeverity: MEDIUM
+        appliesTo: *mobile
+        remediationHint: Add mobile SAST to the release pipeline.
+      - key: VS-04
+        title: Findings triaged and prioritized by severity
+        why: Unprioritized scanner output wastes remediation effort.
+        howToTest:
+          - De-duplicate results; assign likelihood and impact to each finding.
+        passCriteria: Every scanner result is a finding, a false positive, or an accepted informational item.
+        tools: []
+        references: [CVSS 4.0]
+        defaultSeverity: MEDIUM
+        appliesTo: *all
+        remediationHint: Use the risk matrix to order remediation.
+      - key: VS-05
+        title: High and critical findings manually verified
+        why: False positives erode trust in the report; unverified criticals cannot be acted on confidently.
+        howToTest:
+          - Reproduce each High/Critical finding by hand; record steps and evidence.
+        passCriteria: All High/Critical findings flagged as manually verified with evidence.
+        tools: [Burp Suite, curl]
+        references: []
+        defaultSeverity: HIGH
+        appliesTo: *all
+        remediationHint: Mark unreproducible results as false positives with reasoning.
+
+  # ---------------------------------------------------------------- 3
+  - key: AC
+    number: 3
+    title: Access Control and Authentication
+    objective: Only the right people get in, and they can only do what their role allows.
+    items:
+      - key: AC-01
+        title: No default or weak credentials
+        why: Default admin passwords and weak policies are among the most exploited weaknesses.
+        howToTest:
+          - Try vendor default credentials on admin panels, CMS and devices (in scope only).
+          - Check password policy (min 8, ideally 12+ characters, breached-password check, no forced complex composition rules).
+        passCriteria: No defaults work; policy follows ASVS/NIST 800-63B.
+        tools: [Burp Intruder (low rate), vendor docs]
+        references: [ASVS 5.0 V6, WSTG-ATHN-02, WSTG-ATHN-07]
+        defaultSeverity: CRITICAL
+        appliesTo: *all
+        remediationHint: Change defaults at deployment; enforce length and breached-password checks.
+      - key: AC-02
+        title: Brute-force and credential-stuffing protection
+        why: Without throttling, attackers can guess passwords at scale.
+        howToTest:
+          - Send repeated failed logins; observe lockout, throttling or CAPTCHA.
+          - Check the same limits apply to API and mobile login endpoints.
+        passCriteria: Throttling after a small number of failures on every login endpoint; no user enumeration via responses or timing.
+        tools: [Burp Intruder, ffuf]
+        references: [ASVS 5.0 V6, WSTG-ATHN-03, WSTG-IDNT-04]
+        defaultSeverity: HIGH
+        appliesTo: *webmob
+        remediationHint: Rate-limit per account and per IP; return generic login errors.
+      - key: AC-03
+        title: Role and permission enforcement (vertical access control)
+        why: Users reaching admin functions is a critical breach.
+        howToTest:
+          - As a low-privilege user, call admin URLs and API endpoints directly.
+          - Check hidden UI elements are also enforced server-side.
+        passCriteria: Every privileged action is denied server-side for unprivileged roles.
+        tools: [Burp Autorize, ZAP Access Control]
+        references: [ASVS 5.0 V8, WSTG-ATHZ-02, OWASP Top 10 A01]
+        defaultSeverity: CRITICAL
+        appliesTo: *webmob
+        remediationHint: Centralize authorization checks; deny by default.
+      - key: AC-04
+        title: Object-level access control (IDOR / BOLA)
+        why: Changing an ID in a request to read another user's data is a top API vulnerability.
+        howToTest:
+          - With two accounts, swap object IDs in URLs, bodies and GraphQL queries.
+        passCriteria: Access to other users' objects is refused (404/403) everywhere.
+        tools: [Burp Autorize, Postman]
+        references: [ASVS 5.0 V8, WSTG-ATHZ-04, OWASP API1]
+        defaultSeverity: CRITICAL
+        appliesTo: *webmob
+        remediationHint: Check ownership on every object access; use unguessable IDs as defense in depth.
+      - key: AC-05
+        title: Password reset and account recovery are secure
+        why: Weak recovery bypasses strong passwords and MFA.
+        howToTest:
+          - Check reset tokens are random, single-use and expire (≤ 1 hour).
+          - Check the response does not reveal whether the account exists.
+          - Check Host-header injection does not alter reset links.
+          - Check recovery does not bypass MFA.
+        passCriteria: All checks pass.
+        tools: [Burp Suite]
+        references: [ASVS 5.0 V6, WSTG-ATHN-09]
+        defaultSeverity: HIGH
+        appliesTo: *webmob
+        remediationHint: Use single-use, short-lived tokens; build links from a configured base URL.
+      - key: AC-06
+        title: Multi-factor authentication on critical accounts
+        why: MFA blocks most account takeover from stolen passwords.
+        howToTest:
+          - Check MFA is available and mandatory for admins and privileged roles.
+          - Try to bypass the MFA step by calling post-login endpoints directly.
+          - Prefer phishing-resistant factors (passkeys/WebAuthn) for admins.
+        passCriteria: MFA enforced for all privileged accounts and cannot be skipped.
+        tools: [Burp Suite]
+        references: [ASVS 5.0 V6, WSTG-ATHN-11]
+        defaultSeverity: HIGH
+        appliesTo: *all
+        remediationHint: Enforce MFA for admins; support passkeys.
+      - key: AC-07
+        title: Credentials and secrets not exposed client-side
+        why: API keys in JavaScript bundles or app binaries are trivially extracted.
+        howToTest:
+          - Search JS bundles, source maps and app packages for keys and tokens.
+        passCriteria: No secret keys in client code; only publishable keys with restrictions.
+        tools: [trufflehog, gitleaks, jadx, browser devtools]
+        references: [ASVS 5.0 V13, MASVS-STORAGE-1]
+        defaultSeverity: HIGH
+        appliesTo: *webmob
+        remediationHint: Move secrets server-side; rotate any exposed key.
+
+  # ---------------------------------------------------------------- 4
+  - key: SM
+    number: 4
+    title: Session Management
+    objective: Sessions are hard to steal, hard to fix, and end when they should.
+    items:
+      - key: SM-01
+        title: Session identifiers are random and regenerated at login
+        why: Predictable or reused session IDs enable hijacking and fixation.
+        howToTest:
+          - Capture IDs before and after login; confirm they change.
+          - Check entropy of tokens (≥ 128 bits).
+        passCriteria: New session ID issued at login and privilege change.
+        tools: [Burp Sequencer]
+        references: [ASVS 5.0 V7, WSTG-SESS-03]
+        defaultSeverity: HIGH
+        appliesTo: *webmob
+        remediationHint: Regenerate session on authentication.
+      - key: SM-02
+        title: Session expiry and logout work
+        why: Long-lived or non-revocable sessions extend the window for stolen tokens.
+        howToTest:
+          - Check idle and absolute timeouts.
+          - After logout, replay the old cookie/token.
+        passCriteria: Server invalidates session at logout; timeouts set according to risk.
+        tools: [Burp Repeater]
+        references: [ASVS 5.0 V7, WSTG-SESS-06, WSTG-SESS-07]
+        defaultSeverity: MEDIUM
+        appliesTo: *webmob
+        remediationHint: Invalidate server-side; short-lived access tokens with refresh rotation.
+      - key: SM-03
+        title: Session tokens transmitted securely
+        why: Tokens in URLs or over HTTP leak through logs, Referer headers and networks.
+        howToTest:
+          - Check tokens never appear in URLs.
+          - Check cookies have Secure and HttpOnly; check SameSite.
+        passCriteria: Tokens only in cookies with Secure+HttpOnly+SameSite or Authorization headers over TLS.
+        tools: [browser devtools, Burp Suite]
+        references: [ASVS 5.0 V7, WSTG-SESS-02]
+        defaultSeverity: HIGH
+        appliesTo: *webmob
+        remediationHint: Set cookie flags; never put tokens in query strings.
+      - key: SM-04
+        title: CSRF protection on state-changing requests
+        why: Attackers can make logged-in users perform actions unknowingly.
+        howToTest:
+          - Replay a state-changing request from another origin without the CSRF token.
+        passCriteria: Request rejected; SameSite and/or anti-CSRF tokens in place.
+        tools: [Burp CSRF PoC]
+        references: [ASVS 5.0 V3, WSTG-SESS-05]
+        defaultSeverity: MEDIUM
+        appliesTo: *site
+        remediationHint: Use SameSite=Lax/Strict cookies plus framework CSRF tokens.
+      - key: SM-05
+        title: Concurrent sessions and session listing
+        why: Users should be able to see and revoke sessions after a compromise.
+        howToTest:
+          - Log in from two devices; check visibility and revocation.
+        passCriteria: Active sessions can be listed and revoked; password change revokes others.
+        tools: []
+        references: [ASVS 5.0 V7]
+        defaultSeverity: LOW
+        appliesTo: *webmob
+        remediationHint: Provide a session management page.
+
+  # ---------------------------------------------------------------- 5
+  - key: IV
+    number: 5
+    title: Input Validation and Sanitization
+    objective: Untrusted input can never change the meaning of a query, command or page.
+    items:
+      - key: IV-01
+        title: SQL and NoSQL injection
+        why: Injection can expose or destroy the whole database.
+        howToTest:
+          - Test every parameter (URL, body, headers, cookies, JSON) with injection payloads within agreed limits.
+          - Review code for string-built queries where source is available.
+        passCriteria: No injectable parameter; parameterized queries/ORM used.
+        tools: [sqlmap (safe settings), Burp Scanner, ZAP]
+        references: [ASVS 5.0 V1, WSTG-INPV-05, OWASP Top 10 A05]
+        defaultSeverity: CRITICAL
+        appliesTo: *webmob
+        remediationHint: Use parameterized queries; least-privilege DB accounts.
+      - key: IV-02
+        title: Cross-site scripting (reflected, stored, DOM)
+        why: XSS lets attackers act as the victim in the browser.
+        howToTest:
+          - Inject context-specific payloads into every input and check output encoding.
+          - Review DOM sinks (innerHTML, eval) in client code.
+        passCriteria: No XSS; output encoded by context; CSP limits impact.
+        tools: [Burp Scanner, ZAP, DOM Invader]
+        references: [ASVS 5.0 V1, WSTG-INPV-01, WSTG-INPV-02, WSTG-CLNT-01]
+        defaultSeverity: HIGH
+        appliesTo: *site
+        remediationHint: Use framework auto-escaping; sanitize HTML with a vetted library; deploy CSP.
+      - key: IV-03
+        title: Other injection (command, template, LDAP, XXE, header)
+        why: Each can lead to remote code execution or data disclosure.
+        howToTest:
+          - Test inputs reaching OS commands, templates, XML parsers, and response headers.
+        passCriteria: No injection; XML external entities disabled.
+        tools: [Burp Suite, commix, tplmap]
+        references: [WSTG-INPV-12, WSTG-INPV-18, WSTG-INPV-07]
+        defaultSeverity: CRITICAL
+        appliesTo: *web
+        remediationHint: Avoid shelling out; disable DTDs; use safe template APIs.
+      - key: IV-04
+        title: Server-side validation mirrors client validation
+        why: Client-side checks are trivially bypassed.
+        howToTest:
+          - Bypass the UI and send invalid types, lengths, negative numbers and extra fields to the API.
+        passCriteria: Server rejects invalid input with 4xx; no mass assignment of extra fields.
+        tools: [Burp Repeater, Postman]
+        references: [ASVS 5.0 V2, WSTG-BUSL-01, OWASP API3]
+        defaultSeverity: MEDIUM
+        appliesTo: *webmob
+        remediationHint: Validate with schemas (allowlist) on the server; bind only allowed fields.
+      - key: IV-05
+        title: File upload handling is safe
+        why: Uploads can deliver web shells, malware or stored XSS.
+        howToTest:
+          - Upload files with wrong extensions, double extensions, SVG with script, oversized files.
+          - Check where files are stored and how they are served.
+        passCriteria: Type checked by content; size limits; stored outside web root; served with safe headers.
+        tools: [Burp Suite]
+        references: [ASVS 5.0 V5, WSTG-BUSL-09]
+        defaultSeverity: HIGH
+        appliesTo: *web
+        remediationHint: Store in object storage; rename; serve with Content-Disposition attachment.
+      - key: IV-06
+        title: Server-side request forgery (SSRF)
+        why: Features that fetch URLs can be abused to reach internal services and cloud metadata.
+        howToTest:
+          - Find URL inputs (webhooks, imports, previews) and point them to internal/metadata addresses (in a safe, agreed manner).
+        passCriteria: Internal and metadata addresses blocked; redirects re-validated.
+        tools: [Burp Collaborator, interactsh]
+        references: [ASVS 5.0 V1, WSTG-INPV-19, OWASP Top 10 A01]
+        defaultSeverity: HIGH
+        appliesTo: *web
+        remediationHint: Allowlist destinations; block private ranges after DNS resolution.
+      - key: IV-07
+        title: API rate limiting and resource limits
+        why: Missing limits enable scraping, abuse and denial of service.
+        howToTest:
+          - Check rate-limit headers and behavior on expensive endpoints; check pagination caps.
+        passCriteria: Limits enforced; large page sizes capped.
+        tools: [Postman, k6 (low volume)]
+        references: [OWASP API4]
+        defaultSeverity: MEDIUM
+        appliesTo: *webmob
+        remediationHint: Add per-user and per-IP rate limits and payload size limits.
+
+  # ---------------------------------------------------------------- 6
+  - key: SC
+    number: 6
+    title: Secure Communication
+    objective: All traffic is encrypted with modern TLS and browsers are told to keep it that way.
+    items:
+      - key: SC-01
+        title: HTTPS everywhere with a valid certificate
+        why: Plain HTTP exposes credentials and data to interception.
+        howToTest:
+          - Check certificate validity, chain, hostname match and expiry (> 30 days).
+          - Check HTTP redirects to HTTPS on all hosts.
+        passCriteria: Valid cert; all HTTP redirects with 301 to HTTPS; certificate auto-renewal in place.
+        tools: [SSL Labs, testssl.sh, curl]
+        references: [ASVS 5.0 V12, WSTG-CRYP-01]
+        defaultSeverity: HIGH
+        appliesTo: *web
+        remediationHint: Automate certificates (ACME); redirect all HTTP.
+      - key: SC-02
+        title: Modern TLS configuration
+        why: Old protocols and weak ciphers allow downgrade and decryption attacks.
+        howToTest:
+          - Check TLS 1.2+ only (1.3 preferred), no weak ciphers, forward secrecy.
+        passCriteria: SSL Labs grade A or better; TLS 1.0/1.1 disabled.
+        tools: [SSL Labs, testssl.sh, sslyze]
+        references: [ASVS 5.0 V12, WSTG-CRYP-01]
+        defaultSeverity: MEDIUM
+        appliesTo: *web
+        remediationHint: Use Mozilla "intermediate" TLS config.
+      - key: SC-03
+        title: HSTS enabled
+        why: Prevents SSL stripping by forcing HTTPS in browsers.
+        howToTest:
+          - Check Strict-Transport-Security header, max-age ≥ 31536000, includeSubDomains; consider preload.
+        passCriteria: HSTS present with adequate max-age.
+        tools: [curl, securityheaders.com]
+        references: [ASVS 5.0 V3, WSTG-CONF-07]
+        defaultSeverity: MEDIUM
+        appliesTo: *site
+        remediationHint: Add HSTS header; submit to preload list once stable.
+      - key: SC-04
+        title: Security headers set (CSP, nosniff, framing, referrer, permissions)
+        why: Headers reduce XSS, clickjacking and data leakage impact.
+        howToTest:
+          - Check Content-Security-Policy (no unsafe-inline for scripts ideally), X-Content-Type-Options nosniff, frame-ancestors or X-Frame-Options, Referrer-Policy, Permissions-Policy.
+          - Check X-XSS-Protection is absent or set to 0 (deprecated; can introduce issues).
+        passCriteria: All headers present with safe values.
+        tools: [securityheaders.com, ZAP, CSP Evaluator]
+        references: [ASVS 5.0 V3, WSTG-CONF-12, WSTG-CLNT-09]
+        defaultSeverity: MEDIUM
+        appliesTo: *site
+        remediationHint: Add headers at the edge or framework middleware; roll out CSP in report-only first.
+      - key: SC-05
+        title: Cookie attributes secure
+        why: Missing flags expose cookies to scripts, plain HTTP and cross-site requests.
+        howToTest:
+          - Inspect every Set-Cookie for Secure, HttpOnly (for session/auth cookies), SameSite, narrow Path/Domain; consider __Host- prefix.
+        passCriteria: All sensitive cookies have Secure, HttpOnly and SameSite.
+        tools: [browser devtools, Burp Suite]
+        references: [ASVS 5.0 V3, WSTG-SESS-02]
+        defaultSeverity: MEDIUM
+        appliesTo: *site
+        remediationHint: Set cookie flags in framework config.
+      - key: SC-06
+        title: CORS policy restrictive
+        why: Permissive CORS lets other sites read authenticated responses.
+        howToTest:
+          - Send requests with arbitrary Origin; check Access-Control-Allow-Origin reflection with credentials.
+        passCriteria: Only allowlisted origins; never reflected origin with credentials.
+        tools: [curl, Burp Suite]
+        references: [ASVS 5.0 V3, WSTG-CLNT-07]
+        defaultSeverity: HIGH
+        appliesTo: *web
+        remediationHint: Use an explicit origin allowlist.
+      - key: SC-07
+        title: Mobile network security (ATS / network security config, pinning)
+        why: Apps that accept any certificate or cleartext traffic are open to interception.
+        howToTest:
+          - Check iOS ATS exceptions and Android network_security_config for cleartext.
+          - Proxy traffic with a user-installed CA; evaluate certificate pinning where risk warrants.
+        passCriteria: No cleartext; system trust only; pinning for high-risk apps.
+        tools: [MobSF, Frida, mitmproxy]
+        references: [MASVS-NETWORK-1, MASVS-NETWORK-2]
+        defaultSeverity: HIGH
+        appliesTo: *mobile
+        remediationHint: Remove ATS exceptions and cleartext; add pinning for sensitive apps.
+
+  # ---------------------------------------------------------------- 7
+  - key: EH
+    number: 7
+    title: Error Handling and Information Leakage
+    objective: Errors help operators, not attackers; sensitive data never leaks into URLs or logs.
+    items:
+      - key: EH-01
+        title: No sensitive details in error messages
+        why: Stack traces, SQL errors and paths reveal internals to attackers.
+        howToTest:
+          - Trigger errors (bad input, missing resources, wrong methods) and inspect responses.
+        passCriteria: Generic error pages; correlation ID instead of details.
+        tools: [Burp Suite, ZAP]
+        references: [ASVS 5.0 V16, WSTG-ERRH-01, WSTG-ERRH-02]
+        defaultSeverity: MEDIUM
+        appliesTo: *webmob
+        remediationHint: Disable debug mode in production; global error handler.
+      - key: EH-02
+        title: Security events logged and protected
+        why: Without logs, breaches go unnoticed and cannot be investigated.
+        howToTest:
+          - Confirm logging of logins, failures, MFA changes, permission changes, admin actions.
+          - Check logs are centralized, access-controlled and retained.
+        passCriteria: Security events logged with user, time, source IP; logs tamper-resistant.
+        tools: [interview, log review]
+        references: [ASVS 5.0 V16, OWASP Top 10 A09]
+        defaultSeverity: MEDIUM
+        appliesTo: *all
+        remediationHint: Centralize logs (SIEM); define retention.
+      - key: EH-03
+        title: No sensitive data in URLs, logs or analytics
+        why: URLs are stored in browser history, proxies and analytics tools.
+        howToTest:
+          - Look for tokens, emails, IDs of sensitive records in query strings.
+          - Review sample logs for passwords, tokens, card numbers, personal data.
+        passCriteria: No secrets or unnecessary personal data in URLs or logs.
+        tools: [log review, Burp history]
+        references: [ASVS 5.0 V14, WSTG-INFO-05]
+        defaultSeverity: MEDIUM
+        appliesTo: *all
+        remediationHint: Move sensitive params to POST bodies/headers; mask logs.
+      - key: EH-04
+        title: Version and technology disclosure minimized
+        why: Exact versions make targeting known CVEs trivial.
+        howToTest:
+          - Check Server, X-Powered-By headers, generator meta tags, default pages.
+        passCriteria: No exact version disclosure.
+        tools: [curl, WhatWeb]
+        references: [WSTG-INFO-02]
+        defaultSeverity: LOW
+        appliesTo: *web
+        remediationHint: Remove or genericize version headers.
+      - key: EH-05
+        title: No exposed sensitive files or debug endpoints
+        why: Exposed .git, .env, backups and debug consoles give away source and secrets.
+        howToTest:
+          - Request common paths (/.git/HEAD, /.env, /backup.zip, /phpinfo.php, /actuator, source maps).
+        passCriteria: None accessible.
+        tools: [ffuf, nuclei exposures templates]
+        references: [WSTG-CONF-04, WSTG-CONF-05]
+        defaultSeverity: HIGH
+        appliesTo: *web
+        remediationHint: Block at web server; remove from deploy artifacts.
+      - key: EH-06
+        title: Mobile local data storage is safe
+        why: Sensitive data in plain files, logs or backups can be extracted from devices.
+        howToTest:
+          - Inspect app storage, shared preferences/plists, logs and backups on a test device.
+        passCriteria: Secrets only in Keychain/Keystore; no sensitive data in logs or backups.
+        tools: [objection, MobSF, adb]
+        references: [MASVS-STORAGE-1, MASVS-STORAGE-2]
+        defaultSeverity: HIGH
+        appliesTo: *mobile
+        remediationHint: Use platform secure storage; exclude sensitive files from backup.
+
+  # ---------------------------------------------------------------- 8
+  - key: TP
+    number: 8
+    title: Third-Party Components and Dependencies
+    objective: Every component is known, supported and free of known exploitable vulnerabilities.
+    items:
+      - key: TP-01
+        title: Component inventory (SBOM) exists
+        why: You cannot patch what you do not know you run.
+        howToTest:
+          - Generate or obtain an SBOM for server, client and mobile code; list CMS plugins and themes.
+        passCriteria: SBOM attached and current.
+        tools: [Syft, CycloneDX, npm ls, WPScan (for WordPress)]
+        references: [ASVS 5.0 V15, OWASP Top 10 A03]
+        defaultSeverity: MEDIUM
+        appliesTo: *all
+        remediationHint: Generate SBOMs in CI on every release.
+      - key: TP-02
+        title: Known vulnerabilities checked
+        why: Outdated libraries with public exploits are a common breach path.
+        howToTest:
+          - Scan dependencies and container images against CVE databases; check CISA KEV for actively exploited items.
+          - Check client-side JS libraries in the browser.
+        passCriteria: No known exploitable High/Critical vulnerabilities without a mitigation plan.
+        tools: [Trivy, Grype, npm audit, OSV-Scanner, retire.js, Dependabot]
+        references: [ASVS 5.0 V15, OWASP Top 10 A03]
+        defaultSeverity: HIGH
+        appliesTo: *all
+        remediationHint: Patch or upgrade; apply virtual patching (WAF) where upgrade is delayed.
+      - key: TP-03
+        title: Update process and support status
+        why: Unmaintained (end-of-life) components never receive fixes.
+        howToTest:
+          - Check framework/runtime/CMS versions against vendor support dates.
+          - Confirm an automated update process (Dependabot/Renovate) and patch SLA.
+        passCriteria: No EOL components; automated updates enabled.
+        tools: [endoflife.date, Renovate, Dependabot]
+        references: [ASVS 5.0 V15]
+        defaultSeverity: MEDIUM
+        appliesTo: *all
+        remediationHint: Plan upgrades off EOL versions; enable automated PRs.
+      - key: TP-04
+        title: Third-party scripts loaded safely
+        why: Compromised CDNs and tag managers inject malicious code (e.g. card skimming).
+        howToTest:
+          - List external scripts; check Subresource Integrity on static CDN assets and CSP restrictions.
+        passCriteria: Minimal third-party scripts; SRI where possible; CSP restricts sources.
+        tools: [browser devtools, Report URI]
+        references: [ASVS 5.0 V3, PCI DSS 4.0 6.4.3]
+        defaultSeverity: MEDIUM
+        appliesTo: *site
+        remediationHint: Add SRI; review tag manager access; restrict script-src.
+      - key: TP-05
+        title: Third-party SDK permissions and data sharing (mobile)
+        why: SDKs can collect data or request permissions beyond what the app needs.
+        howToTest:
+          - List SDKs and requested permissions; compare with privacy labels/data safety form.
+        passCriteria: Permissions minimal; disclosures accurate.
+        tools: [MobSF, Exodus Privacy]
+        references: [MASVS-PRIVACY-1]
+        defaultSeverity: MEDIUM
+        appliesTo: *mobile
+        remediationHint: Remove unused SDKs and permissions.
+
+  # ---------------------------------------------------------------- 9
+  - key: BR
+    number: 9
+    title: Backup and Disaster Recovery
+    objective: Data and service can be restored after an incident within agreed targets.
+    items:
+      - key: BR-01
+        title: Backup procedures documented and automated
+        why: Manual or undocumented backups fail when needed.
+        howToTest:
+          - Review backup scope (DB, files, configs, secrets), frequency, retention, encryption.
+        passCriteria: Automated, encrypted backups covering all critical data, with defined RPO.
+        tools: [interview, configuration review]
+        references: [NIST CSF PR.DS-11, ISO 27001 A.8.13]
+        defaultSeverity: HIGH
+        appliesTo: *all
+        remediationHint: Automate encrypted backups; document scope and RPO.
+      - key: BR-02
+        title: Backups isolated from production (ransomware-resistant)
+        why: Ransomware and compromised admins delete reachable backups.
+        howToTest:
+          - Check for offsite/immutable copies (3-2-1 rule, object lock) and separate credentials.
+        passCriteria: At least one immutable or offline copy.
+        tools: [configuration review]
+        references: [NIST CSF PR.DS-11]
+        defaultSeverity: HIGH
+        appliesTo: *all
+        remediationHint: Enable object lock / immutable backups in a separate account.
+      - key: BR-03
+        title: Restore tested for integrity and availability
+        why: Untested backups are assumptions, not backups.
+        howToTest:
+          - Review the last restore test record or perform one in a non-production environment; measure time to restore.
+        passCriteria: Restore tested in the last 6 months; RTO met; data verified.
+        tools: [restore drill]
+        references: [NIST CSF RC.RP]
+        defaultSeverity: HIGH
+        appliesTo: *all
+        remediationHint: Schedule quarterly restore drills.
+      - key: BR-04
+        title: Incident response plan exists and is exercised
+        why: A plan shortens breach impact and meets legal notification deadlines.
+        howToTest:
+          - Review the plan: roles, contacts, severity levels, communication, legal/regulatory notification (e.g. GDPR 72 hours).
+          - Check the date of the last tabletop exercise.
+        passCriteria: Current plan; exercised within 12 months.
+        tools: [document review]
+        references: [NIST SP 800-61r3]
+        defaultSeverity: MEDIUM
+        appliesTo: *all
+        remediationHint: Write or update the IR plan; run a tabletop exercise.
+
+  # ---------------------------------------------------------------- 10
+  - key: CM
+    number: 10
+    title: Continuous Monitoring and Improvement
+    objective: Threats are detected in real time and security improves over time.
+    items:
+      - key: CM-01
+        title: Real-time monitoring and alerting in place
+        why: Fast detection limits damage.
+        howToTest:
+          - Check uptime monitoring, WAF, intrusion/anomaly detection and alert routing to a person on call.
+        passCriteria: Alerts for auth anomalies, errors spikes and WAF blocks reach a responder.
+        tools: [WAF (Cloudflare/AWS WAF), SIEM, uptime monitors]
+        references: [NIST CSF DE.CM]
+        defaultSeverity: MEDIUM
+        appliesTo: *web
+        remediationHint: Add WAF and alerting with clear ownership.
+      - key: CM-02
+        title: Certificate, domain and dependency expiry monitored
+        why: Expired certificates and domains cause outages and takeovers.
+        howToTest:
+          - Check alerts for cert expiry, domain expiry and new CVEs in dependencies.
+        passCriteria: Automated alerts exist.
+        tools: [certificate monitoring, Dependabot alerts]
+        references: []
+        defaultSeverity: LOW
+        appliesTo: *web
+        remediationHint: Set up expiry and vulnerability alerts.
+      - key: CM-03
+        title: Security testing in the development lifecycle
+        why: Catching issues before release is cheaper than after.
+        howToTest:
+          - Check for SAST, dependency scanning, secret scanning and DAST in CI; code review policy.
+        passCriteria: Automated security checks block merges on high-severity issues.
+        tools: [Semgrep, CodeQL, gitleaks, ZAP baseline]
+        references: [OWASP SAMM]
+        defaultSeverity: MEDIUM
+        appliesTo: *all
+        remediationHint: Add security gates to CI.
+      - key: CM-04
+        title: Periodic penetration testing scheduled
+        why: Systems and threats change; one audit ages quickly.
+        howToTest:
+          - Confirm a schedule (at least annually and after major changes) and that past findings were re-tested.
+        passCriteria: Next pentest and re-test dates set.
+        tools: []
+        references: [PCI DSS 4.0 11.4]
+        defaultSeverity: LOW
+        appliesTo: *all
+        remediationHint: Use AuditDeck's follow-up scheduling.
+      - key: CM-05
+        title: Checklist reviewed against emerging threats
+        why: New attack techniques require new checks.
+        howToTest:
+          - Confirm this checklist version is reviewed at least every 6 months against OWASP and CISA advisories.
+        passCriteria: Review date within 6 months.
+        tools: []
+        references: [OWASP Top 10, CISA KEV]
+        defaultSeverity: LOW
+        appliesTo: *all
+        remediationHint: Assign an owner for template updates.
