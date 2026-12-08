@@ -13,6 +13,7 @@
     "lint": "eslint . && prettier --check .",
     "typecheck": "turbo run typecheck && tsc -p tsconfig.json --noEmit",
     "test": "turbo run test && vitest run --config vitest.config.ts",
+    "test:integration": "turbo run build --filter=!@auditdeck/web && vitest run --config vitest.integration.config.ts",
     "test:e2e": "turbo run test:e2e",
     "db:migrate": "turbo run db:migrate",
     "db:seed": "turbo run db:seed",
