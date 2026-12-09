@@ -6,3 +6,4 @@ export * from './content-loader.js';
 export * from './risk.js';
 export * from './checklist.js';
 export * from './profile.js';
+export * from './status.js';
