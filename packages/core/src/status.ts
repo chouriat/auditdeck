@@ -29,6 +29,7 @@ import {
   type Role as RoleType,
   type SeCampaignType,
 } from './enums.js';
+import { AUDITOR_EXECUTION_ROLES, LEAD_ONLY_ROLES } from './permissions.js';
 import { RulesOfEngagementSchema, validateAuditDetails, type ResolvedProfile } from './profile.js';
 import { riskLevel, riskScore } from './risk.js';
 import {
@@ -877,13 +878,6 @@ export const ALLOWED_AUDIT_TRANSITIONS: Readonly<
   CLOSED: Object.freeze([AuditStatus.ARCHIVED]),
   ARCHIVED: Object.freeze([]),
 });
-
-const LEAD_ONLY_ROLES: readonly RoleType[] = Object.freeze([Role.OWNER, Role.LEAD_AUDITOR]);
-const AUDITOR_EXECUTION_ROLES: readonly RoleType[] = Object.freeze([
-  Role.OWNER,
-  Role.LEAD_AUDITOR,
-  Role.AUDITOR,
-]);
 
 const DRAFT_EXIT_GATES: readonly GateKeyType[] = Object.freeze([
   GateKey.independence_note_present,

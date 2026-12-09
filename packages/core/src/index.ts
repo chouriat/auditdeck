@@ -7,3 +7,4 @@ export * from './risk.js';
 export * from './checklist.js';
 export * from './profile.js';
 export * from './status.js';
+export * from './permissions.js';
