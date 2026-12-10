@@ -259,3 +259,8 @@ export const FrameworkKindValues = [
 export const FrameworkKindSchema = z.enum(FrameworkKindValues);
 export type FrameworkKind = z.infer<typeof FrameworkKindSchema>;
 export const FrameworkKind = FrameworkKindSchema.enum;
+
+export const ScheduledAuditKindValues = ['RETEST', 'PERIODIC'] as const;
+export const ScheduledAuditKindSchema = z.enum(ScheduledAuditKindValues);
+export type ScheduledAuditKind = z.infer<typeof ScheduledAuditKindSchema>;
+export const ScheduledAuditKind = ScheduledAuditKindSchema.enum;
