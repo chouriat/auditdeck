@@ -264,3 +264,8 @@ export const ScheduledAuditKindValues = ['RETEST', 'PERIODIC'] as const;
 export const ScheduledAuditKindSchema = z.enum(ScheduledAuditKindValues);
 export type ScheduledAuditKind = z.infer<typeof ScheduledAuditKindSchema>;
 export const ScheduledAuditKind = ScheduledAuditKindSchema.enum;
+
+export const DeadlineStatusValues = ['ON_TRACK', 'DUE_SOON', 'OVERDUE'] as const;
+export const DeadlineStatusSchema = z.enum(DeadlineStatusValues);
+export type DeadlineStatus = z.infer<typeof DeadlineStatusSchema>;
+export const DeadlineStatus = DeadlineStatusSchema.enum;
