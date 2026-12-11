@@ -1065,16 +1065,9 @@ function resolveActionOwnerLabel(action: ReportActionInput): string | null {
     return directName;
   }
   if (action.ownerExternal) {
-    const extName = cleanStringOrNull(action.ownerExternal.name);
-    const extEmail = cleanStringOrNull(action.ownerExternal.email);
-    if (extName && extEmail) {
-      return `${extName} <${extEmail}>`;
-    }
-    if (extName) {
-      return extName;
-    }
+    return cleanStringOrNull(action.ownerExternal.name);
   }
-  return cleanStringOrNull(action.ownerUserId);
+  return null;
 }
 
 /**
@@ -1124,7 +1117,6 @@ export function buildReportModel(
   }
 
   // Filter reportable findings (strip internalOnly and FALSE_POSITIVE) & recompute risk scores/levels
-  const excludedFindingIds = new Set<string>();
   const reportableFindingCodeById = new Map<string, string>();
   const reportableFindingById = new Map<string, ReportFindingRow>();
   const reportableFindingsUnsorted: ReportFindingRow[] = [];
@@ -1133,7 +1125,6 @@ export function buildReportModel(
     const cleanId = requireNonEmptyString(finding.id, 'finding.id');
     const validatedStatus = parseEnum(FindingStatusSchema, finding.status, 'finding.status');
     if (finding.internalOnly === true || validatedStatus === FindingStatus.FALSE_POSITIVE) {
-      excludedFindingIds.add(cleanId);
       continue;
     }
 
@@ -1218,7 +1209,7 @@ export function buildReportModel(
     if (ev.internalOnly === true) {
       continue;
     }
-    if (linkedFindingId !== null && excludedFindingIds.has(linkedFindingId)) {
+    if (linkedFindingId !== null && !reportableFindingCodeById.has(linkedFindingId)) {
       continue;
     }
 
@@ -1546,9 +1537,7 @@ export function buildReportModel(
           ? Object.freeze({
               value: parseEnum(AuditOpinionSchema, audit.opinion.value, 'opinion.value'),
               statement: requireNonEmptyString(audit.opinion.statement, 'opinion.statement'),
-              decidedBy:
-                cleanStringOrNull(audit.opinion.decidedByName) ??
-                cleanStringOrNull(audit.opinion.decidedById),
+              decidedBy: cleanStringOrNull(audit.opinion.decidedByName),
               decidedAt: serializeDateOrString(audit.opinion.decidedAt, 'opinion.decidedAt'),
             })
           : null;

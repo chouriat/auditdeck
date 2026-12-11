@@ -639,10 +639,28 @@ describe('buildReportModel — targeted profile, security, and fail-closed edge 
     expect(model.cover.publishedAt).toBe('2026-04-12T12:00:00.000Z');
     expect(model.checklists.customItems.map((i) => i.itemKey)).toEqual(['CUST-99']);
     expect(model.summary.findings.map((f) => f.code)).toEqual(['TF-03', 'TF-02', 'TF-01']);
-    expect(model.nextSteps.actions.map((a) => a.owner)).toEqual([
-      'user-member-42',
-      'External Ops Team',
-    ]);
+    // Action owners show only names (null when only raw ownerUserId is set; external email omitted)
+    expect(model.nextSteps.actions.map((a) => a.owner)).toEqual([null, 'External Ops Team']);
+    expect(
+      buildReportModelFromFixture(vendor).nextSteps.actions.every(
+        (a) => a.owner === null || (!a.owner.includes('@') && !a.owner.includes('<')),
+      ),
+    ).toBe(true);
+
+    // Evidence pointing to an unknown/deleted findingId fails closed
+    const orphanEvModel = buildReportModel(vendor.audit, vendor.profile, vendor.items, [], [], [], {
+      evidence: [
+        {
+          id: 'ev-orphan',
+          fileName: 'orphan.txt',
+          contentType: 'text/plain',
+          size: 12,
+          sha256: '9999999999999999999999999999999999999999999999999999999999999999',
+          findingId: 'deleted-finding-id',
+        },
+      ],
+    });
+    expect(orphanEvModel.appendix.evidenceIndex).toEqual([]);
 
     const contractReqs = model.sections.find((s) => s.key === 'contract_requirements');
     expect(contractReqs?.contractualRequirements.every((r) => r.status === 'NOT_ASSESSED')).toBe(

@@ -7,6 +7,8 @@
   "include": [
     "vitest.config.ts",
     "vitest.integration.config.ts",
+    "packages/db/prisma.config.ts",
+    "packages/db/vitest.config.ts",
     "tests/**/*.ts",
     "packages/*/tests/**/*.ts"
   ],

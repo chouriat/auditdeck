@@ -16,9 +16,9 @@ See docs/PLAN.md for tasks. Mark each task done here when its PR merges.
 - [x] 1.4 Status machines and publish gate
 - [x] 1.5 Permissions
 - [x] 1.6 Next-steps and follow-up logic
-- [ ] 1.7 Report model builder
+- [x] 1.7 Report model builder
 - [x] 1.8 Audit profile engine
-- [ ] 1.9 Module calculations
+- [x] 1.9 Module calculations
 
 ## Milestone 2 — Data and auth
 

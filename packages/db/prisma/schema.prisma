@@ -1,0 +1,884 @@
+generator client {
+  provider               = "prisma-client"
+  output                 = "../src/generated/prisma"
+  moduleFormat           = "esm"
+  generatedFileExtension = "ts"
+  importFileExtension    = "js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ---- Domain enums (1-to-1 with @auditdeck/core; SPEC §3, §3A, §4, §8) ----
+
+enum Role {
+  OWNER
+  LEAD_AUDITOR
+  AUDITOR
+  VIEWER
+  AUDITEE_RESPONDER
+}
+
+enum TargetType {
+  WEBSITE
+  WEB_API
+  MOBILE_IOS
+  MOBILE_ANDROID
+  INFRASTRUCTURE
+  ORGANIZATION
+  OTHER
+}
+
+enum AuditStatus {
+  DRAFT
+  IN_PROGRESS
+  IN_REVIEW
+  PUBLISHED
+  CLOSED
+  ARCHIVED
+}
+
+enum ItemResult {
+  NOT_STARTED
+  PASS
+  FAIL
+  PARTIAL
+  NA
+  NEEDS_REVIEW
+}
+
+enum RiskLevel {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+enum FindingStatus {
+  OPEN
+  IN_REMEDIATION
+  FIXED
+  VERIFIED
+  ACCEPTED_RISK
+  FALSE_POSITIVE
+}
+
+enum ActionStatus {
+  TODO
+  IN_PROGRESS
+  DONE
+  BLOCKED
+}
+
+enum AuditParty {
+  INTERNAL
+  SECOND_PARTY
+  EXTERNAL
+}
+
+enum AuditObjective {
+  COMPLIANCE
+  VULNERABILITY_CONFIGURATION
+  PENETRATION_SOCIAL_ENGINEERING
+  RISK_ASSESSMENT
+  EVENT_DRIVEN
+}
+
+enum FindingClassification {
+  MAJOR_NONCONFORMITY
+  MINOR_NONCONFORMITY
+  OBSERVATION
+  OPPORTUNITY_FOR_IMPROVEMENT
+}
+
+enum ControlStatus {
+  MET
+  PARTIALLY_MET
+  NOT_MET
+  NOT_ASSESSED
+  NOT_COVERED
+}
+
+enum EvidenceRequestStatus {
+  REQUESTED
+  PROVIDED
+  ACCEPTED
+  REJECTED
+}
+
+enum CapDecision {
+  PENDING
+  ACCEPTED
+  REJECTED
+}
+
+enum RiskTreatment {
+  MITIGATE
+  TRANSFER
+  AVOID
+  ACCEPT
+}
+
+enum RiskStatus {
+  OPEN
+  TREATING
+  CLOSED
+}
+
+enum SeCampaignType {
+  PHISHING
+  VISHING
+  SMISHING
+  PHYSICAL
+  PRETEXTING
+}
+
+enum ScheduledAuditKind {
+  RETEST
+  PERIODIC
+}
+
+enum FrameworkKind {
+  STANDARD
+  ATTESTATION
+  REGULATION
+  CONTRACT
+  CUSTOM
+}
+
+// ---- Core multi-tenant & identity models ----
+
+model Organization {
+  id        String   @id @default(cuid())
+  name      String
+  slug      String   @unique
+  settings  Json
+  createdAt DateTime @default(now())
+
+  memberships                Membership[]
+  auditees                   Auditee[]
+  targets                    Target[]
+  templates                  Template[]
+  audits                     Audit[]
+  findings                   Finding[]
+  evidence                   Evidence[]
+  actions                    Action[]
+  scheduledAudits            ScheduledAudit[]
+  reportSnapshots            ReportSnapshot[]
+  shareLinks                 ShareLink[]
+  frameworks                 Framework[]
+  auditControlStatuses       AuditControlStatus[]
+  evidenceRequests           EvidenceRequest[]
+  correctiveActionPlans      CorrectiveActionPlan[]
+  attackSteps                AttackStep[]
+  socialEngineeringCampaigns SocialEngineeringCampaign[]
+  assets                     Asset[]
+  riskEntries                RiskEntry[]
+  timelineEntries            TimelineEntry[]
+  comments                   Comment[]
+  activityLogs               ActivityLog[]
+}
+
+model User {
+  id         String   @id @default(cuid())
+  email      String   @unique
+  name       String
+  mfaEnabled Boolean  @default(false)
+  createdAt  DateTime @default(now())
+
+  memberships                Membership[]
+  ledAudits                  Audit[]                @relation("AuditLead")
+  assignedAudits             AuditAssignee[]        @relation("AuditAssignees")
+  responderAudits            AuditResponder[]       @relation("AuditResponders")
+  testedItems                AuditItem[]            @relation("ItemTestedBy")
+  verifiedFindings           Finding[]              @relation("FindingVerifiedBy")
+  uploadedEvidence           Evidence[]             @relation("EvidenceUploadedBy")
+  ownedActions               Action[]               @relation("ActionOwner")
+  publishedReports           ReportSnapshot[]       @relation("ReportPublishedBy")
+  overriddenControls         AuditControlStatus[]   @relation("ControlOverriddenBy")
+  requestedEvidence          EvidenceRequest[]      @relation("EvidenceRequestedFrom")
+  submittedCaps              CorrectiveActionPlan[] @relation("CapSubmittedBy")
+  decidedCaps                CorrectiveActionPlan[] @relation("CapDecidedBy")
+  acceptedRisks              RiskEntry[]            @relation("RiskAcceptedBy")
+  authoredComments           Comment[]              @relation("CommentAuthor")
+  activityLogs               ActivityLog[]          @relation("ActivityActor")
+}
+
+model Membership {
+  id        String   @id @default(cuid())
+  orgId     String
+  userId    String
+  role      Role
+  createdAt DateTime @default(now())
+
+  org  Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  user User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([orgId, userId])
+  @@index([orgId])
+  @@index([userId])
+}
+
+// ---- Auditees, targets & templates (FR-10, FR-20, FR-21, FR-92) ----
+
+model Auditee {
+  id        String   @id @default(cuid())
+  orgId     String
+  name      String
+  isSelf    Boolean  @default(false)
+  contacts  Json?
+  createdAt DateTime @default(now())
+
+  org     Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  targets Target[]
+  audits  Audit[]
+  assets  Asset[]
+
+  @@index([orgId])
+}
+
+model Target {
+  id           String     @id @default(cuid())
+  orgId        String
+  auditeeId    String
+  name         String
+  type         TargetType
+  identifiers  Json
+  environment  String
+  techStack    Json?
+  ownerContact Json?
+  createdAt    DateTime   @default(now())
+
+  org             Organization     @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  auditee         Auditee          @relation(fields: [auditeeId], references: [id], onDelete: Restrict)
+  auditTargets    AuditTarget[]
+  scheduledAudits ScheduledAudit[]
+
+  @@index([orgId])
+  @@index([auditeeId])
+}
+
+model Template {
+  id          String   @id @default(cuid())
+  orgId       String?
+  key         String
+  name        String
+  description String?
+  createdAt   DateTime @default(now())
+
+  org      Organization?     @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  versions TemplateVersion[]
+
+  @@unique([orgId, key])
+  @@index([orgId])
+  @@index([key])
+}
+
+model TemplateVersion {
+  id         String   @id @default(cuid())
+  templateId String
+  version    Int
+  content    Json
+  locked     Boolean  @default(false)
+  createdAt  DateTime @default(now())
+
+  template       Template        @relation(fields: [templateId], references: [id], onDelete: Cascade)
+  auditTemplates AuditTemplate[]
+
+  @@unique([templateId, version])
+  @@index([templateId])
+}
+
+// ---- Audits, checklists, findings, evidence, actions & reports ----
+
+model Audit {
+  id               String           @id @default(cuid())
+  orgId            String
+  auditeeId        String
+  title            String
+  status           AuditStatus      @default(DRAFT)
+  leadId           String
+  party            AuditParty
+  objectives       AuditObjective[]
+  partyDetails     Json
+  objectiveDetails Json
+  opinion          Json?
+  scope            Json
+  authorization    Json?
+  methodology      String?
+  toolsUsed        String[]         @default([])
+  createdAt        DateTime         @default(now())
+  startedAt        DateTime?
+  publishedAt      DateTime?
+  closedAt         DateTime?
+  deletedAt        DateTime?
+
+  org                        Organization                @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  auditee                    Auditee                     @relation(fields: [auditeeId], references: [id], onDelete: Restrict)
+  lead                       User                        @relation("AuditLead", fields: [leadId], references: [id], onDelete: Restrict)
+  targets                    AuditTarget[]
+  templates                  AuditTemplate[]
+  assignees                  AuditAssignee[]
+  responders                 AuditResponder[]
+  items                      AuditItem[]
+  findings                   Finding[]
+  evidence                   Evidence[]
+  actions                    Action[]
+  scheduledFollowUps         ScheduledAudit[]            @relation("ScheduledFromAudit")
+  spawnedFromSchedules       ScheduledAudit[]            @relation("ScheduledCreatedAudit")
+  reportSnapshots            ReportSnapshot[]
+  frameworks                 AuditFramework[]
+  controlStatuses            AuditControlStatus[]
+  evidenceRequests           EvidenceRequest[]
+  attackSteps                AttackStep[]
+  socialEngineeringCampaigns SocialEngineeringCampaign[]
+  riskEntries                RiskEntry[]
+  timelineEntries            TimelineEntry[]
+  comments                   Comment[]
+
+  @@index([orgId])
+  @@index([orgId, status])
+  @@index([orgId, party])
+  @@index([auditeeId])
+  @@index([leadId])
+}
+
+model AuditTarget {
+  auditId  String
+  targetId String
+
+  audit  Audit  @relation(fields: [auditId], references: [id], onDelete: Cascade)
+  target Target @relation(fields: [targetId], references: [id], onDelete: Restrict)
+
+  @@id([auditId, targetId])
+  @@index([auditId])
+  @@index([targetId])
+}
+
+model AuditTemplate {
+  auditId           String
+  templateVersionId String
+  sortOrder         Int
+
+  audit           Audit           @relation(fields: [auditId], references: [id], onDelete: Cascade)
+  templateVersion TemplateVersion @relation(fields: [templateVersionId], references: [id], onDelete: Restrict)
+
+  @@id([auditId, templateVersionId])
+  @@index([auditId])
+  @@index([templateVersionId])
+}
+
+model AuditAssignee {
+  auditId String
+  userId  String
+
+  audit Audit @relation(fields: [auditId], references: [id], onDelete: Cascade)
+  user  User  @relation("AuditAssignees", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([auditId, userId])
+  @@index([auditId])
+  @@index([userId])
+}
+
+model AuditResponder {
+  auditId String
+  userId  String
+
+  audit Audit @relation(fields: [auditId], references: [id], onDelete: Cascade)
+  user  User  @relation("AuditResponders", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([auditId, userId])
+  @@index([auditId])
+  @@index([userId])
+}
+
+model AuditItem {
+  id          String     @id @default(cuid())
+  auditId     String
+  templateKey String?
+  areaKey     String
+  itemKey     String
+  title       String
+  guidance    Json
+  isCustom    Boolean    @default(false)
+  result      ItemResult @default(NOT_STARTED)
+  notes       String?
+  testedById  String?
+  testedAt    DateTime?
+  sortOrder   Int
+
+  audit        Audit         @relation(fields: [auditId], references: [id], onDelete: Cascade)
+  testedBy     User?         @relation("ItemTestedBy", fields: [testedById], references: [id], onDelete: SetNull)
+  findingItems FindingItem[]
+  evidence     Evidence[]
+  comments     Comment[]
+
+  @@unique([auditId, itemKey])
+  @@index([auditId])
+  @@index([testedById])
+}
+
+model Finding {
+  id                String                 @id @default(cuid())
+  orgId             String
+  auditId           String
+  code              String
+  title             String
+  description       String
+  affectedAsset     String?
+  areaKey           String
+  likelihood        Int
+  impact            Int
+  riskScore         Int
+  riskLevel         RiskLevel
+  cvssVector        String?
+  cvssScore         Float?
+  classification    FindingClassification?
+  sharedWithAuditee Boolean                @default(false)
+  stepsToReproduce  String?
+  remediation       String?
+  references        String[]               @default([])
+  status            FindingStatus          @default(OPEN)
+  manuallyVerified  Boolean                @default(false)
+  verifiedById      String?
+  internalOnly      Boolean                @default(false)
+  createdAt         DateTime               @default(now())
+
+  org                   Organization           @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  audit                 Audit                  @relation(fields: [auditId], references: [id], onDelete: Cascade)
+  verifiedBy            User?                  @relation("FindingVerifiedBy", fields: [verifiedById], references: [id], onDelete: SetNull)
+  findingItems          FindingItem[]
+  evidence              Evidence[]
+  actionFindings        ActionFinding[]
+  correctiveActionPlans CorrectiveActionPlan[]
+  comments              Comment[]
+
+  @@unique([auditId, code])
+  @@index([orgId])
+  @@index([orgId, status, riskLevel])
+  @@index([auditId])
+  @@index([verifiedById])
+}
+
+model FindingItem {
+  findingId   String
+  auditItemId String
+
+  finding   Finding   @relation(fields: [findingId], references: [id], onDelete: Cascade)
+  auditItem AuditItem @relation(fields: [auditItemId], references: [id], onDelete: Cascade)
+
+  @@id([findingId, auditItemId])
+  @@index([findingId])
+  @@index([auditItemId])
+}
+
+model Evidence {
+  id           String   @id @default(cuid())
+  orgId        String
+  auditId      String
+  auditItemId  String?
+  findingId    String?
+  storageKey   String
+  fileName     String
+  contentType  String
+  size         Int
+  sha256       String
+  internalOnly Boolean  @default(false)
+  uploadedById String
+  createdAt    DateTime @default(now())
+
+  org                     Organization              @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  audit                   Audit                     @relation(fields: [auditId], references: [id], onDelete: Cascade)
+  auditItem               AuditItem?                @relation(fields: [auditItemId], references: [id], onDelete: SetNull)
+  finding                 Finding?                  @relation(fields: [findingId], references: [id], onDelete: SetNull)
+  uploadedBy              User                      @relation("EvidenceUploadedBy", fields: [uploadedById], references: [id], onDelete: Restrict)
+  evidenceRequestEvidence EvidenceRequestEvidence[]
+
+  @@index([orgId])
+  @@index([auditId])
+  @@index([auditItemId])
+  @@index([findingId])
+  @@index([uploadedById])
+}
+
+model Action {
+  id            String       @id @default(cuid())
+  orgId         String
+  auditId       String
+  title         String
+  description   String?
+  ownerUserId   String?
+  ownerExternal Json?
+  dueDate       DateTime
+  resources     String?
+  status        ActionStatus @default(TODO)
+  createdAt     DateTime     @default(now())
+
+  org            Organization    @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  audit          Audit           @relation(fields: [auditId], references: [id], onDelete: Cascade)
+  ownerUser      User?           @relation("ActionOwner", fields: [ownerUserId], references: [id], onDelete: SetNull)
+  actionFindings ActionFinding[]
+
+  @@index([orgId])
+  @@index([orgId, status, dueDate])
+  @@index([auditId])
+  @@index([ownerUserId])
+}
+
+model ActionFinding {
+  actionId  String
+  findingId String
+
+  action  Action  @relation(fields: [actionId], references: [id], onDelete: Cascade)
+  finding Finding @relation(fields: [findingId], references: [id], onDelete: Cascade)
+
+  @@id([actionId, findingId])
+  @@index([actionId])
+  @@index([findingId])
+}
+
+model ScheduledAudit {
+  id             String             @id @default(cuid())
+  orgId          String
+  targetId       String
+  sourceAuditId  String?
+  kind           ScheduledAuditKind
+  dueDate        DateTime
+  createdAuditId String?
+  createdAt      DateTime           @default(now())
+
+  org          Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  target       Target       @relation(fields: [targetId], references: [id], onDelete: Cascade)
+  sourceAudit  Audit?       @relation("ScheduledFromAudit", fields: [sourceAuditId], references: [id], onDelete: SetNull)
+  createdAudit Audit?       @relation("ScheduledCreatedAudit", fields: [createdAuditId], references: [id], onDelete: SetNull)
+
+  @@index([orgId])
+  @@index([orgId, dueDate])
+  @@index([targetId])
+  @@index([sourceAuditId])
+  @@index([createdAuditId])
+}
+
+model ReportSnapshot {
+  id            String   @id @default(cuid())
+  orgId         String
+  auditId       String
+  version       Int
+  data          Json
+  markdown      String
+  htmlKey       String?
+  pdfKey        String?
+  publishedById String
+  publishedAt   DateTime @default(now())
+
+  org         Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  audit       Audit        @relation(fields: [auditId], references: [id], onDelete: Cascade)
+  publishedBy User         @relation("ReportPublishedBy", fields: [publishedById], references: [id], onDelete: Restrict)
+  shareLinks  ShareLink[]
+
+  @@unique([auditId, version])
+  @@index([orgId])
+  @@index([auditId])
+  @@index([publishedById])
+}
+
+model ShareLink {
+  id        String    @id @default(cuid())
+  orgId     String
+  reportId  String
+  tokenHash String    @unique
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  org    Organization   @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  report ReportSnapshot @relation(fields: [reportId], references: [id], onDelete: Cascade)
+
+  @@index([orgId])
+  @@index([reportId])
+}
+
+// ---- Compliance module (FR-97) ----
+
+model Framework {
+  id        String        @id @default(cuid())
+  orgId     String?
+  key       String
+  name      String
+  kind      FrameworkKind
+  version   Int
+  createdAt DateTime      @default(now())
+
+  org             Organization?      @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  controls        FrameworkControl[]
+  auditFrameworks AuditFramework[]
+
+  @@unique([orgId, key, version])
+  @@index([orgId])
+  @@index([key])
+}
+
+model FrameworkControl {
+  id          String @id @default(cuid())
+  frameworkId String
+  controlId   String
+  title       String
+
+  framework            Framework            @relation(fields: [frameworkId], references: [id], onDelete: Cascade)
+  auditControlStatuses AuditControlStatus[]
+
+  @@unique([frameworkId, controlId])
+  @@index([frameworkId])
+}
+
+model AuditFramework {
+  auditId     String
+  frameworkId String
+
+  audit     Audit     @relation(fields: [auditId], references: [id], onDelete: Cascade)
+  framework Framework @relation(fields: [frameworkId], references: [id], onDelete: Restrict)
+
+  @@id([auditId, frameworkId])
+  @@index([auditId])
+  @@index([frameworkId])
+}
+
+model AuditControlStatus {
+  id                    String         @id @default(cuid())
+  orgId                 String
+  auditId               String
+  frameworkControlId    String
+  derivedStatus         ControlStatus
+  overrideStatus        ControlStatus?
+  overrideJustification String?
+  overriddenById        String?
+
+  org              Organization     @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  audit            Audit            @relation(fields: [auditId], references: [id], onDelete: Cascade)
+  frameworkControl FrameworkControl @relation(fields: [frameworkControlId], references: [id], onDelete: Restrict)
+  overriddenBy     User?            @relation("ControlOverriddenBy", fields: [overriddenById], references: [id], onDelete: SetNull)
+
+  @@unique([auditId, frameworkControlId])
+  @@index([orgId])
+  @@index([auditId])
+  @@index([frameworkControlId])
+  @@index([overriddenById])
+}
+
+model EvidenceRequest {
+  id                  String                @id @default(cuid())
+  orgId               String
+  auditId             String
+  title               String
+  description         String?
+  controlRefs         String[]              @default([])
+  auditItemIds        String[]              @default([])
+  requestedFromUserId String?
+  requestedFromName   String?
+  dueDate             DateTime?
+  status              EvidenceRequestStatus @default(REQUESTED)
+  createdAt           DateTime              @default(now())
+
+  org                     Organization              @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  audit                   Audit                     @relation(fields: [auditId], references: [id], onDelete: Cascade)
+  requestedFromUser       User?                     @relation("EvidenceRequestedFrom", fields: [requestedFromUserId], references: [id], onDelete: SetNull)
+  evidenceRequestEvidence EvidenceRequestEvidence[]
+
+  @@index([orgId])
+  @@index([auditId])
+  @@index([requestedFromUserId])
+}
+
+model EvidenceRequestEvidence {
+  evidenceRequestId String
+  evidenceId        String
+
+  evidenceRequest EvidenceRequest @relation(fields: [evidenceRequestId], references: [id], onDelete: Cascade)
+  evidence        Evidence        @relation(fields: [evidenceId], references: [id], onDelete: Cascade)
+
+  @@id([evidenceRequestId, evidenceId])
+  @@index([evidenceRequestId])
+  @@index([evidenceId])
+}
+
+// ---- Second-party module (FR-94) ----
+
+model CorrectiveActionPlan {
+  id              String      @id @default(cuid())
+  orgId           String
+  findingId       String
+  submittedById   String
+  plannedAction   String
+  ownerName       String
+  targetDate      DateTime
+  comment         String?
+  decision        CapDecision @default(PENDING)
+  decisionComment String?
+  decidedById     String?
+  createdAt       DateTime    @default(now())
+
+  org         Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  finding     Finding      @relation(fields: [findingId], references: [id], onDelete: Cascade)
+  submittedBy User         @relation("CapSubmittedBy", fields: [submittedById], references: [id], onDelete: Restrict)
+  decidedBy   User?        @relation("CapDecidedBy", fields: [decidedById], references: [id], onDelete: SetNull)
+
+  @@index([orgId])
+  @@index([orgId, decision])
+  @@index([findingId])
+  @@index([submittedById])
+  @@index([decidedById])
+}
+
+// ---- Pentest & social engineering module (FR-99) ----
+
+model AttackStep {
+  id          String    @id @default(cuid())
+  orgId       String
+  auditId     String
+  order       Int
+  at          DateTime?
+  description String
+  findingIds  String[]  @default([])
+  evidenceIds String[]  @default([])
+
+  org   Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  audit Audit        @relation(fields: [auditId], references: [id], onDelete: Cascade)
+
+  @@index([orgId])
+  @@index([auditId, order])
+}
+
+model SocialEngineeringCampaign {
+  id             String         @id @default(cuid())
+  orgId          String
+  auditId        String
+  type           SeCampaignType
+  approval       Json
+  startAt        DateTime?
+  endAt          DateTime?
+  populationSize Int
+  metrics        Json
+  notes          String?
+
+  org   Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  audit Audit        @relation(fields: [auditId], references: [id], onDelete: Cascade)
+
+  @@index([orgId])
+  @@index([auditId])
+}
+
+// ---- Risk assessment module (FR-100) ----
+
+model Asset {
+  id              String  @id @default(cuid())
+  orgId           String
+  auditeeId       String
+  name            String
+  type            String
+  owner           String?
+  confidentiality Int
+  integrity       Int
+  availability    Int
+
+  org     Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  auditee Auditee      @relation(fields: [auditeeId], references: [id], onDelete: Cascade)
+
+  @@index([orgId])
+  @@index([auditeeId])
+}
+
+model RiskEntry {
+  id                 String         @id @default(cuid())
+  orgId              String
+  auditId            String
+  code               String
+  title              String
+  assetIds           String[]       @default([])
+  threat             String
+  vulnerability      String
+  existingControls   String?
+  inherentLikelihood Int
+  inherentImpact     Int
+  residualLikelihood Int
+  residualImpact     Int
+  treatment          RiskTreatment?
+  treatmentDetails   String?
+  ownerName          String?
+  dueDate            DateTime?
+  acceptedById       String?
+  acceptedByExternal String?
+  acceptedAt         DateTime?
+  status             RiskStatus     @default(OPEN)
+  findingIds         String[]       @default([])
+
+  org        Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  audit      Audit        @relation(fields: [auditId], references: [id], onDelete: Cascade)
+  acceptedBy User?        @relation("RiskAcceptedBy", fields: [acceptedById], references: [id], onDelete: SetNull)
+
+  @@unique([auditId, code])
+  @@index([orgId])
+  @@index([auditId])
+  @@index([acceptedById])
+}
+
+// ---- Event-driven module (FR-101) ----
+
+model TimelineEntry {
+  id          String   @id @default(cuid())
+  orgId       String
+  auditId     String
+  at          DateTime
+  description String
+  source      String?
+  evidenceIds String[] @default([])
+
+  org   Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  audit Audit        @relation(fields: [auditId], references: [id], onDelete: Cascade)
+
+  @@index([orgId])
+  @@index([auditId, at])
+}
+
+// ---- Comments & append-only activity log (FR-36, NFR-1, SPEC §7.3) ----
+
+model Comment {
+  id          String   @id @default(cuid())
+  orgId       String
+  auditId     String
+  auditItemId String?
+  findingId   String?
+  authorId    String
+  body        String
+  createdAt   DateTime @default(now())
+
+  org       Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  audit     Audit        @relation(fields: [auditId], references: [id], onDelete: Cascade)
+  auditItem AuditItem?   @relation(fields: [auditItemId], references: [id], onDelete: Cascade)
+  finding   Finding?     @relation(fields: [findingId], references: [id], onDelete: Cascade)
+  author    User         @relation("CommentAuthor", fields: [authorId], references: [id], onDelete: Restrict)
+
+  @@index([orgId])
+  @@index([auditId])
+  @@index([auditItemId])
+  @@index([findingId])
+  @@index([authorId])
+}
+
+model ActivityLog {
+  id         String   @id @default(cuid())
+  orgId      String
+  actorId    String?
+  action     String
+  entityType String
+  entityId   String
+  meta       Json?
+  createdAt  DateTime @default(now())
+
+  org   Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  actor User?        @relation("ActivityActor", fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([orgId, createdAt])
+  @@index([orgId, entityType, entityId])
+  @@index([actorId])
+}

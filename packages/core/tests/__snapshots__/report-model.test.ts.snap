@@ -2178,7 +2178,7 @@ exports[`buildReportModel — six PLAN 1.7 fixture audits > matches snapshot for
         "linkedFindingCodes": [
           "NC-001",
         ],
-        "owner": "Marc Delaunay <m.delaunay@nimbus.example>",
+        "owner": "Marc Delaunay",
         "resources": "Cloud Infrastructure Team (16h)",
         "status": "IN_PROGRESS",
         "title": "Enroll bastion fleet in automated weekly patch baseline",
@@ -2189,7 +2189,7 @@ exports[`buildReportModel — six PLAN 1.7 fixture audits > matches snapshot for
         "linkedFindingCodes": [
           "NC-002",
         ],
-        "owner": "Nadia Benali <n.benali@nimbus.example>",
+        "owner": "Nadia Benali",
         "resources": "IT Governance & Security Operations",
         "status": "TODO",
         "title": "Automate quarterly IAM access review reminders and escalation",
@@ -3148,7 +3148,7 @@ exports[`buildReportModel — six PLAN 1.7 fixture audits > matches snapshot for
         "linkedFindingCodes": [
           "VF-001",
         ],
-        "owner": "Priya Nair (VP Engineering, PayFlow) <priya.nair@payflow.example>",
+        "owner": "Priya Nair (VP Engineering, PayFlow)",
         "resources": "PayFlow DevSecOps Team",
         "status": "IN_PROGRESS",
         "title": "Switch payment webhook workers to weekly automated image rebuilds",
@@ -4451,7 +4451,7 @@ exports[`buildReportModel — six PLAN 1.7 fixture audits > matches snapshot for
         "linkedFindingCodes": [
           "PT-001",
         ],
-        "owner": "Koenraad De Vries (IAM Lead, Helios Bank) <k.devries@helios.example>",
+        "owner": "Koenraad De Vries (IAM Lead, Helios Bank)",
         "resources": "IAM Squad (hotfix release)",
         "status": "IN_PROGRESS",
         "title": "Bind refresh grant scopes to server-stored authorization grant",
@@ -4462,7 +4462,7 @@ exports[`buildReportModel — six PLAN 1.7 fixture audits > matches snapshot for
         "linkedFindingCodes": [
           "PT-002",
         ],
-        "owner": "Koenraad De Vries (IAM Lead, Helios Bank) <k.devries@helios.example>",
+        "owner": "Koenraad De Vries (IAM Lead, Helios Bank)",
         "resources": "IAM Squad",
         "status": "TODO",
         "title": "Revoke refresh token families on password change and reset",
