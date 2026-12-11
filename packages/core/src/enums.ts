@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+export const APP_NAME = 'AuditDeck';
+
 export const TargetTypeValues = [
   'WEBSITE',
   'WEB_API',
