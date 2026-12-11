@@ -516,9 +516,19 @@ describe('Task 1.9: Event-driven module — deadlineStatus (FR-101)', () => {
       expected: DeadlineStatus.OVERDUE,
     },
     {
-      name: 'ISO date before now -> OVERDUE',
-      deadline: '2026-12-10', // 2026-12-10T00:00:00Z < 12:00:00Z
+      name: 'ISO date before today -> OVERDUE',
+      deadline: '2026-12-09', // ends 2026-12-09T23:59:59.999Z < now
       expected: DeadlineStatus.OVERDUE,
+    },
+    {
+      name: 'ISO date equal to today -> DUE_SOON (deadline day still running)',
+      deadline: '2026-12-10', // ends 2026-12-10T23:59:59.999Z > now
+      expected: DeadlineStatus.DUE_SOON,
+    },
+    {
+      name: 'ISO date 3 days ahead -> ON_TRACK (ends 3.5 days after now)',
+      deadline: '2026-12-13',
+      expected: DeadlineStatus.ON_TRACK,
     },
     {
       name: 'exact deadline timestamp (0 ms remaining) -> DUE_SOON',

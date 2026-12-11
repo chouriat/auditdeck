@@ -17,6 +17,7 @@ import { MAX_SHORT_TEXT_LENGTH } from './schemas.js';
 
 const MS_PER_DAY = 86_400_000;
 const isoDateOrDateTime = z.union([z.iso.datetime(), z.iso.date()]);
+const isoDateOnly = z.iso.date();
 
 export const DUE_SOON_THRESHOLD_DAYS = 3;
 export const MAX_CAMPAIGN_COUNT = 10_000_000;
@@ -436,7 +437,9 @@ function parseStrictUtcDate(value: Date | string, label: string): Date {
     if (isoDateOrDateTime.safeParse(trimmed).success) {
       const ms = Date.parse(trimmed);
       if (!Number.isNaN(ms)) {
-        return new Date(ms);
+        // A date-only deadline (the profile's `deadline` field is `type: date`) means "by the end of
+        // that UTC day", so the audit is not OVERDUE while the deadline day is still running.
+        return new Date(isoDateOnly.safeParse(trimmed).success ? ms + MS_PER_DAY - 1 : ms);
       }
     }
   }
@@ -445,6 +448,7 @@ function parseStrictUtcDate(value: Date | string, label: string): Date {
 
 /**
  * Evaluates an event-driven audit's completion deadline status in UTC (SPEC FR-101 & PLAN 1.9):
+ * A date-only `deadline` (`YYYY-MM-DD`) counts as the end of that UTC day (`23:59:59.999Z`).
  * - `deadline < now` -> `'OVERDUE'`
  * - `0 <= deadline - now <= 3 days` -> `'DUE_SOON'`
  * - `deadline - now > 3 days` -> `'ON_TRACK'`
