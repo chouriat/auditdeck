@@ -15,7 +15,7 @@ See docs/PLAN.md for tasks. Mark each task done here when its PR merges.
 - [x] 1.3 Checklist generator
 - [x] 1.4 Status machines and publish gate
 - [x] 1.5 Permissions
-- [ ] 1.6 Next-steps and follow-up logic
+- [x] 1.6 Next-steps and follow-up logic
 - [ ] 1.7 Report model builder
 - [x] 1.8 Audit profile engine
 - [ ] 1.9 Module calculations

@@ -29,6 +29,7 @@ import {
   type Role as RoleType,
   type SeCampaignType,
 } from './enums.js';
+import { aboveAppetite } from './modules.js';
 import { AUDITOR_EXECUTION_ROLES, LEAD_ONLY_ROLES } from './permissions.js';
 import { RulesOfEngagementSchema, validateAuditDetails, type ResolvedProfile } from './profile.js';
 import { riskLevel, riskScore } from './risk.js';
@@ -643,14 +644,14 @@ export const gates: Readonly<Record<GateKeyType, GateEvaluator>> = Object.freeze
 
     const untreatableOrUntreated: string[] = [];
     for (const [idx, entry] of (data.riskEntries ?? []).entries()) {
-      let residual: number;
+      let exceedsAppetite: boolean;
       try {
-        residual = riskScore(entry.residualLikelihood, entry.residualImpact);
+        exceedsAppetite = aboveAppetite(entry, appetite);
       } catch {
         untreatableOrUntreated.push(riskEntryLabel(entry, idx));
         continue;
       }
-      if (residual > appetite && !RiskTreatmentSchema.safeParse(entry.treatment).success) {
+      if (exceedsAppetite && !RiskTreatmentSchema.safeParse(entry.treatment).success) {
         untreatableOrUntreated.push(riskEntryLabel(entry, idx));
       }
     }
