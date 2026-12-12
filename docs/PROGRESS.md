@@ -24,7 +24,7 @@ See docs/PLAN.md for tasks. Mark each task done here when its PR merges.
 
 - [x] 2.1 Prisma schema and migrations
 - [x] 2.2 Seed and repositories
-- [ ] 2.3 Auth and API wrapper
+- [x] 2.3 Auth and API wrapper
 - [ ] 2.4 Security middleware
 - [ ] 2.5 Org, members, invites
 

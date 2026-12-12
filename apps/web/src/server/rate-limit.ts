@@ -217,12 +217,21 @@ let passwordResetRateLimiter: RateLimiter = new MemoryTokenBucketRateLimiter({
   refillWindowMs: DEFAULT_AUTH_RATE_LIMIT_WINDOW_MS,
 });
 
+let signUpRateLimiter: RateLimiter = new MemoryTokenBucketRateLimiter({
+  capacity: DEFAULT_AUTH_RATE_LIMIT_CAPACITY,
+  refillWindowMs: DEFAULT_AUTH_RATE_LIMIT_WINDOW_MS,
+});
+
 export function getLoginRateLimiter(): RateLimiter {
   return loginRateLimiter;
 }
 
 export function getPasswordResetRateLimiter(): RateLimiter {
   return passwordResetRateLimiter;
+}
+
+export function getSignUpRateLimiter(): RateLimiter {
+  return signUpRateLimiter;
 }
 
 export function setLoginRateLimiterForTesting(limiter: RateLimiter): void {
@@ -233,7 +242,12 @@ export function setPasswordResetRateLimiterForTesting(limiter: RateLimiter): voi
   passwordResetRateLimiter = limiter;
 }
 
+export function setSignUpRateLimiterForTesting(limiter: RateLimiter): void {
+  signUpRateLimiter = limiter;
+}
+
 export async function resetAuthRateLimitersForTesting(): Promise<void> {
   await loginRateLimiter.reset();
   await passwordResetRateLimiter.reset();
+  await signUpRateLimiter.reset();
 }

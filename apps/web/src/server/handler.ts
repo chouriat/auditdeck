@@ -4,6 +4,7 @@ import { NextResponse } from 'next/server';
 
 import { can, type PermissionAction, type PermissionContext, type Role } from '@auditdeck/core';
 
+import { env } from '../env';
 import {
   BadRequestError,
   ForbiddenError,
@@ -13,6 +14,7 @@ import {
   withNoStoreHeaders,
   zodErrorToFields,
 } from './errors';
+import { evaluateCookieCsrf } from './security-headers';
 import { isMfaSetupRequired, resolveRequestActor, type AuthenticatedActor } from './session';
 
 import type { z } from 'zod';
@@ -148,12 +150,12 @@ function ensureNoStoreOnResponse(result: unknown): NextResponse {
   }
   if (result instanceof Response) {
     const headers = new Headers(result.headers);
-    headers.set('Cache-Control', 'no-store');
-    return new NextResponse(result.body, {
+    const wrapped = new NextResponse(result.body, {
       status: result.status,
       statusText: result.statusText,
       headers,
     });
+    return withNoStoreHeaders(wrapped);
   }
   const response = NextResponse.json(result, { status: 200 });
   return withNoStoreHeaders(response);
@@ -185,6 +187,17 @@ export function handler<
     routeContext?: NextRouteContext<TParams>,
   ): Promise<NextResponse> => {
     try {
+      const csrf = evaluateCookieCsrf({
+        method: request.method,
+        headers: request.headers,
+        appUrl: env.APP_URL,
+        nodeEnv: env.NODE_ENV,
+        additionalTrustedUrls: [env.BETTER_AUTH_URL],
+      });
+      if (!csrf.allowed) {
+        throw new ForbiddenError('Cross-origin request blocked');
+      }
+
       const resolvedParams = (routeContext?.params ? await routeContext.params : {}) as TParams;
 
       let actor: AuthenticatedActor | null = null;

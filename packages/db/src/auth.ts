@@ -424,3 +424,90 @@ export async function updateAuthenticatedUserProfile(input: {
     },
   });
 }
+
+export interface UserOrgScope {
+  readonly userId: string;
+  readonly orgIds: readonly string[];
+}
+
+/**
+ * Returns every `orgId` that `userId` belongs to so user-level security events
+ * (login, logout, MFA changes, password reset, rate limits) can be fanned out to
+ * each organization's `ActivityLog` (SPEC NFR-1, §7.3 & PLAN 2.4).
+ */
+export async function listOrganizationIdsForUser(userId: string): Promise<readonly string[]> {
+  const cleanUserId = userId.trim();
+  if (cleanUserId.length === 0) {
+    return [];
+  }
+
+  const { prisma } = getSharedPrismaHandle();
+  const memberships = await prisma.membership.findMany({
+    where: { userId: cleanUserId },
+    select: { orgId: true },
+    orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+  });
+  return memberships.map((m) => m.orgId);
+}
+
+/**
+ * Resolves `{ userId, orgIds }` by normalized email address for pre-session auth audit logging
+ * (e.g. failed login attempts and per-account rate-limit hits). Returns `null` when unknown.
+ */
+export async function findUserOrgScopeByEmail(email: string): Promise<UserOrgScope | null> {
+  const cleanEmail = email.trim().toLowerCase();
+  if (cleanEmail.length === 0) {
+    return null;
+  }
+
+  const { prisma } = getSharedPrismaHandle();
+  const user = await prisma.user.findUnique({
+    where: { email: cleanEmail },
+    select: {
+      id: true,
+      memberships: {
+        select: { orgId: true },
+        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      },
+    },
+  });
+  if (!user) {
+    return null;
+  }
+
+  return {
+    userId: user.id,
+    orgIds: user.memberships.map((m) => m.orgId),
+  };
+}
+
+/**
+ * Resolves `{ userId, orgIds }` from an unexpired Better Auth `Verification` identifier
+ * (e.g. `2fa-<id>` during a second-factor sign-in challenge before a session exists).
+ */
+export async function findUserOrgScopeByVerificationIdentifier(
+  identifier: string,
+): Promise<UserOrgScope | null> {
+  const cleanIdentifier = identifier.trim();
+  if (cleanIdentifier.length === 0) {
+    return null;
+  }
+
+  const { prisma } = getSharedPrismaHandle();
+  const verification = await prisma.verification.findFirst({
+    where: {
+      identifier: cleanIdentifier,
+      expiresAt: { gt: new Date() },
+    },
+    select: { value: true },
+  });
+  if (!verification) {
+    return null;
+  }
+
+  const orgIds = await listOrganizationIdsForUser(verification.value);
+  return {
+    userId: verification.value,
+    orgIds,
+  };
+}

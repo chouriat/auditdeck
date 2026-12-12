@@ -2,6 +2,11 @@
 
 import { organizationClient, twoFactorClient } from 'better-auth/client/plugins';
 import { createAuthClient } from 'better-auth/react';
+import { z } from 'zod';
+
+// Ensure Zod v4 runs in jitless mode before `@better-fetch/fetch` parses client responses,
+// avoiding `new Function("")` CSP `script-src:eval` violations in production builds.
+z.config({ jitless: true });
 
 export const authClient = createAuthClient({
   plugins: [twoFactorClient(), organizationClient()],
