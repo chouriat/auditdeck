@@ -73,13 +73,20 @@ describe('Token-bucket rate limiter (FR-5 / PLAN 2.3)', () => {
   });
 
   it('extracts client IP safely from X-Forwarded-For and X-Real-IP headers', () => {
+    // The left-most entry is client-controlled; only the proxy-appended entry is trusted.
     const forwarded = new Headers({ 'x-forwarded-for': '203.0.113.10, 10.0.0.1' });
-    expect(extractClientIp(forwarded)).toBe('203.0.113.10');
+    expect(extractClientIp(forwarded, 1)).toBe('10.0.0.1');
+    expect(extractClientIp(forwarded, 2)).toBe('203.0.113.10');
+    // A forged extra hop doesn't move the trusted entry.
+    const forged = new Headers({ 'x-forwarded-for': '1.2.3.4, 203.0.113.10, 10.0.0.1' });
+    expect(extractClientIp(forged, 1)).toBe('10.0.0.1');
+    // No proxy: forwarding headers are ignored entirely.
+    expect(extractClientIp(forged, 0)).toBe('unknown');
 
     const realIp = new Headers({ 'x-real-ip': '198.51.100.42' });
     expect(extractClientIp(realIp)).toBe('198.51.100.42');
 
-    expect(extractClientIp(new Headers())).toBe('127.0.0.1');
+    expect(extractClientIp(new Headers())).toBe('unknown');
   });
 });
 

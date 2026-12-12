@@ -622,4 +622,22 @@ describe.skipIf(!canRun)('Task 2.3 Auth and handler() integration tests (Postgre
       error: { code: 'RATE_LIMITED' },
     });
   });
+
+  it('counts parallel login failures before evaluating them, so a burst cannot skip FR-5 limits', async () => {
+    const user = await signUpOwner('raceburst');
+    const statuses = await Promise.all(
+      Array.from({ length: 20 }, (_, i) =>
+        authPost(
+          buildJsonRequest('/api/auth/sign-in/email', {
+            method: 'POST',
+            // Rotating forged client IPs must not help: the account bucket still applies.
+            ip: `198.51.100.${10 + i}`,
+            body: { email: user.email, password: `WrongPassword!${i}abcdef` },
+          }),
+        ).then((res) => res.status),
+      ),
+    );
+    expect(statuses.filter((status) => status === 401)).toHaveLength(5);
+    expect(statuses.filter((status) => status === 429)).toHaveLength(15);
+  });
 });

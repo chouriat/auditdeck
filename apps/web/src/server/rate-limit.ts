@@ -9,6 +9,8 @@ export interface RateLimitDecision {
 export interface RateLimiter {
   peek(key: string): Promise<RateLimitDecision>;
   consume(key: string, cost?: number): Promise<RateLimitDecision>;
+  /** Gives back tokens taken by `consume` (capped at capacity), e.g. after a successful login. */
+  refund(key: string, cost?: number): Promise<void>;
   reset(key?: string): Promise<void>;
 }
 
@@ -145,6 +147,19 @@ export class MemoryTokenBucketRateLimiter implements RateLimiter {
     };
   }
 
+  public async refund(key: string, cost = 1): Promise<void> {
+    const existing = this.buckets.get(key);
+    if (!existing) {
+      return;
+    }
+    const nowMs = this.now();
+    const state = this.getOrRefillBucket(key, nowMs);
+    this.buckets.set(key, {
+      tokens: Math.min(this.capacity, state.tokens + Math.max(0, cost)),
+      lastRefillMs: nowMs,
+    });
+  }
+
   public async reset(key?: string): Promise<void> {
     if (key !== undefined) {
       this.buckets.delete(key);
@@ -154,19 +169,42 @@ export class MemoryTokenBucketRateLimiter implements RateLimiter {
   }
 }
 
-export function extractClientIp(headers: Headers): string {
-  const forwardedFor = headers.get('x-forwarded-for');
-  if (forwardedFor) {
-    const firstHop = forwardedFor.split(',')[0]?.trim();
-    if (firstHop && firstHop.length > 0) {
-      return firstHop.slice(0, 64);
+/**
+ * Number of reverse proxies in front of the app that append to `X-Forwarded-For`
+ * (`TRUSTED_PROXY_HOPS`, default 1). Only the address added by the outermost trusted proxy is
+ * used; anything to its left was written by the client and can be forged.
+ */
+export function getTrustedProxyHops(): number {
+  const raw = process.env.TRUSTED_PROXY_HOPS?.trim();
+  if (raw === undefined || raw.length === 0) {
+    return 1;
+  }
+  const parsed = Number(raw);
+  return Number.isInteger(parsed) && parsed >= 0 && parsed <= 10 ? parsed : 1;
+}
+
+/**
+ * Resolves the client IP for rate limiting (FR-5). Never trusts the left-most
+ * `X-Forwarded-For` entry, which any client can set: with `hops` trusted proxies it takes the
+ * entry `hops` positions from the right. With `hops = 0` (no proxy) forwarding headers are
+ * ignored and all requests share one bucket, so per-account limits still apply.
+ */
+export function extractClientIp(headers: Headers, hops: number = getTrustedProxyHops()): string {
+  if (hops > 0) {
+    const entries = (headers.get('x-forwarded-for') ?? '')
+      .split(',')
+      .map((entry) => entry.trim())
+      .filter((entry) => entry.length > 0);
+    const trusted = entries[entries.length - hops];
+    if (trusted !== undefined) {
+      return trusted.slice(0, 64);
+    }
+    const realIp = headers.get('x-real-ip')?.trim();
+    if (realIp && realIp.length > 0) {
+      return realIp.slice(0, 64);
     }
   }
-  const realIp = headers.get('x-real-ip')?.trim();
-  if (realIp && realIp.length > 0) {
-    return realIp.slice(0, 64);
-  }
-  return '127.0.0.1';
+  return 'unknown';
 }
 
 let loginRateLimiter: RateLimiter = new MemoryTokenBucketRateLimiter({

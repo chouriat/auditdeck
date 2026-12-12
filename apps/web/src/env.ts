@@ -16,6 +16,14 @@ const baseEnvSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   APP_NAME: z.string().trim().min(1, 'APP_NAME cannot be empty').default(DEFAULT_APP_NAME),
   APP_URL: z.url({ error: 'APP_URL must be a valid URL' }),
+  /** Reverse proxies that append to X-Forwarded-For (0 = none); read by `server/rate-limit.ts`. */
+  TRUSTED_PROXY_HOPS: z
+    .string()
+    .trim()
+    .regex(/^\d+$/, 'TRUSTED_PROXY_HOPS must be an integer between 0 and 10')
+    .default('1')
+    .transform((val) => Number(val))
+    .pipe(z.number().int().min(0).max(10)),
 
   DATABASE_URL: z
     .string({ error: 'DATABASE_URL is required' })
