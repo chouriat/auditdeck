@@ -8,7 +8,11 @@ import { authClient } from '../../lib/auth-client';
 
 type ChallengeMode = 'totp' | 'backup';
 
-export function MfaVerifyForm() {
+export interface MfaVerifyFormProps {
+  readonly redirectTo?: string;
+}
+
+export function MfaVerifyForm({ redirectTo = '/' }: MfaVerifyFormProps) {
   const router = useRouter();
   const [mode, setMode] = useState<ChallengeMode>('totp');
   const [code, setCode] = useState('');
@@ -68,7 +72,7 @@ export function MfaVerifyForm() {
         }
       }
 
-      router.push('/');
+      router.push(redirectTo);
       router.refresh();
     } catch {
       setErrorMessage('Unable to verify code right now. Please try again.');

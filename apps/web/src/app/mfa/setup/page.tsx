@@ -2,11 +2,11 @@ import { AuthShell } from '../../../components/auth/AuthShell';
 import { MfaSetupPanel } from '../../../components/auth/MfaSetupPanel';
 import { SignOutButton } from '../../../components/auth/SignOutButton';
 import { env } from '../../../env';
-import { isRoleRequiringMfa, requirePageSession } from '../../../server/session';
+import { isActorRequiringMfa, requirePageSession } from '../../../server/session';
 
 export default async function MfaSetupPage() {
   const actor = await requirePageSession({ allowWithoutMfa: true });
-  const mfaRequired = isRoleRequiringMfa(actor.membership.role);
+  const mfaRequired = isActorRequiringMfa(actor);
 
   return (
     <AuthShell

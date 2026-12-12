@@ -1,25 +1,28 @@
 import 'server-only';
 
 import { betterAuth } from 'better-auth';
-import { createAuthMiddleware } from 'better-auth/api';
+import { APIError, createAuthMiddleware } from 'better-auth/api';
 import { nextCookies } from 'better-auth/next-js';
 import { bearer } from 'better-auth/plugins/bearer';
 import { organization } from 'better-auth/plugins/organization';
 import { memberAc, ownerAc } from 'better-auth/plugins/organization/access';
 import { twoFactor } from 'better-auth/plugins/two-factor';
 
-import { ActivityAction, OrgSettingsSchema } from '@auditdeck/core';
+import { ActivityAction, ActivityEntityType, OrgSettingsSchema } from '@auditdeck/core';
 import {
   bootstrapOrganizationForNewUser,
   ensureOrganizationBootstrap,
   getBetterAuthDatabaseAdapter,
+  getRepositories,
+  NotFoundError,
   resolveAuthenticatedActor,
   setSessionActiveOrganization,
 } from '@auditdeck/db';
 
 import { env } from '../env';
-import { recordUserAuthActivity } from './activity-log';
+import { recordOrgActivity, recordUserAuthActivity } from './activity-log';
 import { buildPasswordResetEmail, getEmailSender } from './email';
+import { verifyInvitationToken } from './invitation-token';
 import { extractClientIp } from './rate-limit';
 import { BETTER_AUTH_COOKIE_PREFIX, buildAllowedAppOrigins } from './security-headers';
 
@@ -94,6 +97,61 @@ function createAuthInstance() {
       },
     },
     hooks: {
+      before: createAuthMiddleware(async (ctx) => {
+        if (ctx.path !== '/sign-up/email') {
+          return;
+        }
+
+        const rawBody =
+          typeof ctx.body === 'object' && ctx.body !== null
+            ? (ctx.body as Record<string, unknown>)
+            : {};
+        if (!('inviteToken' in rawBody) || rawBody['inviteToken'] === undefined) {
+          return;
+        }
+
+        if (
+          typeof rawBody['inviteToken'] !== 'string' ||
+          rawBody['inviteToken'].trim().length === 0
+        ) {
+          throw new APIError('BAD_REQUEST', { message: 'Invalid invitation token' });
+        }
+
+        const verified = verifyInvitationToken(rawBody['inviteToken']);
+        if (!verified) {
+          throw new APIError('NOT_FOUND', { message: 'Invitation is invalid or has expired' });
+        }
+
+        let invitation;
+        try {
+          invitation = await getRepositories().members.getInvitationById(
+            verified.orgId,
+            verified.invitationId,
+          );
+        } catch (err) {
+          if (err instanceof NotFoundError) {
+            throw new APIError('NOT_FOUND', { message: 'Invitation is invalid or has expired' });
+          }
+          throw err;
+        }
+
+        if (invitation.status === 'canceled') {
+          throw new APIError('NOT_FOUND', { message: 'Invitation is invalid or has expired' });
+        }
+        if (invitation.status !== 'pending' || invitation.expiresAt.getTime() <= Date.now()) {
+          throw new APIError('CONFLICT', {
+            message: 'Invitation has already been used or has expired',
+          });
+        }
+
+        const rawEmail =
+          typeof rawBody['email'] === 'string' ? rawBody['email'].trim().toLowerCase() : '';
+        if (rawEmail !== invitation.email.trim().toLowerCase()) {
+          throw new APIError('FORBIDDEN', {
+            message: 'Account email must match the invited email address',
+          });
+        }
+      }),
       after: createAuthMiddleware(async (ctx) => {
         const newSession = ctx.context.newSession;
         if (!newSession) {
@@ -107,6 +165,41 @@ function createAuthInstance() {
             typeof ctx.body === 'object' && ctx.body !== null
               ? (ctx.body as Record<string, unknown>)
               : {};
+          const rawInviteToken =
+            typeof rawBody['inviteToken'] === 'string' && rawBody['inviteToken'].trim().length > 0
+              ? rawBody['inviteToken'].trim()
+              : null;
+
+          if (rawInviteToken) {
+            const verified = verifyInvitationToken(rawInviteToken);
+            if (verified) {
+              const accepted = await getRepositories().members.acceptInvitation(verified.orgId, {
+                invitationId: verified.invitationId,
+                userId: newSession.user.id,
+                sessionToken: newSession.session.token,
+              });
+              await recordUserAuthActivity({
+                userId: newSession.user.id,
+                orgIds: [accepted.organization.id],
+                action: ActivityAction.AUTH_SIGN_UP,
+                clientIp,
+              });
+              await recordOrgActivity({
+                orgId: accepted.organization.id,
+                actorId: newSession.user.id,
+                action: ActivityAction.MEMBER_JOINED,
+                entityType: ActivityEntityType.MEMBERSHIP,
+                entityId: accepted.membership.id,
+                clientIp,
+                meta: {
+                  role: accepted.membership.role,
+                  invitationId: accepted.invitationId,
+                },
+              });
+              return;
+            }
+          }
+
           const rawOrgName =
             typeof rawBody['organizationName'] === 'string'
               ? rawBody['organizationName']
