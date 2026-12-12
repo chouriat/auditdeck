@@ -26,7 +26,7 @@ See docs/PLAN.md for tasks. Mark each task done here when its PR merges.
 - [x] 2.2 Seed and repositories
 - [x] 2.3 Auth and API wrapper
 - [x] 2.4 Security middleware
-- [ ] 2.5 Org, members, invites
+- [x] 2.5 Org, members, invites
 
 ## Milestone 3 — Targets and templates
 

@@ -1,4 +1,10 @@
-import { TargetInputSchema, type TargetInput, type TargetType } from '@auditdeck/core';
+import {
+  normalizeTargetIdentifiersForType,
+  TargetIdentifiersSchema,
+  TargetInputSchema,
+  type TargetInput,
+  type TargetType,
+} from '@auditdeck/core';
 
 import { ConflictError, NotFoundError, RepositoryValidationError } from '../errors.js';
 import { Prisma, type PrismaClient } from '../generated/prisma/client.js';
@@ -39,8 +45,8 @@ export interface UpdateTargetRepoInput {
   readonly type?: TargetType;
   readonly identifiers?: Partial<TargetInput['identifiers']>;
   readonly environment?: string;
-  readonly techStack?: TargetInput['techStack'];
-  readonly ownerContact?: TargetInput['ownerContact'];
+  readonly techStack?: TargetInput['techStack'] | null;
+  readonly ownerContact?: TargetInput['ownerContact'] | null;
 }
 
 export interface CreateAssetInput {
@@ -77,12 +83,36 @@ export function createTargetsRepository(db: PrismaClient) {
       const cleanOrgId = requireOrgId(orgId);
       return db.auditee.findMany({
         where: { orgId: cleanOrgId },
+        include: {
+          _count: {
+            select: {
+              targets: true,
+              audits: true,
+            },
+          },
+        },
         orderBy: [{ isSelf: 'desc' }, { name: 'asc' }],
       });
     },
 
     async getAuditeeById(orgId: string, auditeeId: string) {
-      return requireAuditeeInOrg(db, orgId, auditeeId);
+      const cleanOrgId = requireOrgId(orgId);
+      const cleanAuditeeId = requireId(auditeeId, 'auditeeId');
+      const auditee = await db.auditee.findFirst({
+        where: { id: cleanAuditeeId, orgId: cleanOrgId },
+        include: {
+          _count: {
+            select: {
+              targets: true,
+              audits: true,
+            },
+          },
+        },
+      });
+      if (!auditee) {
+        throw new NotFoundError('Auditee not found');
+      }
+      return auditee;
     },
 
     async getSelfAuditee(orgId: string) {
@@ -232,6 +262,11 @@ export function createTargetsRepository(db: PrismaClient) {
         throw new RepositoryValidationError(parsed.error.issues[0]?.message ?? 'Invalid target');
       }
 
+      const normalizedIdentifiers = normalizeTargetIdentifiersForType(
+        parsed.data.type,
+        parsed.data.identifiers,
+      );
+
       return db.$transaction(async (tx) => {
         // Cross-tenant guard: auditeeId MUST belong to cleanOrgId
         const auditee = await requireAuditeeInOrg(tx, cleanOrgId, input.auditeeId);
@@ -242,7 +277,7 @@ export function createTargetsRepository(db: PrismaClient) {
             auditeeId: auditee.id,
             name: parsed.data.name,
             type: parsed.data.type,
-            identifiers: toInputJson(parsed.data.identifiers),
+            identifiers: toInputJson(normalizedIdentifiers),
             environment: parsed.data.environment,
             ...(parsed.data.techStack !== undefined
               ? { techStack: toInputJson(parsed.data.techStack) }
@@ -279,19 +314,47 @@ export function createTargetsRepository(db: PrismaClient) {
           throw new RepositoryValidationError('Target name and environment must not be empty');
         }
 
+        const nextType = input.type ?? existing.type;
+        let nextIdentifiersJson: Prisma.InputJsonValue | undefined;
+        if (input.identifiers !== undefined) {
+          const parsedIds = TargetIdentifiersSchema.safeParse(input.identifiers);
+          if (!parsedIds.success) {
+            throw new RepositoryValidationError(
+              parsedIds.error.issues[0]?.message ?? 'Invalid target identifiers',
+            );
+          }
+          nextIdentifiersJson = toInputJson(
+            normalizeTargetIdentifiersForType(nextType, parsedIds.data),
+          );
+        } else if (input.type !== undefined) {
+          const existingIds = TargetIdentifiersSchema.safeParse(existing.identifiers);
+          nextIdentifiersJson = toInputJson(
+            normalizeTargetIdentifiersForType(
+              nextType,
+              existingIds.success ? existingIds.data : {},
+            ),
+          );
+        }
+
         return tx.target.update({
           where: { id: existing.id },
           data: {
             auditeeId: nextAuditeeId,
             name: nextName,
             ...(input.type !== undefined ? { type: input.type } : {}),
-            ...(input.identifiers !== undefined
-              ? { identifiers: toInputJson(input.identifiers) }
-              : {}),
+            ...(nextIdentifiersJson !== undefined ? { identifiers: nextIdentifiersJson } : {}),
             environment: nextEnv,
-            ...(input.techStack !== undefined ? { techStack: toInputJson(input.techStack) } : {}),
+            ...(input.techStack !== undefined
+              ? {
+                  techStack:
+                    input.techStack === null ? Prisma.DbNull : toInputJson(input.techStack),
+                }
+              : {}),
             ...(input.ownerContact !== undefined
-              ? { ownerContact: toInputJson(input.ownerContact) }
+              ? {
+                  ownerContact:
+                    input.ownerContact === null ? Prisma.DbNull : toInputJson(input.ownerContact),
+                }
               : {}),
           },
           include: {

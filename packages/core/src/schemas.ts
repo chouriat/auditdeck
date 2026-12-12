@@ -16,6 +16,7 @@ import {
   ReportSectionKeySchema,
   RiskLevelSchema,
   TargetTypeSchema,
+  type TargetType,
 } from './enums.js';
 
 export const MAX_SHORT_TEXT_LENGTH = 200;
@@ -27,7 +28,7 @@ export const MAX_FRAMEWORK_CONTROLS = 5_000;
 const shortString = z.string().trim().min(1).max(MAX_SHORT_TEXT_LENGTH);
 const singleLineString = z.string().trim().min(1).max(MAX_SINGLE_LINE_TEXT_LENGTH);
 const longTextString = z.string().trim().min(1).max(MAX_LONG_TEXT_LENGTH);
-const boundedUrl = z.url().max(MAX_SINGLE_LINE_TEXT_LENGTH);
+const boundedUrl = z.url({ protocol: /^https?$/ }).max(MAX_SINGLE_LINE_TEXT_LENGTH);
 const boundedEmail = z.email().max(320);
 const isoDateOrDateTime = z.union([z.iso.datetime(), z.iso.date()]);
 
@@ -423,6 +424,21 @@ export const AuditeeInputSchema = z.strictObject({
 export const AuditeeInput = AuditeeInputSchema;
 export type AuditeeInput = z.infer<typeof AuditeeInputSchema>;
 
+export const AuditeeUpdateInputSchema = z
+  .strictObject({
+    name: shortString.optional(),
+    contacts: z.array(ContactPersonSchema).max(MAX_LIST_ITEMS).nullable().optional(),
+  })
+  .superRefine((val, ctx) => {
+    if (val.name === undefined && val.contacts === undefined) {
+      ctx.addIssue({
+        code: 'custom',
+        message: 'At least one auditee field must be provided',
+      });
+    }
+  });
+export type AuditeeUpdateInput = z.infer<typeof AuditeeUpdateInputSchema>;
+
 export const TargetIdentifiersSchema = z.strictObject({
   urls: z.array(boundedUrl).max(MAX_LIST_ITEMS).default([]),
   domains: z.array(singleLineString).max(MAX_LIST_ITEMS).default([]),
@@ -432,6 +448,50 @@ export const TargetIdentifiersSchema = z.strictObject({
   cloudAccounts: z.array(singleLineString).max(MAX_LIST_ITEMS).default([]),
 });
 export type TargetIdentifiers = z.infer<typeof TargetIdentifiersSchema>;
+export type TargetIdentifierField = keyof TargetIdentifiers;
+
+/**
+ * Per-target-type applicable identifier keys (FR-10, FR-92 & PLAN 3.1):
+ * - Web (`WEBSITE` / `WEB_API`): URLs / API base URLs and domains
+ * - Mobile (`MOBILE_IOS` / `MOBILE_ANDROID`): bundle/package IDs and store links (`urls`)
+ * - Infrastructure (`INFRASTRUCTURE`): IP ranges and cloud accounts
+ * - Organization (`ORGANIZATION`): none (whole-org policies, people, and processes)
+ * - Other (`OTHER`): URLs, domains, and IP ranges
+ */
+export const TARGET_IDENTIFIER_FIELDS_BY_TYPE: Readonly<
+  Record<TargetType, readonly TargetIdentifierField[]>
+> = Object.freeze({
+  WEBSITE: Object.freeze(['urls', 'domains'] as const),
+  WEB_API: Object.freeze(['apiBaseUrls', 'domains'] as const),
+  MOBILE_IOS: Object.freeze(['bundleIds', 'urls'] as const),
+  MOBILE_ANDROID: Object.freeze(['bundleIds', 'urls'] as const),
+  INFRASTRUCTURE: Object.freeze(['ipRanges', 'cloudAccounts'] as const),
+  ORGANIZATION: Object.freeze([] as const),
+  OTHER: Object.freeze(['urls', 'domains', 'ipRanges'] as const),
+});
+
+export function getIdentifierFieldsForTargetType(
+  type: TargetType,
+): readonly TargetIdentifierField[] {
+  return TARGET_IDENTIFIER_FIELDS_BY_TYPE[type] ?? [];
+}
+
+export function normalizeTargetIdentifiersForType(
+  type: TargetType,
+  rawIdentifiers?: Partial<TargetIdentifiers> | undefined,
+): TargetIdentifiers {
+  const parsed = TargetIdentifiersSchema.parse(rawIdentifiers ?? {});
+  const allowed = new Set<TargetIdentifierField>(getIdentifierFieldsForTargetType(type));
+
+  return {
+    urls: allowed.has('urls') ? parsed.urls : [],
+    domains: allowed.has('domains') ? parsed.domains : [],
+    bundleIds: allowed.has('bundleIds') ? parsed.bundleIds : [],
+    apiBaseUrls: allowed.has('apiBaseUrls') ? parsed.apiBaseUrls : [],
+    ipRanges: allowed.has('ipRanges') ? parsed.ipRanges : [],
+    cloudAccounts: allowed.has('cloudAccounts') ? parsed.cloudAccounts : [],
+  };
+}
 
 export const TargetTechStackSchema = z.strictObject({
   notes: longTextString.optional(),
@@ -457,6 +517,40 @@ export const TargetInputSchema = z.strictObject({
 });
 export const TargetInput = TargetInputSchema;
 export type TargetInput = z.infer<typeof TargetInputSchema>;
+
+export const TargetUpdateInputSchema = z
+  .strictObject({
+    auditeeId: shortString.optional(),
+    name: shortString.optional(),
+    type: TargetTypeSchema.optional(),
+    identifiers: TargetIdentifiersSchema.optional(),
+    environment: z.string().trim().min(1).max(100).optional(),
+    techStack: TargetTechStackSchema.nullable().optional(),
+    ownerContact: ContactPersonSchema.nullable().optional(),
+  })
+  .superRefine((val, ctx) => {
+    const hasAnyField =
+      val.auditeeId !== undefined ||
+      val.name !== undefined ||
+      val.type !== undefined ||
+      val.identifiers !== undefined ||
+      val.environment !== undefined ||
+      val.techStack !== undefined ||
+      val.ownerContact !== undefined;
+    if (!hasAnyField) {
+      ctx.addIssue({
+        code: 'custom',
+        message: 'At least one target field must be provided',
+      });
+    }
+  });
+export type TargetUpdateInput = z.infer<typeof TargetUpdateInputSchema>;
+
+export const TargetListQuerySchema = z.strictObject({
+  auditeeId: shortString.optional(),
+  type: TargetTypeSchema.optional(),
+});
+export type TargetListQuery = z.infer<typeof TargetListQuerySchema>;
 
 export const ScopeInputSchema = z
   .strictObject({

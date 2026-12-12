@@ -13,14 +13,14 @@
   },
   "scripts": {
     "dev": "prisma generate && tsc -p tsconfig.json --watch --preserveWatchOutput",
-    "build": "tsc -p tsconfig.json",
-    "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "vitest run",
+    "build": "node ./scripts/ensure-generated.mjs && tsc -p tsconfig.json",
+    "typecheck": "node ./scripts/ensure-generated.mjs && tsc -p tsconfig.json --noEmit",
+    "test": "node ./scripts/ensure-generated.mjs && vitest run",
     "db:generate": "prisma generate",
     "db:validate": "prisma validate",
     "db:migrate": "prisma migrate deploy",
     "db:migrate:dev": "prisma migrate dev",
-    "db:seed": "tsc -p tsconfig.json && node ./dist/seed-cli.js"
+    "db:seed": "node ./scripts/ensure-generated.mjs && tsc -p tsconfig.json && node ./dist/seed-cli.js"
   },
   "dependencies": {
     "@auditdeck/core": "workspace:*",

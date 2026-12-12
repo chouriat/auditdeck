@@ -67,14 +67,24 @@ export default async function HomePage() {
             </p>
           </div>
 
-          {can(actor.membership.role, 'org.settings.view') ? (
-            <Link
-              href="/settings/organization"
-              className="inline-flex items-center justify-center rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-800 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
-            >
-              Manage organization &amp; members
-            </Link>
-          ) : null}
+          <div className="flex flex-wrap items-center gap-2.5">
+            {can(actor.membership.role, 'auditee.view') ? (
+              <Link
+                href="/auditees"
+                className="inline-flex items-center justify-center rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-800 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+              >
+                Target inventory
+              </Link>
+            ) : null}
+            {can(actor.membership.role, 'org.settings.view') ? (
+              <Link
+                href="/settings/organization"
+                className="inline-flex items-center justify-center rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-800 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+              >
+                Manage organization &amp; members
+              </Link>
+            ) : null}
+          </div>
         </div>
 
         <section aria-label="Audit summary metrics" className="mt-8 grid gap-4 sm:grid-cols-4">

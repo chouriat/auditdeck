@@ -9,19 +9,24 @@ import {
   AcceptInvitationInputSchema,
   ActionInput,
   AuditeeInput,
+  AuditeeUpdateInputSchema,
   AuditObjectiveValues,
   AuditPartyValues,
   AuthorizationInput,
   ContentValidationError,
   FindingInput,
+  getIdentifierFieldsForTargetType,
   InviteMemberInputSchema,
   loadContent,
+  normalizeTargetIdentifiersForType,
   OrgSettings,
   OrgSettingsUpdateInputSchema,
   Role,
   ScopeInput,
   TargetInput,
+  TargetListQuerySchema,
   TargetType,
+  TargetUpdateInputSchema,
   TemplateContentSchema,
   UpdateMemberRoleInputSchema,
   type RawContentFiles,
@@ -422,5 +427,97 @@ describe('Task 1.1: domain enums, input schemas, and OrgSettings', () => {
       token: 'org1.inv1.sig',
     });
     expect(() => AcceptInvitationInputSchema.parse({ token: '   ' })).toThrow();
+  });
+
+  it('validates Task 3.1 auditee/target update schemas, per-type identifier rules, and http/https URL enforcement', () => {
+    expect(getIdentifierFieldsForTargetType('WEBSITE')).toEqual(['urls', 'domains']);
+    expect(getIdentifierFieldsForTargetType('WEB_API')).toEqual(['apiBaseUrls', 'domains']);
+    expect(getIdentifierFieldsForTargetType('MOBILE_IOS')).toEqual(['bundleIds', 'urls']);
+    expect(getIdentifierFieldsForTargetType('MOBILE_ANDROID')).toEqual(['bundleIds', 'urls']);
+    expect(getIdentifierFieldsForTargetType('INFRASTRUCTURE')).toEqual([
+      'ipRanges',
+      'cloudAccounts',
+    ]);
+    expect(getIdentifierFieldsForTargetType('ORGANIZATION')).toEqual([]);
+
+    // ORGANIZATION strips technical identifiers; MOBILE keeps bundleIds + store links (urls)
+    expect(
+      normalizeTargetIdentifiersForType('ORGANIZATION', {
+        urls: ['https://acme.test'],
+        ipRanges: ['10.0.0.0/16'],
+      }),
+    ).toEqual({
+      urls: [],
+      domains: [],
+      bundleIds: [],
+      apiBaseUrls: [],
+      ipRanges: [],
+      cloudAccounts: [],
+    });
+
+    expect(
+      normalizeTargetIdentifiersForType('MOBILE_IOS', {
+        bundleIds: ['com.acme.app'],
+        urls: ['https://apps.apple.com/app/id123456'],
+        ipRanges: ['10.0.0.0/16'],
+      }),
+    ).toEqual({
+      urls: ['https://apps.apple.com/app/id123456'],
+      domains: [],
+      bundleIds: ['com.acme.app'],
+      apiBaseUrls: [],
+      ipRanges: [],
+      cloudAccounts: [],
+    });
+
+    // Reject dangerous non-HTTP(S) URL schemes (e.g. javascript:, data:, file:)
+    expect(() =>
+      TargetInput.parse({
+        auditeeId: 'aud_1',
+        name: 'XSS URL target',
+        type: 'WEBSITE',
+        environment: 'production',
+        identifiers: { urls: ['javascript:alert(1)'] },
+      }),
+    ).toThrow();
+    expect(() =>
+      TargetInput.parse({
+        auditeeId: 'aud_1',
+        name: 'File URL target',
+        type: 'WEB_API',
+        environment: 'staging',
+        identifiers: { apiBaseUrls: ['file:///etc/passwd'] },
+      }),
+    ).toThrow();
+
+    expect(() => AuditeeUpdateInputSchema.parse({})).toThrow(
+      /At least one auditee field must be provided/,
+    );
+    expect(() => AuditeeUpdateInputSchema.parse({ name: 'Renamed', isSelf: true })).toThrow();
+    expect(AuditeeUpdateInputSchema.parse({ name: 'Renamed Supplier', contacts: null })).toEqual({
+      name: 'Renamed Supplier',
+      contacts: null,
+    });
+
+    expect(() => TargetUpdateInputSchema.parse({})).toThrow(
+      /At least one target field must be provided/,
+    );
+    expect(
+      TargetUpdateInputSchema.parse({
+        environment: 'staging',
+        ownerContact: null,
+        techStack: null,
+      }),
+    ).toEqual({
+      environment: 'staging',
+      ownerContact: null,
+      techStack: null,
+    });
+
+    expect(TargetListQuerySchema.parse({ auditeeId: 'aud_123', type: 'WEBSITE' })).toEqual({
+      auditeeId: 'aud_123',
+      type: 'WEBSITE',
+    });
+    expect(() => TargetListQuerySchema.parse({ type: 'INVALID' })).toThrow();
   });
 });
