@@ -11,6 +11,7 @@ import { twoFactor } from 'better-auth/plugins/two-factor';
 import { ActivityAction, ActivityEntityType, OrgSettingsSchema } from '@auditdeck/core';
 import {
   bootstrapOrganizationForNewUser,
+  ConflictError,
   ensureOrganizationBootstrap,
   getBetterAuthDatabaseAdapter,
   getRepositories,
@@ -173,30 +174,38 @@ function createAuthInstance() {
           if (rawInviteToken) {
             const verified = verifyInvitationToken(rawInviteToken);
             if (verified) {
-              const accepted = await getRepositories().members.acceptInvitation(verified.orgId, {
-                invitationId: verified.invitationId,
-                userId: newSession.user.id,
-                sessionToken: newSession.session.token,
-              });
-              await recordUserAuthActivity({
-                userId: newSession.user.id,
-                orgIds: [accepted.organization.id],
-                action: ActivityAction.AUTH_SIGN_UP,
-                clientIp,
-              });
-              await recordOrgActivity({
-                orgId: accepted.organization.id,
-                actorId: newSession.user.id,
-                action: ActivityAction.MEMBER_JOINED,
-                entityType: ActivityEntityType.MEMBERSHIP,
-                entityId: accepted.membership.id,
-                clientIp,
-                meta: {
-                  role: accepted.membership.role,
-                  invitationId: accepted.invitationId,
-                },
-              });
-              return;
+              try {
+                const accepted = await getRepositories().members.acceptInvitation(verified.orgId, {
+                  invitationId: verified.invitationId,
+                  userId: newSession.user.id,
+                  sessionToken: newSession.session.token,
+                });
+                await recordUserAuthActivity({
+                  userId: newSession.user.id,
+                  orgIds: [accepted.organization.id],
+                  action: ActivityAction.AUTH_SIGN_UP,
+                  clientIp,
+                });
+                await recordOrgActivity({
+                  orgId: accepted.organization.id,
+                  actorId: newSession.user.id,
+                  action: ActivityAction.MEMBER_JOINED,
+                  entityType: ActivityEntityType.MEMBERSHIP,
+                  entityId: accepted.membership.id,
+                  clientIp,
+                  meta: {
+                    role: accepted.membership.role,
+                    invitationId: accepted.invitationId,
+                  },
+                });
+                return;
+              } catch (err) {
+                // If the invite was revoked or expired between `hooks.before` and `hooks.after`,
+                // fall back to personal-org bootstrap rather than leaving the user without an org.
+                if (!(err instanceof ConflictError || err instanceof NotFoundError)) {
+                  throw err;
+                }
+              }
             }
           }
 

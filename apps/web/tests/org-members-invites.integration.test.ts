@@ -6,7 +6,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { ActivityAction } from '@auditdeck/core';
 import { disconnectDatabase, getRepositories } from '@auditdeck/db';
 
-import { POST as authPost } from '../src/app/api/auth/[...all]/route';
+import { GET as authGet, POST as authPost } from '../src/app/api/auth/[...all]/route';
 import { GET as getMe } from '../src/app/api/v1/me/route';
 import { DELETE as cancelInvitationRoute } from '../src/app/api/v1/org/invitations/[id]/route';
 import { POST as acceptInvitationRoute } from '../src/app/api/v1/org/invitations/accept/route';
@@ -732,6 +732,7 @@ describe.skipIf(!canRun)(
       const orgALogs = await repos.activity.list(ownerA.orgId, { limit: 100 });
       const loggedActions = orgALogs.map((row) => row.action);
       expect(loggedActions).toContain(ActivityAction.MEMBER_INVITED);
+      expect(loggedActions).toContain(ActivityAction.MEMBER_INVITE_CANCELED);
       expect(loggedActions).toContain(ActivityAction.MEMBER_JOINED);
       expect(loggedActions).toContain(ActivityAction.MEMBER_ROLE_CHANGED);
       expect(loggedActions).toContain(ActivityAction.MEMBER_REMOVED);
@@ -740,6 +741,117 @@ describe.skipIf(!canRun)(
       expect(serializedLogs).not.toContain(firstToken);
       expect(serializedLogs).not.toContain(secondToken);
       expect(serializedLogs).not.toContain(bobEmail);
+    });
+
+    it('blocks all Better Auth /api/auth/organization/* HTTP endpoints with 404 so bare invitation IDs cannot bypass signed tokens, MFA, or ActivityLog', async () => {
+      const owner = await createOwnerWithMfa('baBlock');
+      const repos = getRepositories();
+
+      // 1. Owner invites `newboss@...` as OWNER via POST /api/v1/org/members
+      const invitedEmail = `newboss-${randomUUID().slice(0, 8)}@example.test`;
+      const inviteRes = await inviteMemberRoute(
+        buildRequest('/api/v1/org/members', {
+          method: 'POST',
+          jar: owner.jar,
+          body: { email: invitedEmail, role: 'OWNER' },
+        }),
+      );
+      expect(inviteRes.status).toBe(201);
+      const inviteJson = (await inviteRes.json()) as {
+        invitation: { id: string; status: string };
+      };
+      const bareInvitationId = inviteJson.invitation.id;
+
+      // 2. Someone without the emailed signed token registers `newboss@...` via normal sign-up
+      const attackerJar = new TestCookieJar();
+      const attackerSignUp = await authPost(
+        buildRequest('/api/auth/sign-up/email', {
+          method: 'POST',
+          jar: attackerJar,
+          body: {
+            name: 'Unverified Claimant',
+            email: invitedEmail,
+            password: 'AttackerPassword!2026',
+            organizationName: 'Attacker Own Org',
+          },
+        }),
+      );
+      expect(attackerSignUp.status).toBe(200);
+      attackerJar.ingest(attackerSignUp);
+
+      // 3. Attempting to use Better Auth's raw `/api/auth/organization/*` endpoints returns 404
+      const acceptBypass = await authPost(
+        buildRequest('/api/auth/organization/accept-invitation', {
+          method: 'POST',
+          jar: attackerJar,
+          body: { invitationId: bareInvitationId },
+        }),
+      );
+      expect(acceptBypass.status).toBe(404);
+
+      const encodedBypass = await authPost(
+        buildRequest('/api/auth//%6frganization/accept-invitation', {
+          method: 'POST',
+          jar: attackerJar,
+          body: { invitationId: bareInvitationId },
+        }),
+      );
+      expect(encodedBypass.status).toBe(404);
+
+      const getInviteBypass = await authGet(
+        buildRequest(
+          `/api/auth/organization/get-invitation?id=${encodeURIComponent(bareInvitationId)}`,
+          { jar: attackerJar },
+        ),
+      );
+      expect(getInviteBypass.status).toBe(404);
+
+      const inviteBypass = await authPost(
+        buildRequest('/api/auth/organization/invite-member', {
+          method: 'POST',
+          jar: owner.jar,
+          body: {
+            email: `other-${randomUUID().slice(0, 8)}@example.test`,
+            role: 'OWNER',
+            organizationId: owner.orgId,
+          },
+        }),
+      );
+      expect(inviteBypass.status).toBe(404);
+
+      const updateRoleBypass = await authPost(
+        buildRequest('/api/auth/organization/update-member-role', {
+          method: 'POST',
+          jar: owner.jar,
+          body: {
+            memberId: owner.membershipId,
+            role: 'AUDITOR',
+            organizationId: owner.orgId,
+          },
+        }),
+      );
+      expect(updateRoleBypass.status).toBe(404);
+
+      const removeMemberBypass = await authPost(
+        buildRequest('/api/auth/organization/remove-member', {
+          method: 'POST',
+          jar: owner.jar,
+          body: {
+            memberIdOrEmail: owner.membershipId,
+            organizationId: owner.orgId,
+          },
+        }),
+      );
+      expect(removeMemberBypass.status).toBe(404);
+
+      // 4. Org still has only the original Owner, and the invitation remains pending
+      const members = await repos.members.list(owner.orgId);
+      expect(members).toHaveLength(1);
+      expect(members[0]?.userId).toBe(owner.userId);
+      expect(members[0]?.role).toBe('OWNER');
+
+      const pendingInvites = await repos.members.listPendingInvitations(owner.orgId);
+      expect(pendingInvites.map((inv) => inv.id)).toEqual([bareInvitationId]);
     });
   },
 );

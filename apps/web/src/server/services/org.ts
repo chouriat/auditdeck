@@ -375,7 +375,23 @@ export async function cancelOrganizationInvitation(options: {
   readonly clientIp: string | null;
   readonly invitationId: string;
 }): Promise<{ readonly canceled: true }> {
-  await getRepositories().members.cancelInvitation(options.orgId, options.invitationId);
+  const canceled = await getRepositories().members.cancelInvitation(
+    options.orgId,
+    options.invitationId,
+  );
+
+  await recordOrgActivity({
+    orgId: options.orgId,
+    actorId: options.actorId,
+    action: ActivityAction.MEMBER_INVITE_CANCELED,
+    entityType: ActivityEntityType.INVITATION,
+    entityId: canceled.id,
+    clientIp: options.clientIp,
+    meta: {
+      role: canceled.role ?? 'AUDITOR',
+    },
+  });
+
   return { canceled: true };
 }
 

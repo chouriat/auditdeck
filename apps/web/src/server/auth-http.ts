@@ -74,7 +74,15 @@ function createAuthRateLimitResponse(retryAfterSeconds: number, message: string)
 }
 
 function getAuthSubpath(urlString: string): string {
-  const pathname = new URL(urlString).pathname.replace(/\/+$/, '');
+  const rawPathname = new URL(urlString).pathname;
+  let decodedPathname: string;
+  try {
+    decodedPathname = decodeURIComponent(rawPathname);
+  } catch {
+    return '/__malformed__';
+  }
+
+  const pathname = decodedPathname.replace(/\/{2,}/g, '/').replace(/\/+$/, '');
   const prefix = '/api/auth';
   if (pathname === prefix) {
     return '/';
@@ -164,6 +172,18 @@ export async function handleAuthRequest(request: Request): Promise<Response> {
   const method = request.method.toUpperCase();
   const subpath = getAuthSubpath(request.url);
   const ip = extractClientIp(request.headers);
+
+  if (subpath === '/__malformed__') {
+    return createAuthJsonErrorResponse(400, 'BAD_REQUEST', 'Malformed request path');
+  }
+
+  // Organizations, members and invitations are managed only through `/api/v1/org/*`, which
+  // enforce the MFA gate, `can()`, the signed invite token, the last-Owner guard and ActivityLog.
+  // Better Auth's own organization plugin endpoints would bypass all of that (e.g. accepting an
+  // invitation by its bare id), so they are not exposed over HTTP.
+  if (subpath === '/organization' || subpath.startsWith('/organization/')) {
+    return createAuthJsonErrorResponse(404, 'NOT_FOUND', 'Not found');
+  }
 
   if (method === 'POST' && subpath === '/sign-up/email') {
     const limiter = getSignUpRateLimiter();
