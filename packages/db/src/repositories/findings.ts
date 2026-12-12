@@ -1,0 +1,427 @@
+import {
+  FindingClassificationSchema,
+  FindingInputSchema,
+  FindingStatusSchema,
+  riskLevel,
+  riskScore,
+  type FindingClassification,
+  type FindingStatus,
+} from '@auditdeck/core';
+
+import { ConflictError, NotFoundError, RepositoryValidationError } from '../errors.js';
+import { type PrismaClient } from '../generated/prisma/client.js';
+import {
+  isPrismaErrorWithCode,
+  requireAuditInOrg,
+  requireId,
+  requireItemsInAudit,
+  requireMemberUserInOrg,
+  requireOrgId,
+} from './_guards.js';
+
+/**
+ * Note: `riskScore` and `riskLevel` are intentionally OMITTED from both create and update inputs;
+ * the repository always computes them via `@auditdeck/core` (`riskScore` / `riskLevel`).
+ */
+export interface CreateFindingRepoInput {
+  readonly code?: string;
+  readonly title: string;
+  readonly description: string;
+  readonly affectedAsset?: string | null;
+  readonly areaKey: string;
+  readonly linkedItemIds?: readonly string[];
+  readonly likelihood: number;
+  readonly impact: number;
+  readonly cvssVector?: string | null;
+  readonly cvssScore?: number | null;
+  readonly classification?: FindingClassification | null;
+  readonly sharedWithAuditee?: boolean;
+  readonly stepsToReproduce?: string | null;
+  readonly remediation?: string | null;
+  readonly references?: readonly string[];
+  readonly internalOnly?: boolean;
+}
+
+export interface UpdateFindingRepoInput {
+  readonly title?: string;
+  readonly description?: string;
+  readonly affectedAsset?: string | null;
+  readonly areaKey?: string;
+  readonly linkedItemIds?: readonly string[];
+  readonly likelihood?: number;
+  readonly impact?: number;
+  readonly cvssVector?: string | null;
+  readonly cvssScore?: number | null;
+  readonly classification?: FindingClassification | null;
+  readonly sharedWithAuditee?: boolean;
+  readonly stepsToReproduce?: string | null;
+  readonly remediation?: string | null;
+  readonly references?: readonly string[];
+  readonly status?: FindingStatus;
+  readonly manuallyVerified?: boolean;
+  readonly verifiedById?: string | null;
+  readonly internalOnly?: boolean;
+}
+
+const FINDING_INCLUDE = {
+  verifiedBy: {
+    select: {
+      id: true,
+      name: true,
+    },
+  },
+  findingItems: {
+    include: {
+      auditItem: {
+        select: {
+          id: true,
+          itemKey: true,
+          areaKey: true,
+          title: true,
+        },
+      },
+    },
+  },
+} as const;
+
+type FindingWithRelations = Awaited<ReturnType<PrismaClient['finding']['findFirstOrThrow']>> & {
+  readonly verifiedBy: { readonly id: string; readonly name: string } | null;
+  readonly findingItems: readonly {
+    readonly auditItemId: string;
+    readonly auditItem: {
+      readonly id: string;
+      readonly itemKey: string;
+      readonly areaKey: string;
+      readonly title: string;
+    };
+  }[];
+};
+
+function mapFindingRecord(row: FindingWithRelations) {
+  return {
+    ...row,
+    verifiedByName: row.verifiedBy?.name ?? null,
+    linkedItemIds: row.findingItems.map((fi) => fi.auditItemId),
+    linkedItemKeys: row.findingItems.map((fi) => fi.auditItem.itemKey),
+  };
+}
+
+function computeNextFindingCode(existingCodes: readonly string[]): string {
+  let maxNum = 0;
+  for (const code of existingCodes) {
+    const match = /^F-(\d+)$/.exec(code.trim());
+    if (match?.[1]) {
+      const parsed = Number.parseInt(match[1], 10);
+      if (parsed > maxNum) {
+        maxNum = parsed;
+      }
+    }
+  }
+  return `F-${String(maxNum + 1).padStart(3, '0')}`;
+}
+
+export function createFindingsRepository(db: PrismaClient) {
+  return {
+    async listByAudit(
+      orgId: string,
+      auditId: string,
+      options?: { readonly responderMode?: boolean },
+    ) {
+      const cleanOrgId = requireOrgId(orgId);
+      const audit = await requireAuditInOrg(db, cleanOrgId, auditId);
+
+      const rows = await db.finding.findMany({
+        where: {
+          orgId: cleanOrgId,
+          auditId: audit.id,
+          ...(options?.responderMode
+            ? {
+                sharedWithAuditee: true,
+                internalOnly: false,
+              }
+            : {}),
+        },
+        include: FINDING_INCLUDE,
+        orderBy: [{ riskScore: 'desc' }, { code: 'asc' }],
+      });
+
+      return rows.map((row) => mapFindingRecord(row as unknown as FindingWithRelations));
+    },
+
+    async getById(orgId: string, findingId: string) {
+      const cleanOrgId = requireOrgId(orgId);
+      const cleanFindingId = requireId(findingId, 'findingId');
+      const row = await db.finding.findFirst({
+        where: {
+          id: cleanFindingId,
+          orgId: cleanOrgId,
+          audit: {
+            orgId: cleanOrgId,
+            deletedAt: null,
+          },
+        },
+        include: FINDING_INCLUDE,
+      });
+      if (!row) {
+        throw new NotFoundError('Finding not found');
+      }
+      return mapFindingRecord(row as unknown as FindingWithRelations);
+    },
+
+    async create(orgId: string, auditId: string, input: CreateFindingRepoInput) {
+      const cleanOrgId = requireOrgId(orgId);
+
+      const parsed = FindingInputSchema.safeParse({
+        title: input.title,
+        description: input.description,
+        ...(input.affectedAsset != null ? { affectedAsset: input.affectedAsset } : {}),
+        areaKey: input.areaKey,
+        linkedItemIds: input.linkedItemIds ? [...input.linkedItemIds] : [],
+        likelihood: input.likelihood,
+        impact: input.impact,
+        ...(input.cvssVector != null ? { cvssVector: input.cvssVector } : {}),
+        ...(input.cvssScore != null ? { cvssScore: input.cvssScore } : {}),
+        ...(input.classification != null ? { classification: input.classification } : {}),
+        sharedWithAuditee: input.sharedWithAuditee ?? false,
+        ...(input.stepsToReproduce != null ? { stepsToReproduce: input.stepsToReproduce } : {}),
+        ...(input.remediation != null ? { remediation: input.remediation } : {}),
+        references: input.references ? [...input.references] : [],
+        internalOnly: input.internalOnly ?? false,
+      });
+      if (!parsed.success) {
+        throw new RepositoryValidationError(
+          parsed.error.issues[0]?.message ?? 'Invalid finding input',
+        );
+      }
+
+      // Always derive riskScore and riskLevel from @auditdeck/core — never trust caller values
+      const computedScore = riskScore(parsed.data.likelihood, parsed.data.impact);
+      const computedLevel = riskLevel(computedScore);
+
+      try {
+        return await db.$transaction(async (tx) => {
+          // 1. Cross-tenant guard: auditId MUST belong to cleanOrgId
+          const audit = await requireAuditInOrg(tx, cleanOrgId, auditId);
+
+          // 2. Cross-audit/cross-tenant guard: all linkedItemIds MUST belong to this audit
+          const validItemIds = await requireItemsInAudit(
+            tx,
+            cleanOrgId,
+            audit.id,
+            parsed.data.linkedItemIds,
+          );
+
+          let code = input.code?.trim();
+          if (!code) {
+            const existingCodes = await tx.finding.findMany({
+              where: { orgId: cleanOrgId, auditId: audit.id },
+              select: { code: true },
+            });
+            code = computeNextFindingCode(existingCodes.map((r) => r.code));
+          }
+
+          const created = await tx.finding.create({
+            data: {
+              orgId: cleanOrgId,
+              auditId: audit.id,
+              code,
+              title: parsed.data.title,
+              description: parsed.data.description,
+              affectedAsset: parsed.data.affectedAsset ?? null,
+              areaKey: parsed.data.areaKey,
+              likelihood: parsed.data.likelihood,
+              impact: parsed.data.impact,
+              riskScore: computedScore,
+              riskLevel: computedLevel,
+              cvssVector: parsed.data.cvssVector ?? null,
+              cvssScore: parsed.data.cvssScore ?? null,
+              classification: parsed.data.classification ?? null,
+              sharedWithAuditee: parsed.data.sharedWithAuditee,
+              stepsToReproduce: parsed.data.stepsToReproduce ?? null,
+              remediation: parsed.data.remediation ?? null,
+              references: parsed.data.references,
+              status: 'OPEN',
+              manuallyVerified: false,
+              internalOnly: parsed.data.internalOnly,
+              ...(validItemIds.length > 0
+                ? {
+                    findingItems: {
+                      create: validItemIds.map((auditItemId) => ({ auditItemId })),
+                    },
+                  }
+                : {}),
+            },
+            include: FINDING_INCLUDE,
+          });
+
+          return mapFindingRecord(created as unknown as FindingWithRelations);
+        });
+      } catch (err) {
+        if (isPrismaErrorWithCode(err, 'P2002')) {
+          throw new ConflictError('Finding code already exists in this audit');
+        }
+        throw err;
+      }
+    },
+
+    async update(orgId: string, findingId: string, input: UpdateFindingRepoInput) {
+      const cleanOrgId = requireOrgId(orgId);
+      const cleanFindingId = requireId(findingId, 'findingId');
+
+      return db.$transaction(async (tx) => {
+        const existing = await tx.finding.findFirst({
+          where: {
+            id: cleanFindingId,
+            orgId: cleanOrgId,
+            audit: {
+              orgId: cleanOrgId,
+              deletedAt: null,
+            },
+          },
+        });
+        if (!existing) {
+          throw new NotFoundError('Finding not found');
+        }
+
+        const nextLikelihood = input.likelihood ?? existing.likelihood;
+        const nextImpact = input.impact ?? existing.impact;
+        let computedScore: number;
+        try {
+          computedScore = riskScore(nextLikelihood, nextImpact);
+        } catch (err) {
+          throw new RepositoryValidationError(
+            err instanceof Error ? err.message : 'Invalid likelihood or impact',
+          );
+        }
+        const computedLevel = riskLevel(computedScore);
+
+        const nextCvssVector =
+          input.cvssVector !== undefined ? input.cvssVector?.trim() || null : existing.cvssVector;
+        const nextCvssScore = input.cvssScore !== undefined ? input.cvssScore : existing.cvssScore;
+        if (nextCvssScore !== null && nextCvssVector === null) {
+          throw new RepositoryValidationError(
+            'cvssVector is required whenever cvssScore is provided',
+          );
+        }
+
+        let nextStatus = existing.status;
+        if (input.status !== undefined) {
+          const parsedStatus = FindingStatusSchema.safeParse(input.status);
+          if (!parsedStatus.success) {
+            throw new RepositoryValidationError('Invalid finding status');
+          }
+          nextStatus = parsedStatus.data;
+        }
+
+        let nextClassification = existing.classification;
+        if (input.classification !== undefined) {
+          if (input.classification === null) {
+            nextClassification = null;
+          } else {
+            const parsedClass = FindingClassificationSchema.safeParse(input.classification);
+            if (!parsedClass.success) {
+              throw new RepositoryValidationError('Invalid finding classification');
+            }
+            nextClassification = parsedClass.data;
+          }
+        }
+
+        let nextVerifiedById = existing.verifiedById;
+        if (input.verifiedById !== undefined) {
+          if (input.verifiedById === null) {
+            nextVerifiedById = null;
+          } else {
+            const verifier = await requireMemberUserInOrg(
+              tx,
+              cleanOrgId,
+              input.verifiedById,
+              'verifiedById',
+            );
+            nextVerifiedById = verifier.userId;
+          }
+        }
+
+        if (input.linkedItemIds !== undefined) {
+          const validItemIds = await requireItemsInAudit(
+            tx,
+            cleanOrgId,
+            existing.auditId,
+            input.linkedItemIds,
+          );
+          await tx.findingItem.deleteMany({ where: { findingId: existing.id } });
+          if (validItemIds.length > 0) {
+            await tx.findingItem.createMany({
+              data: validItemIds.map((auditItemId) => ({
+                findingId: existing.id,
+                auditItemId,
+              })),
+            });
+          }
+        }
+
+        const nextTitle = input.title !== undefined ? input.title.trim() : existing.title;
+        const nextDescription =
+          input.description !== undefined ? input.description.trim() : existing.description;
+        const nextAreaKey = input.areaKey !== undefined ? input.areaKey.trim() : existing.areaKey;
+        if (nextTitle.length === 0 || nextDescription.length === 0 || nextAreaKey.length === 0) {
+          throw new RepositoryValidationError(
+            'Finding title, description, and areaKey must not be empty',
+          );
+        }
+
+        const updated = await tx.finding.update({
+          where: { id: existing.id },
+          data: {
+            title: nextTitle,
+            description: nextDescription,
+            ...(input.affectedAsset !== undefined
+              ? { affectedAsset: input.affectedAsset?.trim() || null }
+              : {}),
+            areaKey: nextAreaKey,
+            likelihood: nextLikelihood,
+            impact: nextImpact,
+            riskScore: computedScore,
+            riskLevel: computedLevel,
+            cvssVector: nextCvssVector,
+            cvssScore: nextCvssScore,
+            classification: nextClassification,
+            ...(input.sharedWithAuditee !== undefined
+              ? { sharedWithAuditee: input.sharedWithAuditee }
+              : {}),
+            ...(input.stepsToReproduce !== undefined
+              ? { stepsToReproduce: input.stepsToReproduce?.trim() || null }
+              : {}),
+            ...(input.remediation !== undefined
+              ? { remediation: input.remediation?.trim() || null }
+              : {}),
+            ...(input.references !== undefined
+              ? { references: input.references.map((r) => r.trim()).filter((r) => r.length > 0) }
+              : {}),
+            status: nextStatus,
+            ...(input.manuallyVerified !== undefined
+              ? { manuallyVerified: input.manuallyVerified }
+              : {}),
+            verifiedById: nextVerifiedById,
+            ...(input.internalOnly !== undefined ? { internalOnly: input.internalOnly } : {}),
+          },
+          include: FINDING_INCLUDE,
+        });
+
+        return mapFindingRecord(updated as unknown as FindingWithRelations);
+      });
+    },
+
+    async delete(orgId: string, findingId: string): Promise<void> {
+      const cleanOrgId = requireOrgId(orgId);
+      const cleanFindingId = requireId(findingId, 'findingId');
+      const deleted = await db.finding.deleteMany({
+        where: { id: cleanFindingId, orgId: cleanOrgId },
+      });
+      if (deleted.count === 0) {
+        throw new NotFoundError('Finding not found');
+      }
+    },
+  };
+}
+
+export type FindingsRepository = ReturnType<typeof createFindingsRepository>;

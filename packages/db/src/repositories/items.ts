@@ -1,0 +1,246 @@
+import {
+  createCustomAuditItem,
+  ItemResultSchema,
+  type CustomAuditItemInput,
+  type GeneratedAuditItem,
+  type ItemResult,
+} from '@auditdeck/core';
+
+import { ConflictError, NotFoundError, RepositoryValidationError } from '../errors.js';
+import { type PrismaClient } from '../generated/prisma/client.js';
+import {
+  isPrismaErrorWithCode,
+  requireAuditInOrg,
+  requireId,
+  requireMemberUserInOrg,
+  requireOrgId,
+  toInputJson,
+} from './_guards.js';
+
+export interface UpdateAuditItemResultInput {
+  readonly result?: ItemResult;
+  readonly notes?: string | null;
+  readonly testedById?: string | null;
+  readonly testedAt?: Date | null;
+}
+
+const ITEM_TESTED_BY_SELECT = {
+  id: true,
+  name: true,
+} as const;
+
+/**
+ * `AuditItem` has no `orgId` column per SPEC §8, so EVERY query and write in this repository
+ * scopes through `audit: { orgId, deletedAt: null }` (and verifies `requireAuditInOrg` inside
+ * transactions before writing).
+ */
+export function createItemsRepository(db: PrismaClient) {
+  return {
+    async listByAudit(orgId: string, auditId: string) {
+      const cleanOrgId = requireOrgId(orgId);
+      const audit = await requireAuditInOrg(db, cleanOrgId, auditId);
+
+      return db.auditItem.findMany({
+        where: {
+          auditId: audit.id,
+          audit: {
+            orgId: cleanOrgId,
+            deletedAt: null,
+          },
+        },
+        include: {
+          testedBy: {
+            select: ITEM_TESTED_BY_SELECT,
+          },
+        },
+        orderBy: [{ sortOrder: 'asc' }, { itemKey: 'asc' }],
+      });
+    },
+
+    async getById(orgId: string, itemId: string) {
+      const cleanOrgId = requireOrgId(orgId);
+      const cleanItemId = requireId(itemId, 'itemId');
+
+      const item = await db.auditItem.findFirst({
+        where: {
+          id: cleanItemId,
+          audit: {
+            orgId: cleanOrgId,
+            deletedAt: null,
+          },
+        },
+        include: {
+          testedBy: {
+            select: ITEM_TESTED_BY_SELECT,
+          },
+        },
+      });
+      if (!item) {
+        throw new NotFoundError('Audit item not found');
+      }
+      return item;
+    },
+
+    async createManyForAudit(
+      orgId: string,
+      auditId: string,
+      generatedItems: readonly GeneratedAuditItem[],
+    ) {
+      const cleanOrgId = requireOrgId(orgId);
+      try {
+        return await db.$transaction(async (tx) => {
+          const audit = await requireAuditInOrg(tx, cleanOrgId, auditId);
+          if (generatedItems.length > 0) {
+            await tx.auditItem.createMany({
+              data: generatedItems.map((item) => ({
+                auditId: audit.id,
+                templateKey: item.templateKey,
+                areaKey: item.areaKey,
+                itemKey: item.itemKey,
+                title: item.title,
+                guidance: toInputJson(item.guidance),
+                isCustom: item.isCustom,
+                result: item.result,
+                sortOrder: item.sortOrder,
+              })),
+            });
+          }
+
+          return tx.auditItem.findMany({
+            where: {
+              auditId: audit.id,
+              audit: { orgId: cleanOrgId, deletedAt: null },
+            },
+            include: {
+              testedBy: { select: ITEM_TESTED_BY_SELECT },
+            },
+            orderBy: [{ sortOrder: 'asc' }, { itemKey: 'asc' }],
+          });
+        });
+      } catch (err) {
+        if (isPrismaErrorWithCode(err, 'P2002')) {
+          throw new ConflictError('Duplicate item key in audit');
+        }
+        throw err;
+      }
+    },
+
+    async createCustom(
+      orgId: string,
+      auditId: string,
+      rawInput: Partial<CustomAuditItemInput> & {
+        readonly areaKey: string;
+        readonly title: string;
+      },
+    ) {
+      const cleanOrgId = requireOrgId(orgId);
+
+      return db.$transaction(async (tx) => {
+        const audit = await requireAuditInOrg(tx, cleanOrgId, auditId);
+        const existingItems = await tx.auditItem.findMany({
+          where: {
+            auditId: audit.id,
+            audit: { orgId: cleanOrgId, deletedAt: null },
+          },
+          select: {
+            itemKey: true,
+            sortOrder: true,
+          },
+        });
+
+        let generated: GeneratedAuditItem;
+        try {
+          generated = createCustomAuditItem(rawInput, existingItems);
+        } catch (err) {
+          throw new RepositoryValidationError(
+            err instanceof Error ? err.message : 'Invalid custom item input',
+          );
+        }
+
+        return tx.auditItem.create({
+          data: {
+            auditId: audit.id,
+            templateKey: generated.templateKey,
+            areaKey: generated.areaKey,
+            itemKey: generated.itemKey,
+            title: generated.title,
+            guidance: toInputJson(generated.guidance),
+            isCustom: true,
+            result: generated.result,
+            sortOrder: generated.sortOrder,
+          },
+          include: {
+            testedBy: { select: ITEM_TESTED_BY_SELECT },
+          },
+        });
+      });
+    },
+
+    async updateResult(orgId: string, itemId: string, input: UpdateAuditItemResultInput) {
+      const cleanOrgId = requireOrgId(orgId);
+      const cleanItemId = requireId(itemId, 'itemId');
+
+      return db.$transaction(async (tx) => {
+        // Cross-tenant guard: join through `audit: { orgId, deletedAt: null }`
+        const existing = await tx.auditItem.findFirst({
+          where: {
+            id: cleanItemId,
+            audit: {
+              orgId: cleanOrgId,
+              deletedAt: null,
+            },
+          },
+        });
+        if (!existing) {
+          throw new NotFoundError('Audit item not found');
+        }
+
+        let validatedResult = existing.result;
+        if (input.result !== undefined) {
+          const parsed = ItemResultSchema.safeParse(input.result);
+          if (!parsed.success) {
+            throw new RepositoryValidationError('Invalid checklist item result');
+          }
+          validatedResult = parsed.data;
+        }
+
+        let nextTestedById = existing.testedById;
+        if (input.testedById !== undefined) {
+          if (input.testedById === null) {
+            nextTestedById = null;
+          } else {
+            const member = await requireMemberUserInOrg(
+              tx,
+              cleanOrgId,
+              input.testedById,
+              'testedById',
+            );
+            nextTestedById = member.userId;
+          }
+        }
+
+        const nextTestedAt =
+          input.testedAt !== undefined
+            ? input.testedAt
+            : input.result !== undefined && validatedResult !== 'NOT_STARTED'
+              ? new Date()
+              : existing.testedAt;
+
+        return tx.auditItem.update({
+          where: { id: existing.id },
+          data: {
+            result: validatedResult,
+            ...(input.notes !== undefined ? { notes: input.notes } : {}),
+            testedById: nextTestedById,
+            testedAt: nextTestedAt,
+          },
+          include: {
+            testedBy: { select: ITEM_TESTED_BY_SELECT },
+          },
+        });
+      });
+    },
+  };
+}
+
+export type ItemsRepository = ReturnType<typeof createItemsRepository>;

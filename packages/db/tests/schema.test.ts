@@ -263,5 +263,8 @@ describe('Prisma schema parity and SPEC §8 invariants (Task 2.1)', () => {
     expect(exportedKeys).not.toContain('prisma');
     expect(exportedKeys).not.toContain('PrismaClient');
     expect(exportedKeys).not.toContain('createPrismaClient');
+    expect(exportedKeys).not.toContain('createRepositories');
+    expect(exportedKeys).toContain('getRepositories');
+    expect(exportedKeys).toContain('seedDatabase');
   });
 });

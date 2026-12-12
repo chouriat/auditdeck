@@ -19,7 +19,8 @@
     "db:generate": "prisma generate",
     "db:validate": "prisma validate",
     "db:migrate": "prisma migrate deploy",
-    "db:migrate:dev": "prisma migrate dev"
+    "db:migrate:dev": "prisma migrate dev",
+    "db:seed": "prisma generate && tsc -p tsconfig.json && node ./dist/seed-cli.js"
   },
   "dependencies": {
     "@auditdeck/core": "workspace:*",
@@ -29,6 +30,7 @@
     "yaml": "^2.9.1"
   },
   "devDependencies": {
+    "@testcontainers/postgresql": "^12.2.2",
     "@types/node": "^26.6.11",
     "@types/pg": "^8.23.1",
     "prisma": "^7.10.1",
