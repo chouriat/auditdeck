@@ -6,6 +6,8 @@ out/
 coverage/
 pnpm-lock.yaml
 apps/web/AGENTS.md
+packages/db/src/generated/
+packages/db/prisma/migrations/
 content/**/*.yaml
 docs/HANDOFF.md
 docs/PLAN.md

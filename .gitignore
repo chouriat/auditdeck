@@ -9,6 +9,7 @@ out/
 *.tsbuildinfo
 next-env.d.ts
 apps/web/AGENTS.md
+packages/db/src/generated/
 
 # Testing & coverage
 coverage/

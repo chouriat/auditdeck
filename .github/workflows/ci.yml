@@ -112,6 +112,9 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Validate Prisma schema and apply migrations
+        run: pnpm --filter @auditdeck/db db:validate && pnpm db:migrate
+
       - name: Run integration tests
         run: pnpm test:integration
 

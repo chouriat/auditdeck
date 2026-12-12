@@ -59,6 +59,7 @@ export default tseslint.config(
       '**/.turbo/**',
       '**/coverage/**',
       '**/next-env.d.ts',
+      '**/packages/db/src/generated/**',
     ],
   },
   js.configs.recommended,
