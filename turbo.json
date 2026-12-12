@@ -1,12 +1,15 @@
 {
   "$schema": "https://turbo.build/schema.json",
   "tasks": {
+    "db:generate": {
+      "outputs": ["src/generated/**"]
+    },
     "build": {
-      "dependsOn": ["^build"],
+      "dependsOn": ["db:generate", "^build"],
       "outputs": ["dist/**", ".next/**", "!.next/cache/**"]
     },
     "dev": {
-      "dependsOn": ["^build"],
+      "dependsOn": ["db:generate", "^build"],
       "cache": false,
       "persistent": true,
       "passThroughEnv": [
@@ -34,10 +37,10 @@
       "dependsOn": ["^build"]
     },
     "typecheck": {
-      "dependsOn": ["^build"]
+      "dependsOn": ["db:generate", "^build"]
     },
     "test": {
-      "dependsOn": ["^build"]
+      "dependsOn": ["db:generate", "^build"]
     },
     "test:e2e": {
       "dependsOn": ["build"],
@@ -70,7 +73,7 @@
       "passThroughEnv": ["DATABASE_URL"]
     },
     "db:seed": {
-      "dependsOn": ["^build"],
+      "dependsOn": ["db:generate", "^build"],
       "cache": false,
       "passThroughEnv": ["NODE_ENV", "DATABASE_URL"]
     }
