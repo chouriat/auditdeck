@@ -109,6 +109,50 @@ export function buildPasswordResetEmail(input: {
   };
 }
 
+export function buildOrganizationInviteEmail(input: {
+  readonly appName: string;
+  readonly recipientEmail: string;
+  readonly organizationName: string;
+  readonly inviterName: string;
+  readonly roleLabel: string;
+  readonly acceptUrl: string;
+  readonly expiresInDays: number;
+}): TransactionalEmail {
+  const safeAppName = escapeHtml(input.appName);
+  const safeOrgName = escapeHtml(input.organizationName.trim() || 'an organization');
+  const safeInviterName = escapeHtml(input.inviterName.trim() || 'A team owner');
+  const safeRoleLabel = escapeHtml(input.roleLabel);
+  const safeAcceptUrl = escapeHtml(input.acceptUrl);
+
+  const subject = `Invitation to join ${input.organizationName.trim()} on ${input.appName}`;
+  const text = [
+    `Hello,`,
+    '',
+    `${input.inviterName.trim() || 'A team owner'} invited you to join "${input.organizationName.trim()}" on ${input.appName} as ${input.roleLabel}.`,
+    `This invitation expires in ${input.expiresInDays} days.`,
+    '',
+    'Open the link below to accept your invitation:',
+    input.acceptUrl,
+    '',
+    'If you were not expecting this invitation, you can safely ignore this email.',
+  ].join('\n');
+
+  const html = [
+    '<p>Hello,</p>',
+    `<p><strong>${safeInviterName}</strong> invited you to join <strong>${safeOrgName}</strong> on <strong>${safeAppName}</strong> with the role <strong>${safeRoleLabel}</strong>.</p>`,
+    `<p>This invitation expires in <strong>${input.expiresInDays} days</strong>:</p>`,
+    `<p><a href="${safeAcceptUrl}">Accept invitation</a></p>`,
+    '<p>If you were not expecting this invitation, you can safely ignore this email.</p>',
+  ].join('');
+
+  return {
+    to: input.recipientEmail,
+    subject,
+    text,
+    html,
+  };
+}
+
 let activeEmailSender: EmailSender | null = null;
 
 export function getEmailSender(): EmailSender {

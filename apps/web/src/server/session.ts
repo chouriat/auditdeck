@@ -3,7 +3,7 @@ import 'server-only';
 import { headers as nextHeaders } from 'next/headers';
 import { redirect } from 'next/navigation';
 
-import { LEAD_ONLY_ROLES, type Role } from '@auditdeck/core';
+import { doesMemberRequireMfa, doesRoleAlwaysRequireMfa, type Role } from '@auditdeck/core';
 import {
   bootstrapOrganizationForNewUser,
   resolveAuthenticatedActor,
@@ -22,16 +22,20 @@ export interface AuthenticatedActor {
 }
 
 /**
- * Mandatory MFA policy (FR-2 & PLAN 2.3):
- * `OWNER` and `LEAD_AUDITOR` accounts MUST have TOTP MFA enabled before accessing
- * workspace pages or `/api/v1/*` endpoints.
+ * Mandatory MFA policy (FR-2, PLAN 2.3 & PLAN 2.5):
+ * `OWNER` and `LEAD_AUDITOR` accounts always require TOTP MFA; all members require MFA when
+ * the active organization enables `settings.requireMfaForAllMembers`.
  */
 export function isRoleRequiringMfa(role: Role): boolean {
-  return LEAD_ONLY_ROLES.includes(role);
+  return doesRoleAlwaysRequireMfa(role);
+}
+
+export function isActorRequiringMfa(actor: AuthenticatedActor): boolean {
+  return doesMemberRequireMfa(actor.membership.role, actor.organization.settings);
 }
 
 export function isMfaSetupRequired(actor: AuthenticatedActor): boolean {
-  return isRoleRequiringMfa(actor.membership.role) && !actor.user.mfaEnabled;
+  return isActorRequiringMfa(actor) && !actor.user.mfaEnabled;
 }
 
 /**

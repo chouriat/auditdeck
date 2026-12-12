@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
 
 import {
+  AcceptInvitationInputSchema,
   ActionInput,
   AuditeeInput,
   AuditObjectiveValues,
@@ -13,13 +14,16 @@ import {
   AuthorizationInput,
   ContentValidationError,
   FindingInput,
+  InviteMemberInputSchema,
   loadContent,
   OrgSettings,
+  OrgSettingsUpdateInputSchema,
   Role,
   ScopeInput,
   TargetInput,
   TargetType,
   TemplateContentSchema,
+  UpdateMemberRoleInputSchema,
   type RawContentFiles,
 } from '../src/index.js';
 
@@ -367,5 +371,56 @@ describe('Task 1.1: domain enums, input schemas, and OrgSettings', () => {
         ownerExternal: { name: 'External Owner', email: 'ext@acme.test' },
       }),
     ).toThrow(/Specify at most one of ownerUserId or ownerExternal/);
+  });
+
+  it('validates OrgSettingsUpdateInputSchema, InviteMemberInputSchema, UpdateMemberRoleInputSchema, and AcceptInvitationInputSchema (PLAN 2.5)', () => {
+    expect(
+      OrgSettingsUpdateInputSchema.parse({
+        slaDays: { CRITICAL: 5 },
+        reauditMonths: 3,
+        evidenceRetentionDays: 365,
+        requireMfaForAllMembers: true,
+      }),
+    ).toEqual({
+      slaDays: { CRITICAL: 5 },
+      reauditMonths: 3,
+      evidenceRetentionDays: 365,
+      requireMfaForAllMembers: true,
+    });
+
+    expect(OrgSettingsUpdateInputSchema.parse({ evidenceRetentionDays: null })).toEqual({
+      evidenceRetentionDays: null,
+    });
+
+    expect(() => OrgSettingsUpdateInputSchema.parse({})).toThrow(
+      /At least one organization setting must be provided/,
+    );
+    expect(() => OrgSettingsUpdateInputSchema.parse({ slaDays: {} })).toThrow(
+      /At least one organization setting must be provided/,
+    );
+    expect(() => OrgSettingsUpdateInputSchema.parse({ reauditMonths: 61 })).toThrow();
+
+    const invited = InviteMemberInputSchema.parse({
+      email: '  Auditor.Bob@Example.TEST  ',
+      role: 'AUDITOR',
+    });
+    expect(invited).toEqual({ email: 'auditor.bob@example.test', role: 'AUDITOR' });
+
+    // AUDITEE_RESPONDER is audit-scoped (FR-94) and rejected on org-wide member endpoints
+    expect(() =>
+      InviteMemberInputSchema.parse({
+        email: 'responder@example.test',
+        role: 'AUDITEE_RESPONDER',
+      }),
+    ).toThrow();
+    expect(() => UpdateMemberRoleInputSchema.parse({ role: 'AUDITEE_RESPONDER' })).toThrow();
+    expect(UpdateMemberRoleInputSchema.parse({ role: 'LEAD_AUDITOR' })).toEqual({
+      role: 'LEAD_AUDITOR',
+    });
+
+    expect(AcceptInvitationInputSchema.parse({ token: ' org1.inv1.sig ' })).toEqual({
+      token: 'org1.inv1.sig',
+    });
+    expect(() => AcceptInvitationInputSchema.parse({ token: '   ' })).toThrow();
   });
 });

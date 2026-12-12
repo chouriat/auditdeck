@@ -21,6 +21,7 @@ export const ActivityAction = Object.freeze({
 
   // Organization & memberships (Task 2.5)
   MEMBER_INVITED: 'member.invited',
+  MEMBER_INVITE_CANCELED: 'member.invite_canceled',
   MEMBER_JOINED: 'member.joined',
   MEMBER_ROLE_CHANGED: 'member.role_changed',
   MEMBER_REMOVED: 'member.removed',

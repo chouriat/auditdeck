@@ -25,7 +25,7 @@ See docs/PLAN.md for tasks. Mark each task done here when its PR merges.
 - [x] 2.1 Prisma schema and migrations
 - [x] 2.2 Seed and repositories
 - [x] 2.3 Auth and API wrapper
-- [ ] 2.4 Security middleware
+- [x] 2.4 Security middleware
 - [ ] 2.5 Org, members, invites
 
 ## Milestone 3 — Targets and templates

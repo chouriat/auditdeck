@@ -1,1 +1,228 @@
+import {
+  type AcceptInvitationInput,
+  type InviteMemberInput,
+  type OrgSettings,
+  type OrgSettingsUpdateInput,
+  type Role,
+  type UpdateMemberRoleInput,
+} from '@auditdeck/core';
+
 export const API_BASE_PATH = '/api/v1';
+
+export interface ApiErrorPayload {
+  readonly code: string;
+  readonly message: string;
+  readonly fields?: Readonly<Record<string, string>>;
+}
+
+export class ApiClientError extends Error {
+  public readonly status: number;
+  public readonly code: string;
+  public readonly fields?: Readonly<Record<string, string>>;
+
+  public constructor(
+    status: number,
+    code: string,
+    message: string,
+    fields?: Readonly<Record<string, string>>,
+  ) {
+    super(message);
+    this.name = 'ApiClientError';
+    this.status = status;
+    this.code = code;
+    if (fields !== undefined) {
+      this.fields = fields;
+    }
+  }
+}
+
+export interface OrganizationSummaryResponse {
+  readonly id: string;
+  readonly name: string;
+  readonly slug: string;
+  readonly createdAt: string;
+}
+
+export interface OrganizationSettingsResponse {
+  readonly organization: OrganizationSummaryResponse;
+  readonly settings: OrgSettings;
+}
+
+export interface OrganizationMemberResponse {
+  readonly id: string;
+  readonly orgId: string;
+  readonly userId: string;
+  readonly role: Role;
+  readonly createdAt: string;
+  readonly user: {
+    readonly id: string;
+    readonly email: string;
+    readonly name: string;
+    readonly mfaEnabled: boolean;
+    readonly createdAt: string;
+  };
+}
+
+export interface OrganizationInvitationResponse {
+  readonly id: string;
+  readonly orgId: string;
+  readonly email: string;
+  readonly role: Role;
+  readonly status: string;
+  readonly expiresAt: string;
+  readonly createdAt: string;
+  readonly inviter: {
+    readonly id: string;
+    readonly email: string;
+    readonly name: string;
+  };
+}
+
+export interface OrganizationMembersListResponse {
+  readonly members: readonly OrganizationMemberResponse[];
+  readonly invitations: readonly OrganizationInvitationResponse[];
+}
+
+export interface AcceptInvitationResponse {
+  readonly member: OrganizationMemberResponse;
+  readonly organization: {
+    readonly id: string;
+    readonly name: string;
+    readonly slug: string;
+  };
+  readonly mfaSetupRequired: boolean;
+}
+
+export interface ApiClientOptions {
+  readonly baseUrl?: string;
+  readonly fetchImpl?: typeof fetch;
+  readonly getAuthToken?: () => string | null | Promise<string | null>;
+}
+
+export function createApiClient(options?: ApiClientOptions) {
+  const baseUrl = (options?.baseUrl ?? API_BASE_PATH).replace(/\/+$/, '');
+  const fetchImpl = options?.fetchImpl ?? ((...args: Parameters<typeof fetch>) => fetch(...args));
+
+  async function request<TResponse>(
+    path: string,
+    init?: {
+      readonly method?: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE';
+      readonly body?: unknown;
+    },
+  ): Promise<TResponse> {
+    const headers = new Headers({
+      Accept: 'application/json',
+    });
+
+    if (init?.body !== undefined) {
+      headers.set('Content-Type', 'application/json');
+    }
+
+    if (options?.getAuthToken) {
+      const token = await options.getAuthToken();
+      if (token && token.trim().length > 0) {
+        headers.set('Authorization', `Bearer ${token.trim()}`);
+      }
+    }
+
+    const response = await fetchImpl(`${baseUrl}${path}`, {
+      method: init?.method ?? 'GET',
+      headers,
+      credentials: 'same-origin',
+      ...(init?.body !== undefined ? { body: JSON.stringify(init.body) } : {}),
+    });
+
+    let parsedBody: unknown = null;
+    const rawText = await response.text();
+    if (rawText.trim().length > 0) {
+      try {
+        parsedBody = JSON.parse(rawText) as unknown;
+      } catch {
+        parsedBody = null;
+      }
+    }
+
+    if (!response.ok) {
+      const errEnvelope =
+        typeof parsedBody === 'object' && parsedBody !== null && 'error' in parsedBody
+          ? (parsedBody as { error?: unknown }).error
+          : null;
+      const errObj =
+        typeof errEnvelope === 'object' && errEnvelope !== null
+          ? (errEnvelope as Partial<ApiErrorPayload>)
+          : null;
+
+      throw new ApiClientError(
+        response.status,
+        typeof errObj?.code === 'string' ? errObj.code : 'REQUEST_FAILED',
+        typeof errObj?.message === 'string'
+          ? errObj.message
+          : `Request failed with status ${response.status}`,
+        errObj?.fields,
+      );
+    }
+
+    return parsedBody as TResponse;
+  }
+
+  return {
+    org: {
+      getSettings(): Promise<OrganizationSettingsResponse> {
+        return request<OrganizationSettingsResponse>('/org/settings');
+      },
+      updateSettings(input: OrgSettingsUpdateInput): Promise<OrganizationSettingsResponse> {
+        return request<OrganizationSettingsResponse>('/org/settings', {
+          method: 'PATCH',
+          body: input,
+        });
+      },
+      listMembers(): Promise<OrganizationMembersListResponse> {
+        return request<OrganizationMembersListResponse>('/org/members');
+      },
+      inviteMember(
+        input: InviteMemberInput,
+      ): Promise<{ readonly invitation: OrganizationInvitationResponse }> {
+        return request<{ readonly invitation: OrganizationInvitationResponse }>('/org/members', {
+          method: 'POST',
+          body: input,
+        });
+      },
+      updateMemberRole(
+        membershipId: string,
+        input: UpdateMemberRoleInput,
+      ): Promise<{ readonly member: OrganizationMemberResponse }> {
+        return request<{ readonly member: OrganizationMemberResponse }>(
+          `/org/members/${encodeURIComponent(membershipId)}`,
+          {
+            method: 'PATCH',
+            body: input,
+          },
+        );
+      },
+      removeMember(membershipId: string): Promise<{ readonly deleted: true }> {
+        return request<{ readonly deleted: true }>(
+          `/org/members/${encodeURIComponent(membershipId)}`,
+          {
+            method: 'DELETE',
+          },
+        );
+      },
+      cancelInvitation(invitationId: string): Promise<{ readonly canceled: true }> {
+        return request<{ readonly canceled: true }>(
+          `/org/invitations/${encodeURIComponent(invitationId)}`,
+          {
+            method: 'DELETE',
+          },
+        );
+      },
+      acceptInvitation(input: AcceptInvitationInput): Promise<AcceptInvitationResponse> {
+        return request<AcceptInvitationResponse>('/org/invitations/accept', {
+          method: 'POST',
+          body: input,
+        });
+      },
+    },
+  };
+}
+
+export const apiClient = createApiClient();

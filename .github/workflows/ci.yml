@@ -137,6 +137,16 @@ jobs:
           --health-interval=5s
           --health-timeout=5s
           --health-retries=10
+      mailpit:
+        image: axllent/mailpit:v1.34.1
+        ports:
+          - 1025:1025
+          - 8025:8025
+        options: >-
+          --health-cmd="/mailpit readyz"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
     env:
       APP_NAME: AuditDeck
       APP_URL: http://127.0.0.1:3000

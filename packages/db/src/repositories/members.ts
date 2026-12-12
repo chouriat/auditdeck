@@ -1,4 +1,12 @@
-import { OrgSettingsSchema, RoleSchema, type OrgSettings, type Role } from '@auditdeck/core';
+import {
+  OrgMemberRoleSchema,
+  OrgSettingsSchema,
+  RoleSchema,
+  type OrgMemberRole,
+  type OrgSettings,
+  type OrgSettingsUpdateInput,
+  type Role,
+} from '@auditdeck/core';
 
 import { ConflictError, NotFoundError, RepositoryValidationError } from '../errors.js';
 import { type PrismaClient } from '../generated/prisma/client.js';
@@ -6,6 +14,7 @@ import {
   assertOrgExists,
   isPrismaErrorWithCode,
   requireId,
+  requireMemberUserInOrg,
   requireOrgId,
   toInputJson,
 } from './_guards.js';
@@ -21,12 +30,32 @@ export type AddMemberInput =
       readonly role: Role;
     };
 
+export interface CreateInvitationRepoInput {
+  readonly email: string;
+  readonly role: OrgMemberRole;
+  readonly inviterId: string;
+  readonly expiresAt: Date;
+}
+
+export interface AcceptInvitationRepoInput {
+  readonly invitationId: string;
+  readonly userId: string;
+  readonly sessionToken?: string | null | undefined;
+  readonly now?: Date | undefined;
+}
+
 const MEMBER_USER_SELECT = {
   id: true,
   email: true,
   name: true,
   mfaEnabled: true,
   createdAt: true,
+} as const;
+
+const INVITER_USER_SELECT = {
+  id: true,
+  email: true,
+  name: true,
 } as const;
 
 export function createMembersRepository(db: PrismaClient) {
@@ -42,7 +71,10 @@ export function createMembersRepository(db: PrismaClient) {
       return org;
     },
 
-    async updateOrgSettings(orgId: string, rawSettings: Partial<OrgSettings>) {
+    async updateOrgSettings(
+      orgId: string,
+      rawSettings: OrgSettingsUpdateInput | Partial<OrgSettings>,
+    ) {
       const cleanOrgId = requireOrgId(orgId);
       return db.$transaction(async (tx) => {
         const existing = await tx.organization.findUnique({
@@ -235,11 +267,14 @@ export function createMembersRepository(db: PrismaClient) {
       });
     },
 
-    async remove(orgId: string, membershipId: string): Promise<void> {
+    async remove(
+      orgId: string,
+      membershipId: string,
+    ): Promise<{ readonly id: string; readonly userId: string; readonly role: Role }> {
       const cleanOrgId = requireOrgId(orgId);
       const cleanMembershipId = requireId(membershipId, 'membershipId');
 
-      await db.$transaction(async (tx) => {
+      return db.$transaction(async (tx) => {
         const existing = await tx.membership.findFirst({
           where: { id: cleanMembershipId, orgId: cleanOrgId },
         });
@@ -257,7 +292,277 @@ export function createMembersRepository(db: PrismaClient) {
         }
 
         await tx.membership.delete({ where: { id: existing.id } });
+        await tx.session.updateMany({
+          where: {
+            userId: existing.userId,
+            activeOrganizationId: cleanOrgId,
+          },
+          data: {
+            activeOrganizationId: null,
+          },
+        });
+
+        return {
+          id: existing.id,
+          userId: existing.userId,
+          role: existing.role,
+        };
       });
+    },
+
+    async listPendingInvitations(orgId: string, now: Date = new Date()) {
+      const cleanOrgId = requireOrgId(orgId);
+      return db.invitation.findMany({
+        where: {
+          orgId: cleanOrgId,
+          status: 'pending',
+          expiresAt: { gt: now },
+        },
+        include: {
+          inviter: {
+            select: INVITER_USER_SELECT,
+          },
+        },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      });
+    },
+
+    async getInvitationById(orgId: string, invitationId: string) {
+      const cleanOrgId = requireOrgId(orgId);
+      const cleanInvitationId = requireId(invitationId, 'invitationId');
+      const invitation = await db.invitation.findFirst({
+        where: {
+          id: cleanInvitationId,
+          orgId: cleanOrgId,
+        },
+        include: {
+          org: {
+            select: {
+              id: true,
+              name: true,
+              slug: true,
+              settings: true,
+            },
+          },
+          inviter: {
+            select: INVITER_USER_SELECT,
+          },
+        },
+      });
+      if (!invitation) {
+        throw new NotFoundError('Invitation not found');
+      }
+      return invitation;
+    },
+
+    async createInvitation(orgId: string, input: CreateInvitationRepoInput) {
+      const cleanOrgId = requireOrgId(orgId);
+      const cleanInviterId = requireId(input.inviterId, 'inviterId');
+      const cleanEmail = input.email.trim().toLowerCase();
+      if (cleanEmail.length === 0) {
+        throw new RepositoryValidationError('Invitation email must not be empty', {
+          email: 'Email is required',
+        });
+      }
+
+      const parsedRole = OrgMemberRoleSchema.safeParse(input.role);
+      if (!parsedRole.success) {
+        throw new RepositoryValidationError('Invalid organization member role', {
+          role: 'Invalid role',
+        });
+      }
+
+      if (Number.isNaN(input.expiresAt.getTime()) || input.expiresAt.getTime() <= Date.now()) {
+        throw new RepositoryValidationError('Invitation expiresAt must be in the future');
+      }
+
+      return db.$transaction(async (tx) => {
+        await assertOrgExists(tx, cleanOrgId);
+        await requireMemberUserInOrg(tx, cleanOrgId, cleanInviterId, 'inviterId');
+
+        const existingMember = await tx.membership.findFirst({
+          where: {
+            orgId: cleanOrgId,
+            user: {
+              email: cleanEmail,
+            },
+          },
+          select: { id: true },
+        });
+        if (existingMember) {
+          throw new ConflictError('User is already a member of this organization');
+        }
+
+        // Supersede any older pending invitation for this email in the same org so stale links expire.
+        await tx.invitation.updateMany({
+          where: {
+            orgId: cleanOrgId,
+            email: cleanEmail,
+            status: 'pending',
+          },
+          data: {
+            status: 'canceled',
+          },
+        });
+
+        return tx.invitation.create({
+          data: {
+            orgId: cleanOrgId,
+            email: cleanEmail,
+            role: parsedRole.data,
+            status: 'pending',
+            expiresAt: input.expiresAt,
+            inviterId: cleanInviterId,
+          },
+          include: {
+            org: {
+              select: {
+                id: true,
+                name: true,
+                slug: true,
+              },
+            },
+            inviter: {
+              select: INVITER_USER_SELECT,
+            },
+          },
+        });
+      });
+    },
+
+    async cancelInvitation(orgId: string, invitationId: string) {
+      const cleanOrgId = requireOrgId(orgId);
+      const cleanInvitationId = requireId(invitationId, 'invitationId');
+
+      return db.$transaction(async (tx) => {
+        const existing = await tx.invitation.findFirst({
+          where: {
+            id: cleanInvitationId,
+            orgId: cleanOrgId,
+          },
+        });
+        if (!existing) {
+          throw new NotFoundError('Invitation not found');
+        }
+        if (existing.status !== 'pending') {
+          throw new ConflictError('Only pending invitations can be canceled');
+        }
+
+        return tx.invitation.update({
+          where: { id: existing.id },
+          data: { status: 'canceled' },
+        });
+      });
+    },
+
+    async acceptInvitation(orgId: string, input: AcceptInvitationRepoInput) {
+      const cleanOrgId = requireOrgId(orgId);
+      const cleanInvitationId = requireId(input.invitationId, 'invitationId');
+      const cleanUserId = requireId(input.userId, 'userId');
+      const now = input.now ?? new Date();
+
+      try {
+        return await db.$transaction(async (tx) => {
+          const user = await tx.user.findUnique({
+            where: { id: cleanUserId },
+            select: MEMBER_USER_SELECT,
+          });
+          if (!user) {
+            throw new NotFoundError('User not found');
+          }
+
+          const invitation = await tx.invitation.findFirst({
+            where: {
+              id: cleanInvitationId,
+              orgId: cleanOrgId,
+            },
+            include: {
+              org: true,
+            },
+          });
+          if (!invitation || invitation.status === 'canceled') {
+            throw new NotFoundError('Invitation not found');
+          }
+          if (invitation.status !== 'pending') {
+            throw new ConflictError('Invitation has already been accepted');
+          }
+          if (invitation.expiresAt.getTime() <= now.getTime()) {
+            throw new ConflictError('Invitation has expired');
+          }
+
+          if (user.email.trim().toLowerCase() !== invitation.email.trim().toLowerCase()) {
+            throw new RepositoryValidationError(
+              'Invitation email does not match authenticated user',
+            );
+          }
+
+          const existingMembership = await tx.membership.findUnique({
+            where: {
+              orgId_userId: {
+                orgId: cleanOrgId,
+                userId: cleanUserId,
+              },
+            },
+            select: { id: true },
+          });
+          if (existingMembership) {
+            throw new ConflictError('User is already a member of this organization');
+          }
+
+          const claimed = await tx.invitation.updateMany({
+            where: {
+              id: invitation.id,
+              orgId: cleanOrgId,
+              status: 'pending',
+              expiresAt: { gt: now },
+            },
+            data: {
+              status: 'accepted',
+            },
+          });
+          if (claimed.count !== 1) {
+            throw new ConflictError('Invitation has already been accepted');
+          }
+
+          const assignedRole: Role = invitation.role ?? 'AUDITOR';
+          const membership = await tx.membership.create({
+            data: {
+              orgId: cleanOrgId,
+              userId: cleanUserId,
+              role: assignedRole,
+            },
+            include: {
+              user: {
+                select: MEMBER_USER_SELECT,
+              },
+            },
+          });
+
+          const cleanToken = input.sessionToken?.trim();
+          if (cleanToken && cleanToken.length > 0) {
+            await tx.session.updateMany({
+              where: {
+                token: cleanToken,
+                userId: cleanUserId,
+              },
+              data: {
+                activeOrganizationId: cleanOrgId,
+              },
+            });
+          }
+
+          return {
+            membership,
+            organization: invitation.org,
+            invitationId: invitation.id,
+          };
+        });
+      } catch (err) {
+        if (isPrismaErrorWithCode(err, 'P2002')) {
+          throw new ConflictError('User is already a member of this organization');
+        }
+        throw err;
+      }
     },
   };
 }

@@ -570,10 +570,10 @@ export const ActionInput = ActionInputSchema;
 export type ActionInput = z.infer<typeof ActionInputSchema>;
 
 export const SlaDaysSchema = z.strictObject({
-  CRITICAL: z.number().int().min(1).default(7),
-  HIGH: z.number().int().min(1).default(30),
-  MEDIUM: z.number().int().min(1).default(90),
-  LOW: z.number().int().min(1).default(180),
+  CRITICAL: z.number().int().min(1).max(3_650).default(7),
+  HIGH: z.number().int().min(1).max(3_650).default(30),
+  MEDIUM: z.number().int().min(1).max(3_650).default(90),
+  LOW: z.number().int().min(1).max(3_650).default(180),
 });
 export type SlaDays = z.infer<typeof SlaDaysSchema>;
 
@@ -587,10 +587,70 @@ export const DEFAULT_SLA_DAYS: Readonly<SlaDays> = Object.freeze({
 export const OrgSettingsSchema = z.strictObject({
   slaDays: SlaDaysSchema.default(DEFAULT_SLA_DAYS),
   reauditMonths: z.number().int().min(1).max(60).default(12),
-  evidenceRetentionDays: z.number().int().min(1).nullable().default(null),
+  evidenceRetentionDays: z.number().int().min(1).max(3_650).nullable().default(null),
   requireMfaForAllMembers: z.boolean().default(false),
   aiAssistEnabled: z.boolean().default(false),
   allowIndividualSeMetrics: z.boolean().default(false),
 });
 export const OrgSettings = OrgSettingsSchema;
 export type OrgSettings = z.infer<typeof OrgSettingsSchema>;
+
+export const PartialSlaDaysInputSchema = z.strictObject({
+  CRITICAL: z.number().int().min(1).max(3_650).optional(),
+  HIGH: z.number().int().min(1).max(3_650).optional(),
+  MEDIUM: z.number().int().min(1).max(3_650).optional(),
+  LOW: z.number().int().min(1).max(3_650).optional(),
+});
+export type PartialSlaDaysInput = z.infer<typeof PartialSlaDaysInputSchema>;
+
+export const OrgSettingsUpdateInputSchema = z
+  .strictObject({
+    slaDays: PartialSlaDaysInputSchema.optional(),
+    reauditMonths: z.number().int().min(1).max(60).optional(),
+    evidenceRetentionDays: z.number().int().min(1).max(3_650).nullable().optional(),
+    requireMfaForAllMembers: z.boolean().optional(),
+    aiAssistEnabled: z.boolean().optional(),
+    allowIndividualSeMetrics: z.boolean().optional(),
+  })
+  .superRefine((val, ctx) => {
+    const hasSlaField =
+      val.slaDays !== undefined && Object.values(val.slaDays).some((entry) => entry !== undefined);
+    const hasAnyField =
+      hasSlaField ||
+      val.reauditMonths !== undefined ||
+      val.evidenceRetentionDays !== undefined ||
+      val.requireMfaForAllMembers !== undefined ||
+      val.aiAssistEnabled !== undefined ||
+      val.allowIndividualSeMetrics !== undefined;
+    if (!hasAnyField) {
+      ctx.addIssue({
+        code: 'custom',
+        message: 'At least one organization setting must be provided',
+      });
+    }
+  });
+export type OrgSettingsUpdateInput = z.infer<typeof OrgSettingsUpdateInputSchema>;
+
+/**
+ * Organization-wide member roles managed via `/api/v1/org/members` (FR-3 / PLAN 2.5).
+ * `AUDITEE_RESPONDER` is audit-scoped and invited via `/api/v1/audits/:id/responders` (FR-94).
+ */
+export const OrgMemberRoleValues = ['OWNER', 'LEAD_AUDITOR', 'AUDITOR', 'VIEWER'] as const;
+export const OrgMemberRoleSchema = z.enum(OrgMemberRoleValues);
+export type OrgMemberRole = z.infer<typeof OrgMemberRoleSchema>;
+
+export const InviteMemberInputSchema = z.strictObject({
+  email: z.string().trim().toLowerCase().pipe(boundedEmail),
+  role: OrgMemberRoleSchema,
+});
+export type InviteMemberInput = z.infer<typeof InviteMemberInputSchema>;
+
+export const UpdateMemberRoleInputSchema = z.strictObject({
+  role: OrgMemberRoleSchema,
+});
+export type UpdateMemberRoleInput = z.infer<typeof UpdateMemberRoleInputSchema>;
+
+export const AcceptInvitationInputSchema = z.strictObject({
+  token: z.string().trim().min(1).max(1_024),
+});
+export type AcceptInvitationInput = z.infer<typeof AcceptInvitationInputSchema>;

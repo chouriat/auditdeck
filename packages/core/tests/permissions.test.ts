@@ -3,6 +3,8 @@ import { describe, expect, it } from 'vitest';
 import {
   AUDITOR_EXECUTION_ROLES,
   can,
+  doesMemberRequireMfa,
+  doesRoleAlwaysRequireMfa,
   LEAD_ONLY_ROLES,
   OWNER_ONLY_ROLES,
   PERMISSION_TABLE,
@@ -426,5 +428,22 @@ describe('Task 1.5: context boundaries and fail-closed security rules', () => {
     // Malformed runtime ctx values fail closed
     expect(can('OWNER', 'audit.create', null as unknown as PermissionContext)).toBe(false);
     expect(can('OWNER', 'audit.create', [] as unknown as PermissionContext)).toBe(false);
+  });
+
+  it('evaluates role-based and org-policy MFA requirements (FR-2 & PLAN 2.5)', () => {
+    expect(doesRoleAlwaysRequireMfa('OWNER')).toBe(true);
+    expect(doesRoleAlwaysRequireMfa('LEAD_AUDITOR')).toBe(true);
+    expect(doesRoleAlwaysRequireMfa('AUDITOR')).toBe(false);
+    expect(doesRoleAlwaysRequireMfa('VIEWER')).toBe(false);
+    expect(doesRoleAlwaysRequireMfa('AUDITEE_RESPONDER')).toBe(false);
+
+    for (const role of RoleValues) {
+      expect(doesMemberRequireMfa(role, { requireMfaForAllMembers: true })).toBe(true);
+    }
+
+    expect(doesMemberRequireMfa('OWNER', { requireMfaForAllMembers: false })).toBe(true);
+    expect(doesMemberRequireMfa('LEAD_AUDITOR', { requireMfaForAllMembers: false })).toBe(true);
+    expect(doesMemberRequireMfa('AUDITOR', { requireMfaForAllMembers: false })).toBe(false);
+    expect(doesMemberRequireMfa('VIEWER', null)).toBe(false);
   });
 });

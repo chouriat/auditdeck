@@ -20,6 +20,24 @@ export const AUDITOR_EXECUTION_ROLES: readonly RoleType[] = Object.freeze([
   Role.AUDITOR,
 ]);
 
+/**
+ * Roles for which TOTP multi-factor authentication is unconditionally mandatory (FR-2).
+ */
+export function doesRoleAlwaysRequireMfa(role: RoleType): boolean {
+  return LEAD_ONLY_ROLES.includes(role);
+}
+
+/**
+ * Evaluates whether a member with `role` in an organization with `settings` is required
+ * to have TOTP MFA enabled (FR-2 & PLAN 2.5 org MFA policy).
+ */
+export function doesMemberRequireMfa(
+  role: RoleType,
+  settings?: { readonly requireMfaForAllMembers?: boolean | undefined } | null,
+): boolean {
+  return doesRoleAlwaysRequireMfa(role) || settings?.requireMfaForAllMembers === true;
+}
+
 export const PermissionActionValues = [
   // Organization & members
   'org.settings.view',
