@@ -1,0 +1,76 @@
+import { z } from 'zod';
+
+/**
+ * Canonical `ActivityLog.action` identifiers across auth, membership, audit, report,
+ * share-link, and evidence events (SPEC §7.3, FR-36, NFR-1 & PLAN 2.4).
+ */
+export const ActivityAction = Object.freeze({
+  // Authentication, MFA & rate limiting (Task 2.4)
+  AUTH_SIGN_UP: 'auth.sign_up',
+  AUTH_LOGIN_SUCCEEDED: 'auth.login.succeeded',
+  AUTH_LOGIN_FAILED: 'auth.login.failed',
+  AUTH_LOGOUT: 'auth.logout',
+  AUTH_MFA_CHALLENGE_PASSED: 'auth.mfa.challenge_passed',
+  AUTH_MFA_CHALLENGE_FAILED: 'auth.mfa.challenge_failed',
+  AUTH_MFA_ENABLED: 'auth.mfa.enabled',
+  AUTH_MFA_DISABLED: 'auth.mfa.disabled',
+  AUTH_MFA_BACKUP_CODES_REGENERATED: 'auth.mfa.backup_codes_regenerated',
+  AUTH_PASSWORD_RESET_REQUESTED: 'auth.password_reset.requested',
+  AUTH_PASSWORD_RESET_COMPLETED: 'auth.password_reset.completed',
+  AUTH_RATE_LIMITED: 'auth.rate_limited',
+
+  // Organization & memberships (Task 2.5)
+  MEMBER_INVITED: 'member.invited',
+  MEMBER_JOINED: 'member.joined',
+  MEMBER_ROLE_CHANGED: 'member.role_changed',
+  MEMBER_REMOVED: 'member.removed',
+  ORG_SETTINGS_UPDATED: 'org.settings_updated',
+
+  // Audits, items, findings & actions (Milestones 4–6)
+  AUDIT_CREATED: 'audit.created',
+  AUDIT_STATUS_CHANGED: 'audit.status_changed',
+  AUDIT_ASSIGNED: 'audit.assigned',
+  AUDIT_DELETED: 'audit.deleted',
+  ITEM_RESULT_UPDATED: 'item.result_updated',
+  ITEM_CUSTOM_CREATED: 'item.custom_created',
+  COMMENT_CREATED: 'comment.created',
+  FINDING_CREATED: 'finding.created',
+  FINDING_UPDATED: 'finding.updated',
+  FINDING_VERIFIED: 'finding.verified',
+  ACTION_CREATED: 'action.created',
+  ACTION_UPDATED: 'action.updated',
+
+  // Reports, share links & evidence (Milestones 4 & 6 / SPEC §7.3)
+  REPORT_PUBLISHED: 'report.published',
+  SHARE_LINK_CREATED: 'share_link.created',
+  SHARE_LINK_REVOKED: 'share_link.revoked',
+  EVIDENCE_UPLOADED: 'evidence.uploaded',
+  EVIDENCE_DOWNLOADED: 'evidence.downloaded',
+} as const);
+
+export const ActivityActionValues = Object.values(ActivityAction) as [
+  (typeof ActivityAction)[keyof typeof ActivityAction],
+  ...(typeof ActivityAction)[keyof typeof ActivityAction][],
+];
+
+export const ActivityActionSchema = z.enum(ActivityActionValues);
+export type ActivityActionName = z.infer<typeof ActivityActionSchema>;
+
+export const ActivityEntityType = Object.freeze({
+  USER: 'User',
+  ORGANIZATION: 'Organization',
+  MEMBERSHIP: 'Membership',
+  INVITATION: 'Invitation',
+  AUDITEE: 'Auditee',
+  TARGET: 'Target',
+  TEMPLATE: 'Template',
+  AUDIT: 'Audit',
+  AUDIT_ITEM: 'AuditItem',
+  FINDING: 'Finding',
+  ACTION: 'Action',
+  EVIDENCE: 'Evidence',
+  REPORT_SNAPSHOT: 'ReportSnapshot',
+  SHARE_LINK: 'ShareLink',
+} as const);
+
+export type ActivityEntityTypeName = (typeof ActivityEntityType)[keyof typeof ActivityEntityType];

@@ -5,6 +5,12 @@ import { ZodError } from 'zod';
 
 import { DbError } from '@auditdeck/db';
 
+import {
+  applySecurityHeaders,
+  buildContentSecurityPolicy,
+  generateCspNonce,
+} from './security-headers';
+
 export type ApiErrorCode =
   | 'BAD_REQUEST'
   | 'UNAUTHORIZED'
@@ -110,8 +116,25 @@ export function zodErrorToFields(error: ZodError): Record<string, string> {
   return fields;
 }
 
+function applyFallbackApiSecurityHeaders(headers: Headers): void {
+  const nodeEnv = process.env.NODE_ENV ?? 'development';
+  const appUrl = process.env.APP_URL ?? '';
+  const existingCsp = headers.get('Content-Security-Policy');
+  const csp =
+    existingCsp && existingCsp.trim().length > 0
+      ? existingCsp
+      : buildContentSecurityPolicy({ nonce: generateCspNonce(), nodeEnv });
+
+  applySecurityHeaders(headers, {
+    nodeEnv,
+    appUrl,
+    csp,
+  });
+}
+
 export function withNoStoreHeaders(response: NextResponse): NextResponse {
   response.headers.set('Cache-Control', 'no-store');
+  applyFallbackApiSecurityHeaders(response.headers);
   return response;
 }
 
@@ -136,6 +159,7 @@ export function createErrorResponse(
 
   const response = NextResponse.json(body, { status });
   response.headers.set('Cache-Control', 'no-store');
+  applyFallbackApiSecurityHeaders(response.headers);
   if (options?.headers) {
     for (const [headerName, headerValue] of Object.entries(options.headers)) {
       response.headers.set(headerName, headerValue);

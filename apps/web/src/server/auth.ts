@@ -8,7 +8,7 @@ import { organization } from 'better-auth/plugins/organization';
 import { memberAc, ownerAc } from 'better-auth/plugins/organization/access';
 import { twoFactor } from 'better-auth/plugins/two-factor';
 
-import { OrgSettingsSchema } from '@auditdeck/core';
+import { ActivityAction, OrgSettingsSchema } from '@auditdeck/core';
 import {
   bootstrapOrganizationForNewUser,
   ensureOrganizationBootstrap,
@@ -18,7 +18,10 @@ import {
 } from '@auditdeck/db';
 
 import { env } from '../env';
+import { recordUserAuthActivity } from './activity-log';
 import { buildPasswordResetEmail, getEmailSender } from './email';
+import { extractClientIp } from './rate-limit';
+import { BETTER_AUTH_COOKIE_PREFIX, buildAllowedAppOrigins } from './security-headers';
 
 /** Password-reset single-use token lifetime: 30 minutes (FR-4). */
 export const PASSWORD_RESET_EXPIRES_IN_SECONDS = 30 * 60;
@@ -29,40 +32,28 @@ export const INVITATION_EXPIRES_IN_SECONDS = 60 * 60 * 24 * 7;
 /** Minimum password length enforced across sign-up and password reset (FR-1 / NFR-1). */
 export const MIN_PASSWORD_LENGTH = 12;
 
-function buildTrustedOrigins(appUrl: string, authUrl: string, nodeEnv: string): string[] {
-  const origins = new Set<string>();
-
-  for (const rawUrl of [appUrl, authUrl]) {
-    const parsed = new URL(rawUrl);
-    origins.add(parsed.origin);
-
-    if (nodeEnv !== 'production') {
-      if (parsed.hostname === 'localhost') {
-        const loopback = new URL(parsed.origin);
-        loopback.hostname = '127.0.0.1';
-        origins.add(loopback.origin);
-      } else if (parsed.hostname === '127.0.0.1') {
-        const localhost = new URL(parsed.origin);
-        localhost.hostname = 'localhost';
-        origins.add(localhost.origin);
-      }
-    }
-  }
-
-  return [...origins];
+function extractHookClientIp(ctx: {
+  readonly request?: Request | undefined;
+  readonly headers?: Headers | undefined;
+}): string | null {
+  const hdrs = ctx.request?.headers ?? ctx.headers;
+  return hdrs ? extractClientIp(hdrs) : null;
 }
 
 function createAuthInstance() {
   const useSecureCookies = env.BETTER_AUTH_URL.startsWith('https://');
+  const trustedOrigins = [
+    ...buildAllowedAppOrigins(env.APP_URL, env.NODE_ENV, [env.BETTER_AUTH_URL]),
+  ];
 
   return betterAuth({
     appName: env.APP_NAME,
     baseURL: env.BETTER_AUTH_URL,
     secret: env.BETTER_AUTH_SECRET,
-    trustedOrigins: buildTrustedOrigins(env.APP_URL, env.BETTER_AUTH_URL, env.NODE_ENV),
+    trustedOrigins,
     database: getBetterAuthDatabaseAdapter(),
     rateLimit: {
-      // Rate limiting is enforced by AuditDeck's token-bucket RateLimiter (FR-5 / PLAN 2.3)
+      // Rate limiting is enforced by AuditDeck's token-bucket RateLimiter (FR-5 / PLAN 2.3 / 2.4)
       // in `apps/web/src/server/auth-http.ts` so per-account + per-IP policies are explicit.
       enabled: false,
     },
@@ -84,8 +75,16 @@ function createAuthInstance() {
         });
         await getEmailSender().send(emailMessage);
       },
+      async onPasswordReset({ user }, request) {
+        await recordUserAuthActivity({
+          userId: user.id,
+          action: ActivityAction.AUTH_PASSWORD_RESET_COMPLETED,
+          clientIp: request ? extractClientIp(request.headers) : null,
+        });
+      },
     },
     advanced: {
+      cookiePrefix: BETTER_AUTH_COOKIE_PREFIX,
       useSecureCookies,
       defaultCookieAttributes: {
         httpOnly: true,
@@ -100,6 +99,8 @@ function createAuthInstance() {
         if (!newSession) {
           return;
         }
+
+        const clientIp = extractHookClientIp(ctx);
 
         if (ctx.path === '/sign-up/email') {
           const rawBody =
@@ -121,6 +122,12 @@ function createAuthInstance() {
             userId: newSession.user.id,
             orgId: bootstrapped.organization.id,
           });
+          await recordUserAuthActivity({
+            userId: newSession.user.id,
+            orgIds: [bootstrapped.organization.id],
+            action: ActivityAction.AUTH_SIGN_UP,
+            clientIp,
+          });
           return;
         }
 
@@ -137,6 +144,24 @@ function createAuthInstance() {
             activeOrganizationId: currentActiveOrgId,
             sessionToken: newSession.session.token,
           });
+
+          // For a user with MFA, the password step only issues a two-factor challenge (the
+          // twoFactor plugin's after-hook deletes this session), so it is not a login yet. That
+          // success is recorded by `/two-factor/verify-*` in auth-http.ts with mfaVerified: true.
+          const sessionUser = newSession.user as {
+            readonly twoFactorEnabled?: boolean | null;
+            readonly mfaEnabled?: boolean | null;
+          };
+          const passwordStepNeedsMfa =
+            sessionUser.twoFactorEnabled === true || sessionUser.mfaEnabled === true;
+          if (ctx.path === '/sign-in/email' && !passwordStepNeedsMfa) {
+            await recordUserAuthActivity({
+              userId: newSession.user.id,
+              action: ActivityAction.AUTH_LOGIN_SUCCEEDED,
+              clientIp,
+              meta: { mfaVerified: false },
+            });
+          }
         }
       }),
     },

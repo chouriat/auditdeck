@@ -58,6 +58,8 @@ export default tseslint.config(
       '**/out/**',
       '**/.turbo/**',
       '**/coverage/**',
+      '**/playwright-report/**',
+      '**/test-results/**',
       '**/next-env.d.ts',
       '**/packages/db/src/generated/**',
     ],
