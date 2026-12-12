@@ -11,7 +11,7 @@ export interface WorkspaceHeaderProps {
   readonly userEmail: string;
   readonly role: Role;
   readonly mfaEnabled: boolean;
-  readonly activeNav: 'dashboard' | 'organization-settings';
+  readonly activeNav: 'dashboard' | 'auditees' | 'organization-settings';
 }
 
 export function WorkspaceHeader({
@@ -23,6 +23,7 @@ export function WorkspaceHeader({
   mfaEnabled,
   activeNav,
 }: WorkspaceHeaderProps) {
+  const canViewAuditees = can(role, 'auditee.view');
   const canViewOrgSettings = can(role, 'org.settings.view');
 
   return (
@@ -54,6 +55,19 @@ export function WorkspaceHeader({
             >
               Dashboard
             </Link>
+            {canViewAuditees ? (
+              <Link
+                href="/auditees"
+                aria-current={activeNav === 'auditees' ? 'page' : undefined}
+                className={`rounded-lg px-3 py-1.5 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 ${
+                  activeNav === 'auditees'
+                    ? 'bg-slate-900 text-white'
+                    : 'text-slate-700 hover:bg-slate-100 hover:text-slate-900'
+                }`}
+              >
+                Auditees &amp; targets
+              </Link>
+            ) : null}
             {canViewOrgSettings ? (
               <Link
                 href="/settings/organization"

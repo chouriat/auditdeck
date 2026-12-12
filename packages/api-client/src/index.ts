@@ -1,9 +1,20 @@
 import {
   type AcceptInvitationInput,
+  type AuditeeInput,
+  type AuditeeUpdateInput,
+  type AuditParty,
+  type AuditStatus,
+  type ContactPerson,
   type InviteMemberInput,
   type OrgSettings,
   type OrgSettingsUpdateInput,
   type Role,
+  type TargetIdentifiers,
+  type TargetInput,
+  type TargetListQuery,
+  type TargetTechStack,
+  type TargetType,
+  type TargetUpdateInput,
   type UpdateMemberRoleInput,
 } from '@auditdeck/core';
 
@@ -91,6 +102,49 @@ export interface AcceptInvitationResponse {
     readonly slug: string;
   };
   readonly mfaSetupRequired: boolean;
+}
+
+export interface AuditeeResponse {
+  readonly id: string;
+  readonly orgId: string;
+  readonly name: string;
+  readonly isSelf: boolean;
+  readonly contacts: readonly ContactPerson[];
+  readonly targetCount: number;
+  readonly auditCount: number;
+  readonly createdAt: string;
+}
+
+export interface TargetResponse {
+  readonly id: string;
+  readonly orgId: string;
+  readonly auditeeId: string;
+  readonly auditee: {
+    readonly id: string;
+    readonly name: string;
+    readonly isSelf: boolean;
+  };
+  readonly name: string;
+  readonly type: TargetType;
+  readonly identifiers: TargetIdentifiers;
+  readonly environment: string;
+  readonly techStack: TargetTechStack | null;
+  readonly ownerContact: ContactPerson | null;
+  readonly createdAt: string;
+}
+
+export interface AuditeeAuditHistoryResponse {
+  readonly id: string;
+  readonly title: string;
+  readonly status: AuditStatus;
+  readonly party: AuditParty;
+  readonly createdAt: string;
+}
+
+export interface AuditeeDetailResponse {
+  readonly auditee: AuditeeResponse;
+  readonly targets: readonly TargetResponse[];
+  readonly audits: readonly AuditeeAuditHistoryResponse[];
 }
 
 export interface ApiClientOptions {
@@ -219,6 +273,80 @@ export function createApiClient(options?: ApiClientOptions) {
         return request<AcceptInvitationResponse>('/org/invitations/accept', {
           method: 'POST',
           body: input,
+        });
+      },
+    },
+    auditees: {
+      list(): Promise<{ readonly auditees: readonly AuditeeResponse[] }> {
+        return request<{ readonly auditees: readonly AuditeeResponse[] }>('/auditees');
+      },
+      get(auditeeId: string): Promise<AuditeeDetailResponse> {
+        return request<AuditeeDetailResponse>(`/auditees/${encodeURIComponent(auditeeId)}`);
+      },
+      create(input: AuditeeInput): Promise<{ readonly auditee: AuditeeResponse }> {
+        return request<{ readonly auditee: AuditeeResponse }>('/auditees', {
+          method: 'POST',
+          body: input,
+        });
+      },
+      update(
+        auditeeId: string,
+        input: AuditeeUpdateInput,
+      ): Promise<{ readonly auditee: AuditeeResponse }> {
+        return request<{ readonly auditee: AuditeeResponse }>(
+          `/auditees/${encodeURIComponent(auditeeId)}`,
+          {
+            method: 'PATCH',
+            body: input,
+          },
+        );
+      },
+      delete(auditeeId: string): Promise<{ readonly deleted: true }> {
+        return request<{ readonly deleted: true }>(`/auditees/${encodeURIComponent(auditeeId)}`, {
+          method: 'DELETE',
+        });
+      },
+    },
+    targets: {
+      list(query?: TargetListQuery): Promise<{ readonly targets: readonly TargetResponse[] }> {
+        const params = new URLSearchParams();
+        if (query?.auditeeId) {
+          params.set('auditeeId', query.auditeeId);
+        }
+        if (query?.type) {
+          params.set('type', query.type);
+        }
+        const qs = params.toString();
+        return request<{ readonly targets: readonly TargetResponse[] }>(
+          qs.length > 0 ? `/targets?${qs}` : '/targets',
+        );
+      },
+      get(targetId: string): Promise<{ readonly target: TargetResponse }> {
+        return request<{ readonly target: TargetResponse }>(
+          `/targets/${encodeURIComponent(targetId)}`,
+        );
+      },
+      create(input: TargetInput): Promise<{ readonly target: TargetResponse }> {
+        return request<{ readonly target: TargetResponse }>('/targets', {
+          method: 'POST',
+          body: input,
+        });
+      },
+      update(
+        targetId: string,
+        input: TargetUpdateInput,
+      ): Promise<{ readonly target: TargetResponse }> {
+        return request<{ readonly target: TargetResponse }>(
+          `/targets/${encodeURIComponent(targetId)}`,
+          {
+            method: 'PATCH',
+            body: input,
+          },
+        );
+      },
+      delete(targetId: string): Promise<{ readonly deleted: true }> {
+        return request<{ readonly deleted: true }>(`/targets/${encodeURIComponent(targetId)}`, {
+          method: 'DELETE',
         });
       },
     },

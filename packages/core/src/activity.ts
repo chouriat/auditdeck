@@ -27,6 +27,14 @@ export const ActivityAction = Object.freeze({
   MEMBER_REMOVED: 'member.removed',
   ORG_SETTINGS_UPDATED: 'org.settings_updated',
 
+  // Auditees & targets (Task 3.1)
+  AUDITEE_CREATED: 'auditee.created',
+  AUDITEE_UPDATED: 'auditee.updated',
+  AUDITEE_DELETED: 'auditee.deleted',
+  TARGET_CREATED: 'target.created',
+  TARGET_UPDATED: 'target.updated',
+  TARGET_DELETED: 'target.deleted',
+
   // Audits, items, findings & actions (Milestones 4–6)
   AUDIT_CREATED: 'audit.created',
   AUDIT_STATUS_CHANGED: 'audit.status_changed',
