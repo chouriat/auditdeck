@@ -80,10 +80,15 @@ export async function handleAuthRequest(request: Request): Promise<Response> {
     const ipKey = `login:ip:${ip}`;
     const acctKey = email ? `login:acct:${email}` : null;
 
-    const ipPeek = await limiter.peek(ipKey);
-    const acctPeek = acctKey ? await limiter.peek(acctKey) : null;
-    if (!ipPeek.allowed || (acctPeek && !acctPeek.allowed)) {
-      const retryAfter = Math.max(ipPeek.retryAfterSeconds, acctPeek?.retryAfterSeconds ?? 0);
+    // Take the tokens BEFORE calling Better Auth so parallel attempts can't all pass a
+    // read-only check (FR-5). A successful login gives them back.
+    const ipDecision = await limiter.consume(ipKey);
+    const acctDecision = acctKey ? await limiter.consume(acctKey) : null;
+    if (!ipDecision.allowed || (acctDecision && !acctDecision.allowed)) {
+      const retryAfter = Math.max(
+        ipDecision.retryAfterSeconds,
+        acctDecision?.retryAfterSeconds ?? 0,
+      );
       return createAuthRateLimitResponse(
         retryAfter,
         'Too many login attempts. Please wait before trying again.',
@@ -91,10 +96,10 @@ export async function handleAuthRequest(request: Request): Promise<Response> {
     }
 
     const upstream = await getAuth().handler(request);
-    if (upstream.status >= 400) {
-      await limiter.consume(ipKey);
+    if (upstream.status < 400) {
+      await limiter.refund(ipKey);
       if (acctKey) {
-        await limiter.consume(acctKey);
+        await limiter.reset(acctKey);
       }
     }
     return withNoStoreResponse(upstream);
@@ -104,19 +109,20 @@ export async function handleAuthRequest(request: Request): Promise<Response> {
     method === 'POST' &&
     (subpath === '/two-factor/verify-totp' || subpath === '/two-factor/verify-backup-code')
   ) {
+    // Per-IP budget; Better Auth's twoFactor plugin also locks the account after 10 failures.
     const limiter = getLoginRateLimiter();
     const ipKey = `mfa:ip:${ip}`;
-    const ipPeek = await limiter.peek(ipKey);
-    if (!ipPeek.allowed) {
+    const ipDecision = await limiter.consume(ipKey);
+    if (!ipDecision.allowed) {
       return createAuthRateLimitResponse(
-        ipPeek.retryAfterSeconds,
+        ipDecision.retryAfterSeconds,
         'Too many verification attempts. Please wait before trying again.',
       );
     }
 
     const upstream = await getAuth().handler(request);
-    if (upstream.status >= 400) {
-      await limiter.consume(ipKey);
+    if (upstream.status < 400) {
+      await limiter.refund(ipKey);
     }
     return withNoStoreResponse(upstream);
   }
