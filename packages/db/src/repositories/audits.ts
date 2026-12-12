@@ -69,6 +69,7 @@ export interface ListAuditsFilter {
   readonly party?: AuditParty;
   readonly objective?: AuditObjective;
   readonly auditeeId?: string;
+  readonly assigneeUserId?: string;
   readonly responderUserId?: string;
 }
 
@@ -145,6 +146,13 @@ export function createAuditsRepository(db: PrismaClient) {
           ...(filter?.objective !== undefined ? { objectives: { has: filter.objective } } : {}),
           ...(filter?.auditeeId !== undefined
             ? { auditeeId: requireId(filter.auditeeId, 'auditeeId') }
+            : {}),
+          ...(filter?.assigneeUserId !== undefined
+            ? {
+                assignees: {
+                  some: { userId: requireId(filter.assigneeUserId, 'assigneeUserId') },
+                },
+              }
             : {}),
           ...(filter?.responderUserId !== undefined
             ? {
