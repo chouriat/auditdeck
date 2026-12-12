@@ -49,9 +49,10 @@ export async function seedDatabase(options: SeedOptions = {}): Promise<SeedSumma
   const loaded = loadContentFromDir(contentDir);
   getAuditProfiles(contentDir);
 
+  // Fail closed: the demo org and owner are seeded only when NODE_ENV is explicitly
+  // `development` (as in `.env.example`), never when it is unset on a real deployment.
   const shouldSeedDevDemo =
-    options.includeDevDemo ??
-    (options.nodeEnv ?? process.env.NODE_ENV ?? 'development') === 'development';
+    options.includeDevDemo ?? (options.nodeEnv ?? process.env.NODE_ENV) === 'development';
 
   const ownedHandle =
     options.prisma === undefined ? createPrismaClient(options.connectionString) : null;
