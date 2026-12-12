@@ -474,6 +474,20 @@ describe.skipIf(!canRun)(
         limit: 100,
       });
 
+      // The password step of an MFA user is only a challenge: exactly one login.succeeded,
+      // and it is the MFA-verified one (never a password-only `mfaVerified: false` entry).
+      const org1LoginSucceeded = org1Logs.filter(
+        (row) => row.action === ActivityAction.AUTH_LOGIN_SUCCEEDED,
+      );
+      expect(org1LoginSucceeded).toHaveLength(1);
+      expect(org1LoginSucceeded[0]?.meta).toMatchObject({ mfaVerified: true, method: 'totp' });
+
+      const org2LoginSucceeded = org2Logs.filter(
+        (row) => row.action === ActivityAction.AUTH_LOGIN_SUCCEEDED,
+      );
+      expect(org2LoginSucceeded).toHaveLength(1);
+      expect(org2LoginSucceeded[0]?.meta).toMatchObject({ mfaVerified: true, method: 'totp' });
+
       const org1Actions = org1Logs.map((row) => row.action);
       const org2Actions = org2Logs.map((row) => row.action);
 

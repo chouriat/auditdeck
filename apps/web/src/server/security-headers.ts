@@ -4,6 +4,12 @@ import { randomBytes } from 'node:crypto';
 
 export const CSP_NONCE_HEADER = 'x-nonce';
 
+/**
+ * Canonical Better Auth cookie prefix shared between `createAuthInstance()` (`advanced.cookiePrefix`)
+ * and cookie-CSRF / 2FA cookie parsers so renaming it in one place cannot silently bypass checks.
+ */
+export const BETTER_AUTH_COOKIE_PREFIX = 'better-auth';
+
 export const PERMISSIONS_POLICY_VALUE =
   'camera=(), microphone=(), geolocation=(), payment=(), usb=()';
 
@@ -149,10 +155,18 @@ function stripCookieSecurityPrefix(cookieName: string): string {
  * Checked independently of `Authorization: Bearer` so a request carrying a session cookie
  * is ALWAYS subject to CSRF origin verification even if a Bearer header is also present.
  */
-export function hasBetterAuthSessionCookie(cookieHeader: string | null | undefined): boolean {
+export function hasBetterAuthSessionCookie(
+  cookieHeader: string | null | undefined,
+  cookiePrefix: string = BETTER_AUTH_COOKIE_PREFIX,
+): boolean {
   if (!cookieHeader || cookieHeader.trim().length === 0) {
     return false;
   }
+
+  const sessionTokenCookie = `${cookiePrefix}.session_token`;
+  const twoFactorCookie = `${cookiePrefix}.two_factor`;
+  const sessionDataCookie = `${cookiePrefix}.session_data`;
+  const sessionDataChunkPrefix = `${cookiePrefix}.session_data.`;
 
   for (const rawPair of cookieHeader.split(';')) {
     const eqIndex = rawPair.indexOf('=');
@@ -166,10 +180,10 @@ export function hasBetterAuthSessionCookie(cookieHeader: string | null | undefin
     }
     const baseName = stripCookieSecurityPrefix(rawName);
     if (
-      baseName === 'better-auth.session_token' ||
-      baseName === 'better-auth.two_factor' ||
-      baseName === 'better-auth.session_data' ||
-      baseName.startsWith('better-auth.session_data.')
+      baseName === sessionTokenCookie ||
+      baseName === twoFactorCookie ||
+      baseName === sessionDataCookie ||
+      baseName.startsWith(sessionDataChunkPrefix)
     ) {
       return true;
     }

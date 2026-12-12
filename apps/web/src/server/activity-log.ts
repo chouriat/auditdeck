@@ -15,6 +15,7 @@ import {
 } from '@auditdeck/db';
 
 import { env } from '../env';
+import { BETTER_AUTH_COOKIE_PREFIX } from './security-headers';
 
 const SENSITIVE_META_KEY_PATTERN =
   /password|secret|token|backup|recovery|totp|otp|cookie|authorization|rawip|ipaddress|email/i;
@@ -238,10 +239,14 @@ export async function recordKnownUserEventByEmail(options: {
 export function extractVerifiedTwoFactorIdentifier(
   cookieHeader: string | null | undefined,
   secret: string = env.BETTER_AUTH_SECRET,
+  cookiePrefix: string = BETTER_AUTH_COOKIE_PREFIX,
 ): string | null {
   if (!cookieHeader || cookieHeader.trim().length === 0) {
     return null;
   }
+
+  const twoFactorCookie = `${cookiePrefix}.two_factor`;
+  const secureTwoFactorCookie = `__Secure-${twoFactorCookie}`;
 
   for (const rawPair of cookieHeader.split(';')) {
     const eqIndex = rawPair.indexOf('=');
@@ -249,7 +254,7 @@ export function extractVerifiedTwoFactorIdentifier(
       continue;
     }
     const rawName = rawPair.slice(0, eqIndex).trim();
-    if (rawName !== 'better-auth.two_factor' && rawName !== '__Secure-better-auth.two_factor') {
+    if (rawName !== twoFactorCookie && rawName !== secureTwoFactorCookie) {
       continue;
     }
 

@@ -21,7 +21,7 @@ import { env } from '../env';
 import { recordUserAuthActivity } from './activity-log';
 import { buildPasswordResetEmail, getEmailSender } from './email';
 import { extractClientIp } from './rate-limit';
-import { buildAllowedAppOrigins } from './security-headers';
+import { BETTER_AUTH_COOKIE_PREFIX, buildAllowedAppOrigins } from './security-headers';
 
 /** Password-reset single-use token lifetime: 30 minutes (FR-4). */
 export const PASSWORD_RESET_EXPIRES_IN_SECONDS = 30 * 60;
@@ -84,6 +84,7 @@ function createAuthInstance() {
       },
     },
     advanced: {
+      cookiePrefix: BETTER_AUTH_COOKIE_PREFIX,
       useSecureCookies,
       defaultCookieAttributes: {
         httpOnly: true,
@@ -144,7 +145,16 @@ function createAuthInstance() {
             sessionToken: newSession.session.token,
           });
 
-          if (ctx.path === '/sign-in/email') {
+          // For a user with MFA, the password step only issues a two-factor challenge (the
+          // twoFactor plugin's after-hook deletes this session), so it is not a login yet. That
+          // success is recorded by `/two-factor/verify-*` in auth-http.ts with mfaVerified: true.
+          const sessionUser = newSession.user as {
+            readonly twoFactorEnabled?: boolean | null;
+            readonly mfaEnabled?: boolean | null;
+          };
+          const passwordStepNeedsMfa =
+            sessionUser.twoFactorEnabled === true || sessionUser.mfaEnabled === true;
+          if (ctx.path === '/sign-in/email' && !passwordStepNeedsMfa) {
             await recordUserAuthActivity({
               userId: newSession.user.id,
               action: ActivityAction.AUTH_LOGIN_SUCCEEDED,

@@ -8,8 +8,10 @@ import {
   extractVerifiedTwoFactorIdentifier,
   sanitizeActivityMeta,
 } from '../src/server/activity-log';
+import { getAuth } from '../src/server/auth';
 import {
   applySecurityHeaders,
+  BETTER_AUTH_COOKIE_PREFIX,
   buildAllowedAppOrigins,
   buildContentSecurityPolicy,
   buildStaticSecurityHeaders,
@@ -102,12 +104,24 @@ describe('Security headers & CSP nonce builder (NFR-1 / PLAN 2.4)', () => {
 
 describe('Cookie-authenticated CSRF origin check and Next.js proxy (PLAN 2.4)', () => {
   it('detects Better Auth session cookies independently of Authorization headers and compares Origin against APP_URL', () => {
+    // Pin Better Auth's configured cookiePrefix to the exact prefix checked by CSRF middleware
+    expect(getAuth().options.advanced?.cookiePrefix).toBe(BETTER_AUTH_COOKIE_PREFIX);
+
     expect(hasBetterAuthSessionCookie(null)).toBe(false);
     expect(hasBetterAuthSessionCookie('theme=dark; locale=en')).toBe(false);
-    expect(hasBetterAuthSessionCookie('better-auth.session_token=')).toBe(false);
-    expect(hasBetterAuthSessionCookie('better-auth.session_token=abc.sig')).toBe(true);
-    expect(hasBetterAuthSessionCookie('__Secure-better-auth.session_token=abc.sig')).toBe(true);
-    expect(hasBetterAuthSessionCookie('better-auth.two_factor=2fa-123.sig')).toBe(true);
+    expect(hasBetterAuthSessionCookie(`${BETTER_AUTH_COOKIE_PREFIX}.session_token=`)).toBe(false);
+    expect(hasBetterAuthSessionCookie(`${BETTER_AUTH_COOKIE_PREFIX}.session_token=abc.sig`)).toBe(
+      true,
+    );
+    expect(
+      hasBetterAuthSessionCookie(`__Secure-${BETTER_AUTH_COOKIE_PREFIX}.session_token=abc.sig`),
+    ).toBe(true);
+    expect(hasBetterAuthSessionCookie(`${BETTER_AUTH_COOKIE_PREFIX}.two_factor=2fa-123.sig`)).toBe(
+      true,
+    );
+    expect(hasBetterAuthSessionCookie('custom-prefix.session_token=abc.sig', 'custom-prefix')).toBe(
+      true,
+    );
 
     // Request carrying BOTH session cookie AND Bearer token MUST still undergo CSRF check
     const dualAuthForeign = evaluateCookieCsrf({

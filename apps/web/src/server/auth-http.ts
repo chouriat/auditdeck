@@ -267,6 +267,8 @@ export async function handleAuthRequest(request: Request): Promise<Response> {
     if (upstream.status < 400) {
       await limiter.refund(ipKey);
       if (preSessionUserId) {
+        // TODO: once step-up MFA re-verification exists for already-enrolled sessions,
+        // distinguish initial MFA enrollment (`AUTH_MFA_ENABLED`) from step-up verification.
         await recordUserAuthActivity({
           userId: preSessionUserId,
           action: ActivityAction.AUTH_MFA_ENABLED,

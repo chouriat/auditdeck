@@ -18,9 +18,6 @@ import {
   TargetTypeSchema,
 } from './enums.js';
 
-// Disable Zod v4 JIT `new Function(...)` compilation so shared schemas stay CSP-safe in browsers.
-z.config({ jitless: true });
-
 export const MAX_SHORT_TEXT_LENGTH = 200;
 export const MAX_SINGLE_LINE_TEXT_LENGTH = 2_000;
 export const MAX_LONG_TEXT_LENGTH = 20_000;
