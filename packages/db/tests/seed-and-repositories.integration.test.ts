@@ -142,6 +142,21 @@ describe.skipIf(!canRunDatabaseIntegrationTests())(
       });
       await seedDatabase({ nodeEnv: 'production', prisma: testDb.handle.prisma });
 
+      // 3b. NODE_ENV unset (e.g. a misconfigured deployment) must NOT seed the demo tenant
+      const savedNodeEnv = process.env.NODE_ENV;
+      delete process.env.NODE_ENV;
+      try {
+        const unsetEnv = await seedDatabase({ prisma: testDb.handle.prisma });
+        expect(unsetEnv.devDemoSeeded).toBe(false);
+        expect(
+          await testDb.handle.prisma.organization.count({ where: { slug: DEMO_ORG_SLUG } }),
+        ).toBe(0);
+      } finally {
+        if (savedNodeEnv !== undefined) {
+          process.env.NODE_ENV = savedNodeEnv;
+        }
+      }
+
       // 4. Dev seed run twice: creates exactly 1 demo org, 1 owner, 1 self auditee, 1 supplier auditee, 1 website target
       const devFirst = await seedDatabase({
         nodeEnv: 'development',
