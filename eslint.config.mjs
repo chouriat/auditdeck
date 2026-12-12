@@ -212,7 +212,7 @@ export default tseslint.config(
     // Everything else in apps/web (pages, route files, components, hooks, lib) goes through
     // apps/web/src/server services or @auditdeck/api-client.
     files: ['apps/web/**/*.{ts,tsx}'],
-    ignores: ['apps/web/src/server/**'],
+    ignores: ['apps/web/src/server/**', 'apps/web/tests/**'],
     rules: {
       'no-restricted-imports': [
         'error',

@@ -158,11 +158,16 @@ describe('Prisma schema parity and SPEC §8 invariants (Task 2.1)', () => {
     }
   });
 
-  it('defines all 35 SPEC §8 models across core, compliance, second-party, pentest/SE, risk, and event-driven modules', () => {
+  it('defines all 35 SPEC §8 domain models and 5 Better Auth persistence models (Task 2.1 + 2.3)', () => {
     const expectedModels = [
       'Organization',
       'User',
       'Membership',
+      'Session',
+      'Account',
+      'Verification',
+      'TwoFactor',
+      'Invitation',
       'Auditee',
       'Target',
       'Template',

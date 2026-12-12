@@ -98,6 +98,7 @@ describe('.github/workflows/ci.yml pipeline (Task 0.3)', () => {
     const e2eJob = workflow.jobs?.['e2e'];
     expect(e2eJob?.if).toContain("github.event_name == 'pull_request'");
     expect(e2eJob?.if).toContain("github.base_ref == 'main'");
+    expect((e2eJob?.steps ?? []).some((s) => s.run?.includes('pnpm db:migrate'))).toBe(true);
     expect((e2eJob?.steps ?? []).some((s) => s.run?.includes('pnpm test:e2e'))).toBe(true);
 
     const gitleaksSteps = workflow.jobs?.['gitleaks']?.steps ?? [];

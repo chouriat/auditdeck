@@ -1,0 +1,123 @@
+import 'server-only';
+
+import nodemailer, { type Transporter } from 'nodemailer';
+
+import { env } from '../env';
+
+export interface TransactionalEmail {
+  readonly to: string;
+  readonly subject: string;
+  readonly text: string;
+  readonly html: string;
+}
+
+export interface EmailSender {
+  send(message: TransactionalEmail): Promise<void>;
+}
+
+function escapeHtml(value: string): string {
+  return value
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#39;');
+}
+
+export class NodemailerSmtpEmailSender implements EmailSender {
+  private transporter: Transporter | null = null;
+
+  private getTransporter(): Transporter {
+    if (this.transporter !== null) {
+      return this.transporter;
+    }
+
+    const hasCredentials = Boolean(env.SMTP_USER && env.SMTP_PASSWORD);
+    this.transporter = nodemailer.createTransport({
+      host: env.SMTP_HOST,
+      port: env.SMTP_PORT,
+      secure: env.SMTP_PORT === 465,
+      ...(hasCredentials
+        ? {
+            auth: {
+              user: env.SMTP_USER!,
+              pass: env.SMTP_PASSWORD!,
+            },
+          }
+        : {}),
+    });
+    return this.transporter;
+  }
+
+  public async send(message: TransactionalEmail): Promise<void> {
+    try {
+      await this.getTransporter().sendMail({
+        from: env.EMAIL_FROM,
+        to: message.to,
+        subject: message.subject,
+        text: message.text,
+        html: message.html,
+        signal: AbortSignal.timeout(10_000),
+      });
+    } catch (err) {
+      // Never log recipient addresses, reset URLs, or tokens (HANDOFF §4).
+      // In production, surface transport failures; in local/test without Mailpit running,
+      // avoid breaking enumeration-safe password-reset responses.
+      if (env.NODE_ENV === 'production') {
+        throw new Error('Failed to send transactional email', { cause: err });
+      }
+    }
+  }
+}
+
+export function buildPasswordResetEmail(input: {
+  readonly appName: string;
+  readonly recipientEmail: string;
+  readonly recipientName: string;
+  readonly resetUrl: string;
+  readonly expiresInMinutes: number;
+}): TransactionalEmail {
+  const safeAppName = escapeHtml(input.appName);
+  const safeRecipientName = escapeHtml(input.recipientName.trim() || 'there');
+  const safeResetUrl = escapeHtml(input.resetUrl);
+
+  const subject = `Reset your ${input.appName} password`;
+  const text = [
+    `Hello ${input.recipientName.trim() || 'there'},`,
+    '',
+    `We received a request to reset your ${input.appName} password.`,
+    `Use the single-use link below within ${input.expiresInMinutes} minutes:`,
+    '',
+    input.resetUrl,
+    '',
+    'If you did not request a password reset, you can safely ignore this email.',
+  ].join('\n');
+
+  const html = [
+    `<p>Hello ${safeRecipientName},</p>`,
+    `<p>We received a request to reset your <strong>${safeAppName}</strong> password.</p>`,
+    `<p>This single-use link expires in <strong>${input.expiresInMinutes} minutes</strong>:</p>`,
+    `<p><a href="${safeResetUrl}">Reset password</a></p>`,
+    '<p>If you did not request a password reset, you can safely ignore this email.</p>',
+  ].join('');
+
+  return {
+    to: input.recipientEmail,
+    subject,
+    text,
+    html,
+  };
+}
+
+let activeEmailSender: EmailSender | null = null;
+
+export function getEmailSender(): EmailSender {
+  if (activeEmailSender === null) {
+    activeEmailSender = new NodemailerSmtpEmailSender();
+  }
+  return activeEmailSender;
+}
+
+export function setEmailSenderForTesting(sender: EmailSender | null): void {
+  activeEmailSender = sender;
+}

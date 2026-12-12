@@ -2,6 +2,7 @@ export interface OrgScopedQuery {
   readonly orgId: string;
 }
 
+export * from './auth.js';
 export * from './errors.js';
 export * from './content/load-content-files.js';
 export * from './content/audit-profiles-cache.js';
