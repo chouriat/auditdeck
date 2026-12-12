@@ -1,4 +1,8 @@
-import { createPrismaClient, type PrismaClientHandle } from '../client.js';
+import {
+  disconnectSharedPrismaHandle,
+  getSharedPrismaHandle,
+  onSharedPrismaReset,
+} from '../client.js';
 import { type PrismaClient } from '../generated/prisma/client.js';
 import { createActionsRepository, type ActionsRepository } from './actions.js';
 import { createActivityRepository, type ActivityRepository } from './activity.js';
@@ -43,29 +47,28 @@ export function createRepositories(db: PrismaClient): Repositories {
   });
 }
 
-let defaultHandle: PrismaClientHandle | null = null;
 let defaultRepositories: Repositories | null = null;
+
+onSharedPrismaReset(() => {
+  defaultRepositories = null;
+});
 
 /**
  * Returns the process-wide `orgId`-first repository collection backed by `process.env.DATABASE_URL`.
  * No unscoped query function or raw `PrismaClient` is ever returned (SPEC §7.2 / NFR-2).
  */
 export function getRepositories(): Repositories {
+  const handle = getSharedPrismaHandle();
   if (defaultRepositories !== null) {
     return defaultRepositories;
   }
-  defaultHandle = createPrismaClient();
-  defaultRepositories = createRepositories(defaultHandle.prisma);
+  defaultRepositories = createRepositories(handle.prisma);
   return defaultRepositories;
 }
 
 export async function disconnectDatabase(): Promise<void> {
-  if (defaultHandle !== null) {
-    const handle = defaultHandle;
-    defaultHandle = null;
-    defaultRepositories = null;
-    await handle.disconnect();
-  }
+  defaultRepositories = null;
+  await disconnectSharedPrismaHandle();
 }
 
 export type {

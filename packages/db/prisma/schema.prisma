@@ -153,10 +153,13 @@ model Organization {
   id        String   @id @default(cuid())
   name      String
   slug      String   @unique
-  settings  Json
+  logo      String?
+  metadata  String?
+  settings  Json     @default("{\"slaDays\":{\"CRITICAL\":7,\"HIGH\":30,\"MEDIUM\":90,\"LOW\":180},\"reauditMonths\":12,\"evidenceRetentionDays\":null}")
   createdAt DateTime @default(now())
 
   memberships                Membership[]
+  invitations                Invitation[]
   auditees                   Auditee[]
   targets                    Target[]
   templates                  Template[]
@@ -181,13 +184,20 @@ model Organization {
 }
 
 model User {
-  id         String   @id @default(cuid())
-  email      String   @unique
-  name       String
-  mfaEnabled Boolean  @default(false)
-  createdAt  DateTime @default(now())
+  id            String   @id @default(cuid())
+  email         String   @unique
+  emailVerified Boolean  @default(false)
+  name          String
+  image         String?
+  mfaEnabled    Boolean  @default(false)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @default(now()) @updatedAt
 
   memberships                Membership[]
+  sessions                   Session[]
+  accounts                   Account[]
+  twoFactors                 TwoFactor[]
+  sentInvitations            Invitation[]           @relation("InvitationInviter")
   ledAudits                  Audit[]                @relation("AuditLead")
   assignedAudits             AuditAssignee[]        @relation("AuditAssignees")
   responderAudits            AuditResponder[]       @relation("AuditResponders")
@@ -881,4 +891,88 @@ model ActivityLog {
   @@index([orgId, createdAt])
   @@index([orgId, entityType, entityId])
   @@index([actorId])
+}
+
+// ---- Better Auth persistence models (FR-1..FR-4, PLAN 2.3) ----
+
+model Session {
+  id                   String   @id @default(cuid())
+  expiresAt            DateTime
+  token                String   @unique
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @default(now()) @updatedAt
+  ipAddress            String?
+  userAgent            String?
+  userId               String
+  activeOrganizationId String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([activeOrganizationId])
+}
+
+model Account {
+  id                    String    @id @default(cuid())
+  accountId             String
+  providerId            String
+  userId                String
+  accessToken           String?
+  refreshToken          String?
+  idToken               String?
+  accessTokenExpiresAt  DateTime?
+  refreshTokenExpiresAt DateTime?
+  scope                 String?
+  password              String?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @default(now()) @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([providerId, accountId])
+}
+
+model Verification {
+  id         String   @id @default(cuid())
+  identifier String
+  value      String
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @default(now()) @updatedAt
+
+  @@index([identifier])
+}
+
+model TwoFactor {
+  id                      String    @id @default(cuid())
+  secret                  String
+  backupCodes             String
+  userId                  String
+  verified                Boolean?  @default(true)
+  failedVerificationCount Int?      @default(0)
+  lockedUntil             DateTime?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([secret])
+}
+
+model Invitation {
+  id        String   @id @default(cuid())
+  orgId     String
+  email     String
+  role      Role?
+  status    String   @default("pending")
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  inviterId String
+
+  org     Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  inviter User         @relation("InvitationInviter", fields: [inviterId], references: [id], onDelete: Cascade)
+
+  @@index([orgId])
+  @@index([inviterId])
+  @@index([email])
 }
