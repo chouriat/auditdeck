@@ -1,17 +1,23 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  ActivityAction,
+  AuditActivityListQuerySchema,
+  AuditCommentListQuerySchema,
   AuditObjective,
   AuditParty,
   AuditStatus,
   countWorkspaceFilterMatches,
+  CreateAuditCommentInputSchema,
   DeadlineStatus,
+  describeAuditActivityEntry,
   enqueueItemPatch,
   extractProfileDeadlineInfo,
   filterWorkspaceItems,
   isAuditChecklistEditable,
   ItemResult,
   removeDeliveredItemPatch,
+  resolveCustomItemTargetArea,
   resolveProfile,
   resolveWorkspaceKeyAction,
   selectAdjacentItemId,
@@ -208,5 +214,122 @@ describe('Audit workspace pure domain helpers & schemas (FR-32, FR-33, FR-37 / P
       deadline: '2026-12-25',
       status: DeadlineStatus.ON_TRACK,
     });
+  });
+
+  it('validates custom item target areas, comment schemas, and formats audit activity feed entries (Task 4.3)', () => {
+    const webTpl = loaded.templates.find((tpl) => tpl.key === 'web-app-security-audit')!;
+    const complianceTpl = loaded.templates.find(
+      (tpl) => tpl.key === 'security-program-compliance',
+    )!;
+
+    // Auto-resolves unique owning templateKey when omitted
+    expect(resolveCustomItemTargetArea([webTpl, complianceTpl], { areaKey: 'IG' })).toEqual({
+      ok: true,
+      templateKey: 'web-app-security-audit',
+      areaKey: 'IG',
+    });
+
+    // Explicit valid templateKey + areaKey
+    expect(
+      resolveCustomItemTargetArea([webTpl, complianceTpl], {
+        templateKey: 'security-program-compliance',
+        areaKey: 'GOV',
+      }),
+    ).toEqual({
+      ok: true,
+      templateKey: 'security-program-compliance',
+      areaKey: 'GOV',
+    });
+
+    // Rejects unknown areaKey or unattached templateKey
+    expect(resolveCustomItemTargetArea([webTpl], { areaKey: 'NON_EXISTENT' })).toEqual({
+      ok: false,
+      field: 'areaKey',
+      message: 'Area "NON_EXISTENT" does not exist in any template attached to this audit',
+    });
+    expect(
+      resolveCustomItemTargetArea([webTpl], {
+        templateKey: 'security-program-compliance',
+        areaKey: 'GOV',
+      }),
+    ).toEqual({
+      ok: false,
+      field: 'templateKey',
+      message: 'Template "security-program-compliance" is not attached to this audit',
+    });
+
+    // Comment & activity query schemas
+    expect(CreateAuditCommentInputSchema.safeParse({ body: '   ' }).success).toBe(false);
+    expect(
+      CreateAuditCommentInputSchema.safeParse({
+        body: 'Both targets invalid',
+        auditItemId: 'item-1',
+        findingId: 'finding-1',
+      }).success,
+    ).toBe(false);
+    expect(
+      CreateAuditCommentInputSchema.parse({
+        body: '  Confirm CSP nonce on /login  ',
+        auditItemId: 'item-1',
+      }),
+    ).toEqual({
+      body: 'Confirm CSP nonce on /login',
+      auditItemId: 'item-1',
+    });
+    expect(AuditCommentListQuerySchema.parse({ auditItemId: 'item-1' })).toEqual({
+      auditItemId: 'item-1',
+    });
+    expect(AuditActivityListQuerySchema.parse({})).toEqual({ limit: 100 });
+    expect(AuditActivityListQuerySchema.parse({ limit: '25' })).toEqual({ limit: 25 });
+
+    // Activity entry human-readable formatter
+    expect(
+      describeAuditActivityEntry({
+        action: ActivityAction.AUDIT_CREATED,
+        entityType: 'Audit',
+        actorName: 'Lina Owner',
+      }),
+    ).toBe('Lina Owner created the audit');
+    expect(
+      describeAuditActivityEntry({
+        action: ActivityAction.ITEM_RESULT_UPDATED,
+        entityType: 'AuditItem',
+        actorName: 'Lucas Meyer',
+        meta: {
+          itemKey: 'IG-01',
+          updatedFields: ['result'],
+          previousResult: 'NOT_STARTED',
+          result: 'FAIL',
+        },
+      }),
+    ).toBe('Lucas Meyer marked item IG-01 as FAIL (was NOT_STARTED)');
+    expect(
+      describeAuditActivityEntry({
+        action: ActivityAction.ITEM_RESULT_UPDATED,
+        entityType: 'AuditItem',
+        actorName: 'Lucas Meyer',
+        meta: {
+          itemKey: 'IG-01',
+          updatedFields: ['notes'],
+          notesCleared: false,
+        },
+      }),
+    ).toBe('Lucas Meyer updated notes on item IG-01');
+    expect(
+      describeAuditActivityEntry({
+        action: ActivityAction.ITEM_CUSTOM_CREATED,
+        entityType: 'AuditItem',
+        actorName: 'Lina Owner',
+        meta: { itemKey: 'CUST-01', areaKey: 'IG' },
+      }),
+    ).toBe('Lina Owner added custom item CUST-01 in area IG');
+    expect(
+      describeAuditActivityEntry({
+        action: ActivityAction.COMMENT_CREATED,
+        entityType: 'Comment',
+        actorName: 'Lucas Meyer',
+        meta: { itemKey: 'CUST-01' },
+      }),
+    ).toBe('Lucas Meyer commented on item CUST-01');
   });
 });

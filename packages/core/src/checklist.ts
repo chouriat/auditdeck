@@ -119,6 +119,7 @@ export const CustomAuditItemInputSchema = z.strictObject({
 });
 export const CustomAuditItemInput = CustomAuditItemInputSchema;
 export type CustomAuditItemInput = z.infer<typeof CustomAuditItemInputSchema>;
+export type CustomAuditItemCreateInput = z.input<typeof CustomAuditItemInputSchema>;
 
 function snapshotItemGuidance(item: TemplateItem): AuditItemGuidance {
   const base = {

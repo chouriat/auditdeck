@@ -1,5 +1,7 @@
 import {
   type AcceptInvitationInput,
+  type AuditActivityListQuery,
+  type AuditCommentListQuery,
   type AuditeeInput,
   type AuditeeUpdateInput,
   type AuditItemGuidance,
@@ -11,7 +13,9 @@ import {
   type AuthorizationInput,
   type CloneTemplateInput,
   type ContactPerson,
+  type CreateAuditCommentInput,
   type CreateAuditInput,
+  type CustomAuditItemCreateInput,
   type FrameworkKind,
   type ImportTemplateInput,
   type InviteMemberInput,
@@ -302,6 +306,41 @@ export interface AuditItemResponse {
   readonly evidenceCount: number;
   readonly commentCount: number;
   readonly findingCount: number;
+}
+
+export interface AuditCommentResponse {
+  readonly id: string;
+  readonly auditId: string;
+  readonly auditItemId: string | null;
+  readonly auditItem: {
+    readonly id: string;
+    readonly itemKey: string;
+    readonly areaKey: string;
+  } | null;
+  readonly findingId: string | null;
+  readonly finding: {
+    readonly id: string;
+    readonly code: string;
+  } | null;
+  readonly author: {
+    readonly id: string;
+    readonly name: string;
+  };
+  readonly body: string;
+  readonly createdAt: string;
+}
+
+export interface AuditActivityEntryResponse {
+  readonly id: string;
+  readonly action: string;
+  readonly entityType: string;
+  readonly entityId: string;
+  readonly actor: {
+    readonly id: string;
+    readonly name: string;
+  } | null;
+  readonly meta: Readonly<Record<string, unknown>>;
+  readonly createdAt: string;
 }
 
 export interface ApiClientOptions {
@@ -705,6 +744,63 @@ export function createApiClient(options?: ApiClientOptions) {
             method: 'PATCH',
             body: input,
           },
+        );
+      },
+      createCustomItem(
+        auditId: string,
+        input: CustomAuditItemCreateInput,
+      ): Promise<{ readonly item: AuditItemResponse }> {
+        return request<{ readonly item: AuditItemResponse }>(
+          `/audits/${encodeURIComponent(auditId)}/items`,
+          {
+            method: 'POST',
+            body: input,
+          },
+        );
+      },
+      listComments(
+        auditId: string,
+        query?: AuditCommentListQuery,
+      ): Promise<{ readonly comments: readonly AuditCommentResponse[] }> {
+        const params = new URLSearchParams();
+        if (query?.auditItemId) {
+          params.set('auditItemId', query.auditItemId);
+        }
+        if (query?.findingId) {
+          params.set('findingId', query.findingId);
+        }
+        const qs = params.toString();
+        return request<{ readonly comments: readonly AuditCommentResponse[] }>(
+          qs.length > 0
+            ? `/audits/${encodeURIComponent(auditId)}/comments?${qs}`
+            : `/audits/${encodeURIComponent(auditId)}/comments`,
+        );
+      },
+      createComment(
+        auditId: string,
+        input: CreateAuditCommentInput,
+      ): Promise<{ readonly comment: AuditCommentResponse }> {
+        return request<{ readonly comment: AuditCommentResponse }>(
+          `/audits/${encodeURIComponent(auditId)}/comments`,
+          {
+            method: 'POST',
+            body: input,
+          },
+        );
+      },
+      listActivity(
+        auditId: string,
+        query?: Partial<AuditActivityListQuery>,
+      ): Promise<{ readonly entries: readonly AuditActivityEntryResponse[] }> {
+        const params = new URLSearchParams();
+        if (query?.limit !== undefined) {
+          params.set('limit', String(query.limit));
+        }
+        const qs = params.toString();
+        return request<{ readonly entries: readonly AuditActivityEntryResponse[] }>(
+          qs.length > 0
+            ? `/audits/${encodeURIComponent(auditId)}/activity?${qs}`
+            : `/audits/${encodeURIComponent(auditId)}/activity`,
         );
       },
     },

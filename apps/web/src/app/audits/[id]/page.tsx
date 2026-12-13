@@ -5,7 +5,12 @@ import { can } from '@auditdeck/core';
 import { AuditWorkspaceClient } from '../../../components/audits/workspace/AuditWorkspaceClient';
 import { WorkspaceHeader } from '../../../components/workspace/WorkspaceHeader';
 import { env } from '../../../env';
-import { getAuditDetailOrNullForOrg, listAuditItemsForOrg } from '../../../server/services/audits';
+import {
+  getAuditDetailOrNullForOrg,
+  listAuditActivityForOrg,
+  listAuditCommentsForOrg,
+  listAuditItemsForOrg,
+} from '../../../server/services/audits';
 import { requirePageSession } from '../../../server/session';
 
 export interface AuditDetailPageProps {
@@ -27,18 +32,35 @@ export default async function AuditDetailPage({ params }: AuditDetailPageProps) 
     notFound();
   }
 
-  const { items } = await listAuditItemsForOrg({
-    orgId: actor.organization.id,
-    auditId: detail.audit.id,
-    actorRole: actor.membership.role,
-    actorUserId: actor.user.id,
-  });
+  const [{ items }, { comments }, { entries: activityEntries }] = await Promise.all([
+    listAuditItemsForOrg({
+      orgId: actor.organization.id,
+      auditId: detail.audit.id,
+      actorRole: actor.membership.role,
+      actorUserId: actor.user.id,
+    }),
+    listAuditCommentsForOrg({
+      orgId: actor.organization.id,
+      auditId: detail.audit.id,
+      actorRole: actor.membership.role,
+      actorUserId: actor.user.id,
+    }),
+    listAuditActivityForOrg({
+      orgId: actor.organization.id,
+      auditId: detail.audit.id,
+      actorRole: actor.membership.role,
+      actorUserId: actor.user.id,
+      query: { limit: 100 },
+    }),
+  ]);
 
   const isAssignedInAssignees = detail.audit.assignees.some((u) => u.id === actor.user.id);
   const isLeadOrAssigned = detail.audit.lead.id === actor.user.id || isAssignedInAssignees;
-  const canUpdateItems = can(actor.membership.role, 'item.update', {
-    isAssignedToAudit: isAssignedInAssignees,
-  });
+  const permCtx = { isAssignedToAudit: isAssignedInAssignees };
+
+  const canUpdateItems = can(actor.membership.role, 'item.update', permCtx);
+  const canCreateCustomItems = can(actor.membership.role, 'item.createCustom', permCtx);
+  const canCreateComments = can(actor.membership.role, 'comment.create', permCtx);
 
   return (
     <div className="min-h-screen bg-slate-50">
@@ -57,12 +79,16 @@ export default async function AuditDetailPage({ params }: AuditDetailPageProps) 
           audit={detail.audit}
           profile={detail.profile}
           initialItems={items}
+          initialComments={comments}
+          initialActivity={activityEntries}
           currentUser={{
             id: actor.user.id,
             name: actor.user.name,
           }}
           isAssignedToAudit={isLeadOrAssigned}
           canUpdateItems={canUpdateItems}
+          canCreateCustomItems={canCreateCustomItems}
+          canCreateComments={canCreateComments}
         />
       </main>
     </div>
