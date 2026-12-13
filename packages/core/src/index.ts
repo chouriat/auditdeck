@@ -10,3 +10,4 @@ export * from './permissions.js';
 export * from './next-steps.js';
 export * from './modules.js';
 export * from './report-model.js';
+export * from './template-library.js';

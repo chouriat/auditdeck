@@ -76,6 +76,14 @@ export default async function HomePage() {
                 Target inventory
               </Link>
             ) : null}
+            {can(actor.membership.role, 'template.view') ? (
+              <Link
+                href="/templates"
+                className="inline-flex items-center justify-center rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-800 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+              >
+                Template library
+              </Link>
+            ) : null}
             {can(actor.membership.role, 'org.settings.view') ? (
               <Link
                 href="/settings/organization"

@@ -24,6 +24,7 @@ export const MAX_SINGLE_LINE_TEXT_LENGTH = 2_000;
 export const MAX_LONG_TEXT_LENGTH = 20_000;
 export const MAX_LIST_ITEMS = 200;
 export const MAX_FRAMEWORK_CONTROLS = 5_000;
+export const MAX_TEMPLATE_YAML_LENGTH = 500_000;
 
 const shortString = z.string().trim().min(1).max(MAX_SHORT_TEXT_LENGTH);
 const singleLineString = z.string().trim().min(1).max(MAX_SINGLE_LINE_TEXT_LENGTH);
@@ -79,13 +80,54 @@ export const TemplateAreaSchema = z.strictObject({
 });
 export type TemplateArea = z.infer<typeof TemplateAreaSchema>;
 
+export const TemplateKeySchema = z
+  .string()
+  .trim()
+  .max(MAX_SHORT_TEXT_LENGTH)
+  .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, 'Template key must be lowercase kebab-case');
+
+function refineTemplateAreas(
+  areas: readonly TemplateArea[],
+  ownerLabel: string,
+  ctx: z.RefinementCtx,
+): void {
+  const seenAreaKeys = new Set<string>();
+  const seenItemKeys = new Set<string>();
+
+  for (const [areaIdx, area] of areas.entries()) {
+    if (area.number !== areaIdx + 1) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['areas', areaIdx, 'number'],
+        message: `Area numbers must be contiguous starting at 1 (expected ${areaIdx + 1}, got ${area.number})`,
+      });
+    }
+
+    if (seenAreaKeys.has(area.key)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['areas', areaIdx, 'key'],
+        message: `Duplicate area key "${area.key}" in ${ownerLabel}`,
+      });
+    }
+    seenAreaKeys.add(area.key);
+
+    for (const [itemIdx, item] of area.items.entries()) {
+      if (seenItemKeys.has(item.key)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['areas', areaIdx, 'items', itemIdx, 'key'],
+          message: `Duplicate item key "${item.key}" in ${ownerLabel}`,
+        });
+      }
+      seenItemKeys.add(item.key);
+    }
+  }
+}
+
 const TemplateContentObjectSchema = z
   .strictObject({
-    key: z
-      .string()
-      .trim()
-      .max(MAX_SHORT_TEXT_LENGTH)
-      .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, 'Template key must be lowercase kebab-case'),
+    key: TemplateKeySchema,
     name: singleLineString,
     version: z.number().int().min(1),
     description: longTextString.optional(),
@@ -95,38 +137,7 @@ const TemplateContentObjectSchema = z
     areas: z.array(TemplateAreaSchema).min(1).max(MAX_LIST_ITEMS),
   })
   .superRefine((template, ctx) => {
-    const seenAreaKeys = new Set<string>();
-    const seenItemKeys = new Set<string>();
-
-    for (const [areaIdx, area] of template.areas.entries()) {
-      if (area.number !== areaIdx + 1) {
-        ctx.addIssue({
-          code: 'custom',
-          path: ['areas', areaIdx, 'number'],
-          message: `Area numbers must be contiguous starting at 1 (expected ${areaIdx + 1}, got ${area.number})`,
-        });
-      }
-
-      if (seenAreaKeys.has(area.key)) {
-        ctx.addIssue({
-          code: 'custom',
-          path: ['areas', areaIdx, 'key'],
-          message: `Duplicate area key "${area.key}" in template "${template.key}"`,
-        });
-      }
-      seenAreaKeys.add(area.key);
-
-      for (const [itemIdx, item] of area.items.entries()) {
-        if (seenItemKeys.has(item.key)) {
-          ctx.addIssue({
-            code: 'custom',
-            path: ['areas', areaIdx, 'items', itemIdx, 'key'],
-            message: `Duplicate item key "${item.key}" in template "${template.key}"`,
-          });
-        }
-        seenItemKeys.add(item.key);
-      }
-    }
+    refineTemplateAreas(template.areas, `template "${template.key}"`, ctx);
   });
 
 export const TemplateContentSchema = z.preprocess(
@@ -134,6 +145,50 @@ export const TemplateContentSchema = z.preprocess(
   TemplateContentObjectSchema,
 );
 export type TemplateContent = z.infer<typeof TemplateContentSchema>;
+
+export const TemplateVersionInputSchema = z
+  .strictObject({
+    key: TemplateKeySchema.optional(),
+    version: z.number().int().min(1).optional(),
+    name: singleLineString,
+    description: longTextString.optional(),
+    objectives: z.array(AuditObjectiveSchema).min(1).max(MAX_LIST_ITEMS),
+    recommendedParties: z.array(AuditPartySchema).min(1).max(MAX_LIST_ITEMS),
+    reportTitle: singleLineString.optional(),
+    areas: z.array(TemplateAreaSchema).min(1).max(MAX_LIST_ITEMS),
+  })
+  .superRefine((draft, ctx) => {
+    refineTemplateAreas(
+      draft.areas,
+      draft.key !== undefined ? `template "${draft.key}"` : 'template',
+      ctx,
+    );
+  });
+export type TemplateVersionInput = z.infer<typeof TemplateVersionInputSchema>;
+
+export const CloneTemplateInputSchema = z.strictObject({
+  key: TemplateKeySchema.optional(),
+  name: singleLineString.optional(),
+});
+export type CloneTemplateInput = z.infer<typeof CloneTemplateInputSchema>;
+
+export const ImportTemplateInputSchema = z.strictObject({
+  yaml: z.string().min(1, 'YAML content must not be empty').max(MAX_TEMPLATE_YAML_LENGTH),
+});
+export type ImportTemplateInput = z.infer<typeof ImportTemplateInputSchema>;
+
+export const ExportTemplateQuerySchema = z.strictObject({
+  version: z.coerce.number().int().min(1).optional(),
+});
+export type ExportTemplateQuery = z.infer<typeof ExportTemplateQuerySchema>;
+
+export const TemplateListQuerySchema = z.strictObject({
+  includeSystem: z
+    .enum(['true', 'false'])
+    .transform((value) => value === 'true')
+    .optional(),
+});
+export type TemplateListQuery = z.infer<typeof TemplateListQuerySchema>;
 
 // ---- Audit profiles config schema (SPEC §8.2) ----
 

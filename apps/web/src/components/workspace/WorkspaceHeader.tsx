@@ -11,7 +11,7 @@ export interface WorkspaceHeaderProps {
   readonly userEmail: string;
   readonly role: Role;
   readonly mfaEnabled: boolean;
-  readonly activeNav: 'dashboard' | 'auditees' | 'organization-settings';
+  readonly activeNav: 'dashboard' | 'auditees' | 'templates' | 'organization-settings';
 }
 
 export function WorkspaceHeader({
@@ -24,6 +24,7 @@ export function WorkspaceHeader({
   activeNav,
 }: WorkspaceHeaderProps) {
   const canViewAuditees = can(role, 'auditee.view');
+  const canViewTemplates = can(role, 'template.view');
   const canViewOrgSettings = can(role, 'org.settings.view');
 
   return (
@@ -66,6 +67,19 @@ export function WorkspaceHeader({
                 }`}
               >
                 Auditees &amp; targets
+              </Link>
+            ) : null}
+            {canViewTemplates ? (
+              <Link
+                href="/templates"
+                aria-current={activeNav === 'templates' ? 'page' : undefined}
+                className={`rounded-lg px-3 py-1.5 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 ${
+                  activeNav === 'templates'
+                    ? 'bg-slate-900 text-white'
+                    : 'text-slate-700 hover:bg-slate-100 hover:text-slate-900'
+                }`}
+              >
+                Templates
               </Link>
             ) : null}
             {canViewOrgSettings ? (

@@ -35,6 +35,12 @@ export const ActivityAction = Object.freeze({
   TARGET_UPDATED: 'target.updated',
   TARGET_DELETED: 'target.deleted',
 
+  // Templates (Task 3.2)
+  TEMPLATE_CLONED: 'template.cloned',
+  TEMPLATE_IMPORTED: 'template.imported',
+  TEMPLATE_VERSION_CREATED: 'template.version_created',
+  TEMPLATE_VERSION_UPDATED: 'template.version_updated',
+
   // Audits, items, findings & actions (Milestones 4–6)
   AUDIT_CREATED: 'audit.created',
   AUDIT_STATUS_CHANGED: 'audit.status_changed',
