@@ -1,6 +1,10 @@
+import { createHash } from 'node:crypto';
+
 import { beforeAll, describe, expect, it } from 'vitest';
 
 import {
+  buildEvidenceUploadStagingKey,
+  deriveFinalEvidenceStorageKey,
   signEvidenceUploadToken,
   verifyEvidenceUploadToken,
 } from '../src/server/services/evidence';
@@ -10,6 +14,7 @@ import {
   createPresignedPutObjectUrl,
   deleteStoredObjectBestEffort,
   getStoredObjectBounded,
+  putStoredObject,
 } from '../src/server/storage/s3';
 
 describe('AWS SigV4 S3 presigning, bounded reader, and upload token HMAC (PLAN 4.4 / NFR-1)', () => {
@@ -159,5 +164,64 @@ describe('AWS SigV4 S3 presigning, bounded reader, and upload token HMAC (PLAN 4
     // Tampered signature -> 422
     const tampered = `${token.slice(0, -2)}zz`;
     expect(() => verifyEvidenceUploadToken(tampered, now + 1_000)).toThrow(/signature/i);
+  });
+
+  it('signs putStoredObject with real payload SHA-256 + If-None-Match: *, maps 412/409 to already_exists, and derives deterministic final keys from staging keys', async () => {
+    const stagingKey = buildEvidenceUploadStagingKey({
+      orgId: 'org_abc',
+      auditId: 'aud_xyz',
+      objectId: 'uuid_42',
+      storageSafeFileName: 'proof.png',
+    });
+    expect(stagingKey).toBe('uploads/orgs/org_abc/audits/aud_xyz/uuid_42/proof.png');
+
+    const finalKey = deriveFinalEvidenceStorageKey({
+      orgId: 'org_abc',
+      auditId: 'aud_xyz',
+      stagingKey,
+    });
+    expect(finalKey).toBe('orgs/org_abc/audits/aud_xyz/evidence/uuid_42/proof.png');
+
+    expect(() =>
+      deriveFinalEvidenceStorageKey({
+        orgId: 'org_abc',
+        auditId: 'aud_xyz',
+        stagingKey: 'orgs/org_abc/audits/aud_xyz/evidence/uuid_42/proof.png',
+      }),
+    ).toThrow(/staging key/i);
+
+    const payload = new TextEncoder().encode('verified-evidence-payload');
+    const payloadSha256 = createHash('sha256').update(payload).digest('hex');
+    let capturedHeaders: Record<string, string> = {};
+
+    const created = await putStoredObject({
+      storageKey: finalKey,
+      bytes: payload,
+      contentType: 'text/plain',
+      sha256Hex: payloadSha256,
+      config: {
+        fetchImpl: async (_url, init) => {
+          capturedHeaders = (init?.headers ?? {}) as Record<string, string>;
+          return new Response(null, { status: 200 });
+        },
+      },
+    });
+    expect(created).toEqual({ status: 'created' });
+    expect(capturedHeaders['If-None-Match']).toBe('*');
+    expect(capturedHeaders['x-amz-content-sha256']).toBe(payloadSha256);
+    expect(capturedHeaders['Authorization']).toContain(
+      'SignedHeaders=content-type;host;if-none-match;x-amz-content-sha256;x-amz-date',
+    );
+
+    const preconditionFailed = await putStoredObject({
+      storageKey: finalKey,
+      bytes: payload,
+      contentType: 'text/plain',
+      sha256Hex: payloadSha256,
+      config: {
+        fetchImpl: async () => new Response('<Error/>', { status: 412 }),
+      },
+    });
+    expect(preconditionFailed).toEqual({ status: 'already_exists' });
   });
 });

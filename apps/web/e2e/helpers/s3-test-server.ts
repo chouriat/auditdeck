@@ -388,6 +388,18 @@ export async function startS3TestServer(
       const composite = mapKey(bucket, objectKey);
 
       if (method === 'PUT') {
+        const ifNoneMatch = req.headers['if-none-match'];
+        if (
+          typeof ifNoneMatch === 'string' &&
+          ifNoneMatch.trim() === '*' &&
+          objects.has(composite)
+        ) {
+          res.statusCode = 412;
+          res.setHeader('Content-Type', 'application/xml');
+          res.end('<Error><Code>PreconditionFailed</Code></Error>');
+          return;
+        }
+
         const contentTypeHeader = req.headers['content-type'];
         const contentType =
           typeof contentTypeHeader === 'string' && contentTypeHeader.trim().length > 0

@@ -300,6 +300,99 @@ function buildSignedServerHeaders(
   };
 }
 
+export type PutStoredObjectResult =
+  { readonly status: 'created' } | { readonly status: 'already_exists' };
+
+/**
+ * Writes verified evidence bytes from server memory to the immutable final S3 key, signing the
+ * exact payload SHA-256 (`x-amz-content-sha256` != `UNSIGNED-PAYLOAD`) and sending
+ * `If-None-Match: *` so an existing final object can never be overwritten (HTTP 412 / 409).
+ */
+export async function putStoredObject(options: {
+  readonly storageKey: string;
+  readonly bytes: Uint8Array;
+  readonly contentType: string;
+  readonly sha256Hex: string;
+  readonly ifNoneMatchStar?: boolean;
+  readonly now?: Date;
+  readonly config?: Partial<S3StorageConfig>;
+}): Promise<PutStoredObjectResult> {
+  const cfg = resolveS3StorageConfig(options.config);
+  const cleanContentType = options.contentType.trim();
+  const cleanSha256 = options.sha256Hex.trim().toLowerCase();
+  if (!/^[0-9a-f]{64}$/.test(cleanSha256)) {
+    throw new Error('putStoredObject requires a 64-character lowercase hex SHA-256 digest');
+  }
+
+  const requireIfNoneMatch = options.ifNoneMatchStar !== false;
+  const { amzDate, dateStamp } = formatAmzDate(options.now);
+  const target = buildS3ObjectTarget(cfg, options.storageKey);
+  const credentialScope = `${dateStamp}/${cfg.region}/s3/aws4_request`;
+
+  const signedHeaders = requireIfNoneMatch
+    ? 'content-type;host;if-none-match;x-amz-content-sha256;x-amz-date'
+    : 'content-type;host;x-amz-content-sha256;x-amz-date';
+
+  const canonicalHeaderLines = [
+    `content-type:${cleanContentType}`,
+    `host:${target.host}`,
+    ...(requireIfNoneMatch ? ['if-none-match:*'] : []),
+    `x-amz-content-sha256:${cleanSha256}`,
+    `x-amz-date:${amzDate}`,
+  ];
+
+  const canonicalRequest = [
+    'PUT',
+    target.canonicalUri,
+    '',
+    `${canonicalHeaderLines.join('\n')}\n`,
+    signedHeaders,
+    cleanSha256,
+  ].join('\n');
+
+  const stringToSign = [
+    'AWS4-HMAC-SHA256',
+    amzDate,
+    credentialScope,
+    sha256Hex(canonicalRequest),
+  ].join('\n');
+
+  const signingKey = deriveAwsSigV4SigningKey(cfg.secretAccessKey, dateStamp, cfg.region, 's3');
+  const signature = createHmac('sha256', signingKey).update(stringToSign, 'utf8').digest('hex');
+
+  const headers: Record<string, string> = {
+    Authorization: `AWS4-HMAC-SHA256 Credential=${cfg.accessKeyId}/${credentialScope}, SignedHeaders=${signedHeaders}, Signature=${signature}`,
+    'Content-Type': cleanContentType,
+    ...(requireIfNoneMatch ? { 'If-None-Match': '*' } : {}),
+    'x-amz-content-sha256': cleanSha256,
+    'x-amz-date': amzDate,
+  };
+
+  const fetchImpl = cfg.fetchImpl ?? fetch;
+  const bodyBytes = new Uint8Array(options.bytes);
+
+  const response = await fetchImpl(`${target.origin}${target.canonicalUri}`, {
+    method: 'PUT',
+    headers,
+    body: bodyBytes,
+    signal: AbortSignal.timeout(15_000),
+  });
+  await response.body?.cancel();
+
+  if (response.status === 412 || response.status === 409) {
+    return { status: 'already_exists' };
+  }
+
+  if (!response.ok) {
+    getSecurityLogger().error('s3.put_object_failed', {
+      status: response.status,
+    });
+    throw new Error(`Object storage PUT failed with status ${response.status}`);
+  }
+
+  return { status: 'created' };
+}
+
 export type StoredObjectReadResult =
   | {
       readonly status: 'ok';
