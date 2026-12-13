@@ -20,6 +20,7 @@ import {
   TargetTypeSchema,
   type TargetType,
 } from './enums.js';
+import { MAX_EVIDENCE_FILENAME_LENGTH, MAX_EVIDENCE_SIZE_BYTES } from './evidence.js';
 
 export const MAX_SHORT_TEXT_LENGTH = 200;
 export const MAX_SINGLE_LINE_TEXT_LENGTH = 2_000;
@@ -904,3 +905,44 @@ export const AuditActivityListQuerySchema = z.strictObject({
   limit: z.coerce.number().int().min(1).max(MAX_LIST_ITEMS).default(100),
 });
 export type AuditActivityListQuery = z.infer<typeof AuditActivityListQuerySchema>;
+
+// ---- Evidence presign, confirm, toggle & list schemas (Task 4.4 / FR-33, NFR-1, SPEC §7.3) ----
+
+export const EvidenceSha256Regex = /^[0-9a-f]{64}$/i;
+
+export const PresignEvidenceInputSchema = z.strictObject({
+  auditId: shortString,
+  auditItemId: shortString.nullable().optional(),
+  findingId: shortString.nullable().optional(),
+  fileName: z.string().trim().min(1).max(MAX_EVIDENCE_FILENAME_LENGTH),
+  contentType: z.string().trim().max(MAX_SHORT_TEXT_LENGTH).optional(),
+  size: z.number().int().min(1).max(MAX_EVIDENCE_SIZE_BYTES),
+  sha256: z
+    .string()
+    .trim()
+    .regex(EvidenceSha256Regex, 'sha256 must be a 64-character hexadecimal SHA-256 digest')
+    .transform((val) => val.toLowerCase()),
+  internalOnly: z.boolean().default(false),
+});
+export const PresignEvidenceInput = PresignEvidenceInputSchema;
+export type PresignEvidenceInput = z.output<typeof PresignEvidenceInputSchema>;
+export type PresignEvidenceRequestInput = z.input<typeof PresignEvidenceInputSchema>;
+
+export const ConfirmEvidenceInputSchema = z.strictObject({
+  uploadToken: z.string().trim().min(1).max(4_096),
+  internalOnly: z.boolean().optional(),
+});
+export const ConfirmEvidenceInput = ConfirmEvidenceInputSchema;
+export type ConfirmEvidenceInput = z.infer<typeof ConfirmEvidenceInputSchema>;
+
+export const UpdateEvidenceInputSchema = z.strictObject({
+  internalOnly: z.boolean(),
+});
+export const UpdateEvidenceInput = UpdateEvidenceInputSchema;
+export type UpdateEvidenceInput = z.infer<typeof UpdateEvidenceInputSchema>;
+
+export const AuditEvidenceListQuerySchema = z.strictObject({
+  auditItemId: shortString.optional(),
+  findingId: shortString.optional(),
+});
+export type AuditEvidenceListQuery = z.infer<typeof AuditEvidenceListQuerySchema>;

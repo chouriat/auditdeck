@@ -11,6 +11,7 @@ import {
   listAuditCommentsForOrg,
   listAuditItemsForOrg,
 } from '../../../server/services/audits';
+import { listAuditEvidenceForOrg } from '../../../server/services/evidence';
 import { requirePageSession } from '../../../server/session';
 
 export interface AuditDetailPageProps {
@@ -32,7 +33,7 @@ export default async function AuditDetailPage({ params }: AuditDetailPageProps) 
     notFound();
   }
 
-  const [{ items }, { comments }, { entries: activityEntries }] = await Promise.all([
+  const [{ items }, { comments }, { evidence }, { entries: activityEntries }] = await Promise.all([
     listAuditItemsForOrg({
       orgId: actor.organization.id,
       auditId: detail.audit.id,
@@ -40,6 +41,12 @@ export default async function AuditDetailPage({ params }: AuditDetailPageProps) 
       actorUserId: actor.user.id,
     }),
     listAuditCommentsForOrg({
+      orgId: actor.organization.id,
+      auditId: detail.audit.id,
+      actorRole: actor.membership.role,
+      actorUserId: actor.user.id,
+    }),
+    listAuditEvidenceForOrg({
       orgId: actor.organization.id,
       auditId: detail.audit.id,
       actorRole: actor.membership.role,
@@ -61,6 +68,7 @@ export default async function AuditDetailPage({ params }: AuditDetailPageProps) 
   const canUpdateItems = can(actor.membership.role, 'item.update', permCtx);
   const canCreateCustomItems = can(actor.membership.role, 'item.createCustom', permCtx);
   const canCreateComments = can(actor.membership.role, 'comment.create', permCtx);
+  const canUploadEvidence = can(actor.membership.role, 'evidence.upload', permCtx);
 
   return (
     <div className="min-h-screen bg-slate-50">
@@ -80,6 +88,7 @@ export default async function AuditDetailPage({ params }: AuditDetailPageProps) 
           profile={detail.profile}
           initialItems={items}
           initialComments={comments}
+          initialEvidence={evidence}
           initialActivity={activityEntries}
           currentUser={{
             id: actor.user.id,
@@ -89,6 +98,7 @@ export default async function AuditDetailPage({ params }: AuditDetailPageProps) 
           canUpdateItems={canUpdateItems}
           canCreateCustomItems={canCreateCustomItems}
           canCreateComments={canCreateComments}
+          canUploadEvidence={canUploadEvidence}
         />
       </main>
     </div>

@@ -2,6 +2,7 @@ import {
   type AcceptInvitationInput,
   type AuditActivityListQuery,
   type AuditCommentListQuery,
+  type AuditEvidenceListQuery,
   type AuditeeInput,
   type AuditeeUpdateInput,
   type AuditItemGuidance,
@@ -12,6 +13,7 @@ import {
   type AuditStatus,
   type AuthorizationInput,
   type CloneTemplateInput,
+  type ConfirmEvidenceInput,
   type ContactPerson,
   type CreateAuditCommentInput,
   type CreateAuditInput,
@@ -22,6 +24,7 @@ import {
   type ItemResult,
   type OrgSettings,
   type OrgSettingsUpdateInput,
+  type PresignEvidenceRequestInput,
   type ResolveAuditProfileInput,
   type ResolvedProfile,
   type Role,
@@ -36,6 +39,7 @@ import {
   type TemplateListQuery,
   type TemplateVersionInput,
   type UpdateAuditItemInput,
+  type UpdateEvidenceInput,
   type UpdateMemberRoleInput,
 } from '@auditdeck/core';
 
@@ -341,6 +345,48 @@ export interface AuditActivityEntryResponse {
   } | null;
   readonly meta: Readonly<Record<string, unknown>>;
   readonly createdAt: string;
+}
+
+export interface AuditEvidenceResponse {
+  readonly id: string;
+  readonly auditId: string;
+  readonly auditItemId: string | null;
+  readonly auditItem: {
+    readonly id: string;
+    readonly itemKey: string;
+    readonly areaKey: string;
+  } | null;
+  readonly findingId: string | null;
+  readonly finding: {
+    readonly id: string;
+    readonly code: string;
+  } | null;
+  readonly fileName: string;
+  readonly contentType: string;
+  readonly size: number;
+  readonly sha256: string;
+  readonly internalOnly: boolean;
+  readonly uploadedBy: {
+    readonly id: string;
+    readonly name: string;
+  };
+  readonly createdAt: string;
+}
+
+export interface PresignEvidenceResponse {
+  readonly uploadUrl: string;
+  readonly uploadMethod: 'PUT';
+  readonly uploadHeaders: Readonly<Record<string, string>>;
+  readonly uploadToken: string;
+  readonly canonicalContentType: string;
+  readonly expiresInSeconds: number;
+}
+
+export interface EvidenceDownloadUrlResponse {
+  readonly downloadUrl: string;
+  readonly fileName: string;
+  readonly contentType: string;
+  readonly expiresInSeconds: number;
 }
 
 export interface ApiClientOptions {
@@ -801,6 +847,55 @@ export function createApiClient(options?: ApiClientOptions) {
           qs.length > 0
             ? `/audits/${encodeURIComponent(auditId)}/activity?${qs}`
             : `/audits/${encodeURIComponent(auditId)}/activity`,
+        );
+      },
+      listEvidence(
+        auditId: string,
+        query?: AuditEvidenceListQuery,
+      ): Promise<{ readonly evidence: readonly AuditEvidenceResponse[] }> {
+        const params = new URLSearchParams();
+        if (query?.auditItemId) {
+          params.set('auditItemId', query.auditItemId);
+        }
+        if (query?.findingId) {
+          params.set('findingId', query.findingId);
+        }
+        const qs = params.toString();
+        return request<{ readonly evidence: readonly AuditEvidenceResponse[] }>(
+          qs.length > 0
+            ? `/audits/${encodeURIComponent(auditId)}/evidence?${qs}`
+            : `/audits/${encodeURIComponent(auditId)}/evidence`,
+        );
+      },
+    },
+    evidence: {
+      presign(input: PresignEvidenceRequestInput): Promise<PresignEvidenceResponse> {
+        return request<PresignEvidenceResponse>('/evidence/presign', {
+          method: 'POST',
+          body: input,
+        });
+      },
+      confirm(input: ConfirmEvidenceInput): Promise<{ readonly evidence: AuditEvidenceResponse }> {
+        return request<{ readonly evidence: AuditEvidenceResponse }>('/evidence/confirm', {
+          method: 'POST',
+          body: input,
+        });
+      },
+      update(
+        evidenceId: string,
+        input: UpdateEvidenceInput,
+      ): Promise<{ readonly evidence: AuditEvidenceResponse }> {
+        return request<{ readonly evidence: AuditEvidenceResponse }>(
+          `/evidence/${encodeURIComponent(evidenceId)}`,
+          {
+            method: 'PATCH',
+            body: input,
+          },
+        );
+      },
+      getDownloadUrl(evidenceId: string): Promise<EvidenceDownloadUrlResponse> {
+        return request<EvidenceDownloadUrlResponse>(
+          `/evidence/${encodeURIComponent(evidenceId)}/download`,
         );
       },
     },

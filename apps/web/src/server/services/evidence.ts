@@ -1,0 +1,732 @@
+import 'server-only';
+
+import { createHash, createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
+
+import { z } from 'zod';
+
+import {
+  ActivityAction,
+  ActivityEntityType,
+  buildAttachmentContentDisposition,
+  can,
+  EVIDENCE_DOWNLOAD_URL_TTL_SECONDS,
+  EVIDENCE_UPLOAD_URL_TTL_SECONDS,
+  EvidenceSha256Regex,
+  isAuditChecklistEditable,
+  MAX_EVIDENCE_FILENAME_LENGTH,
+  MAX_EVIDENCE_SIZE_BYTES,
+  resolveDeclaredEvidenceKind,
+  verifyEvidenceMagicBytesAndContent,
+  type AuditEvidenceListQuery,
+  type ConfirmEvidenceInput,
+  type PermissionContext,
+  type PresignEvidenceInput,
+  type Role,
+  type UpdateEvidenceInput,
+} from '@auditdeck/core';
+import { getRepositories, NotFoundError } from '@auditdeck/db';
+
+import { env } from '../../env';
+import { recordOrgActivity } from '../activity-log';
+import { ApiError, ForbiddenError } from '../errors';
+import {
+  createPresignedGetObjectUrl,
+  createPresignedPutObjectUrl,
+  deleteStoredObjectBestEffort,
+  getStoredObjectBounded,
+} from '../storage/s3';
+
+const UPLOAD_TOKEN_TTL_MS = 10 * 60 * 1_000; // 10 minutes
+
+const UploadTokenPayloadSchema = z.strictObject({
+  v: z.literal(1),
+  orgId: z.string().min(1),
+  auditId: z.string().min(1),
+  auditItemId: z.string().min(1).nullable(),
+  findingId: z.string().min(1).nullable(),
+  storageKey: z.string().min(1),
+  fileName: z.string().min(1).max(MAX_EVIDENCE_FILENAME_LENGTH),
+  canonicalContentType: z.string().min(1),
+  size: z.number().int().min(1).max(MAX_EVIDENCE_SIZE_BYTES),
+  sha256: z.string().regex(EvidenceSha256Regex),
+  internalOnly: z.boolean(),
+  uploadedById: z.string().min(1),
+  exp: z.number().int().positive(),
+});
+
+type UploadTokenPayload = z.infer<typeof UploadTokenPayloadSchema>;
+
+export interface AuditEvidenceDto {
+  readonly id: string;
+  readonly auditId: string;
+  readonly auditItemId: string | null;
+  readonly auditItem: {
+    readonly id: string;
+    readonly itemKey: string;
+    readonly areaKey: string;
+  } | null;
+  readonly findingId: string | null;
+  readonly finding: {
+    readonly id: string;
+    readonly code: string;
+  } | null;
+  readonly fileName: string;
+  readonly contentType: string;
+  readonly size: number;
+  readonly sha256: string;
+  readonly internalOnly: boolean;
+  readonly uploadedBy: {
+    readonly id: string;
+    readonly name: string;
+  };
+  readonly createdAt: string;
+}
+
+export interface PresignEvidenceDto {
+  readonly uploadUrl: string;
+  readonly uploadMethod: 'PUT';
+  readonly uploadHeaders: Readonly<Record<string, string>>;
+  readonly uploadToken: string;
+  readonly canonicalContentType: string;
+  readonly expiresInSeconds: number;
+}
+
+export interface EvidenceDownloadUrlDto {
+  readonly downloadUrl: string;
+  readonly fileName: string;
+  readonly contentType: string;
+  readonly expiresInSeconds: number;
+}
+
+function getUploadTokenSigningSecret(): string {
+  return `${env.BETTER_AUTH_SECRET}:evidence-upload-token-v1`;
+}
+
+export function signEvidenceUploadToken(payload: UploadTokenPayload): string {
+  const payloadB64 = Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url');
+  const sigB64 = createHmac('sha256', getUploadTokenSigningSecret())
+    .update(payloadB64, 'utf8')
+    .digest('base64url');
+  return `${payloadB64}.${sigB64}`;
+}
+
+export function verifyEvidenceUploadToken(
+  rawToken: string,
+  nowMs: number = Date.now(),
+): UploadTokenPayload {
+  const dotIndex = rawToken.lastIndexOf('.');
+  if (dotIndex <= 0 || dotIndex === rawToken.length - 1) {
+    throw new ApiError({
+      code: 'VALIDATION_ERROR',
+      status: 422,
+      message: 'Invalid evidence upload token',
+      fields: { uploadToken: 'Invalid evidence upload token' },
+    });
+  }
+
+  const payloadB64 = rawToken.slice(0, dotIndex);
+  const sigB64 = rawToken.slice(dotIndex + 1);
+  const expectedSigB64 = createHmac('sha256', getUploadTokenSigningSecret())
+    .update(payloadB64, 'utf8')
+    .digest('base64url');
+
+  const actualBuf = Buffer.from(sigB64, 'utf8');
+  const expectedBuf = Buffer.from(expectedSigB64, 'utf8');
+  if (actualBuf.length !== expectedBuf.length || !timingSafeEqual(actualBuf, expectedBuf)) {
+    throw new ApiError({
+      code: 'VALIDATION_ERROR',
+      status: 422,
+      message: 'Invalid evidence upload token signature',
+      fields: { uploadToken: 'Invalid evidence upload token signature' },
+    });
+  }
+
+  let rawDecoded: unknown;
+  try {
+    rawDecoded = JSON.parse(Buffer.from(payloadB64, 'base64url').toString('utf8')) as unknown;
+  } catch {
+    throw new ApiError({
+      code: 'VALIDATION_ERROR',
+      status: 422,
+      message: 'Malformed evidence upload token payload',
+      fields: { uploadToken: 'Malformed evidence upload token payload' },
+    });
+  }
+
+  const parsed = UploadTokenPayloadSchema.safeParse(rawDecoded);
+  if (!parsed.success) {
+    throw new ApiError({
+      code: 'VALIDATION_ERROR',
+      status: 422,
+      message: 'Malformed evidence upload token payload',
+      fields: { uploadToken: 'Malformed evidence upload token payload' },
+    });
+  }
+
+  if (nowMs > parsed.data.exp) {
+    throw new ApiError({
+      code: 'VALIDATION_ERROR',
+      status: 422,
+      message: 'Evidence upload token has expired; request a new presigned upload URL',
+      fields: {
+        uploadToken: 'Evidence upload token has expired; request a new presigned upload URL',
+      },
+    });
+  }
+
+  return parsed.data;
+}
+
+function toAuditEvidenceDto(row: {
+  readonly id: string;
+  readonly auditId: string;
+  readonly auditItemId: string | null;
+  readonly auditItem?: {
+    readonly id: string;
+    readonly itemKey: string;
+    readonly areaKey: string;
+  } | null;
+  readonly findingId: string | null;
+  readonly finding?: {
+    readonly id: string;
+    readonly code: string;
+  } | null;
+  readonly fileName: string;
+  readonly contentType: string;
+  readonly size: number;
+  readonly sha256: string;
+  readonly internalOnly: boolean;
+  readonly uploadedBy: {
+    readonly id: string;
+    readonly name: string;
+  };
+  readonly createdAt: Date;
+}): AuditEvidenceDto {
+  return {
+    id: row.id,
+    auditId: row.auditId,
+    auditItemId: row.auditItemId,
+    auditItem: row.auditItem
+      ? {
+          id: row.auditItem.id,
+          itemKey: row.auditItem.itemKey,
+          areaKey: row.auditItem.areaKey,
+        }
+      : null,
+    findingId: row.findingId,
+    finding: row.finding
+      ? {
+          id: row.finding.id,
+          code: row.finding.code,
+        }
+      : null,
+    fileName: row.fileName,
+    contentType: row.contentType,
+    size: row.size,
+    sha256: row.sha256,
+    internalOnly: row.internalOnly,
+    uploadedBy: {
+      id: row.uploadedBy.id,
+      name: row.uploadedBy.name,
+    },
+    createdAt: row.createdAt.toISOString(),
+  };
+}
+
+async function authorizeAuditEvidenceUpload(options: {
+  readonly orgId: string;
+  readonly auditId: string;
+  readonly actorRole: Role;
+  readonly actorUserId: string;
+  readonly internalOnly: boolean;
+}) {
+  const auditRow = await getRepositories().audits.getById(options.orgId, options.auditId);
+
+  if (options.actorRole === 'AUDITEE_RESPONDER') {
+    const isResponderOnAudit = auditRow.responders.some(
+      (entry) => entry.user.id === options.actorUserId,
+    );
+    if (!isResponderOnAudit) {
+      throw new NotFoundError('Audit not found');
+    }
+    const responderCtx: PermissionContext = {
+      isResponderOnAudit,
+      isAddressedToResponder: false,
+      internalOnly: options.internalOnly,
+    };
+    if (!can(options.actorRole, 'evidence.upload', responderCtx)) {
+      throw new ForbiddenError();
+    }
+  } else {
+    const isAssignedToAudit = auditRow.assignees.some(
+      (entry) => entry.user.id === options.actorUserId,
+    );
+    if (
+      !can(options.actorRole, 'evidence.upload', {
+        isAssignedToAudit,
+        internalOnly: options.internalOnly,
+      })
+    ) {
+      throw new ForbiddenError();
+    }
+  }
+
+  if (!isAuditChecklistEditable(auditRow.status)) {
+    throw new ApiError({
+      code: 'CONFLICT',
+      status: 409,
+      message: `Cannot upload evidence while audit is ${auditRow.status}`,
+    });
+  }
+
+  return auditRow;
+}
+
+function buildEvidenceViewPermissionContext(options: {
+  readonly evidenceRow: Awaited<
+    ReturnType<ReturnType<typeof getRepositories>['evidence']['getById']>
+  >;
+  readonly auditRow: Awaited<ReturnType<ReturnType<typeof getRepositories>['audits']['getById']>>;
+  readonly actorUserId: string;
+}): PermissionContext {
+  const { evidenceRow, auditRow, actorUserId } = options;
+  const effectiveInternalOnly =
+    evidenceRow.internalOnly || evidenceRow.finding?.internalOnly === true;
+  const isAssignedToAudit = auditRow.assignees.some((entry) => entry.user.id === actorUserId);
+  const isResponderOnAudit = auditRow.responders.some((entry) => entry.user.id === actorUserId);
+  const isAddressedToResponder = evidenceRow.evidenceRequestEvidence.some(
+    (entry) => entry.evidenceRequest.requestedFromUserId === actorUserId,
+  );
+  const isPublished = auditRow.status === 'PUBLISHED' || auditRow.status === 'CLOSED';
+
+  return {
+    isAssignedToAudit,
+    isResponderOnAudit,
+    isAddressedToResponder,
+    sharedWithAuditee: evidenceRow.finding?.sharedWithAuditee === true,
+    isPublished,
+    auditStatus: auditRow.status,
+    // Viewer report-share grants are added in Task 6.4 (FR-62); even when granted,
+    // `internalOnly === true` unconditionally fails `can('VIEWER', 'evidence.view', ctx)`.
+    isSharedWithViewer: false,
+    internalOnly: effectiveInternalOnly,
+  };
+}
+
+export async function listAuditEvidenceForOrg(options: {
+  readonly orgId: string;
+  readonly auditId: string;
+  readonly actorRole: Role;
+  readonly actorUserId: string;
+  readonly query?: AuditEvidenceListQuery;
+}): Promise<{ readonly evidence: readonly AuditEvidenceDto[] }> {
+  if (!can(options.actorRole, 'audit.view', { isAssignedToAudit: true })) {
+    throw new ForbiddenError();
+  }
+
+  const repos = getRepositories();
+  const auditRow = await repos.audits.getById(options.orgId, options.auditId);
+  const isAssignedToAudit = auditRow.assignees.some(
+    (entry) => entry.user.id === options.actorUserId,
+  );
+
+  if (
+    !can(options.actorRole, 'audit.view', { isAssignedToAudit }) ||
+    !can(options.actorRole, 'evidence.view', { isAssignedToAudit })
+  ) {
+    throw new ForbiddenError();
+  }
+
+  if (options.query?.auditItemId !== undefined) {
+    const item = await repos.items.getById(options.orgId, options.query.auditItemId);
+    if (item.auditId !== auditRow.id) {
+      throw new NotFoundError('Audit item not found');
+    }
+  }
+
+  if (options.query?.findingId !== undefined) {
+    const finding = await repos.findings.getById(options.orgId, options.query.findingId);
+    if (finding.auditId !== auditRow.id) {
+      throw new NotFoundError('Finding not found');
+    }
+  }
+
+  const rows = await repos.evidence.listByAudit(options.orgId, auditRow.id, {
+    includeInternal: true,
+    ...(options.query?.auditItemId !== undefined ? { auditItemId: options.query.auditItemId } : {}),
+    ...(options.query?.findingId !== undefined ? { findingId: options.query.findingId } : {}),
+  });
+
+  return {
+    evidence: rows.map(toAuditEvidenceDto),
+  };
+}
+
+export async function presignEvidenceUploadForOrg(options: {
+  readonly orgId: string;
+  readonly actorRole: Role;
+  readonly actorUserId: string;
+  readonly input: PresignEvidenceInput;
+}): Promise<PresignEvidenceDto> {
+  const auditRow = await authorizeAuditEvidenceUpload({
+    orgId: options.orgId,
+    auditId: options.input.auditId,
+    actorRole: options.actorRole,
+    actorUserId: options.actorUserId,
+    internalOnly: options.input.internalOnly,
+  });
+
+  const repos = getRepositories();
+  let resolvedItemId: string | null = null;
+  if (options.input.auditItemId !== undefined && options.input.auditItemId !== null) {
+    const item = await repos.items.getById(options.orgId, options.input.auditItemId);
+    if (item.auditId !== auditRow.id) {
+      throw new NotFoundError('Audit item not found');
+    }
+    resolvedItemId = item.id;
+  }
+
+  let resolvedFindingId: string | null = null;
+  if (options.input.findingId !== undefined && options.input.findingId !== null) {
+    const finding = await repos.findings.getById(options.orgId, options.input.findingId);
+    if (finding.auditId !== auditRow.id) {
+      throw new NotFoundError('Finding not found');
+    }
+    resolvedFindingId = finding.id;
+  }
+
+  const declared = resolveDeclaredEvidenceKind(options.input.fileName, options.input.contentType);
+  if (!declared.ok) {
+    throw new ApiError({
+      code: 'VALIDATION_ERROR',
+      status: 422,
+      message: declared.message,
+      fields: {
+        [declared.field]: declared.message,
+      },
+    });
+  }
+
+  const objectId = randomUUID();
+  const storageKey = `orgs/${options.orgId}/audits/${auditRow.id}/evidence/${objectId}/${declared.storageSafeFileName}`;
+  const presigned = createPresignedPutObjectUrl({
+    storageKey,
+    contentType: declared.canonicalContentType,
+    expiresInSeconds: EVIDENCE_UPLOAD_URL_TTL_SECONDS,
+  });
+
+  const uploadToken = signEvidenceUploadToken({
+    v: 1,
+    orgId: options.orgId,
+    auditId: auditRow.id,
+    auditItemId: resolvedItemId,
+    findingId: resolvedFindingId,
+    storageKey,
+    fileName: declared.sanitizedFileName,
+    canonicalContentType: declared.canonicalContentType,
+    size: options.input.size,
+    sha256: options.input.sha256,
+    internalOnly: options.input.internalOnly,
+    uploadedById: options.actorUserId,
+    exp: Date.now() + UPLOAD_TOKEN_TTL_MS,
+  });
+
+  return {
+    uploadUrl: presigned.url,
+    uploadMethod: 'PUT',
+    uploadHeaders: presigned.headers,
+    uploadToken,
+    canonicalContentType: declared.canonicalContentType,
+    expiresInSeconds: presigned.expiresInSeconds,
+  };
+}
+
+export async function confirmEvidenceUploadForOrg(options: {
+  readonly orgId: string;
+  readonly actorRole: Role;
+  readonly actorUserId: string;
+  readonly clientIp: string | null;
+  readonly input: ConfirmEvidenceInput;
+}): Promise<{ readonly evidence: AuditEvidenceDto }> {
+  const token = verifyEvidenceUploadToken(options.input.uploadToken);
+  if (token.orgId !== options.orgId) {
+    throw new NotFoundError('Audit not found');
+  }
+  if (token.uploadedById !== options.actorUserId) {
+    throw new ForbiddenError('Cannot confirm an evidence upload initiated by another user');
+  }
+
+  const effectiveInternalOnly = options.input.internalOnly ?? token.internalOnly;
+
+  const auditRow = await authorizeAuditEvidenceUpload({
+    orgId: options.orgId,
+    auditId: token.auditId,
+    actorRole: options.actorRole,
+    actorUserId: options.actorUserId,
+    internalOnly: effectiveInternalOnly,
+  });
+
+  // Read bounded bytes from private S3/MinIO bucket and verify existence, size, SHA-256, and magic bytes
+  const stored = await getStoredObjectBounded(token.storageKey, MAX_EVIDENCE_SIZE_BYTES);
+  if (stored.status === 'not_found') {
+    throw new ApiError({
+      code: 'VALIDATION_ERROR',
+      status: 422,
+      message: 'Uploaded evidence object was not found in storage',
+      fields: {
+        file: 'Uploaded evidence object was not found in storage',
+      },
+    });
+  }
+
+  if (stored.status === 'too_large') {
+    await deleteStoredObjectBestEffort(token.storageKey);
+    const msg = `Uploaded evidence exceeds maximum allowed size of ${MAX_EVIDENCE_SIZE_BYTES} bytes (25 MB)`;
+    throw new ApiError({
+      code: 'VALIDATION_ERROR',
+      status: 422,
+      message: msg,
+      fields: { size: msg },
+    });
+  }
+
+  if (stored.bytes.byteLength !== token.size) {
+    await deleteStoredObjectBestEffort(token.storageKey);
+    const msg = `Uploaded evidence size (${stored.bytes.byteLength} bytes) does not match declared size (${token.size} bytes)`;
+    throw new ApiError({
+      code: 'VALIDATION_ERROR',
+      status: 422,
+      message: msg,
+      fields: { size: msg },
+    });
+  }
+
+  const actualSha256 = createHash('sha256').update(stored.bytes).digest('hex');
+  if (actualSha256 !== token.sha256.toLowerCase()) {
+    await deleteStoredObjectBestEffort(token.storageKey);
+    const msg = 'Uploaded evidence SHA-256 digest does not match declared sha256';
+    throw new ApiError({
+      code: 'VALIDATION_ERROR',
+      status: 422,
+      message: msg,
+      fields: { sha256: msg },
+    });
+  }
+
+  const contentVerification = verifyEvidenceMagicBytesAndContent({
+    bytes: stored.bytes,
+    fileName: token.fileName,
+    declaredContentType: token.canonicalContentType,
+  });
+  if (!contentVerification.ok) {
+    await deleteStoredObjectBestEffort(token.storageKey);
+    throw new ApiError({
+      code: 'VALIDATION_ERROR',
+      status: 422,
+      message: contentVerification.message,
+      fields: {
+        [contentVerification.field]: contentVerification.message,
+      },
+    });
+  }
+
+  const created = await getRepositories().evidence.create(
+    options.orgId,
+    auditRow.id,
+    {
+      auditItemId: token.auditItemId,
+      findingId: token.findingId,
+      storageKey: token.storageKey,
+      fileName: contentVerification.sanitizedFileName,
+      contentType: contentVerification.canonicalContentType,
+      size: contentVerification.size,
+      sha256: actualSha256,
+      internalOnly: effectiveInternalOnly,
+      uploadedById: options.actorUserId,
+    },
+    { requireEditableAudit: true },
+  );
+
+  await recordOrgActivity({
+    orgId: options.orgId,
+    actorId: options.actorUserId,
+    action: ActivityAction.EVIDENCE_UPLOADED,
+    entityType: ActivityEntityType.EVIDENCE,
+    entityId: created.id,
+    clientIp: options.clientIp,
+    meta: {
+      auditId: auditRow.id,
+      fileName: created.fileName,
+      contentType: created.contentType,
+      size: created.size,
+      internalOnly: created.internalOnly,
+      ...(created.auditItem
+        ? {
+            auditItemId: created.auditItem.id,
+            itemKey: created.auditItem.itemKey,
+            areaKey: created.auditItem.areaKey,
+          }
+        : {}),
+      ...(created.finding
+        ? {
+            findingId: created.finding.id,
+            findingCode: created.finding.code,
+          }
+        : {}),
+    },
+  });
+
+  return {
+    evidence: toAuditEvidenceDto(created),
+  };
+}
+
+export async function updateEvidenceForOrg(options: {
+  readonly orgId: string;
+  readonly evidenceId: string;
+  readonly actorRole: Role;
+  readonly actorUserId: string;
+  readonly clientIp: string | null;
+  readonly input: UpdateEvidenceInput;
+}): Promise<{ readonly evidence: AuditEvidenceDto }> {
+  const repos = getRepositories();
+  const existing = await repos.evidence.getById(options.orgId, options.evidenceId);
+  const auditRow = await repos.audits.getById(options.orgId, existing.auditId);
+
+  if (options.actorRole === 'VIEWER' || options.actorRole === 'AUDITEE_RESPONDER') {
+    const viewCtx = buildEvidenceViewPermissionContext({
+      evidenceRow: existing,
+      auditRow,
+      actorUserId: options.actorUserId,
+    });
+    if (!can(options.actorRole, 'evidence.view', viewCtx)) {
+      throw new NotFoundError('Evidence not found');
+    }
+    throw new ForbiddenError();
+  }
+
+  const isAssignedToAudit = auditRow.assignees.some(
+    (entry) => entry.user.id === options.actorUserId,
+  );
+  if (!can(options.actorRole, 'evidence.upload', { isAssignedToAudit })) {
+    throw new ForbiddenError();
+  }
+
+  if (!isAuditChecklistEditable(auditRow.status)) {
+    throw new ApiError({
+      code: 'CONFLICT',
+      status: 409,
+      message: `Cannot update evidence while audit is ${auditRow.status}`,
+    });
+  }
+
+  const updated = await repos.evidence.update(
+    options.orgId,
+    existing.id,
+    {
+      internalOnly: options.input.internalOnly,
+    },
+    { requireEditableAudit: true },
+  );
+
+  await recordOrgActivity({
+    orgId: options.orgId,
+    actorId: options.actorUserId,
+    action: ActivityAction.EVIDENCE_UPDATED,
+    entityType: ActivityEntityType.EVIDENCE,
+    entityId: updated.id,
+    clientIp: options.clientIp,
+    meta: {
+      auditId: auditRow.id,
+      fileName: updated.fileName,
+      internalOnly: updated.internalOnly,
+      ...(updated.auditItem
+        ? {
+            auditItemId: updated.auditItem.id,
+            itemKey: updated.auditItem.itemKey,
+            areaKey: updated.auditItem.areaKey,
+          }
+        : {}),
+      ...(updated.finding
+        ? {
+            findingId: updated.finding.id,
+            findingCode: updated.finding.code,
+          }
+        : {}),
+    },
+  });
+
+  return {
+    evidence: toAuditEvidenceDto(updated),
+  };
+}
+
+export async function createEvidenceDownloadUrlForOrg(options: {
+  readonly orgId: string;
+  readonly evidenceId: string;
+  readonly actorRole: Role;
+  readonly actorUserId: string;
+  readonly clientIp: string | null;
+}): Promise<EvidenceDownloadUrlDto> {
+  const repos = getRepositories();
+  const evidenceRow = await repos.evidence.getById(options.orgId, options.evidenceId);
+  const auditRow = await repos.audits.getById(options.orgId, evidenceRow.auditId);
+
+  const permCtx = buildEvidenceViewPermissionContext({
+    evidenceRow,
+    auditRow,
+    actorUserId: options.actorUserId,
+  });
+
+  if (!can(options.actorRole, 'evidence.view', permCtx)) {
+    // External roles (`VIEWER`, `AUDITEE_RESPONDER`) receive 404 NOT_FOUND on internalOnly
+    // or unshared evidence so internal evidence IDs cannot be enumerated (PLAN 4.4 Verify).
+    if (options.actorRole === 'VIEWER' || options.actorRole === 'AUDITEE_RESPONDER') {
+      throw new NotFoundError('Evidence not found');
+    }
+    throw new ForbiddenError();
+  }
+
+  const disposition = buildAttachmentContentDisposition(evidenceRow.fileName);
+  const presigned = createPresignedGetObjectUrl({
+    storageKey: evidenceRow.storageKey,
+    responseContentDisposition: disposition,
+    responseContentType: evidenceRow.contentType,
+    expiresInSeconds: EVIDENCE_DOWNLOAD_URL_TTL_SECONDS,
+  });
+
+  await recordOrgActivity({
+    orgId: options.orgId,
+    actorId: options.actorUserId,
+    action: ActivityAction.EVIDENCE_DOWNLOADED,
+    entityType: ActivityEntityType.EVIDENCE,
+    entityId: evidenceRow.id,
+    clientIp: options.clientIp,
+    meta: {
+      auditId: evidenceRow.auditId,
+      fileName: evidenceRow.fileName,
+      contentType: evidenceRow.contentType,
+      internalOnly: evidenceRow.internalOnly,
+      ...(evidenceRow.auditItem
+        ? {
+            auditItemId: evidenceRow.auditItem.id,
+            itemKey: evidenceRow.auditItem.itemKey,
+            areaKey: evidenceRow.auditItem.areaKey,
+          }
+        : {}),
+      ...(evidenceRow.finding
+        ? {
+            findingId: evidenceRow.finding.id,
+            findingCode: evidenceRow.finding.code,
+          }
+        : {}),
+    },
+  });
+
+  return {
+    downloadUrl: presigned.url,
+    fileName: evidenceRow.fileName,
+    contentType: evidenceRow.contentType,
+    expiresInSeconds: presigned.expiresInSeconds,
+  };
+}

@@ -21,6 +21,7 @@ import {
   resolveProfile,
   RiskLevelSchema,
   ScopeInputSchema,
+  stripActivityMetaForensicDigests,
   TargetTypeSchema,
   TemplateContentSchema,
   validateAuditDetails,
@@ -503,7 +504,7 @@ function toAuditActivityEntryDto(row: {
     entityType: row.entityType,
     entityId: row.entityId,
     actor: row.actor ? { id: row.actor.id, name: row.actor.name } : null,
-    meta: toPlainObject(row.meta),
+    meta: stripActivityMetaForensicDigests(row.meta),
     createdAt: row.createdAt.toISOString(),
   };
 }

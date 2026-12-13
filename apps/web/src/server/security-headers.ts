@@ -22,6 +22,61 @@ const SAFE_HTTP_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 export interface BuildCspOptions {
   readonly nonce: string;
   readonly nodeEnv: 'development' | 'test' | 'production' | string;
+  readonly connectSrcOrigins?: readonly string[];
+}
+
+const SAFE_CSP_ORIGIN_REGEX = /^https?:\/\/[A-Za-z0-9._:[\]-]+$/;
+
+function isIpLiteralHostname(hostname: string): boolean {
+  return (
+    /^\d{1,3}(?:\.\d{1,3}){3}$/.test(hostname) || hostname.includes(':') || hostname.startsWith('[')
+  );
+}
+
+/**
+ * Resolves exact `connect-src` origin(s) required for direct browser presigned `PUT` uploads
+ * to the configured private S3/MinIO/R2 bucket (`SPEC §7.3`, `PLAN 4.4`, `NFR-1`).
+ * Never emits wildcard `*` origins.
+ */
+export function resolveS3ConnectSrcOrigins(options: {
+  readonly s3Endpoint: string;
+  readonly s3Bucket: string;
+  readonly s3ForcePathStyle: boolean;
+}): readonly string[] {
+  const trimmedEndpoint = options.s3Endpoint.trim();
+  if (trimmedEndpoint.length === 0) {
+    return Object.freeze([]);
+  }
+
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmedEndpoint);
+  } catch {
+    return Object.freeze([]);
+  }
+
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    return Object.freeze([]);
+  }
+
+  const origins = new Set<string>();
+  const cleanBucket = options.s3Bucket.trim();
+
+  if (
+    !options.s3ForcePathStyle &&
+    cleanBucket.length > 0 &&
+    /^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/i.test(cleanBucket) &&
+    !isIpLiteralHostname(parsed.hostname)
+  ) {
+    const virtualOrigin = `${parsed.protocol}//${cleanBucket}.${parsed.host}`;
+    if (SAFE_CSP_ORIGIN_REGEX.test(virtualOrigin)) {
+      origins.add(virtualOrigin);
+    }
+  } else if (SAFE_CSP_ORIGIN_REGEX.test(parsed.origin)) {
+    origins.add(parsed.origin);
+  }
+
+  return Object.freeze([...origins]);
 }
 
 export interface StaticSecurityHeaderOptions {
@@ -50,6 +105,15 @@ export function buildContentSecurityPolicy(options: BuildCspOptions): string {
     throw new Error('CSP nonce must not be empty');
   }
 
+  const extraConnectOrigins = [
+    ...new Set(
+      (options.connectSrcOrigins ?? [])
+        .map((origin) => origin.trim())
+        .filter((origin) => SAFE_CSP_ORIGIN_REGEX.test(origin)),
+    ),
+  ];
+  const connectSrcSuffix =
+    extraConnectOrigins.length > 0 ? ` ${extraConnectOrigins.join(' ')}` : '';
   const devEval = options.nodeEnv === 'development' ? " 'unsafe-eval'" : '';
   return [
     "default-src 'self'",
@@ -57,7 +121,7 @@ export function buildContentSecurityPolicy(options: BuildCspOptions): string {
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data: blob:",
     "font-src 'self'",
-    "connect-src 'self'",
+    `connect-src 'self'${connectSrcSuffix}`,
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",
