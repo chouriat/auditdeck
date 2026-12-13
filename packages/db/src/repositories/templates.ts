@@ -1,12 +1,13 @@
 import {
   FrameworkDefSchema,
   TemplateContentSchema,
+  validateTemplateCrossReferences,
   type FrameworkDef,
   type TemplateContent,
 } from '@auditdeck/core';
 
 import { ConflictError, NotFoundError, RepositoryValidationError } from '../errors.js';
-import { type PrismaClient } from '../generated/prisma/client.js';
+import { type Prisma, type PrismaClient } from '../generated/prisma/client.js';
 import {
   assertOrgExists,
   isPrismaErrorWithCode,
@@ -18,11 +19,141 @@ import {
 function parseTemplateContentOrThrow(raw: unknown): TemplateContent {
   const parsed = TemplateContentSchema.safeParse(raw);
   if (!parsed.success) {
+    const fields: Record<string, string> = {};
+    for (const issue of parsed.error.issues) {
+      const pathKey = issue.path.length > 0 ? issue.path.map(String).join('.') : '_root';
+      if (!Object.hasOwn(fields, pathKey)) {
+        fields[pathKey] = issue.message;
+      }
+    }
     throw new RepositoryValidationError(
       parsed.error.issues[0]?.message ?? 'Invalid template content',
+      fields,
     );
   }
   return parsed.data;
+}
+
+function extractReferencedFrameworkKeys(content: TemplateContent): readonly string[] {
+  const keys = new Set<string>();
+  for (const area of content.areas) {
+    for (const item of area.items) {
+      for (const controlRef of item.controls ?? []) {
+        const slashIdx = controlRef.indexOf('/');
+        if (slashIdx > 0) {
+          keys.add(controlRef.slice(0, slashIdx));
+        }
+      }
+    }
+  }
+  return [...keys];
+}
+
+async function queryVisibleControlRefs(
+  client: Prisma.TransactionClient | PrismaClient,
+  cleanOrgId: string,
+  frameworkKeys?: readonly string[],
+): Promise<ReadonlySet<string>> {
+  if (frameworkKeys !== undefined && frameworkKeys.length === 0) {
+    return new Set<string>();
+  }
+
+  const rows = await client.frameworkControl.findMany({
+    where: {
+      framework: {
+        OR: [{ orgId: null }, { orgId: cleanOrgId }],
+        ...(frameworkKeys !== undefined ? { key: { in: [...frameworkKeys] } } : {}),
+      },
+    },
+    select: {
+      controlId: true,
+      framework: {
+        select: {
+          key: true,
+        },
+      },
+    },
+  });
+
+  const refs = new Set<string>();
+  for (const row of rows) {
+    refs.add(`${row.framework.key}/${row.controlId}`);
+  }
+  return refs;
+}
+
+async function queryVisibleItemKeyOwners(
+  client: Prisma.TransactionClient | PrismaClient,
+  cleanOrgId: string,
+): Promise<ReadonlyMap<string, string>> {
+  const templates = await client.template.findMany({
+    where: {
+      OR: [{ orgId: null }, { orgId: cleanOrgId }],
+    },
+    select: {
+      key: true,
+      versions: {
+        orderBy: { version: 'desc' },
+        take: 1,
+        select: {
+          content: true,
+        },
+      },
+    },
+    orderBy: [{ orgId: 'asc' }, { key: 'asc' }],
+  });
+
+  const owners = new Map<string, string>();
+  for (const tpl of templates) {
+    const latestRaw = tpl.versions[0]?.content;
+    if (latestRaw === undefined) {
+      continue;
+    }
+    const parsed = TemplateContentSchema.safeParse(latestRaw);
+    if (!parsed.success) {
+      continue;
+    }
+    for (const area of parsed.data.areas) {
+      for (const item of area.items) {
+        if (!owners.has(item.key)) {
+          owners.set(item.key, tpl.key);
+        }
+      }
+    }
+  }
+  return owners;
+}
+
+async function assertTemplateCrossChecksInTx(
+  tx: Prisma.TransactionClient,
+  cleanOrgId: string,
+  content: TemplateContent,
+  options?: { readonly enforceGlobalItemKeyUniqueness?: boolean },
+): Promise<void> {
+  const referencedFwKeys = extractReferencedFrameworkKeys(content);
+  const validControlRefs =
+    referencedFwKeys.length > 0
+      ? await queryVisibleControlRefs(tx, cleanOrgId, referencedFwKeys)
+      : undefined;
+
+  const existingItemKeyOwners =
+    options?.enforceGlobalItemKeyUniqueness === true
+      ? await queryVisibleItemKeyOwners(tx, cleanOrgId)
+      : undefined;
+
+  if (validControlRefs === undefined && existingItemKeyOwners === undefined) {
+    return;
+  }
+
+  const issues = validateTemplateCrossReferences(content, {
+    ...(validControlRefs !== undefined ? { validControlRefs } : {}),
+    ...(existingItemKeyOwners !== undefined ? { existingItemKeyOwners } : {}),
+  });
+
+  if (issues.length > 0) {
+    const fields = Object.fromEntries(issues.map((issue) => [issue.path, issue.reason]));
+    throw new RepositoryValidationError(issues[0]!.reason, fields);
+  }
 }
 
 export function createTemplatesRepository(db: PrismaClient) {
@@ -48,6 +179,70 @@ export function createTemplatesRepository(db: PrismaClient) {
         },
         orderBy: [{ key: 'asc' }, { createdAt: 'asc' }],
       });
+    },
+
+    async listWithLatestContent(orgId: string, filter?: { readonly includeSystem?: boolean }) {
+      const cleanOrgId = requireOrgId(orgId);
+      const includeSystem = filter?.includeSystem !== false;
+
+      const templates = await db.template.findMany({
+        where: includeSystem
+          ? { OR: [{ orgId: null }, { orgId: cleanOrgId }] }
+          : { orgId: cleanOrgId },
+        include: {
+          versions: {
+            select: {
+              id: true,
+              version: true,
+              locked: true,
+              createdAt: true,
+            },
+            orderBy: { version: 'desc' },
+          },
+        },
+        orderBy: [{ key: 'asc' }, { createdAt: 'asc' }],
+      });
+
+      const latestVersionIds = templates
+        .map((tpl) => tpl.versions[0]?.id)
+        .filter((id): id is string => typeof id === 'string');
+
+      const latestVersionRows =
+        latestVersionIds.length > 0
+          ? await db.templateVersion.findMany({
+              where: { id: { in: latestVersionIds } },
+              select: { id: true, content: true },
+            })
+          : [];
+
+      const contentByVersionId = new Map<string, TemplateContent>();
+      for (const row of latestVersionRows) {
+        const parsed = TemplateContentSchema.safeParse(row.content);
+        if (parsed.success) {
+          contentByVersionId.set(row.id, parsed.data);
+        }
+      }
+
+      return templates.map((tpl) => {
+        const latestVersionId = tpl.versions[0]?.id;
+        return {
+          ...tpl,
+          latestContent:
+            latestVersionId !== undefined
+              ? (contentByVersionId.get(latestVersionId) ?? null)
+              : null,
+        };
+      });
+    },
+
+    async listVisibleControlRefs(orgId: string): Promise<ReadonlySet<string>> {
+      const cleanOrgId = requireOrgId(orgId);
+      return queryVisibleControlRefs(db, cleanOrgId);
+    },
+
+    async listVisibleItemKeyOwners(orgId: string): Promise<ReadonlyMap<string, string>> {
+      const cleanOrgId = requireOrgId(orgId);
+      return queryVisibleItemKeyOwners(db, cleanOrgId);
     },
 
     async getById(orgId: string, templateId: string) {
@@ -91,13 +286,37 @@ export function createTemplatesRepository(db: PrismaClient) {
       return versionRow;
     },
 
-    async createOrgTemplate(orgId: string, rawContent: TemplateContent) {
+    async createOrgTemplate(
+      orgId: string,
+      rawContent: TemplateContent,
+      options?: { readonly enforceGlobalItemKeyUniqueness?: boolean },
+    ) {
       const cleanOrgId = requireOrgId(orgId);
       const content = parseTemplateContentOrThrow(rawContent);
 
       try {
         return await db.$transaction(async (tx) => {
           await assertOrgExists(tx, cleanOrgId);
+
+          const existingKeyOwner = await tx.template.findFirst({
+            where: {
+              key: content.key,
+              OR: [{ orgId: null }, { orgId: cleanOrgId }],
+            },
+            select: {
+              id: true,
+              orgId: true,
+            },
+          });
+          if (existingKeyOwner) {
+            throw new ConflictError(
+              existingKeyOwner.orgId === null
+                ? `Template key "${content.key}" is reserved by a system template`
+                : `Template key "${content.key}" already exists in organization`,
+            );
+          }
+
+          await assertTemplateCrossChecksInTx(tx, cleanOrgId, content, options);
 
           return tx.template.create({
             data: {
@@ -167,6 +386,24 @@ export function createTemplatesRepository(db: PrismaClient) {
             version: 1,
           });
 
+          const existingKeyOwner = await tx.template.findFirst({
+            where: {
+              key: clonedContent.key,
+              OR: [{ orgId: null }, { orgId: cleanOrgId }],
+            },
+            select: {
+              id: true,
+              orgId: true,
+            },
+          });
+          if (existingKeyOwner) {
+            throw new ConflictError(
+              existingKeyOwner.orgId === null
+                ? `Template key "${clonedContent.key}" is reserved by a system template`
+                : 'Cloned template key already exists in organization',
+            );
+          }
+
           return tx.template.create({
             data: {
               orgId: cleanOrgId,
@@ -231,6 +468,8 @@ export function createTemplatesRepository(db: PrismaClient) {
           version: nextVersion,
         });
 
+        await assertTemplateCrossChecksInTx(tx, cleanOrgId, versionedContent);
+
         await tx.template.update({
           where: { id: existing.id },
           data: {
@@ -268,7 +507,15 @@ export function createTemplatesRepository(db: PrismaClient) {
             },
           },
           include: {
-            template: true,
+            template: {
+              include: {
+                versions: {
+                  orderBy: { version: 'desc' },
+                  take: 1,
+                  select: { version: true },
+                },
+              },
+            },
           },
         });
         if (!versionRow) {
@@ -286,6 +533,19 @@ export function createTemplatesRepository(db: PrismaClient) {
           key: versionRow.template.key,
           version: versionRow.version,
         });
+
+        await assertTemplateCrossChecksInTx(tx, cleanOrgId, aligned);
+
+        const latestVersion = versionRow.template.versions[0]?.version;
+        if (latestVersion === versionRow.version) {
+          await tx.template.update({
+            where: { id: versionRow.template.id },
+            data: {
+              name: aligned.name,
+              description: aligned.description ?? null,
+            },
+          });
+        }
 
         return tx.templateVersion.update({
           where: { id: versionRow.id },

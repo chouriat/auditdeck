@@ -2,9 +2,12 @@ import {
   type AcceptInvitationInput,
   type AuditeeInput,
   type AuditeeUpdateInput,
+  type AuditObjective,
   type AuditParty,
   type AuditStatus,
+  type CloneTemplateInput,
   type ContactPerson,
+  type ImportTemplateInput,
   type InviteMemberInput,
   type OrgSettings,
   type OrgSettingsUpdateInput,
@@ -15,6 +18,9 @@ import {
   type TargetTechStack,
   type TargetType,
   type TargetUpdateInput,
+  type TemplateContent,
+  type TemplateListQuery,
+  type TemplateVersionInput,
   type UpdateMemberRoleInput,
 } from '@auditdeck/core';
 
@@ -145,6 +151,53 @@ export interface AuditeeDetailResponse {
   readonly auditee: AuditeeResponse;
   readonly targets: readonly TargetResponse[];
   readonly audits: readonly AuditeeAuditHistoryResponse[];
+}
+
+export interface TemplateVersionSummaryResponse {
+  readonly id: string;
+  readonly version: number;
+  readonly locked: boolean;
+  readonly createdAt: string;
+}
+
+export interface TemplateSummaryResponse {
+  readonly id: string;
+  readonly orgId: string | null;
+  readonly isSystem: boolean;
+  readonly key: string;
+  readonly name: string;
+  readonly description: string | null;
+  readonly latestVersion: number;
+  readonly objectives: readonly AuditObjective[];
+  readonly recommendedParties: readonly AuditParty[];
+  readonly areaCount: number;
+  readonly itemCount: number;
+  readonly versions: readonly TemplateVersionSummaryResponse[];
+  readonly createdAt: string;
+}
+
+export interface TemplateVersionDetailResponse {
+  readonly id: string;
+  readonly templateId: string;
+  readonly version: number;
+  readonly locked: boolean;
+  readonly content: TemplateContent;
+  readonly createdAt: string;
+}
+
+export interface TemplateDetailResponse {
+  readonly template: TemplateSummaryResponse;
+  readonly activeVersion: TemplateVersionDetailResponse;
+}
+
+export interface TemplateVersionEnvelopeResponse {
+  readonly template: TemplateSummaryResponse;
+  readonly version: TemplateVersionDetailResponse;
+}
+
+export interface ExportedTemplateYamlResponse {
+  readonly yaml: string;
+  readonly fileName: string;
 }
 
 export interface ApiClientOptions {
@@ -348,6 +401,132 @@ export function createApiClient(options?: ApiClientOptions) {
         return request<{ readonly deleted: true }>(`/targets/${encodeURIComponent(targetId)}`, {
           method: 'DELETE',
         });
+      },
+    },
+    templates: {
+      list(
+        query?: TemplateListQuery,
+      ): Promise<{ readonly templates: readonly TemplateSummaryResponse[] }> {
+        const params = new URLSearchParams();
+        if (query?.includeSystem !== undefined) {
+          params.set('includeSystem', query.includeSystem ? 'true' : 'false');
+        }
+        const qs = params.toString();
+        return request<{ readonly templates: readonly TemplateSummaryResponse[] }>(
+          qs.length > 0 ? `/templates?${qs}` : '/templates',
+        );
+      },
+      get(templateId: string): Promise<TemplateDetailResponse> {
+        return request<TemplateDetailResponse>(`/templates/${encodeURIComponent(templateId)}`);
+      },
+      getVersion(templateId: string, version: number): Promise<TemplateVersionEnvelopeResponse> {
+        return request<TemplateVersionEnvelopeResponse>(
+          `/templates/${encodeURIComponent(templateId)}/versions/${encodeURIComponent(String(version))}`,
+        );
+      },
+      clone(
+        templateId: string,
+        input?: CloneTemplateInput,
+      ): Promise<TemplateVersionEnvelopeResponse> {
+        return request<TemplateVersionEnvelopeResponse>(
+          `/templates/${encodeURIComponent(templateId)}/clone`,
+          {
+            method: 'POST',
+            body: input ?? {},
+          },
+        );
+      },
+      saveVersion(
+        templateId: string,
+        input: TemplateVersionInput,
+      ): Promise<TemplateVersionEnvelopeResponse> {
+        return request<TemplateVersionEnvelopeResponse>(
+          `/templates/${encodeURIComponent(templateId)}/versions`,
+          {
+            method: 'POST',
+            body: input,
+          },
+        );
+      },
+      updateVersion(
+        templateId: string,
+        version: number,
+        input: TemplateVersionInput,
+      ): Promise<TemplateVersionEnvelopeResponse> {
+        return request<TemplateVersionEnvelopeResponse>(
+          `/templates/${encodeURIComponent(templateId)}/versions/${encodeURIComponent(String(version))}`,
+          {
+            method: 'PATCH',
+            body: input,
+          },
+        );
+      },
+      importYaml(input: ImportTemplateInput): Promise<TemplateVersionEnvelopeResponse> {
+        return request<TemplateVersionEnvelopeResponse>('/templates/import', {
+          method: 'POST',
+          body: input,
+        });
+      },
+      async exportYaml(
+        templateId: string,
+        version?: number,
+      ): Promise<ExportedTemplateYamlResponse> {
+        const headers = new Headers({
+          Accept: 'application/yaml, application/json',
+        });
+        if (options?.getAuthToken) {
+          const token = await options.getAuthToken();
+          if (token && token.trim().length > 0) {
+            headers.set('Authorization', `Bearer ${token.trim()}`);
+          }
+        }
+        const qs = version !== undefined ? `?version=${encodeURIComponent(String(version))}` : '';
+        const response = await fetchImpl(
+          `${baseUrl}/templates/${encodeURIComponent(templateId)}/export${qs}`,
+          {
+            method: 'GET',
+            headers,
+            credentials: 'same-origin',
+          },
+        );
+
+        const rawText = await response.text();
+        if (!response.ok) {
+          let parsedBody: unknown = null;
+          if (rawText.trim().length > 0) {
+            try {
+              parsedBody = JSON.parse(rawText) as unknown;
+            } catch {
+              parsedBody = null;
+            }
+          }
+          const errEnvelope =
+            typeof parsedBody === 'object' && parsedBody !== null && 'error' in parsedBody
+              ? (parsedBody as { error?: unknown }).error
+              : null;
+          const errObj =
+            typeof errEnvelope === 'object' && errEnvelope !== null
+              ? (errEnvelope as Partial<ApiErrorPayload>)
+              : null;
+
+          throw new ApiClientError(
+            response.status,
+            typeof errObj?.code === 'string' ? errObj.code : 'REQUEST_FAILED',
+            typeof errObj?.message === 'string'
+              ? errObj.message
+              : `Request failed with status ${response.status}`,
+            errObj?.fields,
+          );
+        }
+
+        const disposition = response.headers.get('Content-Disposition') ?? '';
+        const fileNameMatch = /filename="?([^";\r\n]+)"?/i.exec(disposition);
+        const fileName = fileNameMatch?.[1]?.trim() || 'template.yaml';
+
+        return {
+          yaml: rawText,
+          fileName,
+        };
       },
     },
   };

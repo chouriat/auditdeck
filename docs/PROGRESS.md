@@ -30,7 +30,7 @@ See docs/PLAN.md for tasks. Mark each task done here when its PR merges.
 
 ## Milestone 3 — Targets and templates
 
-- [ ] 3.1 Auditees and targets
+- [x] 3.1 Auditees and targets
 - [ ] 3.2 Template library
 
 ## Milestone 4 — The audit workspace

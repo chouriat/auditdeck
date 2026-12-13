@@ -10,5 +10,10 @@ export async function register(): Promise<void> {
       }
       throw error;
     }
+
+    if (process.env.NEXT_PHASE !== 'phase-production-build') {
+      const { ensureSystemCatalogSeeded } = await import('./server/services/templates');
+      await ensureSystemCatalogSeeded();
+    }
   }
 }
