@@ -1,0 +1,218 @@
+import {
+  type AuditStatus,
+  type DeadlineStatus,
+  type ItemResult,
+  type ModuleKey,
+  type WorkspaceItemFilter,
+} from '@auditdeck/core';
+
+export interface ItemResultBadgeMeta {
+  readonly icon: string;
+  readonly label: string;
+  readonly shortcut: 'P' | 'F' | 'R' | 'N' | null;
+  readonly chipClassName: string;
+  readonly activeButtonClassName: string;
+}
+
+export const ITEM_RESULT_META: Readonly<Record<ItemResult, ItemResultBadgeMeta>> = Object.freeze({
+  PASS: {
+    icon: '✓',
+    label: 'Pass',
+    shortcut: 'P',
+    chipClassName: 'border-emerald-300 bg-emerald-50 text-emerald-950',
+    activeButtonClassName: 'border-emerald-800 bg-emerald-800 text-white',
+  },
+  FAIL: {
+    icon: '✕',
+    label: 'Fail',
+    shortcut: 'F',
+    chipClassName: 'border-rose-300 bg-rose-50 text-rose-950',
+    activeButtonClassName: 'border-rose-800 bg-rose-800 text-white',
+  },
+  PARTIAL: {
+    icon: '◐',
+    label: 'Partial',
+    shortcut: 'R',
+    chipClassName: 'border-amber-300 bg-amber-50 text-amber-950',
+    activeButtonClassName: 'border-amber-800 bg-amber-800 text-white',
+  },
+  NA: {
+    icon: '—',
+    label: 'N/A',
+    shortcut: 'N',
+    chipClassName: 'border-slate-300 bg-slate-100 text-slate-800',
+    activeButtonClassName: 'border-slate-800 bg-slate-800 text-white',
+  },
+  NEEDS_REVIEW: {
+    icon: '?',
+    label: 'Needs review',
+    shortcut: null,
+    chipClassName: 'border-indigo-300 bg-indigo-50 text-indigo-950',
+    activeButtonClassName: 'border-indigo-800 bg-indigo-800 text-white',
+  },
+  NOT_STARTED: {
+    icon: '○',
+    label: 'Not started',
+    shortcut: null,
+    chipClassName: 'border-slate-300 bg-white text-slate-700',
+    activeButtonClassName: 'border-slate-800 bg-slate-800 text-white',
+  },
+});
+
+export const PRIMARY_RESULT_SHORTCUT_BUTTONS: readonly ItemResult[] = Object.freeze([
+  'PASS',
+  'FAIL',
+  'PARTIAL',
+  'NA',
+]);
+
+export const AUDIT_STATUS_META: Readonly<
+  Record<
+    AuditStatus,
+    {
+      readonly icon: string;
+      readonly label: string;
+      readonly className: string;
+    }
+  >
+> = Object.freeze({
+  DRAFT: {
+    icon: '◇',
+    label: 'DRAFT',
+    className: 'border-slate-300 bg-slate-100 text-slate-800',
+  },
+  IN_PROGRESS: {
+    icon: '▶',
+    label: 'IN_PROGRESS',
+    className: 'border-indigo-300 bg-indigo-50 text-indigo-950',
+  },
+  IN_REVIEW: {
+    icon: '◉',
+    label: 'IN_REVIEW',
+    className: 'border-amber-300 bg-amber-50 text-amber-950',
+  },
+  PUBLISHED: {
+    icon: '✓',
+    label: 'PUBLISHED',
+    className: 'border-emerald-300 bg-emerald-50 text-emerald-950',
+  },
+  CLOSED: {
+    icon: '■',
+    label: 'CLOSED',
+    className: 'border-slate-300 bg-slate-200 text-slate-900',
+  },
+  ARCHIVED: {
+    icon: '▣',
+    label: 'ARCHIVED',
+    className: 'border-slate-300 bg-slate-100 text-slate-700',
+  },
+});
+
+export const DEADLINE_STATUS_META: Readonly<
+  Record<
+    DeadlineStatus,
+    {
+      readonly icon: string;
+      readonly label: string;
+      readonly className: string;
+    }
+  >
+> = Object.freeze({
+  ON_TRACK: {
+    icon: '✓',
+    label: 'On track',
+    className: 'border-emerald-300 bg-emerald-50 text-emerald-950',
+  },
+  DUE_SOON: {
+    icon: '⏱',
+    label: 'Due soon',
+    className: 'border-amber-300 bg-amber-50 text-amber-950',
+  },
+  OVERDUE: {
+    icon: '⚠',
+    label: 'Overdue',
+    className: 'border-rose-300 bg-rose-50 text-rose-950',
+  },
+});
+
+export const WORKSPACE_FILTER_OPTIONS: ReadonlyArray<{
+  readonly key: WorkspaceItemFilter;
+  readonly label: string;
+}> = Object.freeze([
+  { key: 'ALL', label: 'All' },
+  { key: 'NOT_STARTED', label: 'Not started' },
+  { key: 'FAILED', label: 'Failed' },
+  { key: 'NEEDS_REVIEW', label: 'Needs review' },
+  { key: 'ASSIGNED_TO_ME', label: 'Assigned to me' },
+]);
+
+export interface ModuleTabDescriptor {
+  readonly key: ModuleKey;
+  readonly label: string;
+  readonly summary: string;
+}
+
+export const MODULE_KEY_DESCRIPTORS: Readonly<Record<ModuleKey, ModuleTabDescriptor>> =
+  Object.freeze({
+    control_mapping: {
+      key: 'control_mapping',
+      label: 'Controls',
+      summary: 'Derived framework control statuses, manual overrides, and coverage percentage.',
+    },
+    evidence_requests: {
+      key: 'evidence_requests',
+      label: 'Evidence requests',
+      summary: 'Client and responder evidence request tracking and review.',
+    },
+    auditee_responses: {
+      key: 'auditee_responses',
+      label: 'Corrective action plans',
+      summary: 'Shared supplier findings and corrective action plan decisions.',
+    },
+    scanner_import: {
+      key: 'scanner_import',
+      label: 'Scanner import',
+      summary: 'Passive scan coverage and external scanner finding imports (Phase 2).',
+    },
+    configuration_baselines: {
+      key: 'configuration_baselines',
+      label: 'Baselines',
+      summary: 'Hardening benchmarks and configuration baselines recorded for this audit.',
+    },
+    rules_of_engagement: {
+      key: 'rules_of_engagement',
+      label: 'Rules of engagement',
+      summary: 'Authorized testing techniques, emergency stop contact, and signed RoE record.',
+    },
+    attack_narrative: {
+      key: 'attack_narrative',
+      label: 'Attack narrative',
+      summary: 'Ordered penetration testing attack steps linked to findings and evidence.',
+    },
+    social_engineering_campaigns: {
+      key: 'social_engineering_campaigns',
+      label: 'SE campaigns',
+      summary: 'Aggregate social engineering campaign approvals, metrics, and computed rates.',
+    },
+    asset_register: {
+      key: 'asset_register',
+      label: 'Assets',
+      summary: 'Auditee asset inventory with confidentiality, integrity, and availability ratings.',
+    },
+    risk_register: {
+      key: 'risk_register',
+      label: 'Risk register',
+      summary: 'Inherent vs. residual risk entries, appetite thresholds, and treatment plans.',
+    },
+    trigger_event: {
+      key: 'trigger_event',
+      label: 'Trigger & root cause',
+      summary:
+        'Trigger event summary, completion deadline status, root cause, and lessons learned.',
+    },
+    timeline: {
+      key: 'timeline',
+      label: 'Timeline',
+      summary: 'Chronological event and incident timeline entries linked to evidence.',
+    },
+  });

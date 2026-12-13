@@ -12,6 +12,7 @@ import {
   extractProfileEventTrigger,
   extractProfileFrameworkKeys,
   extractReferencedEvidenceIdsFromAuditInput,
+  isAuditChecklistEditable,
   MAX_LIST_ITEMS,
   MAX_LONG_TEXT_LENGTH,
   MAX_SINGLE_LINE_TEXT_LENGTH,
@@ -33,12 +34,14 @@ import {
   type CreateAuditInput,
   type FrameworkKind,
   type ItemResult,
+  type PermissionContext,
   type ResolveAuditProfileInput,
   type ResolvedProfile,
   type Role,
   type ScopeInput,
   type TargetType,
   type TemplateContent,
+  type UpdateAuditItemInput,
 } from '@auditdeck/core';
 import { getAuditProfiles, getRepositories, NotFoundError } from '@auditdeck/db';
 
@@ -142,6 +145,8 @@ export interface AuditDetailDto extends AuditSummaryDto {
     readonly name: string;
     readonly email: string;
   }>;
+  readonly findingCount: number;
+  readonly actionCount: number;
 }
 
 export interface AuditItemDto {
@@ -161,6 +166,9 @@ export interface AuditItemDto {
   } | null;
   readonly testedAt: string | null;
   readonly sortOrder: number;
+  readonly evidenceCount: number;
+  readonly commentCount: number;
+  readonly findingCount: number;
 }
 
 function toPlainObject(raw: unknown): Readonly<Record<string, unknown>> {
@@ -336,6 +344,8 @@ function toAuditDetailDto(
       name: entry.user.name,
       email: entry.user.email,
     })),
+    findingCount: row._count.findings,
+    actionCount: row._count.actions,
   };
 }
 
@@ -353,6 +363,11 @@ function toAuditItemDto(row: {
   readonly testedBy: { readonly id: string; readonly name: string } | null;
   readonly testedAt: Date | null;
   readonly sortOrder: number;
+  readonly _count?: {
+    readonly evidence: number;
+    readonly comments: number;
+    readonly findingItems: number;
+  };
 }): AuditItemDto {
   return {
     id: row.id,
@@ -368,6 +383,9 @@ function toAuditItemDto(row: {
     testedBy: row.testedBy ? { id: row.testedBy.id, name: row.testedBy.name } : null,
     testedAt: row.testedAt ? row.testedAt.toISOString() : null,
     sortOrder: row.sortOrder,
+    evidenceCount: row._count?.evidence ?? 0,
+    commentCount: row._count?.comments ?? 0,
+    findingCount: row._count?.findingItems ?? 0,
   };
 }
 
@@ -468,14 +486,33 @@ export async function listAuditsForOrg(options: {
   };
 }
 
+export async function resolveAuditPermissionContextForOrg(options: {
+  readonly orgId: string;
+  readonly auditId: string;
+  readonly actorRole: Role;
+  readonly actorUserId: string;
+  readonly action: 'audit.view' | 'item.view' | 'item.update';
+}): Promise<PermissionContext> {
+  if (!can(options.actorRole, options.action, { isAssignedToAudit: true })) {
+    return {};
+  }
+
+  // Org-scoped load first so cross-tenant IDs throw `NotFoundError` -> HTTP 404 (NFR-2)
+  const auditRow = await getRepositories().audits.getById(options.orgId, options.auditId);
+  const isAssignedToAudit = auditRow.assignees.some(
+    (entry) => entry.user.id === options.actorUserId,
+  );
+  return { isAssignedToAudit };
+}
+
 async function loadAuthorizedAuditRow(options: {
   readonly orgId: string;
   readonly auditId: string;
   readonly actorRole: Role;
   readonly actorUserId: string;
-  readonly action: 'audit.view' | 'item.view';
+  readonly action: 'audit.view' | 'item.view' | 'item.update';
 }) {
-  // Fast role gate for external roles that never have `audit.view` / `item.view`
+  // Fast role gate for external roles that never have `audit.view` / `item.view` / `item.update`
   if (!can(options.actorRole, options.action, { isAssignedToAudit: true })) {
     throw new ForbiddenError();
   }
@@ -541,6 +578,91 @@ export async function listAuditItemsForOrg(options: {
   const rows = await getRepositories().items.listByAudit(options.orgId, auditRow.id);
   return {
     items: rows.map(toAuditItemDto),
+  };
+}
+
+export async function updateAuditItemForOrg(options: {
+  readonly orgId: string;
+  readonly auditId: string;
+  readonly itemId: string;
+  readonly actorRole: Role;
+  readonly actorUserId: string;
+  readonly clientIp: string | null;
+  readonly input: UpdateAuditItemInput;
+}): Promise<{ readonly item: AuditItemDto }> {
+  const auditRow = await loadAuthorizedAuditRow({
+    orgId: options.orgId,
+    auditId: options.auditId,
+    actorRole: options.actorRole,
+    actorUserId: options.actorUserId,
+    action: 'item.update',
+  });
+
+  if (!isAuditChecklistEditable(auditRow.status)) {
+    throw new ApiError({
+      code: 'CONFLICT',
+      status: 409,
+      message: `Cannot update checklist items while audit is ${auditRow.status}`,
+    });
+  }
+
+  const repos = getRepositories();
+  const existingItem = await repos.items.getById(options.orgId, options.itemId);
+  if (existingItem.auditId !== auditRow.id) {
+    throw new NotFoundError('Audit item not found');
+  }
+
+  const hasResultPatch = options.input.result !== undefined;
+  const hasNotesPatch = options.input.notes !== undefined;
+
+  const updated = await repos.items.updateResult(options.orgId, existingItem.id, {
+    auditId: auditRow.id,
+    ...(hasResultPatch
+      ? {
+          result: options.input.result!,
+          testedById: options.input.result === 'NOT_STARTED' ? null : options.actorUserId,
+          testedAt: options.input.result === 'NOT_STARTED' ? null : new Date(),
+        }
+      : {}),
+    ...(hasNotesPatch ? { notes: options.input.notes ?? null } : {}),
+  });
+
+  const updatedFields: string[] = [];
+  if (hasResultPatch) {
+    updatedFields.push('result');
+  }
+  if (hasNotesPatch) {
+    updatedFields.push('notes');
+  }
+
+  await recordOrgActivity({
+    orgId: options.orgId,
+    actorId: options.actorUserId,
+    action: ActivityAction.ITEM_RESULT_UPDATED,
+    entityType: ActivityEntityType.AUDIT_ITEM,
+    entityId: updated.id,
+    clientIp: options.clientIp,
+    meta: {
+      auditId: auditRow.id,
+      itemKey: updated.itemKey,
+      areaKey: updated.areaKey,
+      updatedFields,
+      ...(hasResultPatch
+        ? {
+            previousResult: existingItem.result,
+            result: updated.result,
+          }
+        : {}),
+      ...(hasNotesPatch
+        ? {
+            notesCleared: updated.notes === null || updated.notes.length === 0,
+          }
+        : {}),
+    },
+  });
+
+  return {
+    item: toAuditItemDto(updated),
   };
 }
 

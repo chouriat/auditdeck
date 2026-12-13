@@ -35,7 +35,7 @@ See docs/PLAN.md for tasks. Mark each task done here when its PR merges.
 
 ## Milestone 4 — The audit workspace
 
-- [ ] 4.1 New audit wizard
+- [x] 4.1 New audit wizard
 - [ ] 4.2 Workspace layout and item results
 - [ ] 4.3 Custom items, comments, activity
 - [ ] 4.4 Evidence
