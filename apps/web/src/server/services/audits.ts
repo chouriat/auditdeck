@@ -818,17 +818,22 @@ export async function updateAuditItemForOrg(options: {
   const hasResultPatch = options.input.result !== undefined;
   const hasNotesPatch = options.input.notes !== undefined;
 
-  const updated = await repos.items.updateResult(options.orgId, existingItem.id, {
-    auditId: auditRow.id,
-    ...(hasResultPatch
-      ? {
-          result: options.input.result!,
-          testedById: options.input.result === 'NOT_STARTED' ? null : options.actorUserId,
-          testedAt: options.input.result === 'NOT_STARTED' ? null : new Date(),
-        }
-      : {}),
-    ...(hasNotesPatch ? { notes: options.input.notes ?? null } : {}),
-  });
+  const updated = await repos.items.updateResult(
+    options.orgId,
+    existingItem.id,
+    {
+      auditId: auditRow.id,
+      ...(hasResultPatch
+        ? {
+            result: options.input.result!,
+            testedById: options.input.result === 'NOT_STARTED' ? null : options.actorUserId,
+            testedAt: options.input.result === 'NOT_STARTED' ? null : new Date(),
+          }
+        : {}),
+      ...(hasNotesPatch ? { notes: options.input.notes ?? null } : {}),
+    },
+    { requireEditableAudit: true },
+  );
 
   const updatedFields: string[] = [];
   if (hasResultPatch) {
@@ -1284,11 +1289,29 @@ export async function updateAuditForOrg(options: {
   const repos = getRepositories();
   const existing = await repos.audits.getById(options.orgId, options.auditId);
 
-  if (!isAuditChecklistEditable(existing.status)) {
+  const hasMetadataFields =
+    options.input.title !== undefined ||
+    options.input.leadId !== undefined ||
+    options.input.partyDetails !== undefined ||
+    options.input.objectiveDetails !== undefined ||
+    options.input.scope !== undefined ||
+    options.input.authorization !== undefined ||
+    options.input.methodology !== undefined ||
+    options.input.toolsUsed !== undefined;
+
+  if (hasMetadataFields && !isAuditChecklistEditable(existing.status)) {
     throw new ApiError({
       code: 'CONFLICT',
       status: 409,
       message: `Cannot update audit details while audit is ${existing.status}`,
+    });
+  }
+
+  if (!hasMetadataFields && (existing.status === 'CLOSED' || existing.status === 'ARCHIVED')) {
+    throw new ApiError({
+      code: 'CONFLICT',
+      status: 409,
+      message: `Cannot update audit assignees while audit is ${existing.status}`,
     });
   }
 
@@ -1387,7 +1410,8 @@ export async function updateAuditForOrg(options: {
         : {}),
     },
     {
-      requireEditableAudit: true,
+      requireEditableAudit: hasMetadataFields,
+      disallowClosedOrArchived: true,
       requireLeadRoleForLeadId: true,
       verifyEvidenceIds,
     },

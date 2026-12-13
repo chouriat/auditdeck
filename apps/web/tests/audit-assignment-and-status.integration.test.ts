@@ -1,4 +1,7 @@
 import { randomUUID } from 'node:crypto';
+import { createRequire } from 'node:module';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 import { generate as generateTotp } from 'otplib';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -115,6 +118,66 @@ function extractInviteTokenFromEmail(emailText: string): string {
     throw new Error(`No invitation token found in email text:\n${emailText}`);
   }
   return decodeURIComponent(match[1]);
+}
+
+interface RawPgClient {
+  connect(): Promise<void>;
+  query<TRow = Record<string, unknown>>(
+    text: string,
+    values?: readonly unknown[],
+  ): Promise<{ readonly rows: readonly TRow[] }>;
+  end(): Promise<void>;
+}
+
+const dbPackageJsonPath = path.resolve(
+  path.dirname(fileURLToPath(import.meta.url)),
+  '../../../packages/db/package.json',
+);
+const requireFromDb = createRequire(dbPackageJsonPath);
+
+async function openRawPgClient(): Promise<RawPgClient> {
+  const rawUrl = process.env.DATABASE_URL;
+  if (!rawUrl) {
+    throw new Error('DATABASE_URL is required to open a raw PostgreSQL client');
+  }
+  const parsedUrl = new URL(rawUrl);
+  const schema = parsedUrl.searchParams.get('schema') ?? 'public';
+  if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(schema)) {
+    throw new Error(`Invalid PostgreSQL schema name: ${schema}`);
+  }
+  parsedUrl.searchParams.delete('schema');
+
+  const pgModule = requireFromDb('pg') as {
+    readonly Client: new (config: { readonly connectionString: string }) => RawPgClient;
+  };
+  const client = new pgModule.Client({ connectionString: parsedUrl.toString() });
+  await client.connect();
+  await client.query(`SET search_path TO "${schema}"`);
+  return client;
+}
+
+async function waitForLockWaiters(
+  monitorClient: RawPgClient,
+  minWaitingCount: number,
+  timeoutMs = 3_000,
+): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    const { rows } = await monitorClient.query<{ readonly waiting: number }>(
+      `
+        SELECT COUNT(*)::int AS waiting
+        FROM pg_stat_activity
+        WHERE datname = current_database()
+          AND state = 'active'
+          AND wait_event_type = 'Lock'
+      `,
+    );
+    if ((rows[0]?.waiting ?? 0) >= minWaitingCount) {
+      return;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+  throw new Error(`Timed out waiting for >= ${minWaitingCount} lock-waiting PostgreSQL backends`);
 }
 
 describe.skipIf(!canRun)(
@@ -799,7 +862,8 @@ describe.skipIf(!canRun)(
       expect(publishedBody.audit.status).toBe(AuditStatus.PUBLISHED);
       expect(publishedBody.audit.publishedAt).toBeTruthy();
 
-      // 8. Once PUBLISHED, audit details and checklist items are frozen (409 CONFLICT)
+      // 8. Once PUBLISHED, audit metadata and checklist items are frozen (409 CONFLICT),
+      // while assignee updates remain allowed on BOTH PUT /assignees and assignee-only PATCH /audits/:id until CLOSED
       const patchAfterPublish = await patchAuditRoute(
         buildRequest(`/api/v1/audits/${auditId}`, {
           method: 'PATCH',
@@ -809,6 +873,16 @@ describe.skipIf(!canRun)(
         { params: Promise.resolve({ id: auditId }) },
       );
       expect(patchAfterPublish.status).toBe(409);
+
+      const patchAssigneesWhilePublished = await patchAuditRoute(
+        buildRequest(`/api/v1/audits/${auditId}`, {
+          method: 'PATCH',
+          jar: owner.jar,
+          body: { assigneeIds: [auditor.userId, lead.userId] },
+        }),
+        { params: Promise.resolve({ id: auditId }) },
+      );
+      expect(patchAssigneesWhilePublished.status).toBe(200);
 
       const itemEditAfterPublish = await patchAuditItemRoute(
         buildRequest(`/api/v1/audits/${auditId}/items/${firstItem.id}`, {
@@ -846,6 +920,16 @@ describe.skipIf(!canRun)(
       );
       expect(assignOnClosed.status).toBe(409);
 
+      const patchAssigneesOnClosed = await patchAuditRoute(
+        buildRequest(`/api/v1/audits/${auditId}`, {
+          method: 'PATCH',
+          jar: owner.jar,
+          body: { assigneeIds: [] },
+        }),
+        { params: Promise.resolve({ id: auditId }) },
+      );
+      expect(patchAssigneesOnClosed.status).toBe(409);
+
       const archiveRes = await transitionAuditRoute(
         buildRequest(`/api/v1/audits/${auditId}/transition`, {
           method: 'POST',
@@ -871,6 +955,193 @@ describe.skipIf(!canRun)(
       expect(actions).toContain(ActivityAction.AUDIT_STATUS_CHANGED);
       for (const entry of activityBody.entries) {
         expect('ipHash' in entry.meta).toBe(false);
+      }
+    });
+
+    it('serializes checklist item updates against audit publishing via Audit FOR SHARE row locks so slow item edits cannot land after PUBLISHED', async () => {
+      const owner = await createOwnerWithMfa('publish-lock');
+
+      async function preparePublishReadyInReviewAudit() {
+        const auditId = await createDraftInternalWebsiteAudit(owner);
+        const authRes = await patchAuditRoute(
+          buildRequest(`/api/v1/audits/${auditId}`, {
+            method: 'PATCH',
+            jar: owner.jar,
+            body: {
+              authorization: {
+                name: 'Claire Moreau',
+                role: 'CISO',
+                date: '2026-12-13',
+              },
+            },
+          }),
+          { params: Promise.resolve({ id: auditId }) },
+        );
+        expect(authRes.status).toBe(200);
+
+        const startRes = await transitionAuditRoute(
+          buildRequest(`/api/v1/audits/${auditId}/transition`, {
+            method: 'POST',
+            jar: owner.jar,
+            body: { status: AuditStatus.IN_PROGRESS },
+          }),
+          { params: Promise.resolve({ id: auditId }) },
+        );
+        expect(startRes.status).toBe(200);
+
+        const itemsRes = await listAuditItemsRoute(
+          buildRequest(`/api/v1/audits/${auditId}/items`, { jar: owner.jar }),
+          { params: Promise.resolve({ id: auditId }) },
+        );
+        expect(itemsRes.status).toBe(200);
+        const targetItem = (
+          (await itemsRes.json()) as { items: Array<{ id: string; result: string }> }
+        ).items[0]!;
+
+        // Establish pre-publish item result = PASS
+        const seedPassRes = await patchAuditItemRoute(
+          buildRequest(`/api/v1/audits/${auditId}/items/${targetItem.id}`, {
+            method: 'PATCH',
+            jar: owner.jar,
+            body: { result: ItemResult.PASS },
+          }),
+          { params: Promise.resolve({ id: auditId, itemId: targetItem.id }) },
+        );
+        expect(seedPassRes.status).toBe(200);
+
+        const reviewRes = await transitionAuditRoute(
+          buildRequest(`/api/v1/audits/${auditId}/transition`, {
+            method: 'POST',
+            jar: owner.jar,
+            body: { status: AuditStatus.IN_REVIEW },
+          }),
+          { params: Promise.resolve({ id: auditId }) },
+        );
+        expect(reviewRes.status).toBe(200);
+
+        return { auditId, itemId: targetItem.id };
+      }
+
+      const lockerClient = await openRawPgClient();
+      const monitorClient = await openRawPgClient();
+
+      try {
+        // Scenario A (AuditItem FOR UPDATE held on second pg connection):
+        // Start item PATCH (PASS -> FAIL) while IN_REVIEW; start PUBLISH; release AuditItem lock.
+        // Because items.updateResult locks Audit FOR SHARE before updating AuditItem, either:
+        // - item PATCH returns 409 and item keeps its pre-publish PASS result, OR
+        // - publish WAITS on Audit FOR UPDATE until item PATCH commits first (so no item edit
+        //   ever lands after publish evaluates the gate and commits).
+        const scenarioA = await preparePublishReadyInReviewAudit();
+
+        await lockerClient.query('BEGIN');
+        await lockerClient.query('SELECT "id" FROM "AuditItem" WHERE "id" = $1 FOR UPDATE', [
+          scenarioA.itemId,
+        ]);
+
+        let completionSeq = 0;
+        let patchCompletionSeq = 0;
+        let publishCompletionSeq = 0;
+        let publishSettledWhileItemLocked = false;
+
+        const patchPromiseA = patchAuditItemRoute(
+          buildRequest(`/api/v1/audits/${scenarioA.auditId}/items/${scenarioA.itemId}`, {
+            method: 'PATCH',
+            jar: owner.jar,
+            body: { result: ItemResult.FAIL },
+          }),
+          { params: Promise.resolve({ id: scenarioA.auditId, itemId: scenarioA.itemId }) },
+        ).then((res) => {
+          patchCompletionSeq = ++completionSeq;
+          return res;
+        });
+
+        await waitForLockWaiters(monitorClient, 1);
+
+        const publishPromiseA = transitionAuditRoute(
+          buildRequest(`/api/v1/audits/${scenarioA.auditId}/transition`, {
+            method: 'POST',
+            jar: owner.jar,
+            body: { status: AuditStatus.PUBLISHED },
+          }),
+          { params: Promise.resolve({ id: scenarioA.auditId }) },
+        ).then((res) => {
+          publishCompletionSeq = ++completionSeq;
+          publishSettledWhileItemLocked = true;
+          return res;
+        });
+
+        // Wait until publish is also blocked in PostgreSQL behind itemPatch's Audit FOR SHARE lock
+        await waitForLockWaiters(monitorClient, 2);
+        expect(publishSettledWhileItemLocked).toBe(false);
+
+        // Release the second connection's AuditItem row lock
+        await lockerClient.query('ROLLBACK');
+
+        const [patchResA, publishResA] = await Promise.all([patchPromiseA, publishPromiseA]);
+        expect(publishResA.status).toBe(200);
+
+        const afterItemsResA = await listAuditItemsRoute(
+          buildRequest(`/api/v1/audits/${scenarioA.auditId}/items`, { jar: owner.jar }),
+          { params: Promise.resolve({ id: scenarioA.auditId }) },
+        );
+        const persistedItemA = (
+          (await afterItemsResA.json()) as { items: Array<{ id: string; result: string }> }
+        ).items.find((i) => i.id === scenarioA.itemId)!;
+
+        if (patchResA.status === 409) {
+          expect(persistedItemA.result).toBe(ItemResult.PASS);
+        } else {
+          expect(patchResA.status).toBe(200);
+          // Publish waited for itemPatch and evaluated the committed pre-publish state
+          expect(patchCompletionSeq).toBeLessThan(publishCompletionSeq);
+          expect(persistedItemA.result).toBe(ItemResult.FAIL);
+        }
+
+        // Scenario B (publish commits after updateAuditItemForOrg's pre-check passes):
+        // Hold Audit FOR UPDATE on the second connection while IN_REVIEW; start item PATCH (which
+        // passes the service's non-locking IN_REVIEW fast check and blocks on Audit FOR SHARE inside
+        // items.updateResult); publish & commit on the second connection; verify item PATCH returns
+        // 409 CONFLICT and the item keeps its pre-publish PASS result!
+        const scenarioB = await preparePublishReadyInReviewAudit();
+
+        await lockerClient.query('BEGIN');
+        await lockerClient.query('SELECT "id" FROM "Audit" WHERE "id" = $1 FOR UPDATE', [
+          scenarioB.auditId,
+        ]);
+
+        const patchPromiseB = patchAuditItemRoute(
+          buildRequest(`/api/v1/audits/${scenarioB.auditId}/items/${scenarioB.itemId}`, {
+            method: 'PATCH',
+            jar: owner.jar,
+            body: { result: ItemResult.FAIL },
+          }),
+          { params: Promise.resolve({ id: scenarioB.auditId, itemId: scenarioB.itemId }) },
+        );
+
+        await waitForLockWaiters(monitorClient, 1);
+
+        await lockerClient.query(
+          'UPDATE "Audit" SET "status" = \'PUBLISHED\', "publishedAt" = NOW() WHERE "id" = $1',
+          [scenarioB.auditId],
+        );
+        await lockerClient.query('COMMIT');
+
+        const patchResB = await patchPromiseB;
+        expect(patchResB.status).toBe(409);
+
+        const afterItemsResB = await listAuditItemsRoute(
+          buildRequest(`/api/v1/audits/${scenarioB.auditId}/items`, { jar: owner.jar }),
+          { params: Promise.resolve({ id: scenarioB.auditId }) },
+        );
+        const persistedItemB = (
+          (await afterItemsResB.json()) as { items: Array<{ id: string; result: string }> }
+        ).items.find((i) => i.id === scenarioB.itemId)!;
+        expect(persistedItemB.result).toBe(ItemResult.PASS);
+      } finally {
+        await lockerClient.query('ROLLBACK').catch(() => undefined);
+        await lockerClient.end();
+        await monitorClient.end();
       }
     });
   },

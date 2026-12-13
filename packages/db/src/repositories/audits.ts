@@ -731,6 +731,7 @@ export function createAuditsRepository(db: PrismaClient) {
       input: UpdateAuditRepoInput,
       options?: {
         readonly requireEditableAudit?: boolean;
+        readonly disallowClosedOrArchived?: boolean;
         readonly requireLeadRoleForLeadId?: boolean;
         readonly verifyEvidenceIds?: readonly string[];
       },
@@ -760,6 +761,15 @@ export function createAuditsRepository(db: PrismaClient) {
 
         if (options?.requireEditableAudit && !isAuditChecklistEditable(existing.status)) {
           throw new ConflictError(`Cannot update audit details while audit is ${existing.status}`);
+        }
+
+        if (
+          options?.disallowClosedOrArchived &&
+          (existing.status === 'CLOSED' || existing.status === 'ARCHIVED')
+        ) {
+          throw new ConflictError(
+            `Cannot update audit assignees while audit is ${existing.status}`,
+          );
         }
 
         if (
