@@ -43,6 +43,7 @@ export const ActivityAction = Object.freeze({
 
   // Audits, items, findings & actions (Milestones 4–6)
   AUDIT_CREATED: 'audit.created',
+  AUDIT_UPDATED: 'audit.updated',
   AUDIT_STATUS_CHANGED: 'audit.status_changed',
   AUDIT_ASSIGNED: 'audit.assigned',
   AUDIT_DELETED: 'audit.deleted',

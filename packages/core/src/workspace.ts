@@ -7,10 +7,13 @@ import {
   type AuditStatus as AuditStatusType,
   type DeadlineStatus,
   type ItemResult as ItemResultType,
+  type Role as RoleType,
 } from './enums.js';
 import { deadlineStatus } from './modules.js';
+import { AUDITOR_EXECUTION_ROLES, LEAD_ONLY_ROLES } from './permissions.js';
 import { type ResolvedProfile, type ResolvedProfileField } from './profile.js';
 import { type TemplateContent } from './schemas.js';
+import { ALLOWED_AUDIT_TRANSITIONS } from './status.js';
 
 export const WorkspaceItemFilterValues = [
   'ALL',
@@ -113,6 +116,35 @@ export function isAuditChecklistEditable(status: AuditStatusType): boolean {
     status === AuditStatus.IN_PROGRESS ||
     status === AuditStatus.IN_REVIEW
   );
+}
+
+/**
+ * Lists the next `AuditStatus` transitions reachable from `currentStatus` that `actorRole`
+ * has role permission to trigger (SPEC FR-31 & PLAN 4.5).
+ *
+ * Preconditions (`publishBlockers`, engagement authorization, profile fields) are evaluated
+ * separately so Lead Auditors and Owners still see the "Publish audit" action alongside any
+ * active blockers, while Auditors never see `PUBLISHED` / `CLOSED` / `ARCHIVED`.
+ */
+export function getPermittedNextAuditStatuses(
+  currentStatus: AuditStatusType,
+  actorRole: RoleType,
+): readonly AuditStatusType[] {
+  if (!Object.hasOwn(ALLOWED_AUDIT_TRANSITIONS, currentStatus)) {
+    return Object.freeze([]);
+  }
+  const candidates = ALLOWED_AUDIT_TRANSITIONS[currentStatus];
+  const filtered = candidates.filter((targetStatus) => {
+    if (
+      targetStatus === AuditStatus.PUBLISHED ||
+      targetStatus === AuditStatus.CLOSED ||
+      targetStatus === AuditStatus.ARCHIVED
+    ) {
+      return LEAD_ONLY_ROLES.includes(actorRole);
+    }
+    return AUDITOR_EXECUTION_ROLES.includes(actorRole);
+  });
+  return Object.freeze(filtered);
 }
 
 export interface WorkspaceKeyInput {
@@ -477,6 +509,14 @@ export function describeAuditActivityEntry(entry: AuditActivityDescriptorInput):
   switch (entry.action) {
     case ActivityAction.AUDIT_CREATED:
       return `${actorLabel} created the audit`;
+
+    case ActivityAction.AUDIT_UPDATED: {
+      const updatedFields = readMetaStringList(meta, 'updatedFields');
+      if (updatedFields.includes('authorization') && updatedFields.length === 1) {
+        return `${actorLabel} recorded engagement authorization`;
+      }
+      return `${actorLabel} updated audit settings`;
+    }
 
     case ActivityAction.AUDIT_STATUS_CHANGED: {
       const fromStatus = readMetaString(meta, 'fromStatus');

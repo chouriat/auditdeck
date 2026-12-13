@@ -2,13 +2,17 @@ import {
   AuditObjectiveSchema,
   AuditPartySchema,
   AuditStatusSchema,
+  AUDITOR_EXECUTION_ROLES,
   generateAuditItems,
+  isAuditChecklistEditable,
+  LEAD_ONLY_ROLES,
   TemplateContentSchema,
   type AuditObjective,
   type AuditParty,
   type AuditStatus,
   type EventTrigger,
   type GeneratedAuditItem,
+  type PublishGateData,
   type TargetType,
 } from '@auditdeck/core';
 
@@ -67,6 +71,7 @@ export interface UpdateAuditRepoInput {
   readonly authorization?: unknown;
   readonly methodology?: string | null;
   readonly toolsUsed?: readonly string[];
+  readonly assigneeIds?: readonly string[];
   readonly startedAt?: Date | null;
   readonly publishedAt?: Date | null;
   readonly closedAt?: Date | null;
@@ -147,6 +152,213 @@ const AUDIT_DETAIL_INCLUDE = {
     },
   },
 } as const;
+
+type PrismaTxClient = Parameters<Parameters<PrismaClient['$transaction']>[0]>[0];
+type PrismaClientOrTx = PrismaClient | PrismaTxClient;
+
+async function validateAndReplaceAssigneesTx(
+  tx: PrismaClientOrTx,
+  cleanOrgId: string,
+  auditId: string,
+  userIds: readonly string[],
+): Promise<void> {
+  const validUserIds = await requireMemberUsersInOrg(tx, cleanOrgId, userIds, 'assigneeIds');
+  if (validUserIds.length > 0) {
+    const memberships = await tx.membership.findMany({
+      where: {
+        orgId: cleanOrgId,
+        userId: { in: [...validUserIds] },
+      },
+      select: {
+        userId: true,
+        role: true,
+      },
+    });
+    const nonAuditor = memberships.find((m) => !AUDITOR_EXECUTION_ROLES.includes(m.role));
+    if (nonAuditor) {
+      const msg =
+        'Only internal audit team members (Owner, Lead Auditor, or Auditor) can be assigned to an audit';
+      throw new RepositoryValidationError(msg, {
+        assigneeIds: msg,
+      });
+    }
+  }
+
+  await tx.auditAssignee.deleteMany({ where: { auditId } });
+  if (validUserIds.length > 0) {
+    await tx.auditAssignee.createMany({
+      data: validUserIds.map((userId) => ({ auditId, userId })),
+    });
+  }
+}
+
+async function loadPublishGateDataTx(
+  tx: PrismaClientOrTx,
+  cleanOrgId: string,
+  auditId: string,
+): Promise<PublishGateData> {
+  const [itemRows, findingRows, controlRows, riskRows, seRows] = await Promise.all([
+    tx.auditItem.findMany({
+      where: {
+        auditId,
+        audit: {
+          orgId: cleanOrgId,
+          deletedAt: null,
+        },
+      },
+      select: {
+        itemKey: true,
+        result: true,
+      },
+      orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }],
+    }),
+    tx.finding.findMany({
+      where: {
+        orgId: cleanOrgId,
+        auditId,
+      },
+      select: {
+        id: true,
+        code: true,
+        title: true,
+        likelihood: true,
+        impact: true,
+        riskLevel: true,
+        status: true,
+        manuallyVerified: true,
+        cvssVector: true,
+        classification: true,
+        remediation: true,
+      },
+      orderBy: [{ code: 'asc' }],
+    }),
+    tx.auditControlStatus.findMany({
+      where: {
+        orgId: cleanOrgId,
+        auditId,
+      },
+      include: {
+        frameworkControl: {
+          select: {
+            controlId: true,
+            framework: {
+              select: {
+                key: true,
+              },
+            },
+          },
+        },
+      },
+      orderBy: [{ id: 'asc' }],
+    }),
+    tx.riskEntry.findMany({
+      where: {
+        orgId: cleanOrgId,
+        auditId,
+      },
+      select: {
+        id: true,
+        code: true,
+        title: true,
+        residualLikelihood: true,
+        residualImpact: true,
+        treatment: true,
+        acceptedById: true,
+        acceptedByExternal: true,
+        acceptedAt: true,
+        status: true,
+      },
+      orderBy: [{ code: 'asc' }],
+    }),
+    tx.socialEngineeringCampaign.findMany({
+      where: {
+        orgId: cleanOrgId,
+        auditId,
+      },
+      select: {
+        id: true,
+        type: true,
+        approval: true,
+      },
+      orderBy: [{ id: 'asc' }],
+    }),
+  ]);
+
+  const acceptedByIds = [
+    ...new Set(
+      riskRows
+        .map((row) => row.acceptedById)
+        .filter((val): val is string => typeof val === 'string' && val.length > 0),
+    ),
+  ];
+
+  const roleByUserId = new Map<
+    string,
+    'OWNER' | 'LEAD_AUDITOR' | 'AUDITOR' | 'VIEWER' | 'AUDITEE_RESPONDER'
+  >();
+  if (acceptedByIds.length > 0) {
+    const memberships = await tx.membership.findMany({
+      where: {
+        orgId: cleanOrgId,
+        userId: { in: acceptedByIds },
+      },
+      select: {
+        userId: true,
+        role: true,
+      },
+    });
+    for (const m of memberships) {
+      roleByUserId.set(m.userId, m.role);
+    }
+  }
+
+  return {
+    items: itemRows.map((row) => ({
+      itemKey: row.itemKey,
+      result: row.result,
+    })),
+    findings: findingRows.map((row) => ({
+      id: row.id,
+      code: row.code,
+      title: row.title,
+      likelihood: row.likelihood,
+      impact: row.impact,
+      riskLevel: row.riskLevel,
+      status: row.status,
+      manuallyVerified: row.manuallyVerified,
+      cvssVector: row.cvssVector,
+      classification: row.classification,
+      remediation: row.remediation,
+    })),
+    controlStatuses: controlRows.map((row) => ({
+      frameworkControlId: row.frameworkControlId,
+      controlRef: `${row.frameworkControl.framework.key}/${row.frameworkControl.controlId}`,
+      derivedStatus: row.derivedStatus,
+      overrideStatus: row.overrideStatus,
+      overrideJustification: row.overrideJustification,
+    })),
+    riskEntries: riskRows.map((row) => ({
+      id: row.id,
+      code: row.code,
+      title: row.title,
+      residualLikelihood: row.residualLikelihood,
+      residualImpact: row.residualImpact,
+      treatment: row.treatment,
+      acceptedById: row.acceptedById,
+      ...(row.acceptedById !== null
+        ? { acceptedByRole: roleByUserId.get(row.acceptedById) ?? 'VIEWER' }
+        : {}),
+      acceptedByExternal: row.acceptedByExternal,
+      acceptedAt: row.acceptedAt,
+      status: row.status,
+    })),
+    seCampaigns: seRows.map((row) => ({
+      id: row.id,
+      type: row.type,
+      approval: row.approval,
+    })),
+  };
+}
 
 export function createAuditsRepository(db: PrismaClient) {
   return {
@@ -513,11 +725,42 @@ export function createAuditsRepository(db: PrismaClient) {
       });
     },
 
-    async update(orgId: string, auditId: string, input: UpdateAuditRepoInput) {
+    async update(
+      orgId: string,
+      auditId: string,
+      input: UpdateAuditRepoInput,
+      options?: {
+        readonly requireEditableAudit?: boolean;
+        readonly requireLeadRoleForLeadId?: boolean;
+        readonly verifyEvidenceIds?: readonly string[];
+      },
+    ) {
       const cleanOrgId = requireOrgId(orgId);
+      const cleanAuditId = requireId(auditId, 'auditId');
 
       return db.$transaction(async (tx) => {
-        const existing = await requireAuditInOrg(tx, cleanOrgId, auditId);
+        const lockedRows = await tx.$queryRaw<
+          Array<{
+            id: string;
+            status: AuditStatus;
+          }>
+        >(Prisma.sql`
+          SELECT "id", "status"
+          FROM "Audit"
+          WHERE "id" = ${cleanAuditId}
+            AND "orgId" = ${cleanOrgId}
+            AND "deletedAt" IS NULL
+          FOR UPDATE
+        `);
+        if (!lockedRows[0]) {
+          throw new NotFoundError('Audit not found');
+        }
+
+        const existing = await requireAuditInOrg(tx, cleanOrgId, cleanAuditId);
+
+        if (options?.requireEditableAudit && !isAuditChecklistEditable(existing.status)) {
+          throw new ConflictError(`Cannot update audit details while audit is ${existing.status}`);
+        }
 
         if (
           (input.party !== undefined || input.objectives !== undefined) &&
@@ -531,7 +774,29 @@ export function createAuditsRepository(db: PrismaClient) {
         let nextLeadId = existing.leadId;
         if (input.leadId !== undefined && input.leadId !== existing.leadId) {
           const leadMember = await requireMemberUserInOrg(tx, cleanOrgId, input.leadId, 'leadId');
+          if (options?.requireLeadRoleForLeadId && !LEAD_ONLY_ROLES.includes(leadMember.role)) {
+            const msg = 'Audit lead must have the Owner or Lead Auditor role';
+            throw new RepositoryValidationError(msg, { leadId: msg });
+          }
           nextLeadId = leadMember.userId;
+        }
+
+        const verifyEvidenceIds = dedupeTrimmedIds(options?.verifyEvidenceIds ?? [], 'evidenceId');
+        if (verifyEvidenceIds.length > 0) {
+          const foundEvidenceCount = await tx.evidence.count({
+            where: {
+              id: { in: [...verifyEvidenceIds] },
+              orgId: cleanOrgId,
+              auditId: existing.id,
+            },
+          });
+          if (foundEvidenceCount !== verifyEvidenceIds.length) {
+            throw new NotFoundError('Evidence document not found');
+          }
+        }
+
+        if (input.assigneeIds !== undefined) {
+          await validateAndReplaceAssigneesTx(tx, cleanOrgId, existing.id, input.assigneeIds);
         }
 
         let nextStatus = existing.status;
@@ -595,17 +860,131 @@ export function createAuditsRepository(db: PrismaClient) {
       });
     },
 
-    async setAssignees(orgId: string, auditId: string, userIds: readonly string[]): Promise<void> {
+    async setAssignees(
+      orgId: string,
+      auditId: string,
+      userIds: readonly string[],
+      options?: { readonly disallowClosedOrArchived?: boolean },
+    ) {
       const cleanOrgId = requireOrgId(orgId);
-      await db.$transaction(async (tx) => {
-        const audit = await requireAuditInOrg(tx, cleanOrgId, auditId);
-        const validUserIds = await requireMemberUsersInOrg(tx, cleanOrgId, userIds, 'assigneeIds');
-        await tx.auditAssignee.deleteMany({ where: { auditId: audit.id } });
-        if (validUserIds.length > 0) {
-          await tx.auditAssignee.createMany({
-            data: validUserIds.map((userId) => ({ auditId: audit.id, userId })),
-          });
+      const cleanAuditId = requireId(auditId, 'auditId');
+
+      return db.$transaction(async (tx) => {
+        const lockedRows = await tx.$queryRaw<
+          Array<{
+            id: string;
+            status: AuditStatus;
+          }>
+        >(Prisma.sql`
+          SELECT "id", "status"
+          FROM "Audit"
+          WHERE "id" = ${cleanAuditId}
+            AND "orgId" = ${cleanOrgId}
+            AND "deletedAt" IS NULL
+          FOR UPDATE
+        `);
+        const lockedAudit = lockedRows[0];
+        if (!lockedAudit) {
+          throw new NotFoundError('Audit not found');
         }
+
+        if (
+          options?.disallowClosedOrArchived &&
+          (lockedAudit.status === 'CLOSED' || lockedAudit.status === 'ARCHIVED')
+        ) {
+          throw new ConflictError(
+            `Cannot update audit assignees while audit is ${lockedAudit.status}`,
+          );
+        }
+
+        await validateAndReplaceAssigneesTx(tx, cleanOrgId, lockedAudit.id, userIds);
+
+        return tx.audit.findUniqueOrThrow({
+          where: { id: lockedAudit.id },
+          include: AUDIT_DETAIL_INCLUDE,
+        });
+      });
+    },
+
+    async loadPublishGateData(orgId: string, auditId: string): Promise<PublishGateData> {
+      const cleanOrgId = requireOrgId(orgId);
+      const audit = await requireAuditInOrg(db, cleanOrgId, auditId);
+      return loadPublishGateDataTx(db, cleanOrgId, audit.id);
+    },
+
+    async transitionStatus<TDecision>(
+      orgId: string,
+      auditId: string,
+      options: {
+        readonly targetStatus: AuditStatus;
+        readonly now?: Date;
+        readonly evaluateInTx: (args: {
+          readonly audit: Awaited<ReturnType<PrismaClient['audit']['findUniqueOrThrow']>> &
+            Prisma.AuditGetPayload<{ include: typeof AUDIT_DETAIL_INCLUDE }>;
+          readonly gateData: PublishGateData;
+        }) => TDecision;
+      },
+    ) {
+      const cleanOrgId = requireOrgId(orgId);
+      const cleanAuditId = requireId(auditId, 'auditId');
+      const parsedTarget = AuditStatusSchema.safeParse(options.targetStatus);
+      if (!parsedTarget.success) {
+        throw new RepositoryValidationError('Invalid target audit status');
+      }
+      const targetStatus = parsedTarget.data;
+      const now = options.now ?? new Date();
+
+      return db.$transaction(async (tx) => {
+        const lockedRows = await tx.$queryRaw<
+          Array<{
+            id: string;
+            status: AuditStatus;
+          }>
+        >(Prisma.sql`
+          SELECT "id", "status"
+          FROM "Audit"
+          WHERE "id" = ${cleanAuditId}
+            AND "orgId" = ${cleanOrgId}
+            AND "deletedAt" IS NULL
+          FOR UPDATE
+        `);
+        if (!lockedRows[0]) {
+          throw new NotFoundError('Audit not found');
+        }
+
+        const existing = await tx.audit.findUniqueOrThrow({
+          where: { id: cleanAuditId },
+          include: AUDIT_DETAIL_INCLUDE,
+        });
+        const gateData = await loadPublishGateDataTx(tx, cleanOrgId, existing.id);
+
+        const decision = options.evaluateInTx({
+          audit: existing,
+          gateData,
+        });
+
+        const nextStartedAt =
+          targetStatus === 'IN_PROGRESS' && existing.startedAt === null ? now : existing.startedAt;
+        const nextPublishedAt = targetStatus === 'PUBLISHED' ? now : existing.publishedAt;
+        const nextClosedAt = targetStatus === 'CLOSED' ? now : existing.closedAt;
+
+        const updated = await tx.audit.update({
+          where: { id: existing.id },
+          data: {
+            status: targetStatus,
+            startedAt: nextStartedAt,
+            publishedAt: nextPublishedAt,
+            closedAt: nextClosedAt,
+          },
+          include: AUDIT_DETAIL_INCLUDE,
+        });
+
+        return {
+          previousStatus: existing.status,
+          audit: updated,
+          gateData,
+          decision,
+        };
       });
     },
 
