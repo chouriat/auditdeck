@@ -2,16 +2,26 @@ import {
   type AcceptInvitationInput,
   type AuditeeInput,
   type AuditeeUpdateInput,
+  type AuditItemGuidance,
+  type AuditListQuery,
   type AuditObjective,
   type AuditParty,
+  type AuditProfilesConfig,
   type AuditStatus,
+  type AuthorizationInput,
   type CloneTemplateInput,
   type ContactPerson,
+  type CreateAuditInput,
+  type FrameworkKind,
   type ImportTemplateInput,
   type InviteMemberInput,
+  type ItemResult,
   type OrgSettings,
   type OrgSettingsUpdateInput,
+  type ResolveAuditProfileInput,
+  type ResolvedProfile,
   type Role,
+  type ScopeInput,
   type TargetIdentifiers,
   type TargetInput,
   type TargetListQuery,
@@ -198,6 +208,94 @@ export interface TemplateVersionEnvelopeResponse {
 export interface ExportedTemplateYamlResponse {
   readonly yaml: string;
   readonly fileName: string;
+}
+
+export interface FrameworkCatalogSummaryResponse {
+  readonly id: string;
+  readonly orgId: string | null;
+  readonly isSystem: boolean;
+  readonly key: string;
+  readonly name: string;
+  readonly kind: FrameworkKind;
+  readonly version: number;
+  readonly controlCount: number;
+}
+
+export interface AuditSummaryResponse {
+  readonly id: string;
+  readonly orgId: string;
+  readonly auditeeId: string;
+  readonly auditee: {
+    readonly id: string;
+    readonly name: string;
+    readonly isSelf: boolean;
+  };
+  readonly lead: {
+    readonly id: string;
+    readonly name: string;
+  };
+  readonly title: string;
+  readonly status: AuditStatus;
+  readonly party: AuditParty;
+  readonly objectives: readonly AuditObjective[];
+  readonly targets: ReadonlyArray<{
+    readonly id: string;
+    readonly name: string;
+    readonly type: TargetType;
+    readonly environment: string;
+  }>;
+  readonly itemCount: number;
+  readonly createdAt: string;
+}
+
+export interface AuditDetailResponse extends AuditSummaryResponse {
+  readonly leadEmail: string;
+  readonly partyDetails: Readonly<Record<string, unknown>>;
+  readonly objectiveDetails: Readonly<Record<string, unknown>>;
+  readonly scope: ScopeInput;
+  readonly authorization: AuthorizationInput | null;
+  readonly methodology: string | null;
+  readonly toolsUsed: readonly string[];
+  readonly templates: ReadonlyArray<{
+    readonly templateVersionId: string;
+    readonly templateId: string;
+    readonly key: string;
+    readonly name: string;
+    readonly version: number;
+    readonly sortOrder: number;
+    readonly content: TemplateContent;
+  }>;
+  readonly frameworks: ReadonlyArray<{
+    readonly id: string;
+    readonly key: string;
+    readonly name: string;
+    readonly kind: FrameworkKind;
+    readonly version: number;
+  }>;
+  readonly assignees: ReadonlyArray<{
+    readonly id: string;
+    readonly name: string;
+    readonly email: string;
+  }>;
+}
+
+export interface AuditItemResponse {
+  readonly id: string;
+  readonly auditId: string;
+  readonly templateKey: string | null;
+  readonly areaKey: string;
+  readonly itemKey: string;
+  readonly title: string;
+  readonly guidance: AuditItemGuidance;
+  readonly isCustom: boolean;
+  readonly result: ItemResult;
+  readonly notes: string | null;
+  readonly testedBy: {
+    readonly id: string;
+    readonly name: string;
+  } | null;
+  readonly testedAt: string | null;
+  readonly sortOrder: number;
 }
 
 export interface ApiClientOptions {
@@ -527,6 +625,68 @@ export function createApiClient(options?: ApiClientOptions) {
           yaml: rawText,
           fileName,
         };
+      },
+    },
+    auditProfiles: {
+      get(): Promise<{ readonly config: AuditProfilesConfig }> {
+        return request<{ readonly config: AuditProfilesConfig }>('/audit-profiles');
+      },
+      resolve(input: ResolveAuditProfileInput): Promise<{ readonly profile: ResolvedProfile }> {
+        return request<{ readonly profile: ResolvedProfile }>('/audit-profiles/resolve', {
+          method: 'POST',
+          body: input,
+        });
+      },
+    },
+    frameworks: {
+      list(): Promise<{ readonly frameworks: readonly FrameworkCatalogSummaryResponse[] }> {
+        return request<{ readonly frameworks: readonly FrameworkCatalogSummaryResponse[] }>(
+          '/frameworks',
+        );
+      },
+    },
+    audits: {
+      list(query?: AuditListQuery): Promise<{ readonly audits: readonly AuditSummaryResponse[] }> {
+        const params = new URLSearchParams();
+        if (query?.status) {
+          params.set('status', query.status);
+        }
+        if (query?.party) {
+          params.set('party', query.party);
+        }
+        if (query?.objective) {
+          params.set('objective', query.objective);
+        }
+        if (query?.auditeeId) {
+          params.set('auditeeId', query.auditeeId);
+        }
+        const qs = params.toString();
+        return request<{ readonly audits: readonly AuditSummaryResponse[] }>(
+          qs.length > 0 ? `/audits?${qs}` : '/audits',
+        );
+      },
+      get(
+        auditId: string,
+      ): Promise<{ readonly audit: AuditDetailResponse; readonly profile: ResolvedProfile }> {
+        return request<{ readonly audit: AuditDetailResponse; readonly profile: ResolvedProfile }>(
+          `/audits/${encodeURIComponent(auditId)}`,
+        );
+      },
+      create(
+        input: CreateAuditInput,
+      ): Promise<{ readonly audit: AuditDetailResponse; readonly profile: ResolvedProfile }> {
+        return request<{ readonly audit: AuditDetailResponse; readonly profile: ResolvedProfile }>(
+          '/audits',
+          {
+            method: 'POST',
+            body: input,
+          },
+        );
+      },
+      listItems(auditId: string): Promise<{ readonly items: readonly AuditItemResponse[] }> {
+        return request<{ readonly items: readonly AuditItemResponse[] }>(
+          `/audits/${encodeURIComponent(auditId)}/items`,
+        );
       },
     },
   };

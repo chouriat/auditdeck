@@ -9,6 +9,8 @@ export interface PrismaClientHandle {
   disconnect(): Promise<void>;
 }
 
+const POSTGRES_SCHEMA_IDENTIFIER_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
+
 function extractSchemaFromUrl(connectionString: string): string | undefined {
   try {
     const parsed = new URL(connectionString);
@@ -33,7 +35,18 @@ export function createPrismaClient(
   }
 
   const resolvedSchema = options?.schema ?? extractSchemaFromUrl(connectionString);
-  const pool = new pg.Pool({ connectionString });
+  if (resolvedSchema !== undefined && !POSTGRES_SCHEMA_IDENTIFIER_RE.test(resolvedSchema)) {
+    throw new Error(`Invalid PostgreSQL schema identifier: ${resolvedSchema}`);
+  }
+
+  // `PrismaPg` only prefixes `schema` on Prisma-generated ORM queries, not on `$queryRaw` /
+  // `$executeRaw` (such as `SELECT ... FOR UPDATE`). Setting `-c search_path=<schema>` on the
+  // underlying `pg.Pool` ensures raw row-locking SQL and generated queries target the exact same
+  // PostgreSQL schema across multi-schema deployments and isolated test suites.
+  const pool = new pg.Pool({
+    connectionString,
+    ...(resolvedSchema ? { options: `-c search_path=${resolvedSchema}` } : {}),
+  });
   const adapter = resolvedSchema
     ? new PrismaPg(pool, { schema: resolvedSchema })
     : new PrismaPg(pool);

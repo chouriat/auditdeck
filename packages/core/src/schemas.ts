@@ -6,6 +6,7 @@ import {
   AuditOpinionSchema,
   AuditPartySchema,
   AuditPartyValues,
+  AuditStatusSchema,
   EventTriggerSchema,
   FindingClassificationSchema,
   FindingSchemeSchema,
@@ -803,3 +804,48 @@ export const AcceptInvitationInputSchema = z.strictObject({
   token: z.string().trim().min(1).max(1_024),
 });
 export type AcceptInvitationInput = z.infer<typeof AcceptInvitationInputSchema>;
+
+// ---- Audit profile resolution & New Audit Wizard schemas (Task 4.1) ----
+
+export const ProfileResolutionContextInputSchema = z.strictObject({
+  target: singleLineString.optional(),
+  targets: z.array(singleLineString).max(MAX_LIST_ITEMS).optional(),
+  targetKind: shortString.optional(),
+  targetTypes: z.array(TargetTypeSchema).max(MAX_LIST_ITEMS).optional(),
+  auditee: singleLineString.optional(),
+  frameworks: z.union([singleLineString, z.array(shortString).max(MAX_LIST_ITEMS)]).optional(),
+  trigger: EventTriggerSchema.optional(),
+  triggerLabel: singleLineString.optional(),
+});
+export type ProfileResolutionContextInput = z.infer<typeof ProfileResolutionContextInputSchema>;
+
+export const ResolveAuditProfileInputSchema = z.strictObject({
+  party: AuditPartySchema,
+  objectives: z.array(AuditObjectiveSchema).min(1).max(MAX_LIST_ITEMS),
+  context: ProfileResolutionContextInputSchema.optional(),
+});
+export type ResolveAuditProfileInput = z.infer<typeof ResolveAuditProfileInputSchema>;
+
+export const CreateAuditInputSchema = z.strictObject({
+  title: singleLineString.optional(),
+  auditeeId: shortString,
+  targetIds: z.array(shortString).min(1).max(MAX_LIST_ITEMS),
+  party: AuditPartySchema,
+  objectives: z.array(AuditObjectiveSchema).min(1).max(MAX_LIST_ITEMS),
+  partyDetails: z.record(z.string(), z.unknown()).default({}),
+  objectiveDetails: z.record(z.string(), z.unknown()).default({}),
+  templateVersionIds: z.array(shortString).min(1).max(MAX_LIST_ITEMS),
+  scope: ScopeInputSchema,
+  authorization: AuthorizationInputSchema.nullable().optional(),
+  methodology: longTextString.nullable().optional(),
+  toolsUsed: z.array(singleLineString).max(MAX_LIST_ITEMS).default([]),
+});
+export type CreateAuditInput = z.infer<typeof CreateAuditInputSchema>;
+
+export const AuditListQuerySchema = z.strictObject({
+  status: AuditStatusSchema.optional(),
+  party: AuditPartySchema.optional(),
+  objective: AuditObjectiveSchema.optional(),
+  auditeeId: shortString.optional(),
+});
+export type AuditListQuery = z.infer<typeof AuditListQuerySchema>;

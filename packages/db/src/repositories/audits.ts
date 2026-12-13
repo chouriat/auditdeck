@@ -2,10 +2,14 @@ import {
   AuditObjectiveSchema,
   AuditPartySchema,
   AuditStatusSchema,
+  generateAuditItems,
+  TemplateContentSchema,
   type AuditObjective,
   type AuditParty,
   type AuditStatus,
+  type EventTrigger,
   type GeneratedAuditItem,
+  type TargetType,
 } from '@auditdeck/core';
 
 import { ConflictError, NotFoundError, RepositoryValidationError } from '../errors.js';
@@ -22,7 +26,6 @@ import {
   requireMemberUsersInOrg,
   requireOrgId,
   requireVisibleFrameworks,
-  requireVisibleTemplateVersions,
   toInputJson,
 } from './_guards.js';
 
@@ -41,9 +44,14 @@ export interface CreateAuditRepoInput {
   readonly targetIds: readonly string[];
   readonly templateVersionIds: readonly string[];
   readonly frameworkIds?: readonly string[];
+  readonly frameworkKeys?: readonly string[];
   readonly assigneeIds?: readonly string[];
   readonly responderIds?: readonly string[];
+  readonly verifyEvidenceIds?: readonly string[];
   readonly initialItems?: readonly GeneratedAuditItem[];
+  readonly generateItemsFromTemplates?: {
+    readonly trigger?: EventTrigger | undefined;
+  };
 }
 
 export interface UpdateAuditRepoInput {
@@ -131,6 +139,11 @@ const AUDIT_DETAIL_INCLUDE = {
       framework: true,
     },
   },
+  _count: {
+    select: {
+      items: true,
+    },
+  },
 } as const;
 
 export function createAuditsRepository(db: PrismaClient) {
@@ -186,6 +199,11 @@ export function createAuditsRepository(db: PrismaClient) {
                   environment: true,
                 },
               },
+            },
+          },
+          _count: {
+            select: {
+              items: true,
             },
           },
         },
@@ -269,41 +287,146 @@ export function createAuditsRepository(db: PrismaClient) {
         // 2. Verify lead auditor is a member of orgId
         const leadMembership = await requireMemberUserInOrg(tx, cleanOrgId, input.leadId, 'leadId');
 
-        // 3. Verify all targets belong to orgId AND to the selected auditee (SPEC FR-92)
-        const targetsInOrg = await tx.target.findMany({
-          where: {
-            id: { in: [...uniqueTargetIds] },
-            orgId: cleanOrgId,
-          },
-          select: {
-            id: true,
-            auditeeId: true,
-          },
-        });
+        // 3. Row-lock targets FOR SHARE (sorted IDs to avoid deadlocks) so concurrent target
+        // auditee reassignment (`FOR UPDATE`) cannot race with audit creation, and verify all
+        // targets belong to orgId AND to the selected auditee (SPEC FR-92).
+        const sortedTargetIds = [...uniqueTargetIds].sort();
+        const targetsInOrg = await tx.$queryRaw<
+          Array<{
+            id: string;
+            auditeeId: string;
+            type: TargetType;
+          }>
+        >(Prisma.sql`
+          SELECT "id", "auditeeId", "type"
+          FROM "Target"
+          WHERE "id" IN (${Prisma.join(sortedTargetIds)})
+            AND "orgId" = ${cleanOrgId}
+          ORDER BY "id" ASC
+          FOR SHARE
+        `);
         if (targetsInOrg.length !== uniqueTargetIds.length) {
           throw new NotFoundError('Target not found');
         }
         if (targetsInOrg.some((t) => t.auditeeId !== auditee.id)) {
-          throw new RepositoryValidationError('All audit targets must belong to the audit auditee');
+          throw new RepositoryValidationError(
+            'All audit targets must belong to the audit auditee',
+            {
+              targetIds: 'All audit targets must belong to the selected auditee',
+            },
+          );
         }
 
-        // 4. Verify all template versions are system or owned by orgId, then lock them (FR-21)
-        const templateVersions = await requireVisibleTemplateVersions(
-          tx,
-          cleanOrgId,
-          uniqueTemplateVersionIds,
-        );
+        // 4. Row-lock all template versions `FOR UPDATE OF tv` in sorted ID order so no concurrent
+        // `updateUnlockedVersion` edit can land at the same moment, mark them `locked = true`
+        // (FR-21), and generate `AuditItem`s directly from the row-locked `content`.
+        const sortedVersionIds = [...uniqueTemplateVersionIds].sort();
+        const lockedVersionRows = await tx.$queryRaw<
+          Array<{
+            id: string;
+            templateId: string;
+            version: number;
+            locked: boolean;
+            content: unknown;
+          }>
+        >(Prisma.sql`
+          SELECT tv."id", tv."templateId", tv."version", tv."locked", tv."content"
+          FROM "TemplateVersion" tv
+          INNER JOIN "Template" t ON t."id" = tv."templateId"
+          WHERE tv."id" IN (${Prisma.join(sortedVersionIds)})
+            AND (t."orgId" IS NULL OR t."orgId" = ${cleanOrgId})
+          ORDER BY tv."id" ASC
+          FOR UPDATE OF tv
+        `);
+        if (lockedVersionRows.length !== uniqueTemplateVersionIds.length) {
+          throw new NotFoundError('Template version not found');
+        }
         await tx.templateVersion.updateMany({
-          where: { id: { in: templateVersions.map((tv) => tv.id) } },
+          where: { id: { in: sortedVersionIds } },
           data: { locked: true },
         });
 
-        // 5. Verify optional frameworks, assignees, and responders belong to / are visible to orgId
-        const frameworkIds = await requireVisibleFrameworks(
+        const lockedVersionById = new Map(lockedVersionRows.map((row) => [row.id, row] as const));
+        const templateVersions = uniqueTemplateVersionIds.map((id) => lockedVersionById.get(id)!);
+
+        let itemsToCreate: readonly GeneratedAuditItem[] = input.initialItems ?? [];
+        if (input.generateItemsFromTemplates !== undefined) {
+          const orderedTemplateContents = templateVersions.map((ver) =>
+            TemplateContentSchema.parse(ver.content),
+          );
+          const targetById = new Map(targetsInOrg.map((t) => [t.id, t] as const));
+          const orderedTargetTypes = uniqueTargetIds.map((id) => targetById.get(id)!.type);
+          try {
+            itemsToCreate = generateAuditItems(
+              orderedTemplateContents,
+              orderedTargetTypes,
+              input.generateItemsFromTemplates.trigger,
+            );
+          } catch (err) {
+            const msg =
+              err instanceof Error
+                ? err.message
+                : 'Unable to generate checklist items from selected templates';
+            throw new RepositoryValidationError(msg, {
+              templateVersionIds: msg,
+            });
+          }
+        }
+
+        // 5. Verify optional frameworks (by ID and/or key), referenced evidence IDs, assignees, and responders
+        const explicitFrameworkIds = await requireVisibleFrameworks(
           tx,
           cleanOrgId,
           input.frameworkIds ?? [],
         );
+        const resolvedFrameworkIdsSet = new Set<string>(explicitFrameworkIds);
+
+        const uniqueFrameworkKeys = [
+          ...new Set((input.frameworkKeys ?? []).map((k) => k.trim()).filter((k) => k.length > 0)),
+        ];
+        if (uniqueFrameworkKeys.length > 0) {
+          const visibleFrameworks = await tx.framework.findMany({
+            where: {
+              key: { in: uniqueFrameworkKeys },
+              OR: [{ orgId: null }, { orgId: cleanOrgId }],
+            },
+            select: {
+              id: true,
+              key: true,
+              orgId: true,
+              version: true,
+            },
+            orderBy: [{ version: 'desc' }],
+          });
+
+          for (const fwKey of uniqueFrameworkKeys) {
+            const candidates = visibleFrameworks.filter((fw) => fw.key === fwKey);
+            const chosen =
+              candidates.find((fw) => fw.orgId === cleanOrgId) ??
+              candidates.find((fw) => fw.orgId === null);
+            if (!chosen) {
+              throw new RepositoryValidationError(`Unknown compliance framework "${fwKey}"`, {
+                frameworks: `Unknown compliance framework "${fwKey}"`,
+              });
+            }
+            resolvedFrameworkIdsSet.add(chosen.id);
+          }
+        }
+        const frameworkIds = [...resolvedFrameworkIdsSet];
+
+        const verifyEvidenceIds = dedupeTrimmedIds(input.verifyEvidenceIds ?? [], 'evidenceId');
+        if (verifyEvidenceIds.length > 0) {
+          const foundEvidenceCount = await tx.evidence.count({
+            where: {
+              id: { in: [...verifyEvidenceIds] },
+              orgId: cleanOrgId,
+            },
+          });
+          if (foundEvidenceCount !== verifyEvidenceIds.length) {
+            throw new NotFoundError('Evidence document not found');
+          }
+        }
+
         const assigneeIds = await requireMemberUsersInOrg(
           tx,
           cleanOrgId,
@@ -364,10 +487,10 @@ export function createAuditsRepository(db: PrismaClient) {
                   },
                 }
               : {}),
-            ...(input.initialItems && input.initialItems.length > 0
+            ...(itemsToCreate.length > 0
               ? {
                   items: {
-                    create: input.initialItems.map((item) => ({
+                    create: itemsToCreate.map((item) => ({
                       templateKey: item.templateKey,
                       areaKey: item.areaKey,
                       itemKey: item.itemKey,

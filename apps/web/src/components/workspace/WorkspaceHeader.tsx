@@ -11,7 +11,8 @@ export interface WorkspaceHeaderProps {
   readonly userEmail: string;
   readonly role: Role;
   readonly mfaEnabled: boolean;
-  readonly activeNav: 'dashboard' | 'auditees' | 'templates' | 'organization-settings';
+  readonly activeNav:
+    'dashboard' | 'new-audit' | 'audits' | 'auditees' | 'templates' | 'organization-settings';
 }
 
 export function WorkspaceHeader({
@@ -23,6 +24,7 @@ export function WorkspaceHeader({
   mfaEnabled,
   activeNav,
 }: WorkspaceHeaderProps) {
+  const canCreateAudit = can(role, 'audit.create');
   const canViewAuditees = can(role, 'auditee.view');
   const canViewTemplates = can(role, 'template.view');
   const canViewOrgSettings = can(role, 'org.settings.view');
@@ -56,6 +58,19 @@ export function WorkspaceHeader({
             >
               Dashboard
             </Link>
+            {canCreateAudit ? (
+              <Link
+                href="/audits/new"
+                aria-current={activeNav === 'new-audit' ? 'page' : undefined}
+                className={`rounded-lg px-3 py-1.5 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 ${
+                  activeNav === 'new-audit'
+                    ? 'bg-slate-900 text-white'
+                    : 'text-slate-700 hover:bg-slate-100 hover:text-slate-900'
+                }`}
+              >
+                New audit
+              </Link>
+            ) : null}
             {canViewAuditees ? (
               <Link
                 href="/auditees"

@@ -1,0 +1,358 @@
+import {
+  buildChecklistSections,
+  generateAuditItems,
+  type GeneratedAuditItem,
+} from './checklist.js';
+import {
+  AuditObjectiveValues,
+  EventTriggerSchema,
+  type AuditObjective,
+  type AuditParty,
+  type EventTrigger,
+  type TargetType,
+} from './enums.js';
+import { resolveProfile, type ResolvedProfile, type ResolvedProfileField } from './profile.js';
+import {
+  type AuditProfilesConfig,
+  type AuthorizationInput,
+  type TemplateContent,
+} from './schemas.js';
+
+export interface NormalizedWizardDetailsResult {
+  readonly partyDetails: Readonly<Record<string, unknown>>;
+  readonly objectiveDetails: Readonly<Record<string, Readonly<Record<string, unknown>>>>;
+  readonly mismatchFieldErrors: Readonly<Record<string, string>>;
+}
+
+export interface WizardAreaSummary {
+  readonly areaKey: string;
+  readonly number: number;
+  readonly title: string;
+  readonly objective: string;
+  readonly itemCount: number;
+  readonly hasApplicableItems: boolean;
+  readonly emptyStateLabel: string | null;
+}
+
+export interface WizardTemplateSummary {
+  readonly templateKey: string;
+  readonly templateName: string;
+  readonly version: number;
+  readonly applicableItemCount: number;
+  readonly areas: readonly WizardAreaSummary[];
+}
+
+export interface AuditWizardPreview {
+  readonly profile: ResolvedProfile;
+  readonly trigger?: EventTrigger;
+  readonly frameworkKeys: readonly string[];
+  readonly defaultTitle: string;
+  readonly resolvedTitle: string;
+  readonly totalItems: number;
+  readonly items: readonly GeneratedAuditItem[];
+  readonly templateSummaries: readonly WizardTemplateSummary[];
+}
+
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function readFieldValueFromDetails(
+  field: ResolvedProfileField,
+  partyDetails: unknown,
+  objectiveDetails: unknown,
+): unknown {
+  if (field.source.kind === 'party') {
+    if (!isPlainRecord(partyDetails)) {
+      return undefined;
+    }
+    return Object.hasOwn(partyDetails, field.key) ? partyDetails[field.key] : undefined;
+  }
+
+  if (!isPlainRecord(objectiveDetails)) {
+    return undefined;
+  }
+  const objKey = field.source.objective;
+  if (Object.hasOwn(objectiveDetails, objKey)) {
+    const bucket = objectiveDetails[objKey];
+    return isPlainRecord(bucket) && Object.hasOwn(bucket, field.key)
+      ? bucket[field.key]
+      : undefined;
+  }
+
+  const hasNestedObjectiveKeys = AuditObjectiveValues.some((candidate) =>
+    Object.hasOwn(objectiveDetails, candidate),
+  );
+  if (!hasNestedObjectiveKeys && Object.hasOwn(objectiveDetails, field.key)) {
+    return objectiveDetails[field.key];
+  }
+  return undefined;
+}
+
+/**
+ * Normalizes `partyDetails` and `objectiveDetails` into canonical SPEC §8 JSON shapes driven
+ * strictly by `ResolvedProfile` field definitions:
+ * - Binds `type === 'auditee'` fields to `auditeeId` when omitted, or flags a mismatch if contradictory.
+ * - Buckets objective fields under `objectiveDetails[objective][field.key]` while preserving any
+ *   additional workspace keys inside existing objective buckets.
+ */
+export function normalizeWizardDetailsForProfile(
+  profile: Pick<ResolvedProfile, 'requiredFields' | 'optionalFields'>,
+  auditeeId: string,
+  rawPartyDetails: unknown,
+  rawObjectiveDetails: unknown,
+): NormalizedWizardDetailsResult {
+  const cleanAuditeeId = auditeeId.trim();
+  const partyRecord = isPlainRecord(rawPartyDetails) ? rawPartyDetails : {};
+  const objRecord = isPlainRecord(rawObjectiveDetails) ? rawObjectiveDetails : {};
+
+  const partyEntries = new Map<string, unknown>(Object.entries(partyRecord));
+  const objectiveBuckets = new Map<string, Map<string, unknown>>();
+
+  for (const objKey of AuditObjectiveValues) {
+    if (Object.hasOwn(objRecord, objKey)) {
+      const existingBucket = objRecord[objKey];
+      if (isPlainRecord(existingBucket)) {
+        objectiveBuckets.set(objKey, new Map(Object.entries(existingBucket)));
+      }
+    }
+  }
+
+  const mismatchPairs: Array<readonly [string, string]> = [];
+  const allFields = [...profile.requiredFields, ...profile.optionalFields];
+
+  for (const field of allFields) {
+    const value = readFieldValueFromDetails(field, partyRecord, objRecord);
+
+    if (field.source.kind === 'party') {
+      if (field.type === 'auditee') {
+        if (
+          value === undefined ||
+          value === null ||
+          (typeof value === 'string' && value.trim().length === 0)
+        ) {
+          if (cleanAuditeeId.length > 0) {
+            partyEntries.set(field.key, cleanAuditeeId);
+          }
+        } else if (typeof value === 'string' && value.trim() !== cleanAuditeeId) {
+          mismatchPairs.push([field.key, `${field.label} must match the selected audit auditee`]);
+        }
+      } else if (value !== undefined) {
+        partyEntries.set(field.key, value);
+      }
+    } else {
+      const objKey = field.source.objective;
+      let bucket = objectiveBuckets.get(objKey);
+      if (!bucket) {
+        bucket = new Map<string, unknown>();
+        objectiveBuckets.set(objKey, bucket);
+      }
+      if (value !== undefined) {
+        bucket.set(field.key, value);
+      }
+    }
+  }
+
+  const frozenObjectivePairs: Array<readonly [string, Readonly<Record<string, unknown>>]> = [];
+  for (const [objKey, bucket] of objectiveBuckets.entries()) {
+    if (bucket.size > 0) {
+      frozenObjectivePairs.push([objKey, Object.freeze(Object.fromEntries(bucket.entries()))]);
+    }
+  }
+
+  return Object.freeze({
+    partyDetails: Object.freeze(Object.fromEntries(partyEntries.entries())),
+    objectiveDetails: Object.freeze(Object.fromEntries(frozenObjectivePairs)),
+    mismatchFieldErrors: Object.freeze(Object.fromEntries(mismatchPairs)),
+  });
+}
+
+/**
+ * Extracts selected framework keys from any `frameworkList` fields on the resolved profile.
+ */
+export function extractProfileFrameworkKeys(
+  profile: Pick<ResolvedProfile, 'requiredFields' | 'optionalFields'>,
+  partyDetails: unknown,
+  objectiveDetails: unknown,
+): readonly string[] {
+  const keys = new Set<string>();
+  const allFields = [...profile.requiredFields, ...profile.optionalFields];
+
+  for (const field of allFields) {
+    if (field.type !== 'frameworkList') {
+      continue;
+    }
+    const raw = readFieldValueFromDetails(field, partyDetails, objectiveDetails);
+    if (Array.isArray(raw)) {
+      for (const entry of raw) {
+        if (typeof entry === 'string' && entry.trim().length > 0) {
+          keys.add(entry.trim());
+        }
+      }
+    }
+  }
+
+  return Object.freeze([...keys]);
+}
+
+/**
+ * Extracts a validated `EventTrigger` from any `trigger` field on the resolved profile.
+ */
+export function extractProfileEventTrigger(
+  profile: Pick<ResolvedProfile, 'requiredFields' | 'optionalFields'>,
+  partyDetails: unknown,
+  objectiveDetails: unknown,
+): EventTrigger | undefined {
+  const allFields = [...profile.requiredFields, ...profile.optionalFields];
+
+  for (const field of allFields) {
+    if (field.type !== 'trigger') {
+      continue;
+    }
+    const raw = readFieldValueFromDetails(field, partyDetails, objectiveDetails);
+    const parsed = EventTriggerSchema.safeParse(raw);
+    if (parsed.success) {
+      return parsed.data;
+    }
+  }
+
+  return undefined;
+}
+
+/**
+ * Collects all `Evidence` document IDs referenced across `authorization` and any
+ * `rulesOfEngagement` profile fields so repositories can enforce `(orgId, id)` tenant isolation.
+ */
+export function extractReferencedEvidenceIdsFromAuditInput(options: {
+  readonly profile: Pick<ResolvedProfile, 'requiredFields' | 'optionalFields'>;
+  readonly partyDetails: unknown;
+  readonly objectiveDetails: unknown;
+  readonly authorization?: AuthorizationInput | null | undefined;
+}): readonly string[] {
+  const ids = new Set<string>();
+
+  if (
+    options.authorization?.documentEvidenceId &&
+    options.authorization.documentEvidenceId.trim().length > 0
+  ) {
+    ids.add(options.authorization.documentEvidenceId.trim());
+  }
+
+  const allFields = [...options.profile.requiredFields, ...options.profile.optionalFields];
+  for (const field of allFields) {
+    if (field.type !== 'rulesOfEngagement') {
+      continue;
+    }
+    const raw = readFieldValueFromDetails(field, options.partyDetails, options.objectiveDetails);
+    if (isPlainRecord(raw) && typeof raw.documentEvidenceId === 'string') {
+      const cleanId = raw.documentEvidenceId.trim();
+      if (cleanId.length > 0) {
+        ids.add(cleanId);
+      }
+    }
+  }
+
+  return Object.freeze([...ids]);
+}
+
+/**
+ * Validates that the selected auditee's `isSelf` flag matches `profile.auditeeIsSelf`
+ * (`content/audit-profiles.yaml` & SPEC §3 / FR-92).
+ */
+export function validateWizardAuditeeSelection(
+  profile: Pick<ResolvedProfile, 'auditeeIsSelf'>,
+  auditee: { readonly isSelf: boolean },
+): string | null {
+  if (profile.auditeeIsSelf && !auditee.isSelf) {
+    return 'This audit type requires auditing your own organization.';
+  }
+  if (!profile.auditeeIsSelf && auditee.isSelf) {
+    return 'This audit type requires selecting an external supplier or client auditee.';
+  }
+  return null;
+}
+
+/**
+ * Resolves the profile with target/auditee/framework/trigger context, computes the default audit
+ * title, generates applicable checklist items, and summarizes item counts per template and area
+ * (SPEC FR-30, FR-91..FR-93 & PLAN 4.1).
+ */
+export function buildAuditWizardPreview(options: {
+  readonly config: AuditProfilesConfig;
+  readonly party: AuditParty;
+  readonly objectives: readonly AuditObjective[];
+  readonly auditeeName?: string | undefined;
+  readonly targets: ReadonlyArray<{ readonly name: string; readonly type: TargetType }>;
+  readonly templates: readonly TemplateContent[];
+  readonly partyDetails?: unknown;
+  readonly objectiveDetails?: unknown;
+  readonly explicitTitle?: string | undefined;
+}): AuditWizardPreview {
+  const baseProfile = resolveProfile(options.config, options.party, options.objectives);
+  const trigger = extractProfileEventTrigger(
+    baseProfile,
+    options.partyDetails,
+    options.objectiveDetails,
+  );
+  const frameworkKeys = extractProfileFrameworkKeys(
+    baseProfile,
+    options.partyDetails,
+    options.objectiveDetails,
+  );
+
+  const targetNames = options.targets.map((t) => t.name).filter((n) => n.trim().length > 0);
+  const targetTypes = options.targets.map((t) => t.type);
+
+  const profile = resolveProfile(options.config, options.party, options.objectives, {
+    ...(targetNames.length > 0 ? { targets: targetNames } : {}),
+    ...(targetTypes.length > 0 ? { targetTypes } : {}),
+    ...(options.auditeeName && options.auditeeName.trim().length > 0
+      ? { auditee: options.auditeeName.trim() }
+      : {}),
+    ...(frameworkKeys.length > 0 ? { frameworks: frameworkKeys } : {}),
+    ...(trigger !== undefined ? { trigger } : {}),
+  });
+
+  const defaultTitle = profile.reportTitle;
+  const trimmedExplicit = options.explicitTitle?.trim();
+  const resolvedTitle =
+    trimmedExplicit !== undefined && trimmedExplicit.length > 0 ? trimmedExplicit : defaultTitle;
+
+  const items = generateAuditItems(options.templates, targetTypes, trigger);
+  const grouped = buildChecklistSections(options.templates, items);
+
+  const templateSummaries: WizardTemplateSummary[] = grouped.templates.map((tplSection) => {
+    let applicableItemCount = 0;
+    const areas: WizardAreaSummary[] = tplSection.areas.map((area) => {
+      applicableItemCount += area.items.length;
+      return Object.freeze({
+        areaKey: area.areaKey,
+        number: area.number,
+        title: area.title,
+        objective: area.objective,
+        itemCount: area.items.length,
+        hasApplicableItems: area.hasApplicableItems,
+        emptyStateLabel: area.emptyStateLabel,
+      });
+    });
+
+    return Object.freeze({
+      templateKey: tplSection.templateKey,
+      templateName: tplSection.templateName,
+      version: tplSection.version,
+      applicableItemCount,
+      areas: Object.freeze(areas),
+    });
+  });
+
+  return Object.freeze({
+    profile,
+    ...(trigger !== undefined ? { trigger } : {}),
+    frameworkKeys,
+    defaultTitle,
+    resolvedTitle,
+    totalItems: items.length,
+    items,
+    templateSummaries: Object.freeze(templateSummaries),
+  });
+}
