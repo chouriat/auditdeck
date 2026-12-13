@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import { ActivityAction } from './activity.js';
 import {
   AuditStatus,
   ItemResult,
@@ -9,6 +10,7 @@ import {
 } from './enums.js';
 import { deadlineStatus } from './modules.js';
 import { type ResolvedProfile, type ResolvedProfileField } from './profile.js';
+import { type TemplateContent } from './schemas.js';
 
 export const WorkspaceItemFilterValues = [
   'ALL',
@@ -344,5 +346,227 @@ export function extractProfileDeadlineInfo(
     });
   } catch {
     return null;
+  }
+}
+
+// ---- Custom audit item target-area resolution & activity formatting (Task 4.3 / FR-35, FR-36) ----
+
+export type ResolvedCustomItemTargetArea =
+  | {
+      readonly ok: true;
+      readonly templateKey: string;
+      readonly areaKey: string;
+    }
+  | {
+      readonly ok: false;
+      readonly field: 'templateKey' | 'areaKey';
+      readonly message: string;
+    };
+
+/**
+ * Validates that a custom audit item targets an actual `(templateKey, areaKey)` present in the
+ * audit's attached templates (FR-35). When `templateKey` is omitted/null and `areaKey` belongs
+ * uniquely to one attached template, auto-resolves that `templateKey`.
+ */
+export function resolveCustomItemTargetArea(
+  templates: readonly Pick<TemplateContent, 'key' | 'areas'>[],
+  input: {
+    readonly templateKey?: string | null | undefined;
+    readonly areaKey: string;
+  },
+): ResolvedCustomItemTargetArea {
+  const cleanAreaKey = input.areaKey.trim();
+  const explicitTemplateKey =
+    typeof input.templateKey === 'string' && input.templateKey.trim().length > 0
+      ? input.templateKey.trim()
+      : null;
+
+  if (explicitTemplateKey !== null) {
+    const matchingTemplate = templates.find((tpl) => tpl.key === explicitTemplateKey);
+    if (!matchingTemplate) {
+      return Object.freeze({
+        ok: false,
+        field: 'templateKey',
+        message: `Template "${explicitTemplateKey}" is not attached to this audit`,
+      });
+    }
+    const matchingArea = matchingTemplate.areas.find((area) => area.key === cleanAreaKey);
+    if (!matchingArea) {
+      return Object.freeze({
+        ok: false,
+        field: 'areaKey',
+        message: `Area "${cleanAreaKey}" does not exist in template "${explicitTemplateKey}"`,
+      });
+    }
+    return Object.freeze({
+      ok: true,
+      templateKey: matchingTemplate.key,
+      areaKey: matchingArea.key,
+    });
+  }
+
+  const owningTemplates = templates.filter((tpl) =>
+    tpl.areas.some((area) => area.key === cleanAreaKey),
+  );
+  if (owningTemplates.length === 0) {
+    return Object.freeze({
+      ok: false,
+      field: 'areaKey',
+      message: `Area "${cleanAreaKey}" does not exist in any template attached to this audit`,
+    });
+  }
+  if (owningTemplates.length > 1) {
+    return Object.freeze({
+      ok: false,
+      field: 'templateKey',
+      message: `Area "${cleanAreaKey}" exists in multiple attached templates; specify templateKey`,
+    });
+  }
+
+  return Object.freeze({
+    ok: true,
+    templateKey: owningTemplates[0]!.key,
+    areaKey: cleanAreaKey,
+  });
+}
+
+export interface AuditActivityDescriptorInput {
+  readonly action: string;
+  readonly entityType: string;
+  readonly actorName?: string | null;
+  readonly meta?: Readonly<Record<string, unknown>> | null;
+}
+
+function readMetaString(
+  meta: Readonly<Record<string, unknown>> | null | undefined,
+  key: string,
+): string | null {
+  if (!meta || !Object.hasOwn(meta, key)) {
+    return null;
+  }
+  const val = meta[key];
+  return typeof val === 'string' && val.trim().length > 0 ? val.trim() : null;
+}
+
+function readMetaStringList(
+  meta: Readonly<Record<string, unknown>> | null | undefined,
+  key: string,
+): readonly string[] {
+  if (!meta || !Object.hasOwn(meta, key)) {
+    return [];
+  }
+  const val = meta[key];
+  if (!Array.isArray(val)) {
+    return [];
+  }
+  return val.filter((item): item is string => typeof item === 'string' && item.trim().length > 0);
+}
+
+/**
+ * Produces a concise, plain-text description for an audit activity feed entry (SPEC FR-36).
+ */
+export function describeAuditActivityEntry(entry: AuditActivityDescriptorInput): string {
+  const actorLabel =
+    typeof entry.actorName === 'string' && entry.actorName.trim().length > 0
+      ? entry.actorName.trim()
+      : 'System';
+  const meta = entry.meta ?? null;
+  const itemKey = readMetaString(meta, 'itemKey');
+  const areaKey = readMetaString(meta, 'areaKey');
+
+  switch (entry.action) {
+    case ActivityAction.AUDIT_CREATED:
+      return `${actorLabel} created the audit`;
+
+    case ActivityAction.AUDIT_STATUS_CHANGED: {
+      const fromStatus = readMetaString(meta, 'fromStatus');
+      const toStatus = readMetaString(meta, 'toStatus') ?? readMetaString(meta, 'status');
+      if (fromStatus && toStatus) {
+        return `${actorLabel} changed audit status from ${fromStatus} to ${toStatus}`;
+      }
+      return toStatus
+        ? `${actorLabel} changed audit status to ${toStatus}`
+        : `${actorLabel} updated audit status`;
+    }
+
+    case ActivityAction.AUDIT_ASSIGNED:
+      return `${actorLabel} updated audit assignees`;
+
+    case ActivityAction.ITEM_RESULT_UPDATED: {
+      const updatedFields = readMetaStringList(meta, 'updatedFields');
+      const nextResult = readMetaString(meta, 'result');
+      const prevResult = readMetaString(meta, 'previousResult');
+      const targetLabel = itemKey ? `item ${itemKey}` : 'checklist item';
+      const hasResult = updatedFields.includes('result') || nextResult !== null;
+      const hasNotes = updatedFields.includes('notes');
+
+      if (hasResult && nextResult) {
+        const transitionText =
+          prevResult && prevResult !== nextResult
+            ? `${nextResult} (was ${prevResult})`
+            : nextResult;
+        return hasNotes
+          ? `${actorLabel} marked ${targetLabel} as ${transitionText} and updated notes`
+          : `${actorLabel} marked ${targetLabel} as ${transitionText}`;
+      }
+      if (hasNotes) {
+        const notesCleared =
+          meta !== null && Object.hasOwn(meta, 'notesCleared') && meta.notesCleared === true;
+        return notesCleared
+          ? `${actorLabel} cleared notes on ${targetLabel}`
+          : `${actorLabel} updated notes on ${targetLabel}`;
+      }
+      return `${actorLabel} updated ${targetLabel}`;
+    }
+
+    case ActivityAction.ITEM_CUSTOM_CREATED: {
+      if (itemKey && areaKey) {
+        return `${actorLabel} added custom item ${itemKey} in area ${areaKey}`;
+      }
+      return itemKey
+        ? `${actorLabel} added custom item ${itemKey}`
+        : `${actorLabel} added a custom checklist item`;
+    }
+
+    case ActivityAction.COMMENT_CREATED: {
+      const findingCode = readMetaString(meta, 'findingCode');
+      if (itemKey) {
+        return `${actorLabel} commented on item ${itemKey}`;
+      }
+      if (findingCode) {
+        return `${actorLabel} commented on finding ${findingCode}`;
+      }
+      return `${actorLabel} posted a comment`;
+    }
+
+    case ActivityAction.FINDING_CREATED: {
+      const code = readMetaString(meta, 'code');
+      return code ? `${actorLabel} created finding ${code}` : `${actorLabel} created a finding`;
+    }
+
+    case ActivityAction.FINDING_UPDATED: {
+      const code = readMetaString(meta, 'code');
+      return code ? `${actorLabel} updated finding ${code}` : `${actorLabel} updated a finding`;
+    }
+
+    case ActivityAction.FINDING_VERIFIED: {
+      const code = readMetaString(meta, 'code');
+      return code
+        ? `${actorLabel} manually verified finding ${code}`
+        : `${actorLabel} manually verified a finding`;
+    }
+
+    case ActivityAction.EVIDENCE_UPLOADED: {
+      const fileName = readMetaString(meta, 'fileName');
+      return fileName
+        ? `${actorLabel} uploaded evidence ${fileName}`
+        : `${actorLabel} uploaded evidence`;
+    }
+
+    case ActivityAction.REPORT_PUBLISHED:
+      return `${actorLabel} published the audit report`;
+
+    default:
+      return `${actorLabel} recorded ${entry.action} on ${entry.entityType}`;
   }
 }

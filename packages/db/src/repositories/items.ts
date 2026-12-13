@@ -1,13 +1,15 @@
 import {
   createCustomAuditItem,
+  isAuditChecklistEditable,
   ItemResultSchema,
+  type AuditStatus,
   type CustomAuditItemInput,
   type GeneratedAuditItem,
   type ItemResult,
 } from '@auditdeck/core';
 
 import { ConflictError, NotFoundError, RepositoryValidationError } from '../errors.js';
-import { type PrismaClient } from '../generated/prisma/client.js';
+import { Prisma, type PrismaClient } from '../generated/prisma/client.js';
 import {
   isPrismaErrorWithCode,
   requireAuditInOrg,
@@ -136,46 +138,80 @@ export function createItemsRepository(db: PrismaClient) {
         readonly areaKey: string;
         readonly title: string;
       },
+      options?: { readonly requireEditableAudit?: boolean },
     ) {
       const cleanOrgId = requireOrgId(orgId);
+      const cleanAuditId = requireId(auditId, 'auditId');
 
-      return db.$transaction(async (tx) => {
-        const audit = await requireAuditInOrg(tx, cleanOrgId, auditId);
-        const existingItems = await tx.auditItem.findMany({
-          where: {
-            auditId: audit.id,
-            audit: { orgId: cleanOrgId, deletedAt: null },
-          },
-          select: {
-            itemKey: true,
-            sortOrder: true,
-          },
+      try {
+        return await db.$transaction(async (tx) => {
+          // Lock the parent Audit row `FOR UPDATE` so concurrent custom-item creations serialize
+          // sequential `CUST-01…` keys without unique-constraint races AND verify editable status
+          // inside the transaction.
+          const lockedAudits = await tx.$queryRaw<
+            Array<{
+              id: string;
+              status: AuditStatus;
+            }>
+          >(Prisma.sql`
+            SELECT "id", "status"
+            FROM "Audit"
+            WHERE "id" = ${cleanAuditId}
+              AND "orgId" = ${cleanOrgId}
+              AND "deletedAt" IS NULL
+            FOR UPDATE
+          `);
+          const lockedAudit = lockedAudits[0];
+          if (!lockedAudit) {
+            throw new NotFoundError('Audit not found');
+          }
+          if (options?.requireEditableAudit && !isAuditChecklistEditable(lockedAudit.status)) {
+            throw new ConflictError(
+              `Cannot add custom checklist items while audit is ${lockedAudit.status}`,
+            );
+          }
+
+          const existingItems = await tx.auditItem.findMany({
+            where: {
+              auditId: lockedAudit.id,
+              audit: { orgId: cleanOrgId, deletedAt: null },
+            },
+            select: {
+              itemKey: true,
+              sortOrder: true,
+            },
+          });
+
+          let generated: GeneratedAuditItem;
+          try {
+            generated = createCustomAuditItem(rawInput, existingItems);
+          } catch (err) {
+            throw new RepositoryValidationError(
+              err instanceof Error ? err.message : 'Invalid custom item input',
+            );
+          }
+
+          return tx.auditItem.create({
+            data: {
+              auditId: lockedAudit.id,
+              templateKey: generated.templateKey,
+              areaKey: generated.areaKey,
+              itemKey: generated.itemKey,
+              title: generated.title,
+              guidance: toInputJson(generated.guidance),
+              isCustom: true,
+              result: generated.result,
+              sortOrder: generated.sortOrder,
+            },
+            include: ITEM_INCLUDE,
+          });
         });
-
-        let generated: GeneratedAuditItem;
-        try {
-          generated = createCustomAuditItem(rawInput, existingItems);
-        } catch (err) {
-          throw new RepositoryValidationError(
-            err instanceof Error ? err.message : 'Invalid custom item input',
-          );
+      } catch (err) {
+        if (isPrismaErrorWithCode(err, 'P2002')) {
+          throw new ConflictError('Duplicate item key in audit');
         }
-
-        return tx.auditItem.create({
-          data: {
-            auditId: audit.id,
-            templateKey: generated.templateKey,
-            areaKey: generated.areaKey,
-            itemKey: generated.itemKey,
-            title: generated.title,
-            guidance: toInputJson(generated.guidance),
-            isCustom: true,
-            result: generated.result,
-            sortOrder: generated.sortOrder,
-          },
-          include: ITEM_INCLUDE,
-        });
-      });
+        throw err;
+      }
     },
 
     async updateResult(orgId: string, itemId: string, input: UpdateAuditItemResultInput) {

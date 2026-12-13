@@ -644,13 +644,26 @@ export function createAuditsRepository(db: PrismaClient) {
       });
     },
 
-    async listComments(orgId: string, auditId: string) {
+    async listComments(
+      orgId: string,
+      auditId: string,
+      filter?: {
+        readonly auditItemId?: string | undefined;
+        readonly findingId?: string | undefined;
+      },
+    ) {
       const cleanOrgId = requireOrgId(orgId);
       const audit = await requireAuditInOrg(db, cleanOrgId, auditId);
       return db.comment.findMany({
         where: {
           orgId: cleanOrgId,
           auditId: audit.id,
+          ...(filter?.auditItemId !== undefined
+            ? { auditItemId: requireId(filter.auditItemId, 'auditItemId') }
+            : {}),
+          ...(filter?.findingId !== undefined
+            ? { findingId: requireId(filter.findingId, 'findingId') }
+            : {}),
         },
         include: {
           author: {
@@ -659,12 +672,30 @@ export function createAuditsRepository(db: PrismaClient) {
               name: true,
             },
           },
+          auditItem: {
+            select: {
+              id: true,
+              itemKey: true,
+              areaKey: true,
+            },
+          },
+          finding: {
+            select: {
+              id: true,
+              code: true,
+            },
+          },
         },
         orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
       });
     },
 
-    async createComment(orgId: string, auditId: string, input: CreateCommentInput) {
+    async createComment(
+      orgId: string,
+      auditId: string,
+      input: CreateCommentInput,
+      options?: { readonly disallowArchived?: boolean },
+    ) {
       const cleanOrgId = requireOrgId(orgId);
       const body = input.body.trim();
       if (body.length === 0) {
@@ -673,6 +704,9 @@ export function createAuditsRepository(db: PrismaClient) {
 
       return db.$transaction(async (tx) => {
         const audit = await requireAuditInOrg(tx, cleanOrgId, auditId);
+        if (options?.disallowArchived && audit.status === 'ARCHIVED') {
+          throw new ConflictError('Cannot post comments on an ARCHIVED audit');
+        }
         const author = await requireMemberUserInOrg(tx, cleanOrgId, input.authorId, 'authorId');
 
         let auditItemId: string | null = null;
@@ -705,6 +739,19 @@ export function createAuditsRepository(db: PrismaClient) {
               select: {
                 id: true,
                 name: true,
+              },
+            },
+            auditItem: {
+              select: {
+                id: true,
+                itemKey: true,
+                areaKey: true,
+              },
+            },
+            finding: {
+              select: {
+                id: true,
+                code: true,
               },
             },
           },

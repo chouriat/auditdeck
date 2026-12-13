@@ -1,6 +1,12 @@
 import { RepositoryValidationError } from '../errors.js';
 import { type PrismaClient } from '../generated/prisma/client.js';
-import { assertOrgExists, requireMemberUserInOrg, requireOrgId, toInputJson } from './_guards.js';
+import {
+  assertOrgExists,
+  requireAuditInOrg,
+  requireMemberUserInOrg,
+  requireOrgId,
+  toInputJson,
+} from './_guards.js';
 
 export interface RecordActivityInput {
   readonly actorId?: string | null;
@@ -11,6 +17,7 @@ export interface RecordActivityInput {
 }
 
 export interface ListActivityFilter {
+  readonly auditId?: string;
   readonly entityType?: string;
   readonly entityId?: string;
   readonly limit?: number;
@@ -79,11 +86,33 @@ export function createActivityRepository(db: PrismaClient) {
         );
       }
 
+      let verifiedAuditId: string | undefined;
+      if (filter?.auditId !== undefined) {
+        const audit = await requireAuditInOrg(db, cleanOrgId, filter.auditId);
+        verifiedAuditId = audit.id;
+      }
+
       return db.activityLog.findMany({
         where: {
           orgId: cleanOrgId,
           ...(filter?.entityType !== undefined ? { entityType: filter.entityType.trim() } : {}),
           ...(filter?.entityId !== undefined ? { entityId: filter.entityId.trim() } : {}),
+          ...(verifiedAuditId !== undefined
+            ? {
+                OR: [
+                  {
+                    entityType: 'Audit',
+                    entityId: verifiedAuditId,
+                  },
+                  {
+                    meta: {
+                      path: ['auditId'],
+                      equals: verifiedAuditId,
+                    },
+                  },
+                ],
+              }
+            : {}),
         },
         include: {
           actor: {

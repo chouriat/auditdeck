@@ -81,6 +81,7 @@ export const ActivityEntityType = Object.freeze({
   TEMPLATE: 'Template',
   AUDIT: 'Audit',
   AUDIT_ITEM: 'AuditItem',
+  COMMENT: 'Comment',
   FINDING: 'Finding',
   ACTION: 'Action',
   EVIDENCE: 'Evidence',

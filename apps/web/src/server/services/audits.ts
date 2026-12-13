@@ -17,6 +17,7 @@ import {
   MAX_LONG_TEXT_LENGTH,
   MAX_SINGLE_LINE_TEXT_LENGTH,
   normalizeWizardDetailsForProfile,
+  resolveCustomItemTargetArea,
   resolveProfile,
   RiskLevelSchema,
   ScopeInputSchema,
@@ -31,7 +32,9 @@ import {
   type AuditProfilesConfig,
   type AuditStatus,
   type AuthorizationInput,
+  type CreateAuditCommentInput,
   type CreateAuditInput,
+  type CustomAuditItemInput,
   type FrameworkKind,
   type ItemResult,
   type PermissionContext,
@@ -42,6 +45,8 @@ import {
   type TargetType,
   type TemplateContent,
   type UpdateAuditItemInput,
+  type AuditCommentListQuery,
+  type AuditActivityListQuery,
 } from '@auditdeck/core';
 import { getAuditProfiles, getRepositories, NotFoundError } from '@auditdeck/db';
 
@@ -170,6 +175,49 @@ export interface AuditItemDto {
   readonly commentCount: number;
   readonly findingCount: number;
 }
+
+export interface AuditCommentDto {
+  readonly id: string;
+  readonly auditId: string;
+  readonly auditItemId: string | null;
+  readonly auditItem: {
+    readonly id: string;
+    readonly itemKey: string;
+    readonly areaKey: string;
+  } | null;
+  readonly findingId: string | null;
+  readonly finding: {
+    readonly id: string;
+    readonly code: string;
+  } | null;
+  readonly author: {
+    readonly id: string;
+    readonly name: string;
+  };
+  readonly body: string;
+  readonly createdAt: string;
+}
+
+export interface AuditActivityEntryDto {
+  readonly id: string;
+  readonly action: string;
+  readonly entityType: string;
+  readonly entityId: string;
+  readonly actor: {
+    readonly id: string;
+    readonly name: string;
+  } | null;
+  readonly meta: Readonly<Record<string, unknown>>;
+  readonly createdAt: string;
+}
+
+type AuditScopedPermissionAction =
+  | 'audit.view'
+  | 'item.view'
+  | 'item.update'
+  | 'item.createCustom'
+  | 'comment.view'
+  | 'comment.create';
 
 function toPlainObject(raw: unknown): Readonly<Record<string, unknown>> {
   if (typeof raw === 'object' && raw !== null && !Array.isArray(raw)) {
@@ -389,6 +437,77 @@ function toAuditItemDto(row: {
   };
 }
 
+function toAuditCommentDto(row: {
+  readonly id: string;
+  readonly auditId: string;
+  readonly auditItemId: string | null;
+  readonly auditItem?: {
+    readonly id: string;
+    readonly itemKey: string;
+    readonly areaKey: string;
+  } | null;
+  readonly findingId: string | null;
+  readonly finding?: {
+    readonly id: string;
+    readonly code: string;
+  } | null;
+  readonly author: {
+    readonly id: string;
+    readonly name: string;
+  };
+  readonly body: string;
+  readonly createdAt: Date;
+}): AuditCommentDto {
+  return {
+    id: row.id,
+    auditId: row.auditId,
+    auditItemId: row.auditItemId,
+    auditItem: row.auditItem
+      ? {
+          id: row.auditItem.id,
+          itemKey: row.auditItem.itemKey,
+          areaKey: row.auditItem.areaKey,
+        }
+      : null,
+    findingId: row.findingId,
+    finding: row.finding
+      ? {
+          id: row.finding.id,
+          code: row.finding.code,
+        }
+      : null,
+    author: {
+      id: row.author.id,
+      name: row.author.name,
+    },
+    body: row.body,
+    createdAt: row.createdAt.toISOString(),
+  };
+}
+
+function toAuditActivityEntryDto(row: {
+  readonly id: string;
+  readonly action: string;
+  readonly entityType: string;
+  readonly entityId: string;
+  readonly actor: {
+    readonly id: string;
+    readonly name: string;
+  } | null;
+  readonly meta: unknown;
+  readonly createdAt: Date;
+}): AuditActivityEntryDto {
+  return {
+    id: row.id,
+    action: row.action,
+    entityType: row.entityType,
+    entityId: row.entityId,
+    actor: row.actor ? { id: row.actor.id, name: row.actor.name } : null,
+    meta: toPlainObject(row.meta),
+    createdAt: row.createdAt.toISOString(),
+  };
+}
+
 export async function getAuditProfilesConfig(): Promise<{
   readonly config: AuditProfilesConfig;
 }> {
@@ -491,7 +610,7 @@ export async function resolveAuditPermissionContextForOrg(options: {
   readonly auditId: string;
   readonly actorRole: Role;
   readonly actorUserId: string;
-  readonly action: 'audit.view' | 'item.view' | 'item.update';
+  readonly action: AuditScopedPermissionAction;
 }): Promise<PermissionContext> {
   if (!can(options.actorRole, options.action, { isAssignedToAudit: true })) {
     return {};
@@ -510,7 +629,7 @@ async function loadAuthorizedAuditRow(options: {
   readonly auditId: string;
   readonly actorRole: Role;
   readonly actorUserId: string;
-  readonly action: 'audit.view' | 'item.view' | 'item.update';
+  readonly action: AuditScopedPermissionAction;
 }) {
   // Fast role gate for external roles that never have `audit.view` / `item.view` / `item.update`
   if (!can(options.actorRole, options.action, { isAssignedToAudit: true })) {
@@ -663,6 +782,223 @@ export async function updateAuditItemForOrg(options: {
 
   return {
     item: toAuditItemDto(updated),
+  };
+}
+
+export async function createCustomAuditItemForOrg(options: {
+  readonly orgId: string;
+  readonly auditId: string;
+  readonly actorRole: Role;
+  readonly actorUserId: string;
+  readonly clientIp: string | null;
+  readonly input: CustomAuditItemInput;
+}): Promise<{ readonly item: AuditItemDto }> {
+  await ensureSystemCatalogSeeded();
+  const auditRow = await loadAuthorizedAuditRow({
+    orgId: options.orgId,
+    auditId: options.auditId,
+    actorRole: options.actorRole,
+    actorUserId: options.actorUserId,
+    action: 'item.createCustom',
+  });
+
+  if (!isAuditChecklistEditable(auditRow.status)) {
+    throw new ApiError({
+      code: 'CONFLICT',
+      status: 409,
+      message: `Cannot add custom checklist items while audit is ${auditRow.status}`,
+    });
+  }
+
+  const attachedTemplates = auditRow.templates.map((entry) =>
+    TemplateContentSchema.parse(entry.templateVersion.content),
+  );
+  const resolvedArea = resolveCustomItemTargetArea(attachedTemplates, {
+    templateKey: options.input.templateKey,
+    areaKey: options.input.areaKey,
+  });
+  if (!resolvedArea.ok) {
+    throw new ApiError({
+      code: 'VALIDATION_ERROR',
+      status: 422,
+      message: resolvedArea.message,
+      fields: {
+        [resolvedArea.field]: resolvedArea.message,
+      },
+    });
+  }
+
+  const repos = getRepositories();
+  if (options.input.controls.length > 0) {
+    const validControlRefs = await repos.templates.listVisibleControlRefs(options.orgId);
+    const unknownRef = options.input.controls.find((ref) => !validControlRefs.has(ref));
+    if (unknownRef) {
+      const msg = `Framework control reference "${unknownRef}" is not in the visible catalog`;
+      throw new ApiError({
+        code: 'VALIDATION_ERROR',
+        status: 422,
+        message: msg,
+        fields: {
+          controls: msg,
+        },
+      });
+    }
+  }
+
+  const created = await repos.items.createCustom(
+    options.orgId,
+    auditRow.id,
+    {
+      ...options.input,
+      templateKey: resolvedArea.templateKey,
+      areaKey: resolvedArea.areaKey,
+    },
+    { requireEditableAudit: true },
+  );
+
+  await recordOrgActivity({
+    orgId: options.orgId,
+    actorId: options.actorUserId,
+    action: ActivityAction.ITEM_CUSTOM_CREATED,
+    entityType: ActivityEntityType.AUDIT_ITEM,
+    entityId: created.id,
+    clientIp: options.clientIp,
+    meta: {
+      auditId: auditRow.id,
+      itemKey: created.itemKey,
+      areaKey: created.areaKey,
+      templateKey: created.templateKey,
+    },
+  });
+
+  return {
+    item: toAuditItemDto(created),
+  };
+}
+
+export async function listAuditCommentsForOrg(options: {
+  readonly orgId: string;
+  readonly auditId: string;
+  readonly actorRole: Role;
+  readonly actorUserId: string;
+  readonly query?: AuditCommentListQuery;
+}): Promise<{ readonly comments: readonly AuditCommentDto[] }> {
+  const auditRow = await loadAuthorizedAuditRow({
+    orgId: options.orgId,
+    auditId: options.auditId,
+    actorRole: options.actorRole,
+    actorUserId: options.actorUserId,
+    action: 'comment.view',
+  });
+
+  const repos = getRepositories();
+  if (options.query?.auditItemId !== undefined) {
+    const item = await repos.items.getById(options.orgId, options.query.auditItemId);
+    if (item.auditId !== auditRow.id) {
+      throw new NotFoundError('Audit item not found');
+    }
+  }
+
+  const rows = await repos.audits.listComments(options.orgId, auditRow.id, {
+    ...(options.query?.auditItemId !== undefined ? { auditItemId: options.query.auditItemId } : {}),
+    ...(options.query?.findingId !== undefined ? { findingId: options.query.findingId } : {}),
+  });
+
+  return {
+    comments: rows.map(toAuditCommentDto),
+  };
+}
+
+export async function createAuditCommentForOrg(options: {
+  readonly orgId: string;
+  readonly auditId: string;
+  readonly actorRole: Role;
+  readonly actorUserId: string;
+  readonly clientIp: string | null;
+  readonly input: CreateAuditCommentInput;
+}): Promise<{ readonly comment: AuditCommentDto }> {
+  const auditRow = await loadAuthorizedAuditRow({
+    orgId: options.orgId,
+    auditId: options.auditId,
+    actorRole: options.actorRole,
+    actorUserId: options.actorUserId,
+    action: 'comment.create',
+  });
+
+  if (auditRow.status === 'ARCHIVED') {
+    throw new ApiError({
+      code: 'CONFLICT',
+      status: 409,
+      message: 'Cannot post comments on an ARCHIVED audit',
+    });
+  }
+
+  const created = await getRepositories().audits.createComment(
+    options.orgId,
+    auditRow.id,
+    {
+      authorId: options.actorUserId,
+      body: options.input.body,
+      ...(options.input.auditItemId !== undefined
+        ? { auditItemId: options.input.auditItemId }
+        : {}),
+      ...(options.input.findingId !== undefined ? { findingId: options.input.findingId } : {}),
+    },
+    { disallowArchived: true },
+  );
+
+  await recordOrgActivity({
+    orgId: options.orgId,
+    actorId: options.actorUserId,
+    action: ActivityAction.COMMENT_CREATED,
+    entityType: ActivityEntityType.COMMENT,
+    entityId: created.id,
+    clientIp: options.clientIp,
+    meta: {
+      auditId: auditRow.id,
+      ...(created.auditItem
+        ? {
+            auditItemId: created.auditItem.id,
+            itemKey: created.auditItem.itemKey,
+            areaKey: created.auditItem.areaKey,
+          }
+        : {}),
+      ...(created.finding
+        ? {
+            findingId: created.finding.id,
+            findingCode: created.finding.code,
+          }
+        : {}),
+    },
+  });
+
+  return {
+    comment: toAuditCommentDto(created),
+  };
+}
+
+export async function listAuditActivityForOrg(options: {
+  readonly orgId: string;
+  readonly auditId: string;
+  readonly actorRole: Role;
+  readonly actorUserId: string;
+  readonly query?: AuditActivityListQuery;
+}): Promise<{ readonly entries: readonly AuditActivityEntryDto[] }> {
+  const auditRow = await loadAuthorizedAuditRow({
+    orgId: options.orgId,
+    auditId: options.auditId,
+    actorRole: options.actorRole,
+    actorUserId: options.actorUserId,
+    action: 'audit.view',
+  });
+
+  const rows = await getRepositories().activity.list(options.orgId, {
+    auditId: auditRow.id,
+    limit: options.query?.limit ?? 100,
+  });
+
+  return {
+    entries: rows.map(toAuditActivityEntryDto),
   };
 }
 

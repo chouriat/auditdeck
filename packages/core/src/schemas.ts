@@ -868,3 +868,39 @@ export const UpdateAuditItemInputSchema = UpdateAuditItemInputBaseSchema.superRe
 });
 export const UpdateAuditItemInput = UpdateAuditItemInputSchema;
 export type UpdateAuditItemInput = z.infer<typeof UpdateAuditItemInputSchema>;
+
+// ---- Audit comments & activity feed schemas (Task 4.3 / FR-35, FR-36) ----
+
+export const CreateAuditCommentInputSchema = z
+  .strictObject({
+    body: longTextString,
+    auditItemId: shortString.nullable().optional(),
+    findingId: shortString.nullable().optional(),
+  })
+  .superRefine((val, ctx) => {
+    if (
+      val.auditItemId !== undefined &&
+      val.auditItemId !== null &&
+      val.findingId !== undefined &&
+      val.findingId !== null
+    ) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['findingId'],
+        message: 'Comment may target either an auditItemId or a findingId, not both',
+      });
+    }
+  });
+export const CreateAuditCommentInput = CreateAuditCommentInputSchema;
+export type CreateAuditCommentInput = z.infer<typeof CreateAuditCommentInputSchema>;
+
+export const AuditCommentListQuerySchema = z.strictObject({
+  auditItemId: shortString.optional(),
+  findingId: shortString.optional(),
+});
+export type AuditCommentListQuery = z.infer<typeof AuditCommentListQuerySchema>;
+
+export const AuditActivityListQuerySchema = z.strictObject({
+  limit: z.coerce.number().int().min(1).max(MAX_LIST_ITEMS).default(100),
+});
+export type AuditActivityListQuery = z.infer<typeof AuditActivityListQuerySchema>;
