@@ -68,6 +68,14 @@ export default async function HomePage() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">
+            {can(actor.membership.role, 'audit.create') ? (
+              <Link
+                href="/audits/new"
+                className="inline-flex items-center justify-center rounded-lg bg-slate-900 px-3.5 py-2 text-sm font-semibold text-white hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+              >
+                New audit
+              </Link>
+            ) : null}
             {can(actor.membership.role, 'auditee.view') ? (
               <Link
                 href="/auditees"
@@ -139,9 +147,10 @@ export default async function HomePage() {
         ) : (
           <section aria-label="Audits list" className="mt-8 space-y-3">
             {visibleAudits.map((audit) => (
-              <div
+              <Link
                 key={audit.id}
-                className="flex items-center justify-between rounded-xl border border-slate-200 bg-white px-5 py-4 shadow-xs"
+                href={`/audits/${audit.id}`}
+                className="flex items-center justify-between rounded-xl border border-slate-200 bg-white px-5 py-4 shadow-xs hover:border-slate-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
               >
                 <div>
                   <p className="font-medium text-slate-900">{audit.title}</p>
@@ -152,7 +161,7 @@ export default async function HomePage() {
                 <span className="rounded-full border border-slate-300 bg-slate-100 px-3 py-1 text-xs font-medium text-slate-800">
                   {audit.status}
                 </span>
-              </div>
+              </Link>
             ))}
           </section>
         )}

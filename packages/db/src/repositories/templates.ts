@@ -499,29 +499,31 @@ export function createTemplatesRepository(db: PrismaClient) {
       const validated = parseTemplateContentOrThrow(rawContent);
 
       return db.$transaction(async (tx) => {
-        const versionRow = await tx.templateVersion.findFirst({
-          where: {
-            id: cleanVersionId,
-            template: {
-              OR: [{ orgId: null }, { orgId: cleanOrgId }],
-            },
-          },
-          include: {
-            template: {
-              include: {
-                versions: {
-                  orderBy: { version: 'desc' },
-                  take: 1,
-                  select: { version: true },
-                },
-              },
-            },
-          },
-        });
+        // Acquire a row-level lock (`FOR UPDATE OF tv`) so a concurrent `audits.create` locking
+        // this version cannot race with an in-place draft edit.
+        const lockedRows = await tx.$queryRaw<
+          Array<{
+            id: string;
+            templateId: string;
+            version: number;
+            locked: boolean;
+            orgId: string | null;
+            key: string;
+          }>
+        >`
+          SELECT tv."id", tv."templateId", tv."version", tv."locked",
+                 t."orgId", t."key"
+          FROM "TemplateVersion" tv
+          INNER JOIN "Template" t ON t."id" = tv."templateId"
+          WHERE tv."id" = ${cleanVersionId}
+            AND (t."orgId" IS NULL OR t."orgId" = ${cleanOrgId})
+          FOR UPDATE OF tv
+        `;
+        const versionRow = lockedRows[0];
         if (!versionRow) {
           throw new NotFoundError('Template version not found');
         }
-        if (versionRow.template.orgId === null) {
+        if (versionRow.orgId === null) {
           throw new ConflictError('System template versions cannot be edited');
         }
         if (versionRow.locked) {
@@ -530,16 +532,20 @@ export function createTemplatesRepository(db: PrismaClient) {
 
         const aligned = parseTemplateContentOrThrow({
           ...validated,
-          key: versionRow.template.key,
+          key: versionRow.key,
           version: versionRow.version,
         });
 
         await assertTemplateCrossChecksInTx(tx, cleanOrgId, aligned);
 
-        const latestVersion = versionRow.template.versions[0]?.version;
-        if (latestVersion === versionRow.version) {
+        const latestRow = await tx.templateVersion.findFirst({
+          where: { templateId: versionRow.templateId },
+          orderBy: { version: 'desc' },
+          select: { version: true },
+        });
+        if (latestRow?.version === versionRow.version) {
           await tx.template.update({
-            where: { id: versionRow.template.id },
+            where: { id: versionRow.templateId },
             data: {
               name: aligned.name,
               description: aligned.description ?? null,

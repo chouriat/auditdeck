@@ -297,13 +297,35 @@ export function createTargetsRepository(db: PrismaClient) {
 
     async update(orgId: string, targetId: string, input: UpdateTargetRepoInput) {
       const cleanOrgId = requireOrgId(orgId);
+      const cleanTargetId = requireId(targetId, 'targetId');
 
       return db.$transaction(async (tx) => {
-        const existing = await requireTargetInOrg(tx, cleanOrgId, targetId);
+        // Lock the target row FOR UPDATE so concurrent audit creation (`FOR SHARE`) and auditee
+        // reassignment serialize cleanly without racing.
+        const lockedTargets = await tx.$queryRaw<Array<{ id: string }>>`
+          SELECT "id"
+          FROM "Target"
+          WHERE "id" = ${cleanTargetId}
+            AND "orgId" = ${cleanOrgId}
+          FOR UPDATE
+        `;
+        if (lockedTargets.length === 0) {
+          throw new NotFoundError('Target not found');
+        }
+
+        const existing = await requireTargetInOrg(tx, cleanOrgId, cleanTargetId);
 
         let nextAuditeeId = existing.auditeeId;
         if (input.auditeeId !== undefined && input.auditeeId !== existing.auditeeId) {
           const auditee = await requireAuditeeInOrg(tx, cleanOrgId, input.auditeeId);
+          const referencingAuditCount = await tx.auditTarget.count({
+            where: { targetId: existing.id },
+          });
+          if (referencingAuditCount > 0) {
+            throw new ConflictError(
+              'Cannot move target to a different auditee while referenced by an audit',
+            );
+          }
           nextAuditeeId = auditee.id;
         }
 
