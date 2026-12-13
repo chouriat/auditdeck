@@ -558,9 +558,33 @@ export function describeAuditActivityEntry(entry: AuditActivityDescriptorInput):
 
     case ActivityAction.EVIDENCE_UPLOADED: {
       const fileName = readMetaString(meta, 'fileName');
+      if (fileName && itemKey) {
+        return `${actorLabel} uploaded evidence ${fileName} on item ${itemKey}`;
+      }
       return fileName
         ? `${actorLabel} uploaded evidence ${fileName}`
         : `${actorLabel} uploaded evidence`;
+    }
+
+    case ActivityAction.EVIDENCE_UPDATED: {
+      const fileName = readMetaString(meta, 'fileName');
+      if (meta !== null && Object.hasOwn(meta, 'internalOnly')) {
+        const visibilityLabel =
+          meta.internalOnly === true ? 'internal-only' : 'shared with external viewers';
+        return fileName
+          ? `${actorLabel} marked evidence ${fileName} as ${visibilityLabel}`
+          : `${actorLabel} marked evidence as ${visibilityLabel}`;
+      }
+      return fileName
+        ? `${actorLabel} updated evidence ${fileName}`
+        : `${actorLabel} updated evidence`;
+    }
+
+    case ActivityAction.EVIDENCE_DOWNLOADED: {
+      const fileName = readMetaString(meta, 'fileName');
+      return fileName
+        ? `${actorLabel} downloaded evidence ${fileName}`
+        : `${actorLabel} downloaded evidence`;
     }
 
     case ActivityAction.REPORT_PUBLISHED:

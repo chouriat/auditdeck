@@ -1,5 +1,11 @@
-import { NotFoundError, RepositoryValidationError } from '../errors.js';
-import { type PrismaClient } from '../generated/prisma/client.js';
+import {
+  isAuditChecklistEditable,
+  MAX_EVIDENCE_SIZE_BYTES,
+  type AuditStatus,
+} from '@auditdeck/core';
+
+import { ConflictError, NotFoundError, RepositoryValidationError } from '../errors.js';
+import { Prisma, type PrismaClient } from '../generated/prisma/client.js';
 import {
   requireAuditInOrg,
   requireFindingsInAudit,
@@ -27,7 +33,12 @@ export interface UpdateEvidenceRepoInput {
   readonly findingId?: string | null;
 }
 
-const MAX_EVIDENCE_SIZE_BYTES = 25 * 1024 * 1024; // 25 MB (SPEC FR-33)
+export interface ListAuditEvidenceOptions {
+  readonly includeInternal?: boolean;
+  readonly auditItemId?: string;
+  readonly findingId?: string;
+}
+
 const SHA256_HEX_REGEX = /^[0-9a-f]{64}$/i;
 
 const EVIDENCE_INCLUDE = {
@@ -37,24 +48,53 @@ const EVIDENCE_INCLUDE = {
       name: true,
     },
   },
+  auditItem: {
+    select: {
+      id: true,
+      itemKey: true,
+      areaKey: true,
+    },
+  },
+  finding: {
+    select: {
+      id: true,
+      code: true,
+      sharedWithAuditee: true,
+      internalOnly: true,
+    },
+  },
+  evidenceRequestEvidence: {
+    select: {
+      evidenceRequest: {
+        select: {
+          id: true,
+          requestedFromUserId: true,
+        },
+      },
+    },
+  },
 } as const;
 
 export function createEvidenceRepository(db: PrismaClient) {
   return {
-    async listByAudit(
-      orgId: string,
-      auditId: string,
-      options?: { readonly includeInternal?: boolean },
-    ) {
+    async listByAudit(orgId: string, auditId: string, options?: ListAuditEvidenceOptions) {
       const cleanOrgId = requireOrgId(orgId);
       const audit = await requireAuditInOrg(db, cleanOrgId, auditId);
       const includeInternal = options?.includeInternal !== false;
+      const cleanItemId =
+        options?.auditItemId !== undefined
+          ? requireId(options.auditItemId, 'auditItemId')
+          : undefined;
+      const cleanFindingId =
+        options?.findingId !== undefined ? requireId(options.findingId, 'findingId') : undefined;
 
       return db.evidence.findMany({
         where: {
           orgId: cleanOrgId,
           auditId: audit.id,
           ...(includeInternal ? {} : { internalOnly: false }),
+          ...(cleanItemId !== undefined ? { auditItemId: cleanItemId } : {}),
+          ...(cleanFindingId !== undefined ? { findingId: cleanFindingId } : {}),
         },
         include: EVIDENCE_INCLUDE,
         orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
@@ -88,8 +128,14 @@ export function createEvidenceRepository(db: PrismaClient) {
       return evidence;
     },
 
-    async create(orgId: string, auditId: string, input: CreateEvidenceRepoInput) {
+    async create(
+      orgId: string,
+      auditId: string,
+      input: CreateEvidenceRepoInput,
+      options?: { readonly requireEditableAudit?: boolean },
+    ) {
       const cleanOrgId = requireOrgId(orgId);
+      const cleanAuditId = requireId(auditId, 'auditId');
       const storageKey = input.storageKey.trim();
       const fileName = input.fileName.trim();
       const contentType = input.contentType.trim();
@@ -114,10 +160,39 @@ export function createEvidenceRepository(db: PrismaClient) {
       }
 
       return db.$transaction(async (tx) => {
-        // 1. Cross-tenant guard: auditId MUST belong to cleanOrgId
-        const audit = await requireAuditInOrg(tx, cleanOrgId, auditId);
+        // 1. Cross-tenant guard + row lock on parent Audit to serialize concurrent upload confirms
+        // and verify editable status atomically inside the transaction.
+        const lockedAudits = await tx.$queryRaw<
+          Array<{
+            id: string;
+            status: AuditStatus;
+          }>
+        >(Prisma.sql`
+          SELECT "id", "status"
+          FROM "Audit"
+          WHERE "id" = ${cleanAuditId}
+            AND "orgId" = ${cleanOrgId}
+            AND "deletedAt" IS NULL
+          FOR UPDATE
+        `);
+        const lockedAudit = lockedAudits[0];
+        if (!lockedAudit) {
+          throw new NotFoundError('Audit not found');
+        }
+        if (options?.requireEditableAudit && !isAuditChecklistEditable(lockedAudit.status)) {
+          throw new ConflictError(`Cannot upload evidence while audit is ${lockedAudit.status}`);
+        }
 
-        // 2. Cross-tenant guard: uploadedById MUST be a member of cleanOrgId
+        // 2. Replay guard: reject duplicate confirmation of the same storageKey
+        const existingStorageKey = await tx.evidence.findFirst({
+          where: { storageKey },
+          select: { id: true },
+        });
+        if (existingStorageKey) {
+          throw new ConflictError('Evidence upload has already been confirmed');
+        }
+
+        // 3. Cross-tenant guard: uploadedById MUST be a member of cleanOrgId
         const uploader = await requireMemberUserInOrg(
           tx,
           cleanOrgId,
@@ -125,19 +200,19 @@ export function createEvidenceRepository(db: PrismaClient) {
           'uploadedById',
         );
 
-        // 3. Cross-audit/cross-tenant guard: auditItemId (if set) MUST belong to this audit
+        // 4. Cross-audit/cross-tenant guard: auditItemId (if set) MUST belong to this audit
         let auditItemId: string | null = null;
         if (input.auditItemId !== undefined && input.auditItemId !== null) {
-          const [validItemId] = await requireItemsInAudit(tx, cleanOrgId, audit.id, [
+          const [validItemId] = await requireItemsInAudit(tx, cleanOrgId, lockedAudit.id, [
             input.auditItemId,
           ]);
           auditItemId = validItemId!;
         }
 
-        // 4. Cross-audit/cross-tenant guard: findingId (if set) MUST belong to (cleanOrgId, audit.id)
+        // 5. Cross-audit/cross-tenant guard: findingId (if set) MUST belong to (cleanOrgId, audit.id)
         let findingId: string | null = null;
         if (input.findingId !== undefined && input.findingId !== null) {
-          const [validFindingId] = await requireFindingsInAudit(tx, cleanOrgId, audit.id, [
+          const [validFindingId] = await requireFindingsInAudit(tx, cleanOrgId, lockedAudit.id, [
             input.findingId,
           ]);
           findingId = validFindingId!;
@@ -146,7 +221,7 @@ export function createEvidenceRepository(db: PrismaClient) {
         return tx.evidence.create({
           data: {
             orgId: cleanOrgId,
-            auditId: audit.id,
+            auditId: lockedAudit.id,
             auditItemId,
             findingId,
             storageKey,
@@ -162,7 +237,12 @@ export function createEvidenceRepository(db: PrismaClient) {
       });
     },
 
-    async update(orgId: string, evidenceId: string, input: UpdateEvidenceRepoInput) {
+    async update(
+      orgId: string,
+      evidenceId: string,
+      input: UpdateEvidenceRepoInput,
+      options?: { readonly requireEditableAudit?: boolean },
+    ) {
       const cleanOrgId = requireOrgId(orgId);
       const cleanEvidenceId = requireId(evidenceId, 'evidenceId');
 
@@ -179,6 +259,29 @@ export function createEvidenceRepository(db: PrismaClient) {
         });
         if (!existing) {
           throw new NotFoundError('Evidence not found');
+        }
+
+        if (options?.requireEditableAudit) {
+          const lockedAudits = await tx.$queryRaw<
+            Array<{
+              id: string;
+              status: AuditStatus;
+            }>
+          >(Prisma.sql`
+            SELECT "id", "status"
+            FROM "Audit"
+            WHERE "id" = ${existing.auditId}
+              AND "orgId" = ${cleanOrgId}
+              AND "deletedAt" IS NULL
+            FOR UPDATE
+          `);
+          const lockedAudit = lockedAudits[0];
+          if (!lockedAudit) {
+            throw new NotFoundError('Evidence not found');
+          }
+          if (!isAuditChecklistEditable(lockedAudit.status)) {
+            throw new ConflictError(`Cannot update evidence while audit is ${lockedAudit.status}`);
+          }
         }
 
         let nextItemId = existing.auditItemId;

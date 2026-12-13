@@ -60,6 +60,7 @@ export const ActivityAction = Object.freeze({
   SHARE_LINK_CREATED: 'share_link.created',
   SHARE_LINK_REVOKED: 'share_link.revoked',
   EVIDENCE_UPLOADED: 'evidence.uploaded',
+  EVIDENCE_UPDATED: 'evidence.updated',
   EVIDENCE_DOWNLOADED: 'evidence.downloaded',
 } as const);
 
@@ -90,3 +91,35 @@ export const ActivityEntityType = Object.freeze({
 } as const);
 
 export type ActivityEntityTypeName = (typeof ActivityEntityType)[keyof typeof ActivityEntityType];
+
+const FORENSIC_IP_DIGEST_KEYS: ReadonlySet<string> = new Set(['iphash', 'clientiphash']);
+
+/**
+ * Strips security-forensics IP digests (`ipHash`) from `ActivityLog.meta` before returning
+ * audit activity feed DTOs to auditors, while keeping `ActivityLog` DB rows intact for
+ * incident triage (FR-36, NFR-1).
+ */
+export function stripActivityMetaForensicDigests(
+  rawMeta: unknown,
+): Readonly<Record<string, unknown>> {
+  if (typeof rawMeta !== 'object' || rawMeta === null || Array.isArray(rawMeta)) {
+    return Object.freeze({});
+  }
+
+  const cleaned: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(rawMeta as Record<string, unknown>)) {
+    if (FORENSIC_IP_DIGEST_KEYS.has(key.toLowerCase()) || value === undefined) {
+      continue;
+    }
+    if (typeof value === 'object' && value !== null && !Array.isArray(value)) {
+      const nested = stripActivityMetaForensicDigests(value);
+      if (Object.keys(nested).length > 0) {
+        cleaned[key] = nested;
+      }
+    } else {
+      cleaned[key] = value;
+    }
+  }
+
+  return Object.freeze(cleaned);
+}

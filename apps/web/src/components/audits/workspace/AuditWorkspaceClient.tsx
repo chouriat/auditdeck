@@ -9,6 +9,7 @@ import {
   type AuditActivityEntryResponse,
   type AuditCommentResponse,
   type AuditDetailResponse,
+  type AuditEvidenceResponse,
   type AuditItemResponse,
 } from '@auditdeck/api-client';
 import {
@@ -16,9 +17,12 @@ import {
   countWorkspaceFilterMatches,
   describeAuditActivityEntry,
   enqueueItemPatch,
+  EVIDENCE_FILE_INPUT_ACCEPT,
   extractProfileDeadlineInfo,
   filterWorkspaceItems,
+  formatEvidenceByteSize,
   isAuditChecklistEditable,
+  MAX_EVIDENCE_SIZE_BYTES,
   progress,
   publishBlockers,
   removeDeliveredItemPatch,
@@ -55,6 +59,7 @@ export interface AuditWorkspaceClientProps {
   readonly profile: ResolvedProfile;
   readonly initialItems: readonly AuditItemResponse[];
   readonly initialComments: readonly AuditCommentResponse[];
+  readonly initialEvidence: readonly AuditEvidenceResponse[];
   readonly initialActivity: readonly AuditActivityEntryResponse[];
   readonly currentUser: {
     readonly id: string;
@@ -64,6 +69,7 @@ export interface AuditWorkspaceClientProps {
   readonly canUpdateItems: boolean;
   readonly canCreateCustomItems: boolean;
   readonly canCreateComments: boolean;
+  readonly canUploadEvidence: boolean;
 }
 
 type WorkspaceTopView =
@@ -72,6 +78,16 @@ type MobilePaneKey = 'areas' | 'items' | 'detail';
 
 const NOTES_AUTOSAVE_DEBOUNCE_MS = 500;
 const OFFLINE_AUTO_RETRY_MS = 2_500;
+
+async function computeBrowserSha256Hex(buffer: ArrayBuffer): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', buffer);
+  const bytes = new Uint8Array(digest);
+  let hex = '';
+  for (const byte of bytes) {
+    hex += byte.toString(16).padStart(2, '0');
+  }
+  return hex;
+}
 
 function AreaProgressRing({ percent }: { readonly percent: number }) {
   const radius = 11;
@@ -123,15 +139,19 @@ export function AuditWorkspaceClient({
   profile,
   initialItems,
   initialComments,
+  initialEvidence,
   initialActivity,
   currentUser,
   isAssignedToAudit,
   canUpdateItems,
   canCreateCustomItems,
   canCreateComments,
+  canUploadEvidence,
 }: AuditWorkspaceClientProps) {
   const [items, setItems] = useState<readonly AuditItemResponse[]>(initialItems);
   const [comments, setComments] = useState<readonly AuditCommentResponse[]>(initialComments);
+  const [evidenceList, setEvidenceList] =
+    useState<readonly AuditEvidenceResponse[]>(initialEvidence);
   const [activityEntries, setActivityEntries] =
     useState<readonly AuditActivityEntryResponse[]>(initialActivity);
   const [refreshingActivity, setRefreshingActivity] = useState(false);
@@ -159,9 +179,18 @@ export function AuditWorkspaceClient({
   const [postingComment, setPostingComment] = useState(false);
   const [commentError, setCommentError] = useState<string | null>(null);
 
+  // Item evidence upload, visibility toggle & download state (FR-33 / PLAN 4.4)
+  const [uploadInternalOnly, setUploadInternalOnly] = useState(false);
+  const [uploadingEvidence, setUploadingEvidence] = useState(false);
+  const [evidenceError, setEvidenceError] = useState<string | null>(null);
+  const [togglingEvidenceId, setTogglingEvidenceId] = useState<string | null>(null);
+  const [downloadingEvidenceId, setDownloadingEvidenceId] = useState<string | null>(null);
+  const evidenceFileInputRef = useRef<HTMLInputElement | null>(null);
+
   const canEditChecklist = canUpdateItems && isAuditChecklistEditable(audit.status);
   const canAddCustomItems = canCreateCustomItems && isAuditChecklistEditable(audit.status);
   const canPostComments = canCreateComments && audit.status !== 'ARCHIVED';
+  const canManageEvidence = canUploadEvidence && isAuditChecklistEditable(audit.status);
 
   const sections = useMemo(
     () =>
@@ -519,6 +548,7 @@ export function AuditWorkspaceClient({
         flushDebouncedNotesForItem(selectedItemId);
       }
       setCommentError(null);
+      setEvidenceError(null);
       setExplicitSelectedItemId(itemId);
       setMobilePane('detail');
     },
@@ -615,6 +645,127 @@ export function AuditWorkspaceClient({
       selectedItem ? comments.filter((comment) => comment.auditItemId === selectedItem.id) : [],
     [comments, selectedItem],
   );
+
+  const selectedItemEvidence = useMemo(
+    () =>
+      selectedItem ? evidenceList.filter((entry) => entry.auditItemId === selectedItem.id) : [],
+    [evidenceList, selectedItem],
+  );
+
+  async function handleEvidenceFileChange(event: React.ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    if (!file || !canManageEvidence || !selectedItem) {
+      return;
+    }
+
+    const targetItemId = selectedItem.id;
+    setEvidenceError(null);
+
+    if (file.size === 0) {
+      setEvidenceError('Evidence file must not be empty.');
+      event.target.value = '';
+      return;
+    }
+    if (file.size > MAX_EVIDENCE_SIZE_BYTES) {
+      setEvidenceError('Evidence file exceeds maximum size of 25 MB.');
+      event.target.value = '';
+      return;
+    }
+
+    setUploadingEvidence(true);
+    try {
+      const arrayBuffer = await file.arrayBuffer();
+      const sha256 = await computeBrowserSha256Hex(arrayBuffer);
+
+      const presigned = await apiClient.evidence.presign({
+        auditId: audit.id,
+        auditItemId: targetItemId,
+        fileName: file.name,
+        ...(file.type.trim().length > 0 ? { contentType: file.type.trim() } : {}),
+        size: file.size,
+        sha256,
+        internalOnly: uploadInternalOnly,
+      });
+
+      const putResponse = await fetch(presigned.uploadUrl, {
+        method: presigned.uploadMethod,
+        headers: presigned.uploadHeaders,
+        body: arrayBuffer,
+      });
+      if (!putResponse.ok) {
+        throw new Error(`Direct upload to object storage failed (status ${putResponse.status}).`);
+      }
+
+      const { evidence: confirmed } = await apiClient.evidence.confirm({
+        uploadToken: presigned.uploadToken,
+        internalOnly: uploadInternalOnly,
+      });
+
+      setEvidenceList((prev) => [...prev, confirmed]);
+      setItems((prev) =>
+        prev.map((item) =>
+          item.id === targetItemId ? { ...item, evidenceCount: item.evidenceCount + 1 } : item,
+        ),
+      );
+      void refreshActivityFeed();
+    } catch (err) {
+      setEvidenceError(
+        err instanceof ApiClientError
+          ? err.message
+          : err instanceof Error
+            ? err.message
+            : 'Unable to upload evidence right now.',
+      );
+    } finally {
+      setUploadingEvidence(false);
+      if (evidenceFileInputRef.current) {
+        evidenceFileInputRef.current.value = '';
+      }
+    }
+  }
+
+  async function handleToggleEvidenceInternalOnly(entry: AuditEvidenceResponse) {
+    if (!canManageEvidence) {
+      return;
+    }
+    setEvidenceError(null);
+    setTogglingEvidenceId(entry.id);
+    try {
+      const { evidence: updated } = await apiClient.evidence.update(entry.id, {
+        internalOnly: !entry.internalOnly,
+      });
+      setEvidenceList((prev) => prev.map((ev) => (ev.id === updated.id ? updated : ev)));
+      void refreshActivityFeed();
+    } catch (err) {
+      setEvidenceError(
+        err instanceof ApiClientError ? err.message : 'Unable to update evidence visibility.',
+      );
+    } finally {
+      setTogglingEvidenceId(null);
+    }
+  }
+
+  async function handleDownloadEvidence(entry: AuditEvidenceResponse) {
+    setEvidenceError(null);
+    setDownloadingEvidenceId(entry.id);
+    try {
+      const { downloadUrl, fileName } = await apiClient.evidence.getDownloadUrl(entry.id);
+      const anchor = document.createElement('a');
+      anchor.href = downloadUrl;
+      anchor.download = fileName;
+      anchor.rel = 'noopener noreferrer';
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      void refreshActivityFeed();
+    } catch (err) {
+      setEvidenceError(
+        err instanceof ApiClientError ? err.message : 'Unable to download evidence right now.',
+      );
+    } finally {
+      setDownloadingEvidenceId(null);
+    }
+  }
 
   // Keyboard shortcuts: P pass, F fail, R partial, N n/a, J/K next/prev item (PLAN 4.2)
   useEffect(() => {
@@ -1817,15 +1968,139 @@ export function AuditWorkspaceClient({
                     ) : null}
                   </div>
 
-                  {/* Evidence & Comments summary regions (SPEC §9.5) */}
+                  {/* Evidence & Comments summary regions (SPEC §9.5, FR-33, PLAN 4.4) */}
                   <div className="space-y-3 border-t border-slate-200 pt-4 text-xs">
-                    <div className="rounded-lg border border-dashed border-slate-300 bg-slate-50 p-3 text-slate-700">
-                      <h3 className="font-semibold text-slate-900">
-                        Evidence ({selectedItem.evidenceCount})
-                      </h3>
-                      <p className="mt-0.5">
-                        Attach screenshots, PDFs, HAR captures, or logs (up to 25 MB each).
-                      </p>
+                    <div
+                      data-testid="item-evidence-panel"
+                      className="space-y-3 rounded-lg border border-slate-200 bg-slate-50 p-3.5 text-slate-800"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <h3 className="font-semibold text-slate-900">
+                          Evidence ({selectedItemEvidence.length})
+                        </h3>
+                        <span className="text-slate-700">
+                          PNG, JPEG, WebP, PDF, TXT, JSON, HAR · max 25 MB
+                        </span>
+                      </div>
+
+                      {evidenceError ? (
+                        <p
+                          role="alert"
+                          data-testid="item-evidence-error"
+                          className="rounded border border-rose-300 bg-rose-50 px-2.5 py-1.5 text-xs font-medium text-rose-950"
+                        >
+                          {evidenceError}
+                        </p>
+                      ) : null}
+
+                      {selectedItemEvidence.length === 0 ? (
+                        <p className="text-slate-700">No evidence attached to this item yet.</p>
+                      ) : (
+                        <ul data-testid="item-evidence-list" className="space-y-2">
+                          {selectedItemEvidence.map((ev) => {
+                            const isToggling = togglingEvidenceId === ev.id;
+                            const isDownloading = downloadingEvidenceId === ev.id;
+                            return (
+                              <li
+                                key={ev.id}
+                                data-testid={`item-evidence-row-${ev.id}`}
+                                className="space-y-2 rounded-lg border border-slate-200 bg-white p-2.5"
+                              >
+                                <div className="flex flex-wrap items-start justify-between gap-2">
+                                  <div className="min-w-0 flex-1">
+                                    <p className="truncate font-semibold text-slate-900">
+                                      {ev.fileName}
+                                    </p>
+                                    <p className="mt-0.5 text-slate-700">
+                                      {formatEvidenceByteSize(ev.size)} · {ev.contentType} · by{' '}
+                                      {ev.uploadedBy.name}
+                                    </p>
+                                  </div>
+                                  <span
+                                    data-testid={`evidence-visibility-badge-${ev.id}`}
+                                    className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-semibold ${
+                                      ev.internalOnly
+                                        ? 'border-amber-300 bg-amber-50 text-amber-950'
+                                        : 'border-emerald-300 bg-emerald-50 text-emerald-950'
+                                    }`}
+                                  >
+                                    <span aria-hidden="true">{ev.internalOnly ? '🔒' : '🌐'}</span>
+                                    <span>
+                                      {ev.internalOnly ? 'Internal only' : 'External-safe'}
+                                    </span>
+                                  </span>
+                                </div>
+
+                                <div className="flex flex-wrap items-center justify-end gap-2 border-t border-slate-100 pt-2">
+                                  {canManageEvidence ? (
+                                    <button
+                                      type="button"
+                                      disabled={isToggling}
+                                      aria-pressed={ev.internalOnly}
+                                      data-testid={`evidence-toggle-internal-${ev.id}`}
+                                      onClick={() => void handleToggleEvidenceInternalOnly(ev)}
+                                      className="rounded-lg border border-slate-300 bg-slate-50 px-2.5 py-1 text-xs font-semibold text-slate-800 hover:bg-slate-100 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+                                    >
+                                      {isToggling
+                                        ? 'Updating…'
+                                        : ev.internalOnly
+                                          ? 'Allow external view'
+                                          : 'Mark internal only'}
+                                    </button>
+                                  ) : null}
+
+                                  <button
+                                    type="button"
+                                    disabled={isDownloading}
+                                    aria-label={`Download evidence ${ev.fileName}`}
+                                    data-testid={`evidence-download-btn-${ev.id}`}
+                                    onClick={() => void handleDownloadEvidence(ev)}
+                                    className="rounded-lg bg-slate-900 px-2.5 py-1 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+                                  >
+                                    {isDownloading ? 'Preparing…' : '↓ Download'}
+                                  </button>
+                                </div>
+                              </li>
+                            );
+                          })}
+                        </ul>
+                      )}
+
+                      {canManageEvidence ? (
+                        <div className="space-y-2 border-t border-slate-200 pt-2.5">
+                          <label className="flex cursor-pointer items-center gap-2 text-xs font-medium text-slate-800">
+                            <input
+                              type="checkbox"
+                              checked={uploadInternalOnly}
+                              disabled={uploadingEvidence}
+                              data-testid="evidence-upload-internal-checkbox"
+                              onChange={(event) => setUploadInternalOnly(event.target.checked)}
+                            />
+                            <span>Internal only (hide from external viewers &amp; responders)</span>
+                          </label>
+
+                          <div>
+                            <label
+                              htmlFor="workspace-item-evidence-file"
+                              className="block text-xs font-semibold text-slate-800"
+                            >
+                              {uploadingEvidence
+                                ? 'Uploading & verifying magic bytes…'
+                                : `Attach evidence file on ${selectedItem.itemKey}`}
+                            </label>
+                            <input
+                              ref={evidenceFileInputRef}
+                              id="workspace-item-evidence-file"
+                              type="file"
+                              accept={EVIDENCE_FILE_INPUT_ACCEPT}
+                              disabled={uploadingEvidence}
+                              data-testid="workspace-item-evidence-file"
+                              onChange={(event) => void handleEvidenceFileChange(event)}
+                              className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900 file:mr-2.5 file:rounded-md file:border-0 file:bg-slate-900 file:px-2.5 file:py-1 file:text-xs file:font-semibold file:text-white hover:file:bg-slate-800 disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+                            />
+                          </div>
+                        </div>
+                      ) : null}
                     </div>
 
                     <div className="space-y-3 rounded-lg border border-slate-200 bg-slate-50 p-3.5 text-slate-800">

@@ -7,6 +7,7 @@ import {
   CSP_NONCE_HEADER,
   evaluateCookieCsrf,
   generateCspNonce,
+  resolveS3ConnectSrcOrigins,
 } from './server/security-headers';
 
 export function proxy(request: NextRequest): NextResponse {
@@ -14,6 +15,11 @@ export function proxy(request: NextRequest): NextResponse {
   const csp = buildContentSecurityPolicy({
     nonce,
     nodeEnv: env.NODE_ENV,
+    connectSrcOrigins: resolveS3ConnectSrcOrigins({
+      s3Endpoint: env.S3_ENDPOINT,
+      s3Bucket: env.S3_BUCKET,
+      s3ForcePathStyle: env.S3_FORCE_PATH_STYLE,
+    }),
   });
 
   const pathname = request.nextUrl.pathname;

@@ -22,6 +22,7 @@ import {
   HSTS_HEADER_VALUE,
   PERMISSIONS_POLICY_VALUE,
   REFERRER_POLICY_VALUE,
+  resolveS3ConnectSrcOrigins,
   shouldSendHsts,
 } from '../src/server/security-headers';
 
@@ -69,6 +70,28 @@ describe('Security headers & CSP nonce builder (NFR-1 / PLAN 2.4)', () => {
 
     const devCsp = buildContentSecurityPolicy({ nonce: nonceA, nodeEnv: 'development' });
     expect(devCsp).toContain(`script-src 'self' 'nonce-${nonceA}' 'strict-dynamic' 'unsafe-eval'`);
+
+    expect(
+      resolveS3ConnectSrcOrigins({
+        s3Endpoint: 'http://127.0.0.1:9000',
+        s3Bucket: 'evidence',
+        s3ForcePathStyle: true,
+      }),
+    ).toEqual(['http://127.0.0.1:9000']);
+    expect(
+      resolveS3ConnectSrcOrigins({
+        s3Endpoint: 'https://s3.eu-west-1.amazonaws.com',
+        s3Bucket: 'evidence',
+        s3ForcePathStyle: false,
+      }),
+    ).toEqual(['https://evidence.s3.eu-west-1.amazonaws.com']);
+
+    const s3Csp = buildContentSecurityPolicy({
+      nonce: nonceA,
+      nodeEnv: 'production',
+      connectSrcOrigins: ['https://evidence.s3.eu-west-1.amazonaws.com'],
+    });
+    expect(s3Csp).toContain("connect-src 'self' https://evidence.s3.eu-west-1.amazonaws.com");
   });
 
   it('decides HSTS strictly from NODE_ENV=production and https:// APP_URL without preload, omitting X-XSS-Protection', () => {
