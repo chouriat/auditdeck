@@ -34,6 +34,7 @@ import {
   createPresignedPutObjectUrl,
   deleteStoredObjectBestEffort,
   getStoredObjectBounded,
+  putStoredObject,
 } from '../storage/s3';
 
 const UPLOAD_TOKEN_TTL_MS = 10 * 60 * 1_000; // 10 minutes
@@ -408,9 +409,14 @@ export async function presignEvidenceUploadForOrg(options: {
   }
 
   const objectId = randomUUID();
-  const storageKey = `orgs/${options.orgId}/audits/${auditRow.id}/evidence/${objectId}/${declared.storageSafeFileName}`;
+  const stagingKey = buildEvidenceUploadStagingKey({
+    orgId: options.orgId,
+    auditId: auditRow.id,
+    objectId,
+    storageSafeFileName: declared.storageSafeFileName,
+  });
   const presigned = createPresignedPutObjectUrl({
-    storageKey,
+    storageKey: stagingKey,
     contentType: declared.canonicalContentType,
     expiresInSeconds: EVIDENCE_UPLOAD_URL_TTL_SECONDS,
   });
@@ -421,7 +427,7 @@ export async function presignEvidenceUploadForOrg(options: {
     auditId: auditRow.id,
     auditItemId: resolvedItemId,
     findingId: resolvedFindingId,
-    storageKey,
+    storageKey: stagingKey,
     fileName: declared.sanitizedFileName,
     canonicalContentType: declared.canonicalContentType,
     size: options.input.size,
@@ -441,6 +447,51 @@ export async function presignEvidenceUploadForOrg(options: {
   };
 }
 
+export function buildEvidenceUploadStagingKey(options: {
+  readonly orgId: string;
+  readonly auditId: string;
+  readonly objectId: string;
+  readonly storageSafeFileName: string;
+}): string {
+  return `uploads/orgs/${options.orgId}/audits/${options.auditId}/${options.objectId}/${options.storageSafeFileName}`;
+}
+
+/**
+ * Deterministically maps an upload token's `uploads/orgs/{orgId}/audits/{auditId}/{uuid}/{safeName}`
+ * staging key to the immutable final evidence key `orgs/{orgId}/audits/{auditId}/evidence/{uuid}/{safeName}`
+ * so the client's 300-second presigned `PUT` URL can never overwrite confirmed evidence.
+ */
+export function deriveFinalEvidenceStorageKey(options: {
+  readonly orgId: string;
+  readonly auditId: string;
+  readonly stagingKey: string;
+}): string {
+  const expectedPrefix = `uploads/orgs/${options.orgId}/audits/${options.auditId}/`;
+  if (!options.stagingKey.startsWith(expectedPrefix)) {
+    throw new ApiError({
+      code: 'VALIDATION_ERROR',
+      status: 422,
+      message: 'Invalid evidence upload staging key',
+      fields: { uploadToken: 'Invalid evidence upload staging key' },
+    });
+  }
+
+  const suffix = options.stagingKey.slice(expectedPrefix.length);
+  const slashIdx = suffix.indexOf('/');
+  if (slashIdx <= 0 || slashIdx === suffix.length - 1 || suffix.indexOf('/', slashIdx + 1) !== -1) {
+    throw new ApiError({
+      code: 'VALIDATION_ERROR',
+      status: 422,
+      message: 'Invalid evidence upload staging key',
+      fields: { uploadToken: 'Invalid evidence upload staging key' },
+    });
+  }
+
+  const objectId = suffix.slice(0, slashIdx);
+  const safeFileName = suffix.slice(slashIdx + 1);
+  return `orgs/${options.orgId}/audits/${options.auditId}/evidence/${objectId}/${safeFileName}`;
+}
+
 export async function confirmEvidenceUploadForOrg(options: {
   readonly orgId: string;
   readonly actorRole: Role;
@@ -456,6 +507,12 @@ export async function confirmEvidenceUploadForOrg(options: {
     throw new ForbiddenError('Cannot confirm an evidence upload initiated by another user');
   }
 
+  const stagingKey = token.storageKey;
+  const finalStorageKey = deriveFinalEvidenceStorageKey({
+    orgId: token.orgId,
+    auditId: token.auditId,
+    stagingKey,
+  });
   const effectiveInternalOnly = options.input.internalOnly ?? token.internalOnly;
 
   const auditRow = await authorizeAuditEvidenceUpload({
@@ -466,8 +523,18 @@ export async function confirmEvidenceUploadForOrg(options: {
     internalOnly: effectiveInternalOnly,
   });
 
-  // Read bounded bytes from private S3/MinIO bucket and verify existence, size, SHA-256, and magic bytes
-  const stored = await getStoredObjectBounded(token.storageKey, MAX_EVIDENCE_SIZE_BYTES);
+  const repos = getRepositories();
+  if (await repos.evidence.hasStorageKey(options.orgId, finalStorageKey)) {
+    await deleteStoredObjectBestEffort(stagingKey);
+    throw new ApiError({
+      code: 'CONFLICT',
+      status: 409,
+      message: 'Evidence upload has already been confirmed',
+    });
+  }
+
+  // Read bounded bytes from the private staging key and verify existence, size, SHA-256, and magic bytes
+  const stored = await getStoredObjectBounded(stagingKey, MAX_EVIDENCE_SIZE_BYTES);
   if (stored.status === 'not_found') {
     throw new ApiError({
       code: 'VALIDATION_ERROR',
@@ -480,7 +547,7 @@ export async function confirmEvidenceUploadForOrg(options: {
   }
 
   if (stored.status === 'too_large') {
-    await deleteStoredObjectBestEffort(token.storageKey);
+    await deleteStoredObjectBestEffort(stagingKey);
     const msg = `Uploaded evidence exceeds maximum allowed size of ${MAX_EVIDENCE_SIZE_BYTES} bytes (25 MB)`;
     throw new ApiError({
       code: 'VALIDATION_ERROR',
@@ -491,7 +558,7 @@ export async function confirmEvidenceUploadForOrg(options: {
   }
 
   if (stored.bytes.byteLength !== token.size) {
-    await deleteStoredObjectBestEffort(token.storageKey);
+    await deleteStoredObjectBestEffort(stagingKey);
     const msg = `Uploaded evidence size (${stored.bytes.byteLength} bytes) does not match declared size (${token.size} bytes)`;
     throw new ApiError({
       code: 'VALIDATION_ERROR',
@@ -503,7 +570,7 @@ export async function confirmEvidenceUploadForOrg(options: {
 
   const actualSha256 = createHash('sha256').update(stored.bytes).digest('hex');
   if (actualSha256 !== token.sha256.toLowerCase()) {
-    await deleteStoredObjectBestEffort(token.storageKey);
+    await deleteStoredObjectBestEffort(stagingKey);
     const msg = 'Uploaded evidence SHA-256 digest does not match declared sha256';
     throw new ApiError({
       code: 'VALIDATION_ERROR',
@@ -519,7 +586,7 @@ export async function confirmEvidenceUploadForOrg(options: {
     declaredContentType: token.canonicalContentType,
   });
   if (!contentVerification.ok) {
-    await deleteStoredObjectBestEffort(token.storageKey);
+    await deleteStoredObjectBestEffort(stagingKey);
     throw new ApiError({
       code: 'VALIDATION_ERROR',
       status: 422,
@@ -530,22 +597,54 @@ export async function confirmEvidenceUploadForOrg(options: {
     });
   }
 
-  const created = await getRepositories().evidence.create(
-    options.orgId,
-    auditRow.id,
-    {
-      auditItemId: token.auditItemId,
-      findingId: token.findingId,
-      storageKey: token.storageKey,
-      fileName: contentVerification.sanitizedFileName,
-      contentType: contentVerification.canonicalContentType,
-      size: contentVerification.size,
-      sha256: actualSha256,
-      internalOnly: effectiveInternalOnly,
-      uploadedById: options.actorUserId,
-    },
-    { requireEditableAudit: true },
-  );
+  // Promote verified bytes in memory to the immutable final key using real payload SHA-256 + `If-None-Match: *`
+  const putFinal = await putStoredObject({
+    storageKey: finalStorageKey,
+    bytes: stored.bytes,
+    contentType: contentVerification.canonicalContentType,
+    sha256Hex: actualSha256,
+    ifNoneMatchStar: true,
+  });
+  if (putFinal.status === 'already_exists') {
+    await deleteStoredObjectBestEffort(stagingKey);
+    throw new ApiError({
+      code: 'CONFLICT',
+      status: 409,
+      message: 'Evidence upload has already been confirmed',
+    });
+  }
+
+  let created;
+  try {
+    created = await repos.evidence.create(
+      options.orgId,
+      auditRow.id,
+      {
+        auditItemId: token.auditItemId,
+        findingId: token.findingId,
+        storageKey: finalStorageKey,
+        fileName: contentVerification.sanitizedFileName,
+        contentType: contentVerification.canonicalContentType,
+        size: contentVerification.size,
+        sha256: actualSha256,
+        internalOnly: effectiveInternalOnly,
+        uploadedById: options.actorUserId,
+      },
+      { requireEditableAudit: true },
+    );
+  } catch (err) {
+    await deleteStoredObjectBestEffort(stagingKey);
+    const ownedByExistingRow = await repos.evidence
+      .hasStorageKey(options.orgId, finalStorageKey)
+      .catch(() => true);
+    if (!ownedByExistingRow) {
+      await deleteStoredObjectBestEffort(finalStorageKey);
+    }
+    throw err;
+  }
+
+  // Purge staging object best-effort now that the final evidence object and DB row are persisted
+  await deleteStoredObjectBestEffort(stagingKey);
 
   await recordOrgActivity({
     orgId: options.orgId,

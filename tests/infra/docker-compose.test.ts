@@ -82,6 +82,7 @@ describe('docker-compose.yml local infrastructure (Task 0.2)', () => {
     expect(script).toContain('mc alias set local http://minio:9000');
     expect(script).toContain('mc mb --ignore-existing');
     expect(script).toContain('mc anonymous set none');
+    expect(script).toContain('mc ilm rule add --prefix "uploads/" --expire-days 1');
   });
 
   it('binds all published host ports strictly to 127.0.0.1', () => {

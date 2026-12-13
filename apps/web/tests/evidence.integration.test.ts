@@ -35,7 +35,10 @@ import {
   type TransactionalEmail,
 } from '../src/server/email';
 import { resetAuthRateLimitersForTesting } from '../src/server/rate-limit';
-import { verifyEvidenceUploadToken } from '../src/server/services/evidence';
+import {
+  deriveFinalEvidenceStorageKey,
+  verifyEvidenceUploadToken,
+} from '../src/server/services/evidence';
 import { setEvidenceStorageConfigForTesting } from '../src/server/storage/s3';
 
 const BASE_ORIGIN = 'http://127.0.0.1:3000';
@@ -980,6 +983,151 @@ describe.skipIf(!canRun)(
         }),
       );
       expect(frozenPresign.status).toBe(409);
+    });
+
+    it('prevents post-confirm overwrite via the presigned upload URL by promoting verified staging bytes to an immutable final key with If-None-Match: *', async () => {
+      const owner = await createOwnerWithMfa('ev-immutable');
+      const { auditId, firstItem } = await bootstrapAuditFromWebTemplate(owner);
+
+      const pngSha256 = sha256Hex(VALID_PNG_BYTES);
+      const presignRes = await presignEvidenceRoute(
+        buildRequest('/api/v1/evidence/presign', {
+          method: 'POST',
+          jar: owner.jar,
+          body: {
+            auditId,
+            auditItemId: firstItem.id,
+            fileName: 'immutable-proof.png',
+            contentType: 'image/png',
+            size: VALID_PNG_BYTES.byteLength,
+            sha256: pngSha256,
+          },
+        }),
+      );
+      expect(presignRes.status).toBe(200);
+      const presigned = (await presignRes.json()) as {
+        uploadUrl: string;
+        uploadMethod: 'PUT';
+        uploadHeaders: Record<string, string>;
+        uploadToken: string;
+      };
+
+      const decodedToken = verifyEvidenceUploadToken(presigned.uploadToken);
+      const stagingKey = decodedToken.storageKey;
+      const finalKey = deriveFinalEvidenceStorageKey({
+        orgId: owner.orgId,
+        auditId,
+        stagingKey,
+      });
+      expect(stagingKey.startsWith(`uploads/orgs/${owner.orgId}/audits/${auditId}/`)).toBe(true);
+      expect(finalKey.startsWith(`orgs/${owner.orgId}/audits/${auditId}/evidence/`)).toBe(true);
+      expect(finalKey).not.toBe(stagingKey);
+
+      // 1. Upload valid PNG to presigned staging URL
+      const initialPutRes = await fetch(presigned.uploadUrl, {
+        method: presigned.uploadMethod,
+        headers: presigned.uploadHeaders,
+        body: VALID_PNG_BYTES,
+      });
+      expect(initialPutRes.status).toBe(200);
+      expect(s3Server.hasObject(stagingKey)).toBe(true);
+      expect(s3Server.hasObject(finalKey)).toBe(false);
+
+      // 2. Confirm -> promotes verified bytes to finalKey and purges stagingKey
+      const confirmRes = await confirmEvidenceRoute(
+        buildRequest('/api/v1/evidence/confirm', {
+          method: 'POST',
+          jar: owner.jar,
+          body: { uploadToken: presigned.uploadToken },
+        }),
+      );
+      expect(confirmRes.status).toBe(201);
+      const { evidence: confirmed } = (await confirmRes.json()) as {
+        evidence: { id: string; sha256: string };
+      };
+      expect(confirmed.sha256).toBe(pngSha256);
+      expect(s3Server.hasObject(stagingKey)).toBe(false);
+      expect(s3Server.hasObject(finalKey)).toBe(true);
+
+      const persistedRow = await getRepositories().evidence.getById(owner.orgId, confirmed.id);
+      expect(persistedRow.storageKey).toBe(finalKey);
+
+      // 3. Attacker re-PUTs HTML bytes to the still-unexpired presigned upload URL
+      const swappedHtmlBytes = new TextEncoder().encode('<html><script>alert(1)</script></html>');
+      const swapPutRes = await fetch(presigned.uploadUrl, {
+        method: 'PUT',
+        headers: presigned.uploadHeaders,
+        body: swappedHtmlBytes,
+      });
+      expect(swapPutRes.status).toBe(200);
+
+      // 4. Download serves the immutable finalKey bytes — equal to the original PNG and matching stored sha256!
+      const downloadRes = await downloadEvidenceRoute(
+        buildRequest(`/api/v1/evidence/${confirmed.id}/download`, { jar: owner.jar }),
+        { params: { id: confirmed.id } },
+      );
+      expect(downloadRes.status).toBe(200);
+      const { downloadUrl } = (await downloadRes.json()) as { downloadUrl: string };
+      const servedRes = await fetch(downloadUrl);
+      expect(servedRes.status).toBe(200);
+      const servedBytes = new Uint8Array(await servedRes.arrayBuffer());
+      expect(Buffer.from(servedBytes).equals(Buffer.from(VALID_PNG_BYTES))).toBe(true);
+      expect(sha256Hex(servedBytes)).toBe(confirmed.sha256);
+
+      // 5. Confirming the same token a second time returns 409 CONFLICT and cleans up the re-uploaded staging object
+      const secondConfirmRes = await confirmEvidenceRoute(
+        buildRequest('/api/v1/evidence/confirm', {
+          method: 'POST',
+          jar: owner.jar,
+          body: { uploadToken: presigned.uploadToken },
+        }),
+      );
+      expect(secondConfirmRes.status).toBe(409);
+      expect(s3Server.hasObject(stagingKey)).toBe(false);
+
+      // 6. Storage-level 412 PreconditionFailed (when finalKey already exists in S3) is also mapped to 409 CONFLICT
+      const racePresignRes = await presignEvidenceRoute(
+        buildRequest('/api/v1/evidence/presign', {
+          method: 'POST',
+          jar: owner.jar,
+          body: {
+            auditId,
+            auditItemId: firstItem.id,
+            fileName: 'race-check.png',
+            contentType: 'image/png',
+            size: VALID_PNG_BYTES.byteLength,
+            sha256: pngSha256,
+          },
+        }),
+      );
+      const racePresigned = (await racePresignRes.json()) as {
+        uploadUrl: string;
+        uploadHeaders: Record<string, string>;
+        uploadToken: string;
+      };
+      const raceToken = verifyEvidenceUploadToken(racePresigned.uploadToken);
+      const raceFinalKey = deriveFinalEvidenceStorageKey({
+        orgId: owner.orgId,
+        auditId,
+        stagingKey: raceToken.storageKey,
+      });
+
+      await fetch(racePresigned.uploadUrl, {
+        method: 'PUT',
+        headers: racePresigned.uploadHeaders,
+        body: VALID_PNG_BYTES,
+      });
+      s3Server.putRawObjectForTesting(raceFinalKey, VALID_PNG_BYTES, 'image/png');
+
+      const raceConfirmRes = await confirmEvidenceRoute(
+        buildRequest('/api/v1/evidence/confirm', {
+          method: 'POST',
+          jar: owner.jar,
+          body: { uploadToken: racePresigned.uploadToken },
+        }),
+      );
+      expect(raceConfirmRes.status).toBe(409);
+      expect(s3Server.hasObject(raceToken.storageKey)).toBe(false);
     });
   },
 );

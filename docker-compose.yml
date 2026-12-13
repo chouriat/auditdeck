@@ -51,6 +51,10 @@ services:
         mc alias set local http://minio:9000 "$${MINIO_ROOT_USER}" "$${MINIO_ROOT_PASSWORD}"
         mc mb --ignore-existing "local/$${S3_BUCKET}"
         mc anonymous set none "local/$${S3_BUCKET}"
+        case "$$(mc ilm rule ls "local/$${S3_BUCKET}" 2>/dev/null || true)" in
+          *uploads/*) ;;
+          *) mc ilm rule add --prefix "uploads/" --expire-days 1 "local/$${S3_BUCKET}" ;;
+        esac
 
   mailpit:
     image: axllent/mailpit:v1.34.1

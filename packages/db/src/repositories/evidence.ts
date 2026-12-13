@@ -128,6 +128,22 @@ export function createEvidenceRepository(db: PrismaClient) {
       return evidence;
     },
 
+    async hasStorageKey(orgId: string, storageKey: string): Promise<boolean> {
+      const cleanOrgId = requireOrgId(orgId);
+      const cleanKey = storageKey.trim();
+      if (cleanKey.length === 0) {
+        return false;
+      }
+      const existing = await db.evidence.findFirst({
+        where: {
+          orgId: cleanOrgId,
+          storageKey: cleanKey,
+        },
+        select: { id: true },
+      });
+      return existing !== null;
+    },
+
     async create(
       orgId: string,
       auditId: string,
