@@ -31,6 +31,7 @@ import {
   type TemplateContent,
   type TemplateListQuery,
   type TemplateVersionInput,
+  type UpdateAuditItemInput,
   type UpdateMemberRoleInput,
 } from '@auditdeck/core';
 
@@ -277,6 +278,8 @@ export interface AuditDetailResponse extends AuditSummaryResponse {
     readonly name: string;
     readonly email: string;
   }>;
+  readonly findingCount: number;
+  readonly actionCount: number;
 }
 
 export interface AuditItemResponse {
@@ -296,6 +299,9 @@ export interface AuditItemResponse {
   } | null;
   readonly testedAt: string | null;
   readonly sortOrder: number;
+  readonly evidenceCount: number;
+  readonly commentCount: number;
+  readonly findingCount: number;
 }
 
 export interface ApiClientOptions {
@@ -686,6 +692,19 @@ export function createApiClient(options?: ApiClientOptions) {
       listItems(auditId: string): Promise<{ readonly items: readonly AuditItemResponse[] }> {
         return request<{ readonly items: readonly AuditItemResponse[] }>(
           `/audits/${encodeURIComponent(auditId)}/items`,
+        );
+      },
+      updateItem(
+        auditId: string,
+        itemId: string,
+        input: UpdateAuditItemInput,
+      ): Promise<{ readonly item: AuditItemResponse }> {
+        return request<{ readonly item: AuditItemResponse }>(
+          `/audits/${encodeURIComponent(auditId)}/items/${encodeURIComponent(itemId)}`,
+          {
+            method: 'PATCH',
+            body: input,
+          },
         );
       },
     },

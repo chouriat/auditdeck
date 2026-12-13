@@ -18,6 +18,7 @@ import {
 } from './_guards.js';
 
 export interface UpdateAuditItemResultInput {
+  readonly auditId?: string;
   readonly result?: ItemResult;
   readonly notes?: string | null;
   readonly testedById?: string | null;
@@ -27,6 +28,19 @@ export interface UpdateAuditItemResultInput {
 const ITEM_TESTED_BY_SELECT = {
   id: true,
   name: true,
+} as const;
+
+const ITEM_INCLUDE = {
+  testedBy: {
+    select: ITEM_TESTED_BY_SELECT,
+  },
+  _count: {
+    select: {
+      evidence: true,
+      comments: true,
+      findingItems: true,
+    },
+  },
 } as const;
 
 /**
@@ -48,11 +62,7 @@ export function createItemsRepository(db: PrismaClient) {
             deletedAt: null,
           },
         },
-        include: {
-          testedBy: {
-            select: ITEM_TESTED_BY_SELECT,
-          },
-        },
+        include: ITEM_INCLUDE,
         orderBy: [{ sortOrder: 'asc' }, { itemKey: 'asc' }],
       });
     },
@@ -69,11 +79,7 @@ export function createItemsRepository(db: PrismaClient) {
             deletedAt: null,
           },
         },
-        include: {
-          testedBy: {
-            select: ITEM_TESTED_BY_SELECT,
-          },
-        },
+        include: ITEM_INCLUDE,
       });
       if (!item) {
         throw new NotFoundError('Audit item not found');
@@ -111,9 +117,7 @@ export function createItemsRepository(db: PrismaClient) {
               auditId: audit.id,
               audit: { orgId: cleanOrgId, deletedAt: null },
             },
-            include: {
-              testedBy: { select: ITEM_TESTED_BY_SELECT },
-            },
+            include: ITEM_INCLUDE,
             orderBy: [{ sortOrder: 'asc' }, { itemKey: 'asc' }],
           });
         });
@@ -169,9 +173,7 @@ export function createItemsRepository(db: PrismaClient) {
             result: generated.result,
             sortOrder: generated.sortOrder,
           },
-          include: {
-            testedBy: { select: ITEM_TESTED_BY_SELECT },
-          },
+          include: ITEM_INCLUDE,
         });
       });
     },
@@ -179,12 +181,15 @@ export function createItemsRepository(db: PrismaClient) {
     async updateResult(orgId: string, itemId: string, input: UpdateAuditItemResultInput) {
       const cleanOrgId = requireOrgId(orgId);
       const cleanItemId = requireId(itemId, 'itemId');
+      const cleanAuditId =
+        input.auditId !== undefined ? requireId(input.auditId, 'auditId') : undefined;
 
       return db.$transaction(async (tx) => {
-        // Cross-tenant guard: join through `audit: { orgId, deletedAt: null }`
+        // Cross-tenant (and optional parent-audit) guard: join through `audit: { orgId, deletedAt: null }`
         const existing = await tx.auditItem.findFirst({
           where: {
             id: cleanItemId,
+            ...(cleanAuditId !== undefined ? { auditId: cleanAuditId } : {}),
             audit: {
               orgId: cleanOrgId,
               deletedAt: null,
@@ -217,13 +222,17 @@ export function createItemsRepository(db: PrismaClient) {
             );
             nextTestedById = member.userId;
           }
+        } else if (input.result !== undefined && validatedResult === 'NOT_STARTED') {
+          nextTestedById = null;
         }
 
         const nextTestedAt =
           input.testedAt !== undefined
             ? input.testedAt
-            : input.result !== undefined && validatedResult !== 'NOT_STARTED'
-              ? new Date()
+            : input.result !== undefined
+              ? validatedResult === 'NOT_STARTED'
+                ? null
+                : new Date()
               : existing.testedAt;
 
         return tx.auditItem.update({
@@ -234,9 +243,7 @@ export function createItemsRepository(db: PrismaClient) {
             testedById: nextTestedById,
             testedAt: nextTestedAt,
           },
-          include: {
-            testedBy: { select: ITEM_TESTED_BY_SELECT },
-          },
+          include: ITEM_INCLUDE,
         });
       });
     },

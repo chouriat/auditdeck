@@ -142,6 +142,8 @@ const AUDIT_DETAIL_INCLUDE = {
   _count: {
     select: {
       items: true,
+      findings: true,
+      actions: true,
     },
   },
 } as const;

@@ -12,6 +12,7 @@ import {
   FindingSchemeSchema,
   FrameworkKindSchema,
   GateKeySchema,
+  ItemResultSchema,
   ModuleKeySchema,
   ProfileFieldTypeSchema,
   ReportSectionKeySchema,
@@ -849,3 +850,21 @@ export const AuditListQuerySchema = z.strictObject({
   auditeeId: shortString.optional(),
 });
 export type AuditListQuery = z.infer<typeof AuditListQuerySchema>;
+
+// ---- Audit workspace & checklist item result updates (Task 4.2 / FR-32, FR-33, FR-37) ----
+
+export const UpdateAuditItemInputBaseSchema = z.strictObject({
+  result: ItemResultSchema.optional(),
+  notes: z.string().max(MAX_LONG_TEXT_LENGTH).nullable().optional(),
+});
+
+export const UpdateAuditItemInputSchema = UpdateAuditItemInputBaseSchema.superRefine((val, ctx) => {
+  if (val.result === undefined && val.notes === undefined) {
+    ctx.addIssue({
+      code: 'custom',
+      message: 'At least one of result or notes must be provided',
+    });
+  }
+});
+export const UpdateAuditItemInput = UpdateAuditItemInputSchema;
+export type UpdateAuditItemInput = z.infer<typeof UpdateAuditItemInputSchema>;
