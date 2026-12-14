@@ -5,9 +5,13 @@ import { z } from 'zod';
 import {
   ActivityAction,
   ActivityEntityType,
+  AuditOpinionRecordSchema,
+  AUDITOR_EXECUTION_ROLES,
   AuthorizationInputSchema,
   can,
+  canTransition,
   ControlReferenceSchema,
+  evaluatePublishGate,
   EventTriggerSchema,
   extractProfileEventTrigger,
   extractProfileFrameworkKeys,
@@ -17,6 +21,7 @@ import {
   MAX_LONG_TEXT_LENGTH,
   MAX_SINGLE_LINE_TEXT_LENGTH,
   normalizeWizardDetailsForProfile,
+  publishBlockers,
   resolveCustomItemTargetArea,
   resolveProfile,
   RiskLevelSchema,
@@ -26,9 +31,13 @@ import {
   TemplateContentSchema,
   validateAuditDetails,
   validateWizardAuditeeSelection,
+  type AssignAuditInput,
+  type AuditActivityListQuery,
+  type AuditCommentListQuery,
   type AuditItemGuidance,
   type AuditListQuery,
   type AuditObjective,
+  type AuditOpinionRecord,
   type AuditParty,
   type AuditProfilesConfig,
   type AuditStatus,
@@ -37,17 +46,23 @@ import {
   type CreateAuditInput,
   type CustomAuditItemInput,
   type FrameworkKind,
+  type GateControlStatusInput,
+  type GateFindingInput,
+  type GateRiskEntryInput,
+  type GateSeCampaignInput,
   type ItemResult,
   type PermissionContext,
+  type PublishGateData,
+  type PublishReadiness,
   type ResolveAuditProfileInput,
   type ResolvedProfile,
   type Role,
   type ScopeInput,
   type TargetType,
   type TemplateContent,
+  type TransitionAuditInput,
+  type UpdateAuditInput,
   type UpdateAuditItemInput,
-  type AuditCommentListQuery,
-  type AuditActivityListQuery,
 } from '@auditdeck/core';
 import { getAuditProfiles, getRepositories, NotFoundError } from '@auditdeck/db';
 
@@ -126,10 +141,14 @@ export interface AuditDetailDto extends AuditSummaryDto {
   readonly leadEmail: string;
   readonly partyDetails: Readonly<Record<string, unknown>>;
   readonly objectiveDetails: Readonly<Record<string, unknown>>;
+  readonly opinion: AuditOpinionRecord | null;
   readonly scope: ScopeInput;
   readonly authorization: AuthorizationInput | null;
   readonly methodology: string | null;
   readonly toolsUsed: readonly string[];
+  readonly startedAt: string | null;
+  readonly publishedAt: string | null;
+  readonly closedAt: string | null;
   readonly templates: ReadonlyArray<{
     readonly templateVersionId: string;
     readonly templateId: string;
@@ -153,6 +172,27 @@ export interface AuditDetailDto extends AuditSummaryDto {
   }>;
   readonly findingCount: number;
   readonly actionCount: number;
+}
+
+export interface AuditGateSnapshotDto {
+  readonly findings: readonly GateFindingInput[];
+  readonly controlStatuses: readonly GateControlStatusInput[];
+  readonly riskEntries: readonly GateRiskEntryInput[];
+  readonly seCampaigns: readonly GateSeCampaignInput[];
+}
+
+export interface AuditDetailEnvelopeDto {
+  readonly audit: AuditDetailDto;
+  readonly profile: ResolvedProfile;
+  readonly readiness: PublishReadiness;
+  readonly gateSnapshot: AuditGateSnapshotDto;
+}
+
+export interface AssignableMemberDto {
+  readonly userId: string;
+  readonly name: string;
+  readonly email: string;
+  readonly role: Role;
 }
 
 export interface AuditItemDto {
@@ -214,6 +254,7 @@ export interface AuditActivityEntryDto {
 
 type AuditScopedPermissionAction =
   | 'audit.view'
+  | 'audit.transition'
   | 'item.view'
   | 'item.update'
   | 'item.createCustom'
@@ -243,6 +284,14 @@ function parseAuthorizationOrNull(raw: unknown): AuthorizationInput | null {
     return null;
   }
   const parsed = AuthorizationInputSchema.safeParse(raw);
+  return parsed.success ? parsed.data : null;
+}
+
+function parseOpinionOrNull(raw: unknown): AuditOpinionRecord | null {
+  if (raw === null || raw === undefined) {
+    return null;
+  }
+  const parsed = AuditOpinionRecordSchema.safeParse(raw);
   return parsed.success ? parsed.data : null;
 }
 
@@ -368,10 +417,14 @@ function toAuditDetailDto(
     leadEmail: row.lead.email,
     partyDetails: toPlainObject(row.partyDetails),
     objectiveDetails: toPlainObject(row.objectiveDetails),
+    opinion: parseOpinionOrNull(row.opinion),
     scope: parseScopeOrFallback(row.scope),
     authorization: parseAuthorizationOrNull(row.authorization),
     methodology: row.methodology,
     toolsUsed: [...row.toolsUsed],
+    startedAt: row.startedAt ? row.startedAt.toISOString() : null,
+    publishedAt: row.publishedAt ? row.publishedAt.toISOString() : null,
+    closedAt: row.closedAt ? row.closedAt.toISOString() : null,
     templates: row.templates.map((entry) => ({
       templateVersionId: entry.templateVersion.id,
       templateId: entry.templateVersion.template.id,
@@ -395,6 +448,41 @@ function toAuditDetailDto(
     })),
     findingCount: row._count.findings,
     actionCount: row._count.actions,
+  };
+}
+
+async function buildAuditDetailEnvelope(
+  orgId: string,
+  row: Awaited<ReturnType<ReturnType<typeof getRepositories>['audits']['getById']>>,
+  preloadedGateData?: PublishGateData,
+): Promise<AuditDetailEnvelopeDto> {
+  const dto = toAuditDetailDto(row);
+  const profile = resolveProfileForAuditDto(dto);
+  const gateData =
+    preloadedGateData ?? (await getRepositories().audits.loadPublishGateData(orgId, row.id));
+  const readiness = evaluatePublishGate(
+    {
+      status: row.status,
+      partyDetails: row.partyDetails,
+      objectiveDetails: row.objectiveDetails,
+      opinion: row.opinion,
+      scope: row.scope,
+      authorization: row.authorization,
+    },
+    profile,
+    gateData,
+  );
+
+  return {
+    audit: dto,
+    profile,
+    readiness,
+    gateSnapshot: {
+      findings: gateData.findings ?? [],
+      controlStatuses: gateData.controlStatuses ?? [],
+      riskEntries: gateData.riskEntries ?? [],
+      seCampaigns: gateData.seCampaigns ?? [],
+    },
   };
 }
 
@@ -655,18 +743,13 @@ export async function getAuditDetailForOrg(options: {
   readonly auditId: string;
   readonly actorRole: Role;
   readonly actorUserId: string;
-}): Promise<{ readonly audit: AuditDetailDto; readonly profile: ResolvedProfile }> {
+}): Promise<AuditDetailEnvelopeDto> {
   await ensureSystemCatalogSeeded();
   const auditRow = await loadAuthorizedAuditRow({
     ...options,
     action: 'audit.view',
   });
-  const dto = toAuditDetailDto(auditRow);
-  const profile = resolveProfileForAuditDto(dto);
-  return {
-    audit: dto,
-    profile,
-  };
+  return buildAuditDetailEnvelope(options.orgId, auditRow);
 }
 
 export async function getAuditDetailOrNullForOrg(options: {
@@ -674,7 +757,7 @@ export async function getAuditDetailOrNullForOrg(options: {
   readonly auditId: string;
   readonly actorRole: Role;
   readonly actorUserId: string;
-}): Promise<{ readonly audit: AuditDetailDto; readonly profile: ResolvedProfile } | null> {
+}): Promise<AuditDetailEnvelopeDto | null> {
   try {
     return await getAuditDetailForOrg(options);
   } catch (err) {
@@ -735,17 +818,22 @@ export async function updateAuditItemForOrg(options: {
   const hasResultPatch = options.input.result !== undefined;
   const hasNotesPatch = options.input.notes !== undefined;
 
-  const updated = await repos.items.updateResult(options.orgId, existingItem.id, {
-    auditId: auditRow.id,
-    ...(hasResultPatch
-      ? {
-          result: options.input.result!,
-          testedById: options.input.result === 'NOT_STARTED' ? null : options.actorUserId,
-          testedAt: options.input.result === 'NOT_STARTED' ? null : new Date(),
-        }
-      : {}),
-    ...(hasNotesPatch ? { notes: options.input.notes ?? null } : {}),
-  });
+  const updated = await repos.items.updateResult(
+    options.orgId,
+    existingItem.id,
+    {
+      auditId: auditRow.id,
+      ...(hasResultPatch
+        ? {
+            result: options.input.result!,
+            testedById: options.input.result === 'NOT_STARTED' ? null : options.actorUserId,
+            testedAt: options.input.result === 'NOT_STARTED' ? null : new Date(),
+          }
+        : {}),
+      ...(hasNotesPatch ? { notes: options.input.notes ?? null } : {}),
+    },
+    { requireEditableAudit: true },
+  );
 
   const updatedFields: string[] = [];
   if (hasResultPatch) {
@@ -1008,7 +1096,7 @@ export async function createAuditForOrg(options: {
   readonly actorId: string;
   readonly clientIp: string | null;
   readonly input: CreateAuditInput;
-}): Promise<{ readonly audit: AuditDetailDto; readonly profile: ResolvedProfile }> {
+}): Promise<AuditDetailEnvelopeDto> {
   await ensureSystemCatalogSeeded();
   const repos = getRepositories();
   const config = getAuditProfiles();
@@ -1133,6 +1221,7 @@ export async function createAuditForOrg(options: {
     entityId: created.id,
     clientIp: options.clientIp,
     meta: {
+      auditId: created.id,
       party: created.party,
       objectives: created.objectives,
       auditeeId: created.auditeeId,
@@ -1140,8 +1229,383 @@ export async function createAuditForOrg(options: {
     },
   });
 
+  return buildAuditDetailEnvelope(options.orgId, created);
+}
+
+export async function listAssignableMembersForOrg(
+  orgId: string,
+): Promise<readonly AssignableMemberDto[]> {
+  const rows = await getRepositories().members.list(orgId);
+  return rows
+    .filter((member) => AUDITOR_EXECUTION_ROLES.includes(member.role))
+    .map((member) => ({
+      userId: member.user.id,
+      name: member.user.name,
+      email: member.user.email,
+      role: member.role,
+    }));
+}
+
+export async function assignAuditorsForOrg(options: {
+  readonly orgId: string;
+  readonly auditId: string;
+  readonly actorUserId: string;
+  readonly clientIp: string | null;
+  readonly input: AssignAuditInput;
+}): Promise<AuditDetailEnvelopeDto> {
+  await ensureSystemCatalogSeeded();
+  const updated = await getRepositories().audits.setAssignees(
+    options.orgId,
+    options.auditId,
+    options.input.assigneeIds,
+    { disallowClosedOrArchived: true },
+  );
+
+  await recordOrgActivity({
+    orgId: options.orgId,
+    actorId: options.actorUserId,
+    action: ActivityAction.AUDIT_ASSIGNED,
+    entityType: ActivityEntityType.AUDIT,
+    entityId: updated.id,
+    clientIp: options.clientIp,
+    meta: {
+      auditId: updated.id,
+      assigneeIds: updated.assignees.map((entry) => entry.user.id),
+      assigneeCount: updated.assignees.length,
+    },
+  });
+
+  return buildAuditDetailEnvelope(options.orgId, updated);
+}
+
+export async function updateAuditForOrg(options: {
+  readonly orgId: string;
+  readonly auditId: string;
+  readonly actorUserId: string;
+  readonly clientIp: string | null;
+  readonly input: UpdateAuditInput;
+}): Promise<AuditDetailEnvelopeDto> {
+  await ensureSystemCatalogSeeded();
+  const repos = getRepositories();
+  const existing = await repos.audits.getById(options.orgId, options.auditId);
+
+  const hasMetadataFields =
+    options.input.title !== undefined ||
+    options.input.leadId !== undefined ||
+    options.input.partyDetails !== undefined ||
+    options.input.objectiveDetails !== undefined ||
+    options.input.scope !== undefined ||
+    options.input.authorization !== undefined ||
+    options.input.methodology !== undefined ||
+    options.input.toolsUsed !== undefined;
+
+  if (hasMetadataFields && !isAuditChecklistEditable(existing.status)) {
+    throw new ApiError({
+      code: 'CONFLICT',
+      status: 409,
+      message: `Cannot update audit details while audit is ${existing.status}`,
+    });
+  }
+
+  if (!hasMetadataFields && (existing.status === 'CLOSED' || existing.status === 'ARCHIVED')) {
+    throw new ApiError({
+      code: 'CONFLICT',
+      status: 409,
+      message: `Cannot update audit assignees while audit is ${existing.status}`,
+    });
+  }
+
+  if (options.input.authorization === null && existing.status !== 'DRAFT') {
+    const msg = 'Engagement authorization cannot be cleared once an audit has left DRAFT';
+    throw new ApiError({
+      code: 'VALIDATION_ERROR',
+      status: 422,
+      message: msg,
+      fields: {
+        authorization: msg,
+      },
+    });
+  }
+
+  const config = getAuditProfiles();
+  const baseProfile = resolveProfile(config, existing.party, existing.objectives);
+
+  let nextPartyDetails: Readonly<Record<string, unknown>> | undefined;
+  let nextObjectiveDetails: Readonly<Record<string, unknown>> | undefined;
+
+  if (options.input.partyDetails !== undefined || options.input.objectiveDetails !== undefined) {
+    const rawPartyDetails =
+      options.input.partyDetails !== undefined
+        ? options.input.partyDetails
+        : toPlainObject(existing.partyDetails);
+    const rawObjectiveDetails =
+      options.input.objectiveDetails !== undefined
+        ? options.input.objectiveDetails
+        : toPlainObject(existing.objectiveDetails);
+
+    const normalized = normalizeWizardDetailsForProfile(
+      baseProfile,
+      existing.auditeeId,
+      rawPartyDetails,
+      rawObjectiveDetails,
+    );
+    const detailsValidation = validateAuditDetails(
+      baseProfile,
+      normalized.partyDetails,
+      normalized.objectiveDetails,
+    );
+
+    const combinedFieldErrors: Record<string, string> = {
+      ...normalized.mismatchFieldErrors,
+      ...detailsValidation.fieldErrors,
+    };
+    const errorKeys = Object.keys(combinedFieldErrors);
+    if (errorKeys.length > 0) {
+      const firstKey = errorKeys[0]!;
+      throw new ApiError({
+        code: 'VALIDATION_ERROR',
+        status: 422,
+        message: combinedFieldErrors[firstKey] ?? 'Audit profile details validation failed',
+        fields: combinedFieldErrors,
+      });
+    }
+
+    nextPartyDetails = normalized.partyDetails;
+    nextObjectiveDetails = normalized.objectiveDetails;
+  }
+
+  const verifyEvidenceIds =
+    options.input.authorization !== undefined ||
+    nextPartyDetails !== undefined ||
+    nextObjectiveDetails !== undefined
+      ? extractReferencedEvidenceIdsFromAuditInput({
+          profile: baseProfile,
+          partyDetails: nextPartyDetails ?? toPlainObject(existing.partyDetails),
+          objectiveDetails: nextObjectiveDetails ?? toPlainObject(existing.objectiveDetails),
+          authorization:
+            options.input.authorization !== undefined
+              ? options.input.authorization
+              : parseAuthorizationOrNull(existing.authorization),
+        })
+      : [];
+
+  const updated = await repos.audits.update(
+    options.orgId,
+    existing.id,
+    {
+      ...(options.input.title !== undefined ? { title: options.input.title } : {}),
+      ...(options.input.leadId !== undefined ? { leadId: options.input.leadId } : {}),
+      ...(nextPartyDetails !== undefined ? { partyDetails: nextPartyDetails } : {}),
+      ...(nextObjectiveDetails !== undefined ? { objectiveDetails: nextObjectiveDetails } : {}),
+      ...(options.input.scope !== undefined ? { scope: options.input.scope } : {}),
+      ...(options.input.authorization !== undefined
+        ? { authorization: options.input.authorization }
+        : {}),
+      ...(options.input.methodology !== undefined
+        ? { methodology: options.input.methodology }
+        : {}),
+      ...(options.input.toolsUsed !== undefined ? { toolsUsed: options.input.toolsUsed } : {}),
+      ...(options.input.assigneeIds !== undefined
+        ? { assigneeIds: options.input.assigneeIds }
+        : {}),
+    },
+    {
+      requireEditableAudit: hasMetadataFields,
+      disallowClosedOrArchived: true,
+      requireLeadRoleForLeadId: true,
+      verifyEvidenceIds,
+    },
+  );
+
+  const updatedFields: string[] = [];
+  if (options.input.title !== undefined) {
+    updatedFields.push('title');
+  }
+  if (options.input.leadId !== undefined) {
+    updatedFields.push('leadId');
+  }
+  if (options.input.partyDetails !== undefined) {
+    updatedFields.push('partyDetails');
+  }
+  if (options.input.objectiveDetails !== undefined) {
+    updatedFields.push('objectiveDetails');
+  }
+  if (options.input.scope !== undefined) {
+    updatedFields.push('scope');
+  }
+  if (options.input.authorization !== undefined) {
+    updatedFields.push('authorization');
+  }
+  if (options.input.methodology !== undefined) {
+    updatedFields.push('methodology');
+  }
+  if (options.input.toolsUsed !== undefined) {
+    updatedFields.push('toolsUsed');
+  }
+
+  if (updatedFields.length > 0) {
+    await recordOrgActivity({
+      orgId: options.orgId,
+      actorId: options.actorUserId,
+      action: ActivityAction.AUDIT_UPDATED,
+      entityType: ActivityEntityType.AUDIT,
+      entityId: updated.id,
+      clientIp: options.clientIp,
+      meta: {
+        auditId: updated.id,
+        updatedFields,
+      },
+    });
+  }
+
+  if (options.input.assigneeIds !== undefined) {
+    await recordOrgActivity({
+      orgId: options.orgId,
+      actorId: options.actorUserId,
+      action: ActivityAction.AUDIT_ASSIGNED,
+      entityType: ActivityEntityType.AUDIT,
+      entityId: updated.id,
+      clientIp: options.clientIp,
+      meta: {
+        auditId: updated.id,
+        assigneeIds: updated.assignees.map((entry) => entry.user.id),
+        assigneeCount: updated.assignees.length,
+      },
+    });
+  }
+
+  return buildAuditDetailEnvelope(options.orgId, updated);
+}
+
+export async function transitionAuditStatusForOrg(options: {
+  readonly orgId: string;
+  readonly auditId: string;
+  readonly actorRole: Role;
+  readonly actorUserId: string;
+  readonly clientIp: string | null;
+  readonly input: TransitionAuditInput;
+}): Promise<AuditDetailEnvelopeDto & { readonly previousStatus: AuditStatus }> {
+  if (!can(options.actorRole, 'audit.transition', { isAssignedToAudit: true })) {
+    throw new ForbiddenError();
+  }
+
+  await ensureSystemCatalogSeeded();
+
+  const transitioned = await getRepositories().audits.transitionStatus(
+    options.orgId,
+    options.auditId,
+    {
+      targetStatus: options.input.status,
+      evaluateInTx: ({ audit, gateData }) => {
+        const isAssignedToAudit = audit.assignees.some(
+          (entry) => entry.user.id === options.actorUserId,
+        );
+        if (!can(options.actorRole, 'audit.transition', { isAssignedToAudit })) {
+          throw new ForbiddenError();
+        }
+
+        // Enforce target-status RBAC (`audit.publish` / `audit.close`) before graph-edge checks
+        // so an Auditor attempting to publish or close always receives 403 FORBIDDEN (PLAN 4.5).
+        if (options.input.status === 'PUBLISHED' && !can(options.actorRole, 'audit.publish')) {
+          throw new ForbiddenError('Only an Owner or Lead Auditor may publish an audit');
+        }
+        if (
+          (options.input.status === 'CLOSED' || options.input.status === 'ARCHIVED') &&
+          !can(options.actorRole, 'audit.close')
+        ) {
+          throw new ForbiddenError('Only an Owner or Lead Auditor may close or archive an audit');
+        }
+
+        const dto = toAuditDetailDto(audit);
+        const profile = resolveProfileForAuditDto(dto);
+        const auditForGate = {
+          status: audit.status,
+          partyDetails: audit.partyDetails,
+          objectiveDetails: audit.objectiveDetails,
+          opinion: audit.opinion,
+          scope: audit.scope,
+          authorization: audit.authorization,
+        };
+
+        const check = canTransition(
+          audit.status,
+          options.input.status,
+          options.actorRole,
+          profile,
+          auditForGate,
+          gateData,
+        );
+
+        if (!check.allowed) {
+          if (check.reasonCode === 'FORBIDDEN_ROLE') {
+            throw new ForbiddenError(
+              check.reasons[0] ?? 'You do not have permission to perform this status transition',
+            );
+          }
+
+          if (check.reasonCode === 'INVALID_TRANSITION') {
+            throw new ApiError({
+              code: 'CONFLICT',
+              status: 409,
+              message:
+                check.reasons[0] ??
+                `Cannot transition audit status from ${audit.status} to ${options.input.status}.`,
+            });
+          }
+
+          const allBlockers = publishBlockers(auditForGate, profile, gateData);
+          const reasonSet = new Set(check.reasons);
+          const relevantBlockers =
+            options.input.status === 'PUBLISHED'
+              ? allBlockers
+              : allBlockers.filter((blocker) => reasonSet.has(blocker.message));
+
+          const fields: Record<string, string> = {};
+          for (const blocker of relevantBlockers) {
+            const key = blocker.field ?? blocker.gate ?? blocker.code;
+            fields[key] = Object.hasOwn(fields, key)
+              ? `${fields[key]} ${blocker.message}`
+              : blocker.message;
+          }
+          if (Object.keys(fields).length === 0) {
+            fields['status'] = check.reasons.join(' ') || 'Audit transition preconditions not met.';
+          }
+
+          throw new ApiError({
+            code: 'VALIDATION_ERROR',
+            status: 422,
+            message: check.reasons.join(' ') || 'Audit transition preconditions not met.',
+            fields,
+          });
+        }
+
+        return profile;
+      },
+    },
+  );
+
+  await recordOrgActivity({
+    orgId: options.orgId,
+    actorId: options.actorUserId,
+    action: ActivityAction.AUDIT_STATUS_CHANGED,
+    entityType: ActivityEntityType.AUDIT,
+    entityId: transitioned.audit.id,
+    clientIp: options.clientIp,
+    meta: {
+      auditId: transitioned.audit.id,
+      fromStatus: transitioned.previousStatus,
+      toStatus: transitioned.audit.status,
+    },
+  });
+
+  const envelope = await buildAuditDetailEnvelope(
+    options.orgId,
+    transitioned.audit,
+    transitioned.gateData,
+  );
+
   return {
-    audit: toAuditDetailDto(created),
-    profile: resolvedProfile,
+    ...envelope,
+    previousStatus: transitioned.previousStatus,
   };
 }

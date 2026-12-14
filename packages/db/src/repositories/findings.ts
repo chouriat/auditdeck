@@ -2,14 +2,16 @@ import {
   FindingClassificationSchema,
   FindingInputSchema,
   FindingStatusSchema,
+  isAuditChecklistEditable,
   riskLevel,
   riskScore,
+  type AuditStatus,
   type FindingClassification,
   type FindingStatus,
 } from '@auditdeck/core';
 
 import { ConflictError, NotFoundError, RepositoryValidationError } from '../errors.js';
-import { type PrismaClient } from '../generated/prisma/client.js';
+import { Prisma, type PrismaClient } from '../generated/prisma/client.js';
 import {
   isPrismaErrorWithCode,
   requireAuditInOrg,
@@ -168,8 +170,14 @@ export function createFindingsRepository(db: PrismaClient) {
       return mapFindingRecord(row as unknown as FindingWithRelations);
     },
 
-    async create(orgId: string, auditId: string, input: CreateFindingRepoInput) {
+    async create(
+      orgId: string,
+      auditId: string,
+      input: CreateFindingRepoInput,
+      options?: { readonly requireEditableAudit?: boolean },
+    ) {
       const cleanOrgId = requireOrgId(orgId);
+      const cleanAuditId = requireId(auditId, 'auditId');
 
       const parsed = FindingInputSchema.safeParse({
         title: input.title,
@@ -200,8 +208,28 @@ export function createFindingsRepository(db: PrismaClient) {
 
       try {
         return await db.$transaction(async (tx) => {
-          // 1. Cross-tenant guard: auditId MUST belong to cleanOrgId
-          const audit = await requireAuditInOrg(tx, cleanOrgId, auditId);
+          // 1. Cross-tenant guard + `FOR UPDATE` row lock on parent Audit so sequential `F-001`
+          // allocation and `audits.transitionStatus` strictly serialize.
+          const lockedAudits = await tx.$queryRaw<
+            Array<{
+              id: string;
+              status: AuditStatus;
+            }>
+          >(Prisma.sql`
+            SELECT "id", "status"
+            FROM "Audit"
+            WHERE "id" = ${cleanAuditId}
+              AND "orgId" = ${cleanOrgId}
+              AND "deletedAt" IS NULL
+            FOR UPDATE
+          `);
+          const audit = lockedAudits[0];
+          if (!audit) {
+            throw new NotFoundError('Audit not found');
+          }
+          if (options?.requireEditableAudit && !isAuditChecklistEditable(audit.status)) {
+            throw new ConflictError(`Cannot create findings while audit is ${audit.status}`);
+          }
 
           // 2. Cross-audit/cross-tenant guard: all linkedItemIds MUST belong to this audit
           const validItemIds = await requireItemsInAudit(
@@ -264,15 +292,41 @@ export function createFindingsRepository(db: PrismaClient) {
       }
     },
 
-    async update(orgId: string, findingId: string, input: UpdateFindingRepoInput) {
+    async update(
+      orgId: string,
+      findingId: string,
+      input: UpdateFindingRepoInput,
+      options?: { readonly requireEditableAudit?: boolean },
+    ) {
       const cleanOrgId = requireOrgId(orgId);
       const cleanFindingId = requireId(findingId, 'findingId');
 
       return db.$transaction(async (tx) => {
+        const lockedAudits = await tx.$queryRaw<
+          Array<{
+            id: string;
+            status: AuditStatus;
+          }>
+        >(Prisma.sql`
+          SELECT a."id", a."status"
+          FROM "Audit" a
+          INNER JOIN "Finding" f ON f."auditId" = a."id"
+          WHERE f."id" = ${cleanFindingId}
+            AND f."orgId" = ${cleanOrgId}
+            AND a."orgId" = ${cleanOrgId}
+            AND a."deletedAt" IS NULL
+          FOR SHARE OF a
+        `);
+        const lockedAudit = lockedAudits[0];
+        if (!lockedAudit) {
+          throw new NotFoundError('Finding not found');
+        }
+
         const existing = await tx.finding.findFirst({
           where: {
             id: cleanFindingId,
             orgId: cleanOrgId,
+            auditId: lockedAudit.id,
             audit: {
               orgId: cleanOrgId,
               deletedAt: null,
@@ -281,6 +335,10 @@ export function createFindingsRepository(db: PrismaClient) {
         });
         if (!existing) {
           throw new NotFoundError('Finding not found');
+        }
+
+        if (options?.requireEditableAudit && !isAuditChecklistEditable(lockedAudit.status)) {
+          throw new ConflictError(`Cannot update findings while audit is ${lockedAudit.status}`);
         }
 
         const nextLikelihood = input.likelihood ?? existing.likelihood;
@@ -411,15 +469,43 @@ export function createFindingsRepository(db: PrismaClient) {
       });
     },
 
-    async delete(orgId: string, findingId: string): Promise<void> {
+    async delete(
+      orgId: string,
+      findingId: string,
+      options?: { readonly requireEditableAudit?: boolean },
+    ): Promise<void> {
       const cleanOrgId = requireOrgId(orgId);
       const cleanFindingId = requireId(findingId, 'findingId');
-      const deleted = await db.finding.deleteMany({
-        where: { id: cleanFindingId, orgId: cleanOrgId },
+      await db.$transaction(async (tx) => {
+        const lockedAudits = await tx.$queryRaw<
+          Array<{
+            id: string;
+            status: AuditStatus;
+          }>
+        >(Prisma.sql`
+          SELECT a."id", a."status"
+          FROM "Audit" a
+          INNER JOIN "Finding" f ON f."auditId" = a."id"
+          WHERE f."id" = ${cleanFindingId}
+            AND f."orgId" = ${cleanOrgId}
+            AND a."orgId" = ${cleanOrgId}
+            AND a."deletedAt" IS NULL
+          FOR SHARE OF a
+        `);
+        const lockedAudit = lockedAudits[0];
+        if (!lockedAudit) {
+          throw new NotFoundError('Finding not found');
+        }
+        if (options?.requireEditableAudit && !isAuditChecklistEditable(lockedAudit.status)) {
+          throw new ConflictError(`Cannot delete findings while audit is ${lockedAudit.status}`);
+        }
+        const deleted = await tx.finding.deleteMany({
+          where: { id: cleanFindingId, orgId: cleanOrgId, auditId: lockedAudit.id },
+        });
+        if (deleted.count === 0) {
+          throw new NotFoundError('Finding not found');
+        }
       });
-      if (deleted.count === 0) {
-        throw new NotFoundError('Finding not found');
-      }
     },
   };
 }

@@ -946,3 +946,50 @@ export const AuditEvidenceListQuerySchema = z.strictObject({
   findingId: shortString.optional(),
 });
 export type AuditEvidenceListQuery = z.infer<typeof AuditEvidenceListQuerySchema>;
+
+// ---- Audit assignment, metadata update & status transition schemas (Task 4.5 / FR-31, FR-11) ----
+
+export const AssignAuditInputSchema = z.strictObject({
+  assigneeIds: z.array(shortString).max(MAX_LIST_ITEMS),
+});
+export const AssignAuditInput = AssignAuditInputSchema;
+export type AssignAuditInput = z.infer<typeof AssignAuditInputSchema>;
+
+export const TransitionAuditInputSchema = z.strictObject({
+  status: AuditStatusSchema,
+});
+export const TransitionAuditInput = TransitionAuditInputSchema;
+export type TransitionAuditInput = z.infer<typeof TransitionAuditInputSchema>;
+
+export const UpdateAuditInputBaseSchema = z.strictObject({
+  title: singleLineString.optional(),
+  leadId: shortString.optional(),
+  partyDetails: z.record(z.string(), z.unknown()).optional(),
+  objectiveDetails: z.record(z.string(), z.unknown()).optional(),
+  scope: ScopeInputSchema.optional(),
+  authorization: AuthorizationInputSchema.nullable().optional(),
+  methodology: longTextString.nullable().optional(),
+  toolsUsed: z.array(singleLineString).max(MAX_LIST_ITEMS).optional(),
+  assigneeIds: z.array(shortString).max(MAX_LIST_ITEMS).optional(),
+});
+
+export const UpdateAuditInputSchema = UpdateAuditInputBaseSchema.superRefine((val, ctx) => {
+  const hasAnyField =
+    val.title !== undefined ||
+    val.leadId !== undefined ||
+    val.partyDetails !== undefined ||
+    val.objectiveDetails !== undefined ||
+    val.scope !== undefined ||
+    val.authorization !== undefined ||
+    val.methodology !== undefined ||
+    val.toolsUsed !== undefined ||
+    val.assigneeIds !== undefined;
+  if (!hasAnyField) {
+    ctx.addIssue({
+      code: 'custom',
+      message: 'At least one audit field must be provided',
+    });
+  }
+});
+export const UpdateAuditInput = UpdateAuditInputSchema;
+export type UpdateAuditInput = z.infer<typeof UpdateAuditInputSchema>;

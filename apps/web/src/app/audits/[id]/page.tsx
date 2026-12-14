@@ -7,6 +7,7 @@ import { WorkspaceHeader } from '../../../components/workspace/WorkspaceHeader';
 import { env } from '../../../env';
 import {
   getAuditDetailOrNullForOrg,
+  listAssignableMembersForOrg,
   listAuditActivityForOrg,
   listAuditCommentsForOrg,
   listAuditItemsForOrg,
@@ -33,34 +34,6 @@ export default async function AuditDetailPage({ params }: AuditDetailPageProps) 
     notFound();
   }
 
-  const [{ items }, { comments }, { evidence }, { entries: activityEntries }] = await Promise.all([
-    listAuditItemsForOrg({
-      orgId: actor.organization.id,
-      auditId: detail.audit.id,
-      actorRole: actor.membership.role,
-      actorUserId: actor.user.id,
-    }),
-    listAuditCommentsForOrg({
-      orgId: actor.organization.id,
-      auditId: detail.audit.id,
-      actorRole: actor.membership.role,
-      actorUserId: actor.user.id,
-    }),
-    listAuditEvidenceForOrg({
-      orgId: actor.organization.id,
-      auditId: detail.audit.id,
-      actorRole: actor.membership.role,
-      actorUserId: actor.user.id,
-    }),
-    listAuditActivityForOrg({
-      orgId: actor.organization.id,
-      auditId: detail.audit.id,
-      actorRole: actor.membership.role,
-      actorUserId: actor.user.id,
-      query: { limit: 100 },
-    }),
-  ]);
-
   const isAssignedInAssignees = detail.audit.assignees.some((u) => u.id === actor.user.id);
   const isLeadOrAssigned = detail.audit.lead.id === actor.user.id || isAssignedInAssignees;
   const permCtx = { isAssignedToAudit: isAssignedInAssignees };
@@ -69,6 +42,39 @@ export default async function AuditDetailPage({ params }: AuditDetailPageProps) 
   const canCreateCustomItems = can(actor.membership.role, 'item.createCustom', permCtx);
   const canCreateComments = can(actor.membership.role, 'comment.create', permCtx);
   const canUploadEvidence = can(actor.membership.role, 'evidence.upload', permCtx);
+  const canAssignAuditors = can(actor.membership.role, 'audit.assign');
+  const canUpdateAudit = can(actor.membership.role, 'audit.update');
+  const canTransitionAudit = can(actor.membership.role, 'audit.transition', permCtx);
+
+  const [{ items }, { comments }, { evidence }, { entries: activityEntries }, assignableMembers] =
+    await Promise.all([
+      listAuditItemsForOrg({
+        orgId: actor.organization.id,
+        auditId: detail.audit.id,
+        actorRole: actor.membership.role,
+        actorUserId: actor.user.id,
+      }),
+      listAuditCommentsForOrg({
+        orgId: actor.organization.id,
+        auditId: detail.audit.id,
+        actorRole: actor.membership.role,
+        actorUserId: actor.user.id,
+      }),
+      listAuditEvidenceForOrg({
+        orgId: actor.organization.id,
+        auditId: detail.audit.id,
+        actorRole: actor.membership.role,
+        actorUserId: actor.user.id,
+      }),
+      listAuditActivityForOrg({
+        orgId: actor.organization.id,
+        auditId: detail.audit.id,
+        actorRole: actor.membership.role,
+        actorUserId: actor.user.id,
+        query: { limit: 100 },
+      }),
+      canAssignAuditors ? listAssignableMembersForOrg(actor.organization.id) : Promise.resolve([]),
+    ]);
 
   return (
     <div className="min-h-screen bg-slate-50">
@@ -86,19 +92,25 @@ export default async function AuditDetailPage({ params }: AuditDetailPageProps) 
         <AuditWorkspaceClient
           audit={detail.audit}
           profile={detail.profile}
+          initialGateSnapshot={detail.gateSnapshot}
           initialItems={items}
           initialComments={comments}
           initialEvidence={evidence}
           initialActivity={activityEntries}
+          assignableMembers={assignableMembers}
           currentUser={{
             id: actor.user.id,
             name: actor.user.name,
           }}
+          actorRole={actor.membership.role}
           isAssignedToAudit={isLeadOrAssigned}
           canUpdateItems={canUpdateItems}
           canCreateCustomItems={canCreateCustomItems}
           canCreateComments={canCreateComments}
           canUploadEvidence={canUploadEvidence}
+          canAssignAuditors={canAssignAuditors}
+          canUpdateAudit={canUpdateAudit}
+          canTransitionAudit={canTransitionAudit}
         />
       </main>
     </div>

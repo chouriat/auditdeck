@@ -38,7 +38,7 @@ See docs/PLAN.md for tasks. Mark each task done here when its PR merges.
 - [x] 4.1 New audit wizard
 - [x] 4.2 Workspace layout and item results
 - [x] 4.3 Custom items, comments, activity
-- [ ] 4.4 Evidence
+- [x] 4.4 Evidence
 - [ ] 4.5 Assignment and audit status flow
 
 ## Milestone 5 — Findings and risk

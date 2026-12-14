@@ -1,5 +1,6 @@
 import {
   type AcceptInvitationInput,
+  type AssignAuditInput,
   type AuditActivityListQuery,
   type AuditCommentListQuery,
   type AuditEvidenceListQuery,
@@ -8,6 +9,7 @@ import {
   type AuditItemGuidance,
   type AuditListQuery,
   type AuditObjective,
+  type AuditOpinionRecord,
   type AuditParty,
   type AuditProfilesConfig,
   type AuditStatus,
@@ -19,12 +21,17 @@ import {
   type CreateAuditInput,
   type CustomAuditItemCreateInput,
   type FrameworkKind,
+  type GateControlStatusInput,
+  type GateFindingInput,
+  type GateRiskEntryInput,
+  type GateSeCampaignInput,
   type ImportTemplateInput,
   type InviteMemberInput,
   type ItemResult,
   type OrgSettings,
   type OrgSettingsUpdateInput,
   type PresignEvidenceRequestInput,
+  type PublishReadiness,
   type ResolveAuditProfileInput,
   type ResolvedProfile,
   type Role,
@@ -38,6 +45,8 @@ import {
   type TemplateContent,
   type TemplateListQuery,
   type TemplateVersionInput,
+  type TransitionAuditInput,
+  type UpdateAuditInput,
   type UpdateAuditItemInput,
   type UpdateEvidenceInput,
   type UpdateMemberRoleInput,
@@ -261,10 +270,14 @@ export interface AuditDetailResponse extends AuditSummaryResponse {
   readonly leadEmail: string;
   readonly partyDetails: Readonly<Record<string, unknown>>;
   readonly objectiveDetails: Readonly<Record<string, unknown>>;
+  readonly opinion: AuditOpinionRecord | null;
   readonly scope: ScopeInput;
   readonly authorization: AuthorizationInput | null;
   readonly methodology: string | null;
   readonly toolsUsed: readonly string[];
+  readonly startedAt: string | null;
+  readonly publishedAt: string | null;
+  readonly closedAt: string | null;
   readonly templates: ReadonlyArray<{
     readonly templateVersionId: string;
     readonly templateId: string;
@@ -288,6 +301,27 @@ export interface AuditDetailResponse extends AuditSummaryResponse {
   }>;
   readonly findingCount: number;
   readonly actionCount: number;
+}
+
+export interface AuditGateSnapshotResponse {
+  readonly findings: readonly GateFindingInput[];
+  readonly controlStatuses: readonly GateControlStatusInput[];
+  readonly riskEntries: readonly GateRiskEntryInput[];
+  readonly seCampaigns: readonly GateSeCampaignInput[];
+}
+
+export interface AuditDetailEnvelopeResponse {
+  readonly audit: AuditDetailResponse;
+  readonly profile: ResolvedProfile;
+  readonly readiness: PublishReadiness;
+  readonly gateSnapshot: AuditGateSnapshotResponse;
+}
+
+export interface AssignableMemberResponse {
+  readonly userId: string;
+  readonly name: string;
+  readonly email: string;
+  readonly role: Role;
 }
 
 export interface AuditItemResponse {
@@ -756,18 +790,36 @@ export function createApiClient(options?: ApiClientOptions) {
           qs.length > 0 ? `/audits?${qs}` : '/audits',
         );
       },
-      get(
-        auditId: string,
-      ): Promise<{ readonly audit: AuditDetailResponse; readonly profile: ResolvedProfile }> {
-        return request<{ readonly audit: AuditDetailResponse; readonly profile: ResolvedProfile }>(
-          `/audits/${encodeURIComponent(auditId)}`,
+      get(auditId: string): Promise<AuditDetailEnvelopeResponse> {
+        return request<AuditDetailEnvelopeResponse>(`/audits/${encodeURIComponent(auditId)}`);
+      },
+      create(input: CreateAuditInput): Promise<AuditDetailEnvelopeResponse> {
+        return request<AuditDetailEnvelopeResponse>('/audits', {
+          method: 'POST',
+          body: input,
+        });
+      },
+      update(auditId: string, input: UpdateAuditInput): Promise<AuditDetailEnvelopeResponse> {
+        return request<AuditDetailEnvelopeResponse>(`/audits/${encodeURIComponent(auditId)}`, {
+          method: 'PATCH',
+          body: input,
+        });
+      },
+      setAssignees(auditId: string, input: AssignAuditInput): Promise<AuditDetailEnvelopeResponse> {
+        return request<AuditDetailEnvelopeResponse>(
+          `/audits/${encodeURIComponent(auditId)}/assignees`,
+          {
+            method: 'PUT',
+            body: input,
+          },
         );
       },
-      create(
-        input: CreateAuditInput,
-      ): Promise<{ readonly audit: AuditDetailResponse; readonly profile: ResolvedProfile }> {
-        return request<{ readonly audit: AuditDetailResponse; readonly profile: ResolvedProfile }>(
-          '/audits',
+      transition(
+        auditId: string,
+        input: TransitionAuditInput,
+      ): Promise<AuditDetailEnvelopeResponse & { readonly previousStatus: AuditStatus }> {
+        return request<AuditDetailEnvelopeResponse & { readonly previousStatus: AuditStatus }>(
+          `/audits/${encodeURIComponent(auditId)}/transition`,
           {
             method: 'POST',
             body: input,

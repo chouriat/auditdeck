@@ -214,18 +214,64 @@ export function createItemsRepository(db: PrismaClient) {
       }
     },
 
-    async updateResult(orgId: string, itemId: string, input: UpdateAuditItemResultInput) {
+    async updateResult(
+      orgId: string,
+      itemId: string,
+      input: UpdateAuditItemResultInput,
+      options?: { readonly requireEditableAudit?: boolean },
+    ) {
       const cleanOrgId = requireOrgId(orgId);
       const cleanItemId = requireId(itemId, 'itemId');
       const cleanAuditId =
         input.auditId !== undefined ? requireId(input.auditId, 'auditId') : undefined;
 
       return db.$transaction(async (tx) => {
-        // Cross-tenant (and optional parent-audit) guard: join through `audit: { orgId, deletedAt: null }`
+        // 1. Lock the parent Audit row `FOR SHARE` inside the transaction (scoped to `cleanOrgId`
+        // and `deletedAt IS NULL`) BEFORE touching `AuditItem`. Concurrent item writes run in
+        // parallel with each other (`FOR SHARE` + `FOR SHARE`), while `audits.transitionStatus`
+        // (`FOR UPDATE`) and item writes strictly serialize so no item write can land after an
+        // audit has transitioned to `PUBLISHED` / `CLOSED` / `ARCHIVED`.
+        const lockedAudits =
+          cleanAuditId !== undefined
+            ? await tx.$queryRaw<
+                Array<{
+                  id: string;
+                  status: AuditStatus;
+                }>
+              >(Prisma.sql`
+                SELECT "id", "status"
+                FROM "Audit"
+                WHERE "id" = ${cleanAuditId}
+                  AND "orgId" = ${cleanOrgId}
+                  AND "deletedAt" IS NULL
+                FOR SHARE
+              `)
+            : await tx.$queryRaw<
+                Array<{
+                  id: string;
+                  status: AuditStatus;
+                }>
+              >(Prisma.sql`
+                SELECT a."id", a."status"
+                FROM "Audit" a
+                INNER JOIN "AuditItem" ai ON ai."auditId" = a."id"
+                WHERE ai."id" = ${cleanItemId}
+                  AND a."orgId" = ${cleanOrgId}
+                  AND a."deletedAt" IS NULL
+                FOR SHARE OF a
+              `);
+
+        const lockedAudit = lockedAudits[0];
+        if (!lockedAudit) {
+          throw new NotFoundError('Audit item not found');
+        }
+
+        // 2. Load the item by `id`, `auditId`, and `orgId` before checking editable status so
+        // cross-audit or nonexistent item IDs always return 404 NOT_FOUND.
         const existing = await tx.auditItem.findFirst({
           where: {
             id: cleanItemId,
-            ...(cleanAuditId !== undefined ? { auditId: cleanAuditId } : {}),
+            auditId: lockedAudit.id,
             audit: {
               orgId: cleanOrgId,
               deletedAt: null,
@@ -234,6 +280,12 @@ export function createItemsRepository(db: PrismaClient) {
         });
         if (!existing) {
           throw new NotFoundError('Audit item not found');
+        }
+
+        if (options?.requireEditableAudit && !isAuditChecklistEditable(lockedAudit.status)) {
+          throw new ConflictError(
+            `Cannot update checklist items while audit is ${lockedAudit.status}`,
+          );
         }
 
         let validatedResult = existing.result;

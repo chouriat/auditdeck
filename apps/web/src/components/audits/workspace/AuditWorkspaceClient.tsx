@@ -6,10 +6,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ApiClientError,
   apiClient,
+  type AssignableMemberResponse,
   type AuditActivityEntryResponse,
   type AuditCommentResponse,
   type AuditDetailResponse,
   type AuditEvidenceResponse,
+  type AuditGateSnapshotResponse,
   type AuditItemResponse,
 } from '@auditdeck/api-client';
 import {
@@ -17,18 +19,20 @@ import {
   countWorkspaceFilterMatches,
   describeAuditActivityEntry,
   enqueueItemPatch,
+  evaluatePublishGate,
   EVIDENCE_FILE_INPUT_ACCEPT,
   extractProfileDeadlineInfo,
   filterWorkspaceItems,
   formatEvidenceByteSize,
+  getPermittedNextAuditStatuses,
   isAuditChecklistEditable,
   MAX_EVIDENCE_SIZE_BYTES,
   progress,
-  publishBlockers,
   removeDeliveredItemPatch,
   resolveWorkspaceKeyAction,
   RiskLevelValues,
   selectAdjacentItemId,
+  type AuditStatus,
   type ItemPatchQueueEntry,
   type ItemResult,
   type ModuleKey,
@@ -36,6 +40,7 @@ import {
   type QueuedItemPatch,
   type ResolvedProfile,
   type RiskLevel,
+  type Role,
   type WorkspaceItemFilter,
 } from '@auditdeck/core';
 
@@ -48,6 +53,7 @@ import {
 import {
   AUDIT_STATUS_META,
   DEADLINE_STATUS_META,
+  getAuditTransitionButtonLabel,
   ITEM_RESULT_META,
   MODULE_KEY_DESCRIPTORS,
   PRIMARY_RESULT_SHORTCUT_BUTTONS,
@@ -57,19 +63,25 @@ import {
 export interface AuditWorkspaceClientProps {
   readonly audit: AuditDetailResponse;
   readonly profile: ResolvedProfile;
+  readonly initialGateSnapshot: AuditGateSnapshotResponse;
   readonly initialItems: readonly AuditItemResponse[];
   readonly initialComments: readonly AuditCommentResponse[];
   readonly initialEvidence: readonly AuditEvidenceResponse[];
   readonly initialActivity: readonly AuditActivityEntryResponse[];
+  readonly assignableMembers: readonly AssignableMemberResponse[];
   readonly currentUser: {
     readonly id: string;
     readonly name: string;
   };
+  readonly actorRole: Role;
   readonly isAssignedToAudit: boolean;
   readonly canUpdateItems: boolean;
   readonly canCreateCustomItems: boolean;
   readonly canCreateComments: boolean;
   readonly canUploadEvidence: boolean;
+  readonly canAssignAuditors: boolean;
+  readonly canUpdateAudit: boolean;
+  readonly canTransitionAudit: boolean;
 }
 
 type WorkspaceTopView =
@@ -137,17 +149,25 @@ function compositeAreaId(templateKey: string, areaKey: string): string {
 export function AuditWorkspaceClient({
   audit,
   profile,
+  initialGateSnapshot,
   initialItems,
   initialComments,
   initialEvidence,
   initialActivity,
+  assignableMembers,
   currentUser,
+  actorRole,
   isAssignedToAudit,
   canUpdateItems,
   canCreateCustomItems,
   canCreateComments,
   canUploadEvidence,
+  canAssignAuditors,
+  canUpdateAudit,
+  canTransitionAudit,
 }: AuditWorkspaceClientProps) {
+  const [currentAudit, setCurrentAudit] = useState<AuditDetailResponse>(audit);
+  const [gateSnapshot, setGateSnapshot] = useState<AuditGateSnapshotResponse>(initialGateSnapshot);
   const [items, setItems] = useState<readonly AuditItemResponse[]>(initialItems);
   const [comments, setComments] = useState<readonly AuditCommentResponse[]>(initialComments);
   const [evidenceList, setEvidenceList] =
@@ -163,6 +183,27 @@ export function AuditWorkspaceClient({
   const [findingPromptDismissedForItem, setFindingPromptDismissedForItem] = useState<string | null>(
     null,
   );
+
+  // Assignees inline management state (FR-31 / PLAN 4.5)
+  const [assigneesPanelOpen, setAssigneesPanelOpen] = useState(false);
+  const [selectedAssigneeIds, setSelectedAssigneeIds] = useState<readonly string[]>(() =>
+    audit.assignees.map((u) => u.id),
+  );
+  const [savingAssignees, setSavingAssignees] = useState(false);
+  const [assigneesError, setAssigneesError] = useState<string | null>(null);
+
+  // Deferred engagement authorization inline form state (FR-11 / PLAN 4.5)
+  const [authFormOpen, setAuthFormOpen] = useState(false);
+  const [authName, setAuthName] = useState('');
+  const [authRole, setAuthRole] = useState('');
+  const [authDate, setAuthDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [authDocumentEvidenceId, setAuthDocumentEvidenceId] = useState('');
+  const [savingAuthorization, setSavingAuthorization] = useState(false);
+  const [authorizationError, setAuthorizationError] = useState<string | null>(null);
+
+  // Status transition state (FR-31 / PLAN 4.5)
+  const [transitioningToStatus, setTransitioningToStatus] = useState<AuditStatus | null>(null);
+  const [transitionError, setTransitionError] = useState<string | null>(null);
 
   // Custom item inline form state (FR-35)
   const [customItemFormOpen, setCustomItemFormOpen] = useState(false);
@@ -187,28 +228,40 @@ export function AuditWorkspaceClient({
   const [downloadingEvidenceId, setDownloadingEvidenceId] = useState<string | null>(null);
   const evidenceFileInputRef = useRef<HTMLInputElement | null>(null);
 
-  const canEditChecklist = canUpdateItems && isAuditChecklistEditable(audit.status);
-  const canAddCustomItems = canCreateCustomItems && isAuditChecklistEditable(audit.status);
-  const canPostComments = canCreateComments && audit.status !== 'ARCHIVED';
-  const canManageEvidence = canUploadEvidence && isAuditChecklistEditable(audit.status);
+  const canEditChecklist = canUpdateItems && isAuditChecklistEditable(currentAudit.status);
+  const canAddCustomItems = canCreateCustomItems && isAuditChecklistEditable(currentAudit.status);
+  const canPostComments = canCreateComments && currentAudit.status !== 'ARCHIVED';
+  const canManageEvidence = canUploadEvidence && isAuditChecklistEditable(currentAudit.status);
+  const canEditAssignees =
+    canAssignAuditors && currentAudit.status !== 'CLOSED' && currentAudit.status !== 'ARCHIVED';
+  const canRecordAuthorization =
+    canUpdateAudit && !currentAudit.authorization && isAuditChecklistEditable(currentAudit.status);
 
   const sections = useMemo(
     () =>
       buildChecklistSections(
-        audit.templates.map((tpl) => tpl.content),
+        currentAudit.templates.map((tpl) => tpl.content),
         items,
       ),
-    [audit.templates, items],
+    [currentAudit.templates, items],
   );
 
   const checklistProgress = useMemo(() => progress(items), [items]);
 
+  const effectiveIsAssigned = useMemo(
+    () =>
+      isAssignedToAudit ||
+      currentAudit.lead.id === currentUser.id ||
+      currentAudit.assignees.some((u) => u.id === currentUser.id),
+    [isAssignedToAudit, currentAudit.lead.id, currentAudit.assignees, currentUser.id],
+  );
+
   const filterCtx = useMemo(
     () => ({
       currentUserId: currentUser.id,
-      isAssignedToAudit,
+      isAssignedToAudit: effectiveIsAssigned,
     }),
-    [currentUser.id, isAssignedToAudit],
+    [currentUser.id, effectiveIsAssigned],
   );
 
   const filterCounts = useMemo(
@@ -294,14 +347,14 @@ export function AuditWorkspaceClient({
   const refreshActivityFeed = useCallback(async () => {
     setRefreshingActivity(true);
     try {
-      const { entries } = await apiClient.audits.listActivity(audit.id, { limit: 100 });
+      const { entries } = await apiClient.audits.listActivity(currentAudit.id, { limit: 100 });
       setActivityEntries(entries);
     } catch {
       // Non-fatal: keep last known activity list on transient offline fetch
     } finally {
       setRefreshingActivity(false);
     }
-  }, [audit.id]);
+  }, [currentAudit.id]);
 
   const flushPatchQueue = useCallback(async () => {
     if (flushingRef.current) {
@@ -330,7 +383,7 @@ export function AuditWorkspaceClient({
 
         try {
           const { item: savedItem } = await apiClient.audits.updateItem(
-            audit.id,
+            currentAudit.id,
             head.itemId,
             sentPatch,
           );
@@ -397,7 +450,7 @@ export function AuditWorkspaceClient({
       flushingRef.current = false;
       setIsFlushing(false);
     }
-  }, [audit.id, refreshActivityFeed]);
+  }, [currentAudit.id, refreshActivityFeed]);
 
   const queuePatchAndSync = useCallback(
     (itemId: string, patch: QueuedItemPatch) => {
@@ -574,7 +627,7 @@ export function AuditWorkspaceClient({
         .map((line) => line.trim())
         .filter((line) => line.length > 0);
 
-      const { item: createdItem } = await apiClient.audits.createCustomItem(audit.id, {
+      const { item: createdItem } = await apiClient.audits.createCustomItem(currentAudit.id, {
         templateKey: selectedAreaEntry.templateKey,
         areaKey: selectedAreaEntry.area.areaKey,
         title: cleanTitle,
@@ -618,7 +671,7 @@ export function AuditWorkspaceClient({
     setCommentError(null);
     setPostingComment(true);
     try {
-      const { comment: createdComment } = await apiClient.audits.createComment(audit.id, {
+      const { comment: createdComment } = await apiClient.audits.createComment(currentAudit.id, {
         auditItemId: selectedItem.id,
         body: cleanBody,
       });
@@ -678,7 +731,7 @@ export function AuditWorkspaceClient({
       const sha256 = await computeBrowserSha256Hex(arrayBuffer);
 
       const presigned = await apiClient.evidence.presign({
-        auditId: audit.id,
+        auditId: currentAudit.id,
         auditItemId: targetItemId,
         fileName: file.name,
         ...(file.type.trim().length > 0 ? { contentType: file.type.trim() } : {}),
@@ -824,28 +877,159 @@ export function AuditWorkspaceClient({
     handleSetItemResult,
   ]);
 
+  function handleToggleAssigneesPanel() {
+    if (!assigneesPanelOpen) {
+      setSelectedAssigneeIds(currentAudit.assignees.map((u) => u.id));
+      setAssigneesError(null);
+    }
+    setAssigneesPanelOpen((prev) => !prev);
+  }
+
+  function handleToggleAssigneeSelection(userId: string, checked: boolean) {
+    setSelectedAssigneeIds((prev) => {
+      if (checked) {
+        return prev.includes(userId) ? prev : [...prev, userId];
+      }
+      return prev.filter((id) => id !== userId);
+    });
+  }
+
+  async function handleSaveAssignees(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!canEditAssignees) {
+      return;
+    }
+    setAssigneesError(null);
+    setSavingAssignees(true);
+    try {
+      const updatedEnvelope = await apiClient.audits.setAssignees(currentAudit.id, {
+        assigneeIds: [...selectedAssigneeIds],
+      });
+      setCurrentAudit(updatedEnvelope.audit);
+      setGateSnapshot(updatedEnvelope.gateSnapshot);
+      setSelectedAssigneeIds(updatedEnvelope.audit.assignees.map((u) => u.id));
+      setAssigneesPanelOpen(false);
+      void refreshActivityFeed();
+    } catch (err) {
+      setAssigneesError(
+        err instanceof ApiClientError ? err.message : 'Unable to update audit assignees right now.',
+      );
+    } finally {
+      setSavingAssignees(false);
+    }
+  }
+
+  async function handleRecordAuthorization(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!canRecordAuthorization) {
+      return;
+    }
+    const cleanName = authName.trim();
+    const cleanRole = authRole.trim();
+    const cleanDate = authDate.trim();
+    const cleanDocId = authDocumentEvidenceId.trim();
+
+    if (cleanName.length === 0 || cleanRole.length === 0 || cleanDate.length === 0) {
+      setAuthorizationError('Authorizer name, role, and authorization date are required.');
+      return;
+    }
+
+    setAuthorizationError(null);
+    setSavingAuthorization(true);
+    try {
+      const updatedEnvelope = await apiClient.audits.update(currentAudit.id, {
+        authorization: {
+          name: cleanName,
+          role: cleanRole,
+          date: cleanDate,
+          ...(cleanDocId.length > 0 ? { documentEvidenceId: cleanDocId } : {}),
+        },
+      });
+      setCurrentAudit(updatedEnvelope.audit);
+      setGateSnapshot(updatedEnvelope.gateSnapshot);
+      setAuthFormOpen(false);
+      setTransitionError(null);
+      void refreshActivityFeed();
+    } catch (err) {
+      setAuthorizationError(
+        err instanceof ApiClientError
+          ? err.message
+          : 'Unable to record engagement authorization right now.',
+      );
+    } finally {
+      setSavingAuthorization(false);
+    }
+  }
+
+  async function handleTransitionStatus(nextStatus: AuditStatus) {
+    if (!canTransitionAudit || transitioningToStatus !== null) {
+      return;
+    }
+    if (selectedItemId !== null) {
+      flushDebouncedNotesForItem(selectedItemId);
+    }
+
+    setTransitionError(null);
+    setTransitioningToStatus(nextStatus);
+    try {
+      const transitioned = await apiClient.audits.transition(currentAudit.id, {
+        status: nextStatus,
+      });
+      setCurrentAudit(transitioned.audit);
+      setGateSnapshot(transitioned.gateSnapshot);
+      if (!isAuditChecklistEditable(transitioned.audit.status)) {
+        setCustomItemFormOpen(false);
+        setAuthFormOpen(false);
+      }
+      if (transitioned.audit.status === 'CLOSED' || transitioned.audit.status === 'ARCHIVED') {
+        setAssigneesPanelOpen(false);
+      }
+      void refreshActivityFeed();
+    } catch (err) {
+      setTransitionError(
+        err instanceof ApiClientError
+          ? err.message
+          : 'Unable to transition audit status right now.',
+      );
+    } finally {
+      setTransitioningToStatus(null);
+    }
+  }
+
   const deadlineInfo = useMemo(
-    () => extractProfileDeadlineInfo(profile, audit.partyDetails, audit.objectiveDetails),
-    [profile, audit.partyDetails, audit.objectiveDetails],
+    () =>
+      extractProfileDeadlineInfo(profile, currentAudit.partyDetails, currentAudit.objectiveDetails),
+    [profile, currentAudit.partyDetails, currentAudit.objectiveDetails],
   );
 
-  const currentPublishBlockers = useMemo(
+  const publishReadiness = useMemo(
     () =>
-      publishBlockers(
+      evaluatePublishGate(
         {
-          status: audit.status,
-          partyDetails: audit.partyDetails,
-          objectiveDetails: audit.objectiveDetails,
-          authorization: audit.authorization,
-          scope: audit.scope,
+          status: currentAudit.status,
+          partyDetails: currentAudit.partyDetails,
+          objectiveDetails: currentAudit.objectiveDetails,
+          opinion: currentAudit.opinion,
+          authorization: currentAudit.authorization,
+          scope: currentAudit.scope,
         },
         profile,
         {
           items: items.map((item) => ({ itemKey: item.itemKey, result: item.result })),
-          findings: [],
+          findings: gateSnapshot.findings,
+          controlStatuses: gateSnapshot.controlStatuses,
+          riskEntries: gateSnapshot.riskEntries,
+          seCampaigns: gateSnapshot.seCampaigns,
         },
       ),
-    [audit, profile, items],
+    [currentAudit, profile, items, gateSnapshot],
+  );
+  const currentPublishBlockers = publishReadiness.blockers;
+  const currentPublishWarnings = publishReadiness.warnings;
+
+  const permittedNextStatuses = useMemo(
+    () => (canTransitionAudit ? getPermittedNextAuditStatuses(currentAudit.status, actorRole) : []),
+    [canTransitionAudit, currentAudit.status, actorRole],
   );
 
   const enabledModuleTabs = useMemo(
@@ -857,7 +1041,7 @@ export function AuditWorkspaceClient({
   const isSavingState =
     !isOfflineState && (isFlushing || pendingNotesItemIds.length > 0 || patchQueue.length > 0);
 
-  const statusMeta = AUDIT_STATUS_META[audit.status];
+  const statusMeta = AUDIT_STATUS_META[currentAudit.status];
   const selectedAreaProgress: ProgressSummary = useMemo(() => {
     if (!selectedAreaEntry) {
       return { completed: 0, total: 0, percent: 0 };
@@ -894,21 +1078,21 @@ export function AuditWorkspaceClient({
           <div className="space-y-2">
             <div className="flex flex-wrap items-center gap-2.5">
               <h1 className="text-xl font-semibold tracking-tight text-slate-900 sm:text-2xl">
-                {audit.title}
+                {currentAudit.title}
               </h1>
               <span
                 className={`inline-flex items-center gap-1 rounded-full border px-3 py-0.5 text-xs font-semibold ${statusMeta.className}`}
               >
                 <span aria-hidden="true">{statusMeta.icon}</span>
-                <span data-testid="audit-status-badge">{audit.status}</span>
+                <span data-testid="audit-status-badge">{currentAudit.status}</span>
               </span>
             </div>
 
             <div className="flex flex-wrap items-center gap-1.5">
               <span className="rounded-md border border-slate-300 bg-slate-50 px-2.5 py-0.5 text-xs font-medium text-slate-800">
-                {AUDIT_PARTY_LABELS[audit.party]}
+                {AUDIT_PARTY_LABELS[currentAudit.party]}
               </span>
-              {audit.objectives.map((obj, idx) => (
+              {currentAudit.objectives.map((obj, idx) => (
                 <span
                   key={obj}
                   className="rounded-md border border-indigo-200 bg-indigo-50 px-2.5 py-0.5 text-xs font-medium text-indigo-950"
@@ -932,13 +1116,45 @@ export function AuditWorkspaceClient({
             </div>
 
             <p className="text-sm text-slate-700">
-              Auditee: <strong className="text-slate-900">{audit.auditee.name}</strong> · Lead:{' '}
-              <strong className="text-slate-900">{audit.lead.name}</strong> ·{' '}
+              Auditee: <strong className="text-slate-900">{currentAudit.auditee.name}</strong> ·
+              Lead: <strong className="text-slate-900">{currentAudit.lead.name}</strong> ·{' '}
               <span data-testid="audit-item-count">{items.length} checklist items</span>
             </p>
 
+            {/* Assigned auditors summary & toggle (FR-31 / PLAN 4.5) */}
+            <div
+              data-testid="audit-assignees-summary"
+              className="flex flex-wrap items-center gap-1.5 text-xs text-slate-700"
+            >
+              <span className="font-semibold text-slate-800">Assigned auditors:</span>
+              {currentAudit.assignees.length === 0 ? (
+                <span className="text-slate-700">None assigned</span>
+              ) : (
+                currentAudit.assignees.map((assignee) => (
+                  <span
+                    key={assignee.id}
+                    data-testid={`audit-assignee-chip-${assignee.id}`}
+                    className="rounded-full border border-slate-300 bg-slate-100 px-2.5 py-0.5 font-medium text-slate-900"
+                  >
+                    {assignee.name}
+                  </span>
+                ))
+              )}
+              {canEditAssignees ? (
+                <button
+                  type="button"
+                  data-testid="toggle-assignees-panel-btn"
+                  aria-expanded={assigneesPanelOpen}
+                  onClick={handleToggleAssigneesPanel}
+                  className="rounded-md border border-slate-300 bg-white px-2.5 py-0.5 text-xs font-semibold text-slate-900 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+                >
+                  {assigneesPanelOpen ? 'Close assignees' : 'Manage assignees'}
+                </button>
+              ) : null}
+            </div>
+
             <div className="flex flex-wrap items-center gap-1.5">
-              {audit.targets.map((target) => (
+              {currentAudit.targets.map((target) => (
                 <span
                   key={target.id}
                   className="inline-flex items-center gap-1 rounded border border-slate-300 bg-slate-50 px-2 py-0.5 text-xs text-slate-800"
@@ -949,7 +1165,7 @@ export function AuditWorkspaceClient({
                   </span>
                 </span>
               ))}
-              {audit.frameworks.map((fw) => (
+              {currentAudit.frameworks.map((fw) => (
                 <code
                   key={fw.id}
                   className="rounded border border-emerald-300 bg-emerald-50 px-2 py-0.5 font-mono text-xs text-emerald-950"
@@ -1022,17 +1238,293 @@ export function AuditWorkspaceClient({
               </div>
             </div>
 
-            {!audit.authorization ? (
+            {/* Audit status transition actions (FR-31 / PLAN 4.5) */}
+            {permittedNextStatuses.length > 0 ? (
+              <div
+                data-testid="audit-status-actions"
+                className="flex flex-wrap items-center gap-2 sm:justify-end"
+              >
+                {permittedNextStatuses.map((nextStatus) => {
+                  const isPrimary =
+                    nextStatus === 'PUBLISHED' ||
+                    (currentAudit.status === 'DRAFT' && nextStatus === 'IN_PROGRESS') ||
+                    (currentAudit.status === 'IN_PROGRESS' && nextStatus === 'IN_REVIEW') ||
+                    nextStatus === 'CLOSED';
+                  const isBusy = transitioningToStatus === nextStatus;
+                  return (
+                    <button
+                      key={nextStatus}
+                      type="button"
+                      disabled={transitioningToStatus !== null}
+                      data-testid={`audit-transition-btn-${nextStatus}`}
+                      onClick={() => void handleTransitionStatus(nextStatus)}
+                      className={`rounded-lg px-3 py-1.5 text-xs font-semibold disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 ${
+                        isPrimary
+                          ? 'bg-slate-900 text-white hover:bg-slate-800'
+                          : 'border border-slate-300 bg-white text-slate-900 hover:bg-slate-100'
+                      }`}
+                    >
+                      {isBusy
+                        ? 'Updating…'
+                        : getAuditTransitionButtonLabel(currentAudit.status, nextStatus)}
+                    </button>
+                  );
+                })}
+              </div>
+            ) : null}
+
+            {!currentAudit.authorization ? (
               <div
                 data-testid="missing-authorization-banner"
-                className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs text-amber-950"
+                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs text-amber-950"
               >
-                <span aria-hidden="true">⚠ </span>
-                Authorization pending — required before moving past DRAFT or publishing.
+                <span>
+                  <span aria-hidden="true">⚠ </span>
+                  Authorization pending — required before moving past DRAFT or publishing.
+                </span>
+                {canRecordAuthorization ? (
+                  <button
+                    type="button"
+                    data-testid="toggle-record-authorization-btn"
+                    aria-expanded={authFormOpen}
+                    onClick={() => {
+                      setAuthorizationError(null);
+                      setAuthFormOpen((prev) => !prev);
+                    }}
+                    className="rounded-md border border-amber-400 bg-white px-2.5 py-1 text-xs font-semibold text-amber-950 hover:bg-amber-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+                  >
+                    {authFormOpen ? 'Cancel' : 'Record authorization'}
+                  </button>
+                ) : null}
               </div>
             ) : null}
           </div>
         </div>
+
+        {/* Inline Manage Assignees form (FR-31 / PLAN 4.5) */}
+        {assigneesPanelOpen && canEditAssignees ? (
+          <form
+            data-testid="audit-assignees-panel"
+            onSubmit={(event) => void handleSaveAssignees(event)}
+            className="space-y-3 rounded-xl border border-slate-300 bg-slate-50 p-4"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="text-sm font-semibold text-slate-900">Assign auditors</h2>
+                <p className="text-xs text-slate-700">
+                  Select internal audit-team members (Owner, Lead Auditor, or Auditor) authorized to
+                  execute this audit.
+                </p>
+              </div>
+            </div>
+
+            {assigneesError ? (
+              <p
+                role="alert"
+                data-testid="audit-assignees-error"
+                className="rounded-lg border border-rose-300 bg-rose-50 px-3 py-1.5 text-xs font-medium text-rose-950"
+              >
+                {assigneesError}
+              </p>
+            ) : null}
+
+            {assignableMembers.length === 0 ? (
+              <p className="text-xs text-slate-700">
+                No assignable audit-team members found in this organization.
+              </p>
+            ) : (
+              <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                {assignableMembers.map((member) => {
+                  const checked = selectedAssigneeIds.includes(member.userId);
+                  return (
+                    <label
+                      key={member.userId}
+                      htmlFor={`assignee-checkbox-${member.userId}`}
+                      className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-slate-300 bg-white p-2.5 text-xs text-slate-900 hover:bg-slate-50"
+                    >
+                      <input
+                        id={`assignee-checkbox-${member.userId}`}
+                        type="checkbox"
+                        checked={checked}
+                        disabled={savingAssignees}
+                        data-testid={`assignee-checkbox-${member.userId}`}
+                        onChange={(event) =>
+                          handleToggleAssigneeSelection(member.userId, event.target.checked)
+                        }
+                        className="mt-0.5"
+                      />
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate font-semibold text-slate-900">
+                          {member.name}
+                        </span>
+                        <span className="block truncate text-slate-700">
+                          {member.email} · {member.role}
+                        </span>
+                      </span>
+                    </label>
+                  );
+                })}
+              </div>
+            )}
+
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setAssigneesPanelOpen(false)}
+                className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={savingAssignees}
+                data-testid="save-assignees-btn"
+                className="rounded-lg bg-slate-900 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+              >
+                {savingAssignees ? 'Saving…' : 'Save assignees'}
+              </button>
+            </div>
+          </form>
+        ) : null}
+
+        {/* Inline Record Engagement Authorization form (FR-11 / PLAN 4.5) */}
+        {authFormOpen && canRecordAuthorization ? (
+          <form
+            data-testid="record-authorization-form"
+            onSubmit={(event) => void handleRecordAuthorization(event)}
+            className="space-y-3 rounded-xl border border-amber-300 bg-amber-50/60 p-4"
+          >
+            <div>
+              <h2 className="text-sm font-semibold text-slate-900">
+                Record engagement authorization
+              </h2>
+              <p className="text-xs text-slate-700">
+                Required before moving this audit from DRAFT to IN_PROGRESS or publishing (FR-11).
+              </p>
+            </div>
+
+            {authorizationError ? (
+              <p
+                role="alert"
+                data-testid="record-authorization-error"
+                className="rounded-lg border border-rose-300 bg-rose-50 px-3 py-1.5 text-xs font-medium text-rose-950"
+              >
+                {authorizationError}
+              </p>
+            ) : null}
+
+            <div className="grid gap-3 sm:grid-cols-3">
+              <div>
+                <label
+                  htmlFor="workspace-auth-name"
+                  className="block text-xs font-semibold text-slate-800"
+                >
+                  Authorizer name *
+                </label>
+                <input
+                  id="workspace-auth-name"
+                  type="text"
+                  required
+                  value={authName}
+                  data-testid="workspace-auth-name-input"
+                  onChange={(event) => setAuthName(event.target.value)}
+                  placeholder="e.g. Claire Moreau"
+                  className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-900 placeholder:text-slate-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="workspace-auth-role"
+                  className="block text-xs font-semibold text-slate-800"
+                >
+                  Authorizer role *
+                </label>
+                <input
+                  id="workspace-auth-role"
+                  type="text"
+                  required
+                  value={authRole}
+                  data-testid="workspace-auth-role-input"
+                  onChange={(event) => setAuthRole(event.target.value)}
+                  placeholder="e.g. CISO"
+                  className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-900 placeholder:text-slate-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="workspace-auth-date"
+                  className="block text-xs font-semibold text-slate-800"
+                >
+                  Authorization date *
+                </label>
+                <input
+                  id="workspace-auth-date"
+                  type="date"
+                  required
+                  value={authDate}
+                  data-testid="workspace-auth-date-input"
+                  onChange={(event) => setAuthDate(event.target.value)}
+                  className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+                />
+              </div>
+            </div>
+
+            {evidenceList.length > 0 ? (
+              <div>
+                <label
+                  htmlFor="workspace-auth-evidence"
+                  className="block text-xs font-semibold text-slate-800"
+                >
+                  Signed authorization evidence document (optional)
+                </label>
+                <select
+                  id="workspace-auth-evidence"
+                  value={authDocumentEvidenceId}
+                  data-testid="workspace-auth-evidence-select"
+                  onChange={(event) => setAuthDocumentEvidenceId(event.target.value)}
+                  className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+                >
+                  <option value="">None linked</option>
+                  {evidenceList.map((ev) => (
+                    <option key={ev.id} value={ev.id}>
+                      {ev.fileName}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            ) : null}
+
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setAuthFormOpen(false)}
+                className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={savingAuthorization}
+                data-testid="save-authorization-btn"
+                className="rounded-lg bg-slate-900 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+              >
+                {savingAuthorization ? 'Saving…' : 'Save authorization'}
+              </button>
+            </div>
+          </form>
+        ) : null}
+
+        {transitionError ? (
+          <div
+            role="alert"
+            data-testid="audit-transition-error"
+            className="rounded-lg border border-rose-300 bg-rose-50 px-3.5 py-2 text-xs font-medium text-rose-950"
+          >
+            {transitionError}
+          </div>
+        ) : null}
 
         {saveError ? (
           <div
@@ -1049,9 +1541,9 @@ export function AuditWorkspaceClient({
             {(
               [
                 { key: 'checklist', label: 'Checklist' },
-                { key: 'findings', label: `Findings (${audit.findingCount})` },
+                { key: 'findings', label: `Findings (${currentAudit.findingCount})` },
                 { key: 'risk-matrix', label: 'Risk matrix' },
-                { key: 'next-steps', label: `Next steps (${audit.actionCount})` },
+                { key: 'next-steps', label: `Next steps (${currentAudit.actionCount})` },
                 { key: 'report', label: 'Report' },
                 { key: 'activity', label: `Activity (${activityEntries.length})` },
               ] as const
@@ -1103,6 +1595,47 @@ export function AuditWorkspaceClient({
             )}
           </div>
         </div>
+
+        {/* Itemized publish blockers & warnings list (FR-31, FR-43 / PLAN 4.5) */}
+        {isAuditChecklistEditable(currentAudit.status) && currentPublishBlockers.length > 0 ? (
+          <div
+            data-testid="workspace-publish-blockers-panel"
+            className="rounded-lg border border-amber-300 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-950"
+          >
+            <p className="font-semibold text-amber-950">
+              Publish blockers ({currentPublishBlockers.length})
+            </p>
+            <ul
+              data-testid="workspace-publish-blockers-list"
+              className="mt-1 list-disc space-y-0.5 pl-4"
+            >
+              {currentPublishBlockers.map((blocker, idx) => (
+                <li key={`${blocker.code}-${idx}`} data-testid={`publish-blocker-${blocker.code}`}>
+                  {blocker.message}
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
+
+        {currentAudit.status === 'IN_REVIEW' && currentPublishWarnings.length > 0 ? (
+          <div
+            data-testid="workspace-publish-warnings-panel"
+            className="rounded-lg border border-slate-300 bg-slate-50 px-3.5 py-2 text-xs text-slate-800"
+          >
+            <p className="font-semibold text-slate-900">
+              Non-blocking publish warnings ({currentPublishWarnings.length})
+            </p>
+            <ul
+              data-testid="workspace-publish-warnings-list"
+              className="mt-1 list-disc space-y-0.5 pl-4"
+            >
+              {currentPublishWarnings.map((warning) => (
+                <li key={warning.code}>{warning.message}</li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
       </section>
 
       {/* Secondary workspace view placeholder (Findings / Risk matrix / Next steps / Report / Modules) */}
@@ -1208,11 +1741,11 @@ export function AuditWorkspaceClient({
         >
           <h2 className="text-lg font-semibold text-slate-900">
             {activeTopView === 'findings'
-              ? `Findings (${audit.findingCount})`
+              ? `Findings (${currentAudit.findingCount})`
               : activeTopView === 'risk-matrix'
                 ? '5×5 Risk assessment matrix'
                 : activeTopView === 'next-steps'
-                  ? `Next steps (${audit.actionCount})`
+                  ? `Next steps (${currentAudit.actionCount})`
                   : 'Audit report preview & publication'}
           </h2>
           <p className="mt-1 text-sm text-slate-700">

@@ -108,6 +108,31 @@ export const AUDIT_STATUS_META: Readonly<
   },
 });
 
+export function getAuditTransitionButtonLabel(
+  fromStatus: AuditStatus,
+  toStatus: AuditStatus,
+): string {
+  if (fromStatus === 'DRAFT' && toStatus === 'IN_PROGRESS') {
+    return 'Start audit';
+  }
+  if (fromStatus === 'IN_PROGRESS' && toStatus === 'IN_REVIEW') {
+    return 'Submit for review';
+  }
+  if (fromStatus === 'IN_REVIEW' && toStatus === 'IN_PROGRESS') {
+    return 'Return to in progress';
+  }
+  if (fromStatus === 'IN_REVIEW' && toStatus === 'PUBLISHED') {
+    return 'Publish audit';
+  }
+  if (fromStatus === 'PUBLISHED' && toStatus === 'CLOSED') {
+    return 'Close audit';
+  }
+  if (fromStatus === 'CLOSED' && toStatus === 'ARCHIVED') {
+    return 'Archive audit';
+  }
+  return `Move to ${toStatus}`;
+}
+
 export const DEADLINE_STATUS_META: Readonly<
   Record<
     DeadlineStatus,
