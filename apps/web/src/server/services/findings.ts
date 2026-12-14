@@ -236,8 +236,12 @@ export async function listAuditFindingsForOrg(options: {
     throw new ForbiddenError();
   }
 
+  const isResponder = options.actorRole === 'AUDITEE_RESPONDER';
   const repos = getRepositories();
   if (options.query?.linkedItemId !== undefined) {
+    if (isResponder) {
+      throw new ForbiddenError();
+    }
     const item = await repos.items.getById(options.orgId, options.query.linkedItemId);
     if (item.auditId !== options.auditId) {
       throw new NotFoundError('Audit item not found');
@@ -245,7 +249,7 @@ export async function listAuditFindingsForOrg(options: {
   }
 
   const rows = await repos.findings.listByAudit(options.orgId, options.auditId, {
-    responderMode: options.actorRole === 'AUDITEE_RESPONDER',
+    responderMode: isResponder,
     ...(options.query?.riskLevel !== undefined ? { riskLevel: options.query.riskLevel } : {}),
     ...(options.query?.status !== undefined ? { status: options.query.status } : {}),
     ...(options.query?.areaKey !== undefined ? { areaKey: options.query.areaKey } : {}),
@@ -365,7 +369,9 @@ export async function getFindingForOrg(options: {
     throw new ForbiddenError();
   }
 
-  const findingRow = await getRepositories().findings.getById(options.orgId, options.findingId);
+  const findingRow = await getRepositories().findings.getById(options.orgId, options.findingId, {
+    responderMode: options.actorRole === 'AUDITEE_RESPONDER',
+  });
   return {
     finding: toAuditFindingDto(findingRow),
   };
@@ -458,9 +464,15 @@ export async function updateFindingForOrg(options: {
     {
       requireEditableAudit: true,
       validateInTx: (lockedExisting) => {
+        const nextSharedWithAuditee =
+          options.input.sharedWithAuditee ?? lockedExisting.sharedWithAuditee;
+        const nextInternalOnly = options.input.internalOnly ?? lockedExisting.internalOnly;
+        const visibleBefore = lockedExisting.sharedWithAuditee && !lockedExisting.internalOnly;
+        const visibleAfter = nextSharedWithAuditee && !nextInternalOnly;
+        const sharedFlagChanged = nextSharedWithAuditee !== lockedExisting.sharedWithAuditee;
+
         if (
-          options.input.sharedWithAuditee !== undefined &&
-          options.input.sharedWithAuditee !== lockedExisting.sharedWithAuditee &&
+          (visibleBefore !== visibleAfter || sharedFlagChanged) &&
           !can(options.actorRole, 'finding.shareWithAuditee')
         ) {
           throw new ForbiddenError(

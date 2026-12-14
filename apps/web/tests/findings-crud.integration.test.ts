@@ -1068,7 +1068,45 @@ describe.skipIf(!canRun)(
       expect(f3Res.status).toBe(201);
       const f3 = ((await f3Res.json()) as { finding: { id: string } }).finding;
 
-      // Provision an AUDITEE_RESPONDER scoped ONLY to auditA
+      // Provision an AUDITEE_RESPONDER scoped ONLY to auditA, plus metadata on F-001 to verify responder DTO redaction
+      const itemsOnAuditARes = await listAuditItemsRoute(
+        buildRequest(`/api/v1/audits/${auditA.id}/items`, { jar: owner.jar }),
+        { params: Promise.resolve({ id: auditA.id }) },
+      );
+      const firstAuditAItem = ((await itemsOnAuditARes.json()) as { items: Array<{ id: string }> })
+        .items[0]!;
+
+      await getRepositories().findings.update(owner.orgId, f1.id, {
+        linkedItemIds: [firstAuditAItem.id],
+        manuallyVerified: true,
+        verifiedById: lead.userId,
+      });
+      await getRepositories().audits.createComment(owner.orgId, auditA.id, {
+        authorId: owner.userId,
+        findingId: f1.id,
+        body: 'Internal team verification note.',
+      });
+      await getRepositories().evidence.create(owner.orgId, auditA.id, {
+        findingId: f1.id,
+        storageKey: `orgs/${owner.orgId}/audits/${auditA.id}/evidence/public-proof.png`,
+        fileName: 'public-proof.png',
+        contentType: 'image/png',
+        size: 128,
+        sha256: 'a'.repeat(64),
+        internalOnly: false,
+        uploadedById: owner.userId,
+      });
+      await getRepositories().evidence.create(owner.orgId, auditA.id, {
+        findingId: f1.id,
+        storageKey: `orgs/${owner.orgId}/audits/${auditA.id}/evidence/internal-raw.txt`,
+        fileName: 'internal-raw.txt',
+        contentType: 'text/plain',
+        size: 64,
+        sha256: 'b'.repeat(64),
+        internalOnly: true,
+        uploadedById: owner.userId,
+      });
+
       const responder = await inviteAndJoinMember(owner.jar, 'VIEWER', 'responder-user');
       const setupPg = await openRawPgClient();
       try {
@@ -1084,22 +1122,80 @@ describe.skipIf(!canRun)(
         await setupPg.end();
       }
 
-      // Responder on auditA sees ONLY F-001 (sharedWithAuditee && !internalOnly)
+      // Responder on auditA sees ONLY F-001 (sharedWithAuditee && !internalOnly), with internal metadata filtered out
+      const ownerGetF1 = await getFindingRoute(
+        buildRequest(`/api/v1/findings/${f1.id}`, { jar: owner.jar }),
+        { params: Promise.resolve({ id: f1.id }) },
+      );
+      expect(ownerGetF1.status).toBe(200);
+      const ownerF1Json = (
+        (await ownerGetF1.json()) as {
+          finding: {
+            evidenceCount: number;
+            commentCount: number;
+            verifiedBy: { id: string } | null;
+            linkedItemIds: string[];
+          };
+        }
+      ).finding;
+      expect(ownerF1Json.evidenceCount).toBe(2);
+      expect(ownerF1Json.commentCount).toBe(1);
+      expect(ownerF1Json.verifiedBy?.id).toBe(lead.userId);
+      expect(ownerF1Json.linkedItemIds).toEqual([firstAuditAItem.id]);
+
       const responderListA = await listAuditFindingsRoute(
         buildRequest(`/api/v1/audits/${auditA.id}/findings`, { jar: responder.jar }),
         { params: Promise.resolve({ id: auditA.id }) },
       );
       expect(responderListA.status).toBe(200);
       const responderFindings = (
-        (await responderListA.json()) as { findings: Array<{ id: string; code: string }> }
+        (await responderListA.json()) as {
+          findings: Array<{
+            id: string;
+            code: string;
+            evidenceCount: number;
+            commentCount: number;
+            verifiedBy: { id: string } | null;
+            linkedItemIds: string[];
+            linkedItems: unknown[];
+          }>;
+        }
       ).findings;
       expect(responderFindings.map((f) => f.id)).toEqual([f1.id]);
+      expect(responderFindings[0]!.evidenceCount).toBe(1);
+      expect(responderFindings[0]!.commentCount).toBe(0);
+      expect(responderFindings[0]!.verifiedBy).toBeNull();
+      expect(responderFindings[0]!.linkedItemIds).toEqual([]);
+      expect(responderFindings[0]!.linkedItems).toEqual([]);
 
       const responderGetF1 = await getFindingRoute(
         buildRequest(`/api/v1/findings/${f1.id}`, { jar: responder.jar }),
         { params: Promise.resolve({ id: f1.id }) },
       );
       expect(responderGetF1.status).toBe(200);
+      const responderF1Json = (
+        (await responderGetF1.json()) as {
+          finding: {
+            evidenceCount: number;
+            commentCount: number;
+            verifiedBy: { id: string } | null;
+            linkedItemIds: string[];
+          };
+        }
+      ).finding;
+      expect(responderF1Json.evidenceCount).toBe(1);
+      expect(responderF1Json.commentCount).toBe(0);
+      expect(responderF1Json.verifiedBy).toBeNull();
+      expect(responderF1Json.linkedItemIds).toEqual([]);
+
+      // Responder cannot probe internal checklist item IDs via ?linkedItemId=... -> 403
+      const responderProbeItemFilter = await listAuditFindingsRoute(
+        buildRequest(`/api/v1/audits/${auditA.id}/findings?linkedItemId=${firstAuditAItem.id}`, {
+          jar: responder.jar,
+        }),
+        { params: Promise.resolve({ id: auditA.id }) },
+      );
+      expect(responderProbeItemFilter.status).toBe(403);
 
       // Responder gets 404 on internalOnly F-002, unshared F-003, and uninvited auditB
       for (const hiddenId of [f2.id, f3.id]) {
@@ -1109,6 +1205,79 @@ describe.skipIf(!canRun)(
         );
         expect(hiddenGet.status).toBe(404);
       }
+
+      // Assigned AUDITOR cannot expose shared internal finding F-002 to the auditee by clearing internalOnly -> 403, responder still gets 404
+      const auditorExposeSharedInternal = await patchFindingRoute(
+        buildRequest(`/api/v1/findings/${f2.id}`, {
+          method: 'PATCH',
+          jar: auditor.jar,
+          body: { internalOnly: false },
+        }),
+        { params: Promise.resolve({ id: f2.id }) },
+      );
+      expect(auditorExposeSharedInternal.status).toBe(403);
+
+      const responderGetF2After = await getFindingRoute(
+        buildRequest(`/api/v1/findings/${f2.id}`, { jar: responder.jar }),
+        { params: Promise.resolve({ id: f2.id }) },
+      );
+      expect(responderGetF2After.status).toBe(404);
+
+      // Assigned AUDITOR also cannot revoke auditee visibility on shared public finding F-001 via internalOnly: true -> 403
+      const auditorHideSharedPublic = await patchFindingRoute(
+        buildRequest(`/api/v1/findings/${f1.id}`, {
+          method: 'PATCH',
+          jar: auditor.jar,
+          body: { internalOnly: true },
+        }),
+        { params: Promise.resolve({ id: f1.id }) },
+      );
+      expect(auditorHideSharedPublic.status).toBe(403);
+
+      // Assigned AUDITOR CAN still edit non-visibility fields on F-001 AND freely toggle internalOnly on unshared F-003 -> 200
+      const auditorEditNonVisibilityOnF1 = await patchFindingRoute(
+        buildRequest(`/api/v1/findings/${f1.id}`, {
+          method: 'PATCH',
+          jar: auditor.jar,
+          body: { stepsToReproduce: '1. Log in and inspect unchanged session cookie.' },
+        }),
+        { params: Promise.resolve({ id: f1.id }) },
+      );
+      expect(auditorEditNonVisibilityOnF1.status).toBe(200);
+
+      const auditorSetInternalOnUnshared = await patchFindingRoute(
+        buildRequest(`/api/v1/findings/${f3.id}`, {
+          method: 'PATCH',
+          jar: auditor.jar,
+          body: { internalOnly: true },
+        }),
+        { params: Promise.resolve({ id: f3.id }) },
+      );
+      expect(auditorSetInternalOnUnshared.status).toBe(200);
+      expect(
+        (
+          (await auditorSetInternalOnUnshared.json()) as {
+            finding: { internalOnly: boolean; sharedWithAuditee: boolean };
+          }
+        ).finding,
+      ).toMatchObject({ internalOnly: true, sharedWithAuditee: false });
+
+      const auditorClearInternalOnUnshared = await patchFindingRoute(
+        buildRequest(`/api/v1/findings/${f3.id}`, {
+          method: 'PATCH',
+          jar: auditor.jar,
+          body: { internalOnly: false },
+        }),
+        { params: Promise.resolve({ id: f3.id }) },
+      );
+      expect(auditorClearInternalOnUnshared.status).toBe(200);
+      expect(
+        (
+          (await auditorClearInternalOnUnshared.json()) as {
+            finding: { internalOnly: boolean; sharedWithAuditee: boolean };
+          }
+        ).finding,
+      ).toMatchObject({ internalOnly: false, sharedWithAuditee: false });
 
       const responderListB = await listAuditFindingsRoute(
         buildRequest(`/api/v1/audits/${auditB.id}/findings`, { jar: responder.jar }),

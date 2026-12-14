@@ -100,9 +100,21 @@ const FINDING_INCLUDE = {
   },
 } as const;
 
+const FINDING_RESPONDER_INCLUDE = {
+  _count: {
+    select: {
+      evidence: {
+        where: {
+          internalOnly: false,
+        },
+      },
+    },
+  },
+} as const;
+
 type FindingWithRelations = Awaited<ReturnType<PrismaClient['finding']['findFirstOrThrow']>> & {
-  readonly verifiedBy: { readonly id: string; readonly name: string } | null;
-  readonly findingItems: readonly {
+  readonly verifiedBy?: { readonly id: string; readonly name: string } | null;
+  readonly findingItems?: readonly {
     readonly auditItemId: string;
     readonly auditItem: {
       readonly id: string;
@@ -113,24 +125,32 @@ type FindingWithRelations = Awaited<ReturnType<PrismaClient['finding']['findFirs
   }[];
   readonly _count?: {
     readonly evidence: number;
-    readonly comments: number;
+    readonly comments?: number;
   };
 };
 
-function mapFindingRecord(row: FindingWithRelations) {
+function mapFindingRecord(
+  row: FindingWithRelations,
+  options?: { readonly responderMode?: boolean },
+) {
+  const isResponder = options?.responderMode === true;
+  const verifiedBy = isResponder ? null : (row.verifiedBy ?? null);
+  const findingItems = isResponder ? [] : (row.findingItems ?? []);
+
   return {
     ...row,
-    verifiedByName: row.verifiedBy?.name ?? null,
-    linkedItems: row.findingItems.map((fi) => ({
+    verifiedBy,
+    verifiedByName: verifiedBy?.name ?? null,
+    linkedItems: findingItems.map((fi) => ({
       id: fi.auditItem.id,
       itemKey: fi.auditItem.itemKey,
       areaKey: fi.auditItem.areaKey,
       title: fi.auditItem.title,
     })),
-    linkedItemIds: row.findingItems.map((fi) => fi.auditItemId),
-    linkedItemKeys: row.findingItems.map((fi) => fi.auditItem.itemKey),
+    linkedItemIds: findingItems.map((fi) => fi.auditItemId),
+    linkedItemKeys: findingItems.map((fi) => fi.auditItem.itemKey),
     evidenceCount: row._count?.evidence ?? 0,
-    commentCount: row._count?.comments ?? 0,
+    commentCount: isResponder ? 0 : (row._count?.comments ?? 0),
   };
 }
 
@@ -187,31 +207,47 @@ export function createFindingsRepository(db: PrismaClient) {
               }
             : {}),
         },
-        include: FINDING_INCLUDE,
+        include: options?.responderMode ? FINDING_RESPONDER_INCLUDE : FINDING_INCLUDE,
         orderBy: [{ riskScore: 'desc' }, { code: 'asc' }],
       });
 
-      return rows.map((row) => mapFindingRecord(row as unknown as FindingWithRelations));
+      return rows.map((row) =>
+        mapFindingRecord(row as unknown as FindingWithRelations, {
+          responderMode: options?.responderMode === true,
+        }),
+      );
     },
 
-    async getById(orgId: string, findingId: string) {
+    async getById(
+      orgId: string,
+      findingId: string,
+      options?: { readonly responderMode?: boolean },
+    ) {
       const cleanOrgId = requireOrgId(orgId);
       const cleanFindingId = requireId(findingId, 'findingId');
       const row = await db.finding.findFirst({
         where: {
           id: cleanFindingId,
           orgId: cleanOrgId,
+          ...(options?.responderMode
+            ? {
+                sharedWithAuditee: true,
+                internalOnly: false,
+              }
+            : {}),
           audit: {
             orgId: cleanOrgId,
             deletedAt: null,
           },
         },
-        include: FINDING_INCLUDE,
+        include: options?.responderMode ? FINDING_RESPONDER_INCLUDE : FINDING_INCLUDE,
       });
       if (!row) {
         throw new NotFoundError('Finding not found');
       }
-      return mapFindingRecord(row as unknown as FindingWithRelations);
+      return mapFindingRecord(row as unknown as FindingWithRelations, {
+        responderMode: options?.responderMode === true,
+      });
     },
 
     async create(
