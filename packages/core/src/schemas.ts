@@ -10,6 +10,7 @@ import {
   EventTriggerSchema,
   FindingClassificationSchema,
   FindingSchemeSchema,
+  FindingStatusSchema,
   FrameworkKindSchema,
   GateKeySchema,
   ItemResultSchema,
@@ -686,6 +687,75 @@ export function refineFindingInput(
 export const FindingInputSchema = FindingInputBaseSchema.superRefine(refineFindingInput);
 export const FindingInput = FindingInputSchema;
 export type FindingInput = z.infer<typeof FindingInputSchema>;
+export type FindingCreateRequestInput = z.input<typeof FindingInputSchema>;
+
+export const UpdateFindingInputBaseSchema = z.strictObject({
+  title: z.string().trim().min(1).max(300).optional(),
+  description: longTextString.optional(),
+  affectedAsset: singleLineString.nullable().optional(),
+  areaKey: shortString.optional(),
+  linkedItemIds: z.array(shortString).max(MAX_LIST_ITEMS).optional(),
+  likelihood: z.number().int().min(1).max(5).optional(),
+  impact: z.number().int().min(1).max(5).optional(),
+  cvssVector: z
+    .string()
+    .trim()
+    .max(MAX_SHORT_TEXT_LENGTH)
+    .regex(Cvss4VectorRegex, 'cvssVector must be a valid CVSS:4.0/... vector')
+    .nullable()
+    .optional(),
+  cvssScore: z.number().min(0).max(10).nullable().optional(),
+  classification: FindingClassificationSchema.nullable().optional(),
+  sharedWithAuditee: z.boolean().optional(),
+  stepsToReproduce: longTextString.nullable().optional(),
+  remediation: longTextString.nullable().optional(),
+  references: z.array(singleLineString).max(MAX_LIST_ITEMS).optional(),
+  internalOnly: z.boolean().optional(),
+  status: FindingStatusSchema.optional(),
+});
+
+export const UpdateFindingInputSchema = UpdateFindingInputBaseSchema.superRefine((val, ctx) => {
+  const hasAnyField =
+    val.title !== undefined ||
+    val.description !== undefined ||
+    val.affectedAsset !== undefined ||
+    val.areaKey !== undefined ||
+    val.linkedItemIds !== undefined ||
+    val.likelihood !== undefined ||
+    val.impact !== undefined ||
+    val.cvssVector !== undefined ||
+    val.cvssScore !== undefined ||
+    val.classification !== undefined ||
+    val.sharedWithAuditee !== undefined ||
+    val.stepsToReproduce !== undefined ||
+    val.remediation !== undefined ||
+    val.references !== undefined ||
+    val.internalOnly !== undefined ||
+    val.status !== undefined;
+  if (!hasAnyField) {
+    ctx.addIssue({
+      code: 'custom',
+      message: 'At least one finding field must be provided',
+    });
+  }
+  if (val.cvssVector === null && val.cvssScore !== undefined && val.cvssScore !== null) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['cvssVector'],
+      message: 'cvssVector is required when cvssScore is provided',
+    });
+  }
+});
+export const UpdateFindingInput = UpdateFindingInputSchema;
+export type UpdateFindingInput = z.infer<typeof UpdateFindingInputSchema>;
+
+export const AuditFindingListQuerySchema = z.strictObject({
+  riskLevel: RiskLevelSchema.optional(),
+  status: FindingStatusSchema.optional(),
+  areaKey: shortString.optional(),
+  linkedItemId: shortString.optional(),
+});
+export type AuditFindingListQuery = z.infer<typeof AuditFindingListQuerySchema>;
 
 export const ExternalOwnerSchema = z.strictObject({
   name: shortString,

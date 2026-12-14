@@ -1,0 +1,1368 @@
+'use client';
+
+import { useEffect, useMemo, useRef, useState } from 'react';
+
+import {
+  ApiClientError,
+  apiClient,
+  type AuditDetailResponse,
+  type AuditEvidenceResponse,
+  type AuditFindingResponse,
+  type AuditItemResponse,
+} from '@auditdeck/api-client';
+import {
+  ALLOWED_FINDING_TRANSITIONS,
+  canTransitionFinding,
+  Cvss4VectorRegex,
+  EVIDENCE_FILE_INPUT_ACCEPT,
+  FindingStatusValues,
+  formatEvidenceByteSize,
+  MAX_EVIDENCE_SIZE_BYTES,
+  riskLevel,
+  riskScore,
+  RiskLevelValues,
+  type DraftFindingPrefill,
+  type FindingStatus,
+  type RiskLevel,
+  type Role,
+} from '@auditdeck/core';
+
+import { SEVERITY_BADGE_META } from '../../templates/template-labels';
+import {
+  FINDING_STATUS_META,
+  IMPACT_SCALE_OPTIONS,
+  LIKELIHOOD_SCALE_OPTIONS,
+} from './workspace-labels';
+
+export interface FindingsWorkspacePanelProps {
+  readonly audit: AuditDetailResponse;
+  readonly items: readonly AuditItemResponse[];
+  readonly findings: readonly AuditFindingResponse[];
+  readonly evidenceList: readonly AuditEvidenceResponse[];
+  readonly actorRole: Role;
+  readonly isEditableAudit: boolean;
+  readonly canCreateFindings: boolean;
+  readonly canUpdateFindings: boolean;
+  readonly canDeleteFindings: boolean;
+  readonly canManageEvidence: boolean;
+  readonly pendingDraft: {
+    readonly prefill: DraftFindingPrefill;
+    readonly sourceItemKey: string;
+  } | null;
+  readonly focusedFindingId: string | null;
+  readonly onConsumePendingDraft: () => void;
+  readonly onConsumeFocusedFinding: () => void;
+  readonly onFindingCreated: (created: AuditFindingResponse) => void;
+  readonly onFindingUpdated: (
+    updated: AuditFindingResponse,
+    previousLinkedItemIds: readonly string[],
+  ) => void;
+  readonly onFindingDeleted: (deletedId: string, previousLinkedItemIds: readonly string[]) => void;
+  readonly onEvidenceCreated: (created: AuditEvidenceResponse) => void;
+  readonly onEvidenceUpdated: (updated: AuditEvidenceResponse) => void;
+  readonly onEvidenceDownloaded: () => void;
+  readonly onReturnToChecklist: () => void;
+}
+
+type EditorMode = 'create' | 'edit';
+
+async function computeBrowserSha256Hex(buffer: ArrayBuffer): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', buffer);
+  const bytes = new Uint8Array(digest);
+  let hex = '';
+  for (const byte of bytes) {
+    hex += byte.toString(16).padStart(2, '0');
+  }
+  return hex;
+}
+
+export function FindingsWorkspacePanel({
+  audit,
+  items,
+  findings,
+  evidenceList,
+  actorRole,
+  isEditableAudit,
+  canCreateFindings,
+  canUpdateFindings,
+  canDeleteFindings,
+  canManageEvidence,
+  pendingDraft,
+  focusedFindingId,
+  onConsumePendingDraft,
+  onConsumeFocusedFinding,
+  onFindingCreated,
+  onFindingUpdated,
+  onFindingDeleted,
+  onEvidenceCreated,
+  onEvidenceUpdated,
+  onEvidenceDownloaded,
+  onReturnToChecklist,
+}: FindingsWorkspacePanelProps) {
+  const areaOptions = useMemo(() => {
+    const seen = new Set<string>();
+    const list: Array<{ readonly key: string; readonly label: string }> = [];
+    for (const tpl of audit.templates) {
+      for (const area of tpl.content.areas) {
+        if (!seen.has(area.key)) {
+          seen.add(area.key);
+          list.push({
+            key: area.key,
+            label: `${area.key} — ${area.title}`,
+          });
+        }
+      }
+    }
+    return list;
+  }, [audit.templates]);
+
+  const defaultAreaKey = areaOptions[0]?.key ?? items[0]?.areaKey ?? '';
+  const initialFinding =
+    pendingDraft !== null
+      ? null
+      : focusedFindingId
+        ? (findings.find((f) => f.id === focusedFindingId) ?? findings[0] ?? null)
+        : (findings[0] ?? null);
+
+  const [riskFilter, setRiskFilter] = useState<'ALL' | RiskLevel>('ALL');
+  const [editorMode, setEditorMode] = useState<EditorMode>(() =>
+    pendingDraft !== null || initialFinding === null ? 'create' : 'edit',
+  );
+  const [selectedFindingId, setSelectedFindingId] = useState<string | null>(
+    () => initialFinding?.id ?? findings[0]?.id ?? null,
+  );
+  const [prefillSourceItemKey, setPrefillSourceItemKey] = useState<string | null>(
+    () => pendingDraft?.sourceItemKey ?? null,
+  );
+
+  // Form fields
+  const [title, setTitle] = useState(
+    () => pendingDraft?.prefill.title ?? initialFinding?.title ?? '',
+  );
+  const [areaKey, setAreaKey] = useState(
+    () => pendingDraft?.prefill.areaKey ?? initialFinding?.areaKey ?? defaultAreaKey,
+  );
+  const [affectedAsset, setAffectedAsset] = useState(() => initialFinding?.affectedAsset ?? '');
+  const [likelihood, setLikelihood] = useState<number>(
+    () => pendingDraft?.prefill.likelihood ?? initialFinding?.likelihood ?? 3,
+  );
+  const [impact, setImpact] = useState<number>(
+    () => pendingDraft?.prefill.impact ?? initialFinding?.impact ?? 3,
+  );
+  const [status, setStatus] = useState<FindingStatus>(() => initialFinding?.status ?? 'OPEN');
+  const [description, setDescription] = useState(
+    () => pendingDraft?.prefill.description ?? initialFinding?.description ?? '',
+  );
+  const [stepsToReproduce, setStepsToReproduce] = useState(
+    () => initialFinding?.stepsToReproduce ?? '',
+  );
+  const [remediation, setRemediation] = useState(
+    () => pendingDraft?.prefill.remediation ?? initialFinding?.remediation ?? '',
+  );
+  const [cvssVector, setCvssVector] = useState(() => initialFinding?.cvssVector ?? '');
+  const [cvssScoreText, setCvssScoreText] = useState(() =>
+    initialFinding && initialFinding.cvssScore !== null ? String(initialFinding.cvssScore) : '',
+  );
+  const [referencesText, setReferencesText] = useState(() =>
+    pendingDraft
+      ? pendingDraft.prefill.references.join('\n')
+      : (initialFinding?.references.join('\n') ?? ''),
+  );
+  const [linkedItemIds, setLinkedItemIds] = useState<readonly string[]>(() =>
+    pendingDraft
+      ? [...pendingDraft.prefill.linkedItemIds]
+      : initialFinding
+        ? [...initialFinding.linkedItemIds]
+        : [],
+  );
+  const [internalOnly, setInternalOnly] = useState(() => initialFinding?.internalOnly ?? false);
+
+  const [savingFinding, setSavingFinding] = useState(false);
+  const [deletingFinding, setDeletingFinding] = useState(false);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
+  const [formNotice, setFormNotice] = useState<string | null>(null);
+
+  // Finding evidence upload, toggle & download state
+  const [uploadInternalOnly, setUploadInternalOnly] = useState(false);
+  const [uploadingEvidence, setUploadingEvidence] = useState(false);
+  const [evidenceError, setEvidenceError] = useState<string | null>(null);
+  const [togglingEvidenceId, setTogglingEvidenceId] = useState<string | null>(null);
+  const [downloadingEvidenceId, setDownloadingEvidenceId] = useState<string | null>(null);
+  const evidenceInputRef = useRef<HTMLInputElement | null>(null);
+
+  const selectedFinding = useMemo(
+    () => (selectedFindingId ? (findings.find((f) => f.id === selectedFindingId) ?? null) : null),
+    [findings, selectedFindingId],
+  );
+
+  function loadFindingIntoForm(finding: AuditFindingResponse) {
+    setTitle(finding.title);
+    setAreaKey(finding.areaKey);
+    setAffectedAsset(finding.affectedAsset ?? '');
+    setLikelihood(finding.likelihood);
+    setImpact(finding.impact);
+    setStatus(finding.status);
+    setDescription(finding.description);
+    setStepsToReproduce(finding.stepsToReproduce ?? '');
+    setRemediation(finding.remediation ?? '');
+    setCvssVector(finding.cvssVector ?? '');
+    setCvssScoreText(finding.cvssScore !== null ? String(finding.cvssScore) : '');
+    setReferencesText(finding.references.join('\n'));
+    setLinkedItemIds([...finding.linkedItemIds]);
+    setInternalOnly(finding.internalOnly);
+    setConfirmingDelete(false);
+    setFormError(null);
+    setEvidenceError(null);
+  }
+
+  function openBlankCreateForm() {
+    setEditorMode('create');
+    setPrefillSourceItemKey(null);
+    setTitle('');
+    setAreaKey(defaultAreaKey);
+    setAffectedAsset('');
+    setLikelihood(3);
+    setImpact(3);
+    setStatus('OPEN');
+    setDescription('');
+    setStepsToReproduce('');
+    setRemediation('');
+    setCvssVector('');
+    setCvssScoreText('');
+    setReferencesText('');
+    setLinkedItemIds([]);
+    setInternalOnly(false);
+    setConfirmingDelete(false);
+    setFormError(null);
+    setFormNotice(null);
+    setEvidenceError(null);
+  }
+
+  // Apply incoming prefill from failed checklist item (FR-34 / PLAN 5.1)
+  useEffect(() => {
+    if (!pendingDraft) {
+      return;
+    }
+    const { prefill, sourceItemKey } = pendingDraft;
+    setEditorMode('create');
+    setPrefillSourceItemKey(sourceItemKey);
+    setTitle(prefill.title);
+    setAreaKey(prefill.areaKey);
+    setAffectedAsset('');
+    setLikelihood(prefill.likelihood);
+    setImpact(prefill.impact);
+    setStatus('OPEN');
+    setDescription(prefill.description);
+    setStepsToReproduce('');
+    setRemediation(prefill.remediation);
+    setCvssVector('');
+    setCvssScoreText('');
+    setReferencesText(prefill.references.join('\n'));
+    setLinkedItemIds([...prefill.linkedItemIds]);
+    setInternalOnly(false);
+    setConfirmingDelete(false);
+    setFormError(null);
+    setFormNotice(null);
+    setEvidenceError(null);
+    onConsumePendingDraft();
+  }, [pendingDraft, onConsumePendingDraft]);
+
+  // Apply incoming focused finding selection from checklist item drawer
+  useEffect(() => {
+    if (!focusedFindingId) {
+      return;
+    }
+    const match = findings.find((f) => f.id === focusedFindingId);
+    if (match) {
+      setSelectedFindingId(match.id);
+      setEditorMode('edit');
+      setPrefillSourceItemKey(null);
+      loadFindingIntoForm(match);
+    }
+    onConsumeFocusedFinding();
+  }, [focusedFindingId, findings, onConsumeFocusedFinding]);
+
+  const filteredFindings = useMemo(
+    () => (riskFilter === 'ALL' ? findings : findings.filter((f) => f.riskLevel === riskFilter)),
+    [findings, riskFilter],
+  );
+
+  // Live risk computation via @auditdeck/core (`riskScore` & `riskLevel`)
+  const liveScore = useMemo(() => riskScore(likelihood, impact), [likelihood, impact]);
+  const liveRiskLevel = useMemo(() => riskLevel(liveScore), [liveScore]);
+  const liveRiskBadgeMeta = SEVERITY_BADGE_META[liveRiskLevel];
+
+  const canSaveInCurrentMode =
+    isEditableAudit && (editorMode === 'create' ? canCreateFindings : canUpdateFindings);
+
+  const permittedStatusOptions = useMemo((): readonly FindingStatus[] => {
+    if (editorMode === 'create' || !selectedFinding) {
+      return ['OPEN'];
+    }
+    const current = selectedFinding.status;
+    const nextAllowed = (ALLOWED_FINDING_TRANSITIONS[current] ?? []).filter(
+      (candidate) => canTransitionFinding(current, candidate, actorRole).allowed,
+    );
+    return FindingStatusValues.filter((st) => st === current || nextAllowed.includes(st));
+  }, [editorMode, selectedFinding, actorRole]);
+
+  const selectedFindingEvidence = useMemo(
+    () =>
+      editorMode === 'edit' && selectedFinding
+        ? evidenceList.filter((ev) => ev.findingId === selectedFinding.id)
+        : [],
+    [editorMode, selectedFinding, evidenceList],
+  );
+
+  function handleSelectFindingRow(finding: AuditFindingResponse) {
+    setSelectedFindingId(finding.id);
+    setEditorMode('edit');
+    setPrefillSourceItemKey(null);
+    setFormNotice(null);
+    loadFindingIntoForm(finding);
+  }
+
+  function handleToggleLinkedItem(itemId: string, checked: boolean) {
+    setLinkedItemIds((prev) => {
+      if (checked) {
+        return prev.includes(itemId) ? prev : [...prev, itemId];
+      }
+      return prev.filter((id) => id !== itemId);
+    });
+  }
+
+  async function handleSubmitFinding(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!canSaveInCurrentMode) {
+      return;
+    }
+
+    const cleanTitle = title.trim();
+    const cleanDescription = description.trim();
+    const cleanArea = areaKey.trim();
+    const cleanAsset = affectedAsset.trim();
+    const cleanSteps = stepsToReproduce.trim();
+    const cleanRemediation = remediation.trim();
+    const cleanCvssVector = cvssVector.trim();
+    const cleanCvssScoreRaw = cvssScoreText.trim();
+    const cleanReferences = referencesText
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter((line) => line.length > 0);
+
+    if (cleanTitle.length === 0 || cleanDescription.length === 0 || cleanArea.length === 0) {
+      setFormError('Title, area, and description are required.');
+      return;
+    }
+
+    if (cleanCvssVector.length > 0 && !Cvss4VectorRegex.test(cleanCvssVector)) {
+      setFormError('CVSS vector must be a valid CVSS 4.0 vector (starting with CVSS:4.0/...).');
+      return;
+    }
+
+    let parsedCvssScore: number | undefined;
+    if (cleanCvssScoreRaw.length > 0) {
+      const numeric = Number(cleanCvssScoreRaw);
+      if (Number.isNaN(numeric) || numeric < 0 || numeric > 10) {
+        setFormError('CVSS score must be a number between 0.0 and 10.0.');
+        return;
+      }
+      if (cleanCvssVector.length === 0) {
+        setFormError('CVSS 4.0 vector is required when a CVSS score is entered.');
+        return;
+      }
+      parsedCvssScore = numeric;
+    }
+
+    setFormError(null);
+    setFormNotice(null);
+    setSavingFinding(true);
+
+    try {
+      if (editorMode === 'create') {
+        const { finding: created } = await apiClient.audits.createFinding(audit.id, {
+          title: cleanTitle,
+          description: cleanDescription,
+          ...(cleanAsset.length > 0 ? { affectedAsset: cleanAsset } : {}),
+          areaKey: cleanArea,
+          linkedItemIds: [...linkedItemIds],
+          likelihood,
+          impact,
+          ...(cleanCvssVector.length > 0 ? { cvssVector: cleanCvssVector } : {}),
+          ...(parsedCvssScore !== undefined ? { cvssScore: parsedCvssScore } : {}),
+          ...(cleanSteps.length > 0 ? { stepsToReproduce: cleanSteps } : {}),
+          ...(cleanRemediation.length > 0 ? { remediation: cleanRemediation } : {}),
+          references: cleanReferences,
+          internalOnly,
+        });
+
+        onFindingCreated(created);
+        setSelectedFindingId(created.id);
+        setEditorMode('edit');
+        setPrefillSourceItemKey(null);
+        loadFindingIntoForm(created);
+        setFormNotice(`Created finding ${created.code}.`);
+      } else if (selectedFinding) {
+        const previousLinkedIds = selectedFinding.linkedItemIds;
+        const { finding: updated } = await apiClient.findings.update(selectedFinding.id, {
+          title: cleanTitle,
+          description: cleanDescription,
+          affectedAsset: cleanAsset.length > 0 ? cleanAsset : null,
+          areaKey: cleanArea,
+          linkedItemIds: [...linkedItemIds],
+          likelihood,
+          impact,
+          cvssVector: cleanCvssVector.length > 0 ? cleanCvssVector : null,
+          cvssScore: parsedCvssScore !== undefined ? parsedCvssScore : null,
+          stepsToReproduce: cleanSteps.length > 0 ? cleanSteps : null,
+          remediation: cleanRemediation.length > 0 ? cleanRemediation : null,
+          references: cleanReferences,
+          internalOnly,
+          ...(status !== selectedFinding.status ? { status } : {}),
+        });
+
+        onFindingUpdated(updated, previousLinkedIds);
+        loadFindingIntoForm(updated);
+        setFormNotice(`Saved changes to ${updated.code}.`);
+      }
+    } catch (err) {
+      setFormError(
+        err instanceof ApiClientError ? err.message : 'Unable to save finding right now.',
+      );
+    } finally {
+      setSavingFinding(false);
+    }
+  }
+
+  async function handleConfirmDeleteFinding() {
+    if (!selectedFinding || !canDeleteFindings || !isEditableAudit) {
+      return;
+    }
+
+    const targetId = selectedFinding.id;
+    const targetCode = selectedFinding.code;
+    const previousLinkedIds = selectedFinding.linkedItemIds;
+
+    setFormError(null);
+    setFormNotice(null);
+    setDeletingFinding(true);
+    try {
+      await apiClient.findings.delete(targetId);
+      const remaining = findings.filter((f) => f.id !== targetId);
+      onFindingDeleted(targetId, previousLinkedIds);
+      setConfirmingDelete(false);
+      if (remaining[0]) {
+        setSelectedFindingId(remaining[0].id);
+        setEditorMode('edit');
+        loadFindingIntoForm(remaining[0]);
+      } else {
+        setSelectedFindingId(null);
+        openBlankCreateForm();
+      }
+      setFormNotice(`Deleted finding ${targetCode}.`);
+    } catch (err) {
+      setFormError(
+        err instanceof ApiClientError ? err.message : 'Unable to delete finding right now.',
+      );
+    } finally {
+      setDeletingFinding(false);
+    }
+  }
+
+  async function handleFindingEvidenceUpload(event: React.ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    if (!file || !canManageEvidence || !selectedFinding) {
+      return;
+    }
+
+    const targetFindingId = selectedFinding.id;
+    setEvidenceError(null);
+
+    if (file.size === 0) {
+      setEvidenceError('Evidence file must not be empty.');
+      event.target.value = '';
+      return;
+    }
+    if (file.size > MAX_EVIDENCE_SIZE_BYTES) {
+      setEvidenceError('Evidence file exceeds maximum size of 25 MB.');
+      event.target.value = '';
+      return;
+    }
+
+    setUploadingEvidence(true);
+    try {
+      const arrayBuffer = await file.arrayBuffer();
+      const sha256 = await computeBrowserSha256Hex(arrayBuffer);
+
+      const presigned = await apiClient.evidence.presign({
+        auditId: audit.id,
+        findingId: targetFindingId,
+        fileName: file.name,
+        ...(file.type.trim().length > 0 ? { contentType: file.type.trim() } : {}),
+        size: file.size,
+        sha256,
+        internalOnly: uploadInternalOnly,
+      });
+
+      const putResponse = await fetch(presigned.uploadUrl, {
+        method: presigned.uploadMethod,
+        headers: presigned.uploadHeaders,
+        body: arrayBuffer,
+      });
+      if (!putResponse.ok) {
+        throw new Error(`Direct upload to object storage failed (status ${putResponse.status}).`);
+      }
+
+      const { evidence: confirmed } = await apiClient.evidence.confirm({
+        uploadToken: presigned.uploadToken,
+        internalOnly: uploadInternalOnly,
+      });
+
+      onEvidenceCreated(confirmed);
+    } catch (err) {
+      setEvidenceError(
+        err instanceof ApiClientError
+          ? err.message
+          : err instanceof Error
+            ? err.message
+            : 'Unable to upload evidence right now.',
+      );
+    } finally {
+      setUploadingEvidence(false);
+      if (evidenceInputRef.current) {
+        evidenceInputRef.current.value = '';
+      }
+    }
+  }
+
+  async function handleToggleEvidenceInternalOnly(entry: AuditEvidenceResponse) {
+    if (!canManageEvidence) {
+      return;
+    }
+    setEvidenceError(null);
+    setTogglingEvidenceId(entry.id);
+    try {
+      const { evidence: updated } = await apiClient.evidence.update(entry.id, {
+        internalOnly: !entry.internalOnly,
+      });
+      onEvidenceUpdated(updated);
+    } catch (err) {
+      setEvidenceError(
+        err instanceof ApiClientError ? err.message : 'Unable to update evidence visibility.',
+      );
+    } finally {
+      setTogglingEvidenceId(null);
+    }
+  }
+
+  async function handleDownloadEvidence(entry: AuditEvidenceResponse) {
+    setEvidenceError(null);
+    setDownloadingEvidenceId(entry.id);
+    try {
+      const { downloadUrl, fileName } = await apiClient.evidence.getDownloadUrl(entry.id);
+      const anchor = document.createElement('a');
+      anchor.href = downloadUrl;
+      anchor.download = fileName;
+      anchor.rel = 'noopener noreferrer';
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      onEvidenceDownloaded();
+    } catch (err) {
+      setEvidenceError(
+        err instanceof ApiClientError ? err.message : 'Unable to download evidence right now.',
+      );
+    } finally {
+      setDownloadingEvidenceId(null);
+    }
+  }
+
+  return (
+    <section
+      aria-label="Audit findings"
+      data-testid="workspace-top-view-findings"
+      className="space-y-4 rounded-xl border border-slate-200 bg-white p-5 shadow-xs"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-4">
+        <div>
+          <h2 className="text-lg font-semibold text-slate-900">Findings ({findings.length})</h2>
+          <p className="mt-0.5 text-xs text-slate-700">
+            Vulnerabilities, weaknesses, and nonconformities scored on the 5×5 likelihood × impact
+            risk matrix (FR-34, FR-40).
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          {canCreateFindings && isEditableAudit ? (
+            <button
+              type="button"
+              data-testid="new-finding-btn"
+              onClick={openBlankCreateForm}
+              className="rounded-lg border border-slate-900 bg-slate-900 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+            >
+              + New finding
+            </button>
+          ) : null}
+
+          <button
+            type="button"
+            data-testid="findings-return-checklist-btn"
+            onClick={onReturnToChecklist}
+            className="rounded-lg border border-slate-300 bg-slate-50 px-3.5 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+          >
+            ← Return to checklist
+          </button>
+        </div>
+      </div>
+
+      {/* Risk level filter bar */}
+      <div className="flex flex-wrap items-center gap-1.5">
+        <button
+          type="button"
+          data-testid="findings-filter-ALL"
+          aria-pressed={riskFilter === 'ALL'}
+          onClick={() => setRiskFilter('ALL')}
+          className={`rounded-lg border px-2.5 py-1 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 ${
+            riskFilter === 'ALL'
+              ? 'border-slate-900 bg-slate-900 text-white'
+              : 'border-slate-300 bg-slate-50 text-slate-800 hover:bg-slate-100'
+          }`}
+        >
+          All ({findings.length})
+        </button>
+        {RiskLevelValues.map((lvl) => {
+          const count = findings.filter((f) => f.riskLevel === lvl).length;
+          const isActive = riskFilter === lvl;
+          const meta = SEVERITY_BADGE_META[lvl];
+          return (
+            <button
+              key={lvl}
+              type="button"
+              data-testid={`findings-filter-${lvl}`}
+              aria-pressed={isActive}
+              onClick={() => setRiskFilter(lvl)}
+              className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 ${
+                isActive
+                  ? 'border-slate-900 bg-slate-900 text-white'
+                  : 'border-slate-300 bg-slate-50 text-slate-800 hover:bg-slate-100'
+              }`}
+            >
+              <span aria-hidden="true">{meta.icon}</span>
+              <span>
+                {meta.label} ({count})
+              </span>
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="grid items-start gap-5 lg:grid-cols-[22rem_minmax(0,1fr)]">
+        {/* LEFT COLUMN: Findings List */}
+        <div className="space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-3.5">
+          <h3 className="text-xs font-semibold tracking-wide text-slate-700 uppercase">
+            Recorded findings ({filteredFindings.length})
+          </h3>
+
+          {filteredFindings.length === 0 ? (
+            <p
+              data-testid="findings-empty-state"
+              className="rounded-lg border border-dashed border-slate-300 bg-white p-5 text-center text-xs text-slate-700"
+            >
+              {findings.length === 0
+                ? 'No findings recorded on this audit yet. Mark a checklist item Fail/Partial or click "+ New finding".'
+                : 'No findings match the selected risk level filter.'}
+            </p>
+          ) : (
+            <ul data-testid="findings-list" className="space-y-2">
+              {filteredFindings.map((finding) => {
+                const isSelected = editorMode === 'edit' && selectedFinding?.id === finding.id;
+                const sevMeta = SEVERITY_BADGE_META[finding.riskLevel];
+                const statusMeta = FINDING_STATUS_META[finding.status];
+                return (
+                  <li key={finding.id}>
+                    <button
+                      type="button"
+                      data-testid={`finding-row-${finding.code}`}
+                      aria-current={isSelected ? 'true' : undefined}
+                      onClick={() => handleSelectFindingRow(finding)}
+                      className={`w-full space-y-2 rounded-xl border p-3 text-left transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 ${
+                        isSelected
+                          ? 'border-slate-900 bg-white ring-1 ring-slate-900'
+                          : 'border-slate-200 bg-white hover:border-slate-300'
+                      }`}
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <code className="rounded border border-slate-300 bg-slate-100 px-1.5 py-0.5 font-mono text-xs font-semibold text-slate-900">
+                          {finding.code}
+                        </code>
+                        <span
+                          data-testid={`finding-row-risk-${finding.code}`}
+                          className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-semibold ${sevMeta.className}`}
+                        >
+                          <span aria-hidden="true">{sevMeta.icon}</span>
+                          <span>
+                            {sevMeta.label} · {finding.riskScore} ({finding.likelihood}×
+                            {finding.impact})
+                          </span>
+                        </span>
+                      </div>
+
+                      <p className="text-sm font-semibold text-slate-900">{finding.title}</p>
+
+                      <div className="flex flex-wrap items-center gap-1.5 text-xs text-slate-700">
+                        <span
+                          className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-semibold ${statusMeta.className}`}
+                        >
+                          <span aria-hidden="true">{statusMeta.icon}</span>
+                          <span>{statusMeta.label}</span>
+                        </span>
+                        <span className="rounded border border-slate-300 bg-slate-50 px-1.5 py-0.5 font-mono text-slate-800">
+                          Area {finding.areaKey}
+                        </span>
+                        {finding.linkedItems.map((li) => (
+                          <code
+                            key={li.id}
+                            className="rounded border border-indigo-300 bg-indigo-50 px-1.5 py-0.5 font-mono text-indigo-950"
+                          >
+                            {li.itemKey}
+                          </code>
+                        ))}
+                        {finding.internalOnly ? (
+                          <span className="rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 font-semibold text-amber-950">
+                            🔒 Internal
+                          </span>
+                        ) : null}
+                      </div>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </div>
+
+        {/* RIGHT COLUMN: Finding Editor + Evidence */}
+        <div
+          data-testid="finding-editor-panel"
+          className="space-y-5 rounded-xl border border-slate-200 bg-white p-5"
+        >
+          {editorMode === 'edit' && !selectedFinding ? (
+            <p className="py-8 text-center text-sm text-slate-700">
+              Select a finding from the list or click &ldquo;+ New finding&rdquo; to create one.
+            </p>
+          ) : (
+            <>
+              <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-200 pb-4">
+                <div className="space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    {editorMode === 'edit' && selectedFinding ? (
+                      <code
+                        data-testid="editor-finding-code"
+                        className="rounded border border-slate-300 bg-slate-100 px-2 py-0.5 font-mono text-xs font-semibold text-slate-900"
+                      >
+                        {selectedFinding.code}
+                      </code>
+                    ) : (
+                      <span className="rounded border border-indigo-300 bg-indigo-50 px-2 py-0.5 text-xs font-semibold text-indigo-950">
+                        New finding
+                      </span>
+                    )}
+                    <h3 className="text-base font-semibold text-slate-900">
+                      {editorMode === 'create'
+                        ? prefillSourceItemKey
+                          ? `Create finding from ${prefillSourceItemKey}`
+                          : 'Create new finding'
+                        : selectedFinding?.title}
+                    </h3>
+                  </div>
+
+                  {prefillSourceItemKey ? (
+                    <p
+                      data-testid="finding-prefill-banner"
+                      className="text-xs font-medium text-indigo-950"
+                    >
+                      Pre-filled from checklist item <strong>{prefillSourceItemKey}</strong> via{' '}
+                      <code>severityToLikelihoodImpact</code>. Adjust any field before saving.
+                    </p>
+                  ) : null}
+                </div>
+
+                {/* LIVE RISK BADGE (icon + text + color per PLAN 5.1 & NFR-4) */}
+                <div
+                  data-testid="finding-live-risk-badge"
+                  className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1 text-xs font-semibold ${liveRiskBadgeMeta.className}`}
+                >
+                  <span aria-hidden="true">{liveRiskBadgeMeta.icon}</span>
+                  <span>
+                    {liveRiskBadgeMeta.label} · Score {liveScore} ({likelihood}×{impact})
+                  </span>
+                </div>
+              </div>
+
+              {formError ? (
+                <div
+                  role="alert"
+                  data-testid="finding-form-error"
+                  className="rounded-lg border border-rose-300 bg-rose-50 px-3.5 py-2 text-xs font-medium text-rose-950"
+                >
+                  {formError}
+                </div>
+              ) : null}
+
+              {formNotice ? (
+                <div
+                  role="status"
+                  data-testid="finding-form-notice"
+                  className="rounded-lg border border-emerald-300 bg-emerald-50 px-3.5 py-2 text-xs font-medium text-emerald-950"
+                >
+                  {formNotice}
+                </div>
+              ) : null}
+
+              <form
+                data-testid="finding-editor-form"
+                onSubmit={(event) => void handleSubmitFinding(event)}
+                className="space-y-4"
+              >
+                <div className="grid gap-3 sm:grid-cols-3">
+                  <div className="sm:col-span-2">
+                    <label
+                      htmlFor="finding-title-input"
+                      className="block text-xs font-semibold text-slate-800"
+                    >
+                      Finding title *
+                    </label>
+                    <input
+                      id="finding-title-input"
+                      type="text"
+                      required
+                      disabled={!canSaveInCurrentMode}
+                      value={title}
+                      data-testid="finding-title-input"
+                      onChange={(event) => setTitle(event.target.value)}
+                      placeholder="e.g. Role and permission enforcement (vertical access control)"
+                      className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-900 placeholder:text-slate-600 disabled:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+                    />
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="finding-area-select"
+                      className="block text-xs font-semibold text-slate-800"
+                    >
+                      Area *
+                    </label>
+                    <select
+                      id="finding-area-select"
+                      disabled={!canSaveInCurrentMode}
+                      value={areaKey}
+                      data-testid="finding-area-select"
+                      onChange={(event) => setAreaKey(event.target.value)}
+                      className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-900 disabled:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+                    >
+                      {areaOptions.map((opt) => (
+                        <option key={opt.key} value={opt.key}>
+                          {opt.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                <div className="grid gap-3 sm:grid-cols-3">
+                  <div>
+                    <label
+                      htmlFor="finding-likelihood-select"
+                      className="block text-xs font-semibold text-slate-800"
+                    >
+                      Likelihood (1–5) *
+                    </label>
+                    <select
+                      id="finding-likelihood-select"
+                      disabled={!canSaveInCurrentMode}
+                      value={likelihood}
+                      data-testid="finding-likelihood-select"
+                      onChange={(event) => setLikelihood(Number(event.target.value))}
+                      className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-900 disabled:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+                    >
+                      {LIKELIHOOD_SCALE_OPTIONS.map((opt) => (
+                        <option key={opt.value} value={opt.value}>
+                          {opt.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="finding-impact-select"
+                      className="block text-xs font-semibold text-slate-800"
+                    >
+                      Impact (1–5) *
+                    </label>
+                    <select
+                      id="finding-impact-select"
+                      disabled={!canSaveInCurrentMode}
+                      value={impact}
+                      data-testid="finding-impact-select"
+                      onChange={(event) => setImpact(Number(event.target.value))}
+                      className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-900 disabled:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+                    >
+                      {IMPACT_SCALE_OPTIONS.map((opt) => (
+                        <option key={opt.value} value={opt.value}>
+                          {opt.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  {editorMode === 'edit' ? (
+                    <div>
+                      <label
+                        htmlFor="finding-status-select"
+                        className="block text-xs font-semibold text-slate-800"
+                      >
+                        Finding status
+                      </label>
+                      <select
+                        id="finding-status-select"
+                        disabled={!canSaveInCurrentMode}
+                        value={status}
+                        data-testid="finding-status-select"
+                        onChange={(event) => setStatus(event.target.value as FindingStatus)}
+                        className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-900 disabled:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+                      >
+                        {permittedStatusOptions.map((st) => (
+                          <option key={st} value={st}>
+                            {FINDING_STATUS_META[st].label} ({st})
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  ) : (
+                    <div>
+                      <label
+                        htmlFor="finding-affected-asset-input"
+                        className="block text-xs font-semibold text-slate-800"
+                      >
+                        Affected asset / URL
+                      </label>
+                      <input
+                        id="finding-affected-asset-input"
+                        type="text"
+                        disabled={!canSaveInCurrentMode}
+                        value={affectedAsset}
+                        data-testid="finding-affected-asset-input"
+                        onChange={(event) => setAffectedAsset(event.target.value)}
+                        placeholder="e.g. https://portal.example/admin"
+                        className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-900 placeholder:text-slate-600 disabled:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+                      />
+                    </div>
+                  )}
+                </div>
+
+                {editorMode === 'edit' ? (
+                  <div>
+                    <label
+                      htmlFor="finding-affected-asset-input"
+                      className="block text-xs font-semibold text-slate-800"
+                    >
+                      Affected asset / URL
+                    </label>
+                    <input
+                      id="finding-affected-asset-input"
+                      type="text"
+                      disabled={!canSaveInCurrentMode}
+                      value={affectedAsset}
+                      data-testid="finding-affected-asset-input"
+                      onChange={(event) => setAffectedAsset(event.target.value)}
+                      placeholder="e.g. https://portal.example/admin"
+                      className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-900 placeholder:text-slate-600 disabled:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+                    />
+                  </div>
+                ) : null}
+
+                <div>
+                  <label
+                    htmlFor="finding-description-input"
+                    className="block text-xs font-semibold text-slate-800"
+                  >
+                    Description *
+                  </label>
+                  <textarea
+                    id="finding-description-input"
+                    rows={3}
+                    required
+                    disabled={!canSaveInCurrentMode}
+                    value={description}
+                    data-testid="finding-description-input"
+                    onChange={(event) => setDescription(event.target.value)}
+                    placeholder="Describe the weakness, business impact, and affected components…"
+                    className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 placeholder:text-slate-600 disabled:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+                  />
+                </div>
+
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div>
+                    <label
+                      htmlFor="finding-steps-input"
+                      className="block text-xs font-semibold text-slate-800"
+                    >
+                      Steps to reproduce (optional)
+                    </label>
+                    <textarea
+                      id="finding-steps-input"
+                      rows={3}
+                      disabled={!canSaveInCurrentMode}
+                      value={stepsToReproduce}
+                      data-testid="finding-steps-input"
+                      onChange={(event) => setStepsToReproduce(event.target.value)}
+                      placeholder="1. Authenticate as standard user…&#10;2. Send POST /admin/roles…"
+                      className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 placeholder:text-slate-600 disabled:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+                    />
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="finding-remediation-input"
+                      className="block text-xs font-semibold text-slate-800"
+                    >
+                      Remediation recommendation (optional)
+                    </label>
+                    <textarea
+                      id="finding-remediation-input"
+                      rows={3}
+                      disabled={!canSaveInCurrentMode}
+                      value={remediation}
+                      data-testid="finding-remediation-input"
+                      onChange={(event) => setRemediation(event.target.value)}
+                      placeholder="Concrete technical fix and defense-in-depth recommendations…"
+                      className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 placeholder:text-slate-600 disabled:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid gap-3 sm:grid-cols-3">
+                  <div className="sm:col-span-2">
+                    <label
+                      htmlFor="finding-cvss-vector-input"
+                      className="block text-xs font-semibold text-slate-800"
+                    >
+                      CVSS 4.0 vector (optional)
+                    </label>
+                    <input
+                      id="finding-cvss-vector-input"
+                      type="text"
+                      disabled={!canSaveInCurrentMode}
+                      value={cvssVector}
+                      data-testid="finding-cvss-vector-input"
+                      onChange={(event) => setCvssVector(event.target.value)}
+                      placeholder="CVSS:4.0/AV:N/AC:L/AT:N/PR:L/UI:N/VC:H/VI:H/VA:N/SC:N/SI:N/SA:N"
+                      className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 font-mono text-xs text-slate-900 placeholder:text-slate-600 disabled:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+                    />
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="finding-cvss-score-input"
+                      className="block text-xs font-semibold text-slate-800"
+                    >
+                      CVSS score (0.0–10.0, optional)
+                    </label>
+                    <input
+                      id="finding-cvss-score-input"
+                      type="number"
+                      min={0}
+                      max={10}
+                      step="0.1"
+                      disabled={!canSaveInCurrentMode}
+                      value={cvssScoreText}
+                      data-testid="finding-cvss-score-input"
+                      onChange={(event) => setCvssScoreText(event.target.value)}
+                      placeholder="e.g. 8.7"
+                      className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-900 placeholder:text-slate-600 disabled:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="finding-references-input"
+                    className="block text-xs font-semibold text-slate-800"
+                  >
+                    References (one per line, optional)
+                  </label>
+                  <textarea
+                    id="finding-references-input"
+                    rows={2}
+                    disabled={!canSaveInCurrentMode}
+                    value={referencesText}
+                    data-testid="finding-references-input"
+                    onChange={(event) => setReferencesText(event.target.value)}
+                    placeholder="ASVS 5.0 V8&#10;WSTG-ATHZ-02"
+                    className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 placeholder:text-slate-600 disabled:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+                  />
+                </div>
+
+                {/* Linked checklist items picker */}
+                <fieldset
+                  data-testid="finding-linked-items-picker"
+                  className="space-y-2 rounded-lg border border-slate-200 bg-slate-50 p-3"
+                >
+                  <legend className="px-1 text-xs font-semibold text-slate-800">
+                    Linked checklist items ({linkedItemIds.length} selected)
+                  </legend>
+
+                  <div className="max-h-40 space-y-1.5 overflow-y-auto pr-1">
+                    {items.map((item) => {
+                      const checked = linkedItemIds.includes(item.id);
+                      const checkboxId = `finding-link-item-cb-${item.id}`;
+                      return (
+                        <label
+                          key={item.id}
+                          htmlFor={checkboxId}
+                          className={`flex cursor-pointer items-center gap-2 rounded border px-2.5 py-1.5 text-xs ${
+                            checked
+                              ? 'border-indigo-300 bg-indigo-50 text-indigo-950'
+                              : 'border-slate-200 bg-white text-slate-800 hover:bg-slate-50'
+                          }`}
+                        >
+                          <input
+                            id={checkboxId}
+                            type="checkbox"
+                            checked={checked}
+                            disabled={!canSaveInCurrentMode}
+                            data-testid={`finding-link-item-${item.itemKey}`}
+                            onChange={(event) =>
+                              handleToggleLinkedItem(item.id, event.target.checked)
+                            }
+                          />
+                          <code className="font-mono font-semibold text-slate-900">
+                            {item.itemKey}
+                          </code>
+                          <span className="truncate">{item.title}</span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                </fieldset>
+
+                <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 pt-3">
+                  <label
+                    htmlFor="finding-internal-only-checkbox"
+                    className="flex cursor-pointer items-center gap-2 text-xs font-medium text-slate-800"
+                  >
+                    <input
+                      id="finding-internal-only-checkbox"
+                      type="checkbox"
+                      checked={internalOnly}
+                      disabled={!canSaveInCurrentMode}
+                      data-testid="finding-internal-only-checkbox"
+                      onChange={(event) => setInternalOnly(event.target.checked)}
+                    />
+                    <span>Internal only (never visible to external viewers or responders)</span>
+                  </label>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    {editorMode === 'edit' &&
+                    selectedFinding &&
+                    canDeleteFindings &&
+                    isEditableAudit ? (
+                      confirmingDelete ? (
+                        <>
+                          <button
+                            type="button"
+                            disabled={deletingFinding}
+                            data-testid="confirm-delete-finding-btn"
+                            onClick={() => void handleConfirmDeleteFinding()}
+                            className="rounded-lg bg-rose-800 px-3 py-1.5 text-xs font-semibold text-white hover:bg-rose-900 disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+                          >
+                            {deletingFinding
+                              ? 'Deleting…'
+                              : `Confirm delete ${selectedFinding.code}`}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={deletingFinding}
+                            onClick={() => setConfirmingDelete(false)}
+                            className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+                          >
+                            Cancel
+                          </button>
+                        </>
+                      ) : (
+                        <button
+                          type="button"
+                          data-testid="delete-finding-btn"
+                          onClick={() => setConfirmingDelete(true)}
+                          className="rounded-lg border border-rose-300 bg-rose-50 px-3 py-1.5 text-xs font-semibold text-rose-950 hover:bg-rose-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+                        >
+                          Delete finding
+                        </button>
+                      )
+                    ) : null}
+
+                    {canSaveInCurrentMode ? (
+                      <button
+                        type="submit"
+                        disabled={savingFinding}
+                        data-testid="save-finding-btn"
+                        className="rounded-lg bg-slate-900 px-4 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+                      >
+                        {savingFinding
+                          ? 'Saving…'
+                          : editorMode === 'create'
+                            ? 'Create finding'
+                            : 'Save finding'}
+                      </button>
+                    ) : null}
+                  </div>
+                </div>
+              </form>
+
+              {/* FINDING EVIDENCE PANEL (shown once finding is saved) */}
+              {editorMode === 'edit' && selectedFinding ? (
+                <div
+                  data-testid="finding-evidence-panel"
+                  className="space-y-3 rounded-lg border border-slate-200 bg-slate-50 p-4 text-xs text-slate-800"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h4 className="font-semibold text-slate-900">
+                      Evidence on {selectedFinding.code} ({selectedFindingEvidence.length})
+                    </h4>
+                    <span className="text-slate-700">
+                      PNG, JPEG, WebP, PDF, TXT, JSON, HAR · max 25 MB
+                    </span>
+                  </div>
+
+                  {evidenceError ? (
+                    <p
+                      role="alert"
+                      data-testid="finding-evidence-error"
+                      className="rounded border border-rose-300 bg-rose-50 px-2.5 py-1.5 text-xs font-medium text-rose-950"
+                    >
+                      {evidenceError}
+                    </p>
+                  ) : null}
+
+                  {selectedFindingEvidence.length === 0 ? (
+                    <p className="text-slate-700">
+                      No evidence attached to {selectedFinding.code} yet.
+                    </p>
+                  ) : (
+                    <ul data-testid="finding-evidence-list" className="space-y-2">
+                      {selectedFindingEvidence.map((ev) => {
+                        const isToggling = togglingEvidenceId === ev.id;
+                        const isDownloading = downloadingEvidenceId === ev.id;
+                        return (
+                          <li
+                            key={ev.id}
+                            data-testid={`finding-evidence-row-${ev.id}`}
+                            className="space-y-2 rounded-lg border border-slate-200 bg-white p-2.5"
+                          >
+                            <div className="flex flex-wrap items-start justify-between gap-2">
+                              <div className="min-w-0 flex-1">
+                                <p className="truncate font-semibold text-slate-900">
+                                  {ev.fileName}
+                                </p>
+                                <p className="mt-0.5 text-slate-700">
+                                  {formatEvidenceByteSize(ev.size)} · {ev.contentType} · by{' '}
+                                  {ev.uploadedBy.name}
+                                </p>
+                              </div>
+                              <span
+                                className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-semibold ${
+                                  ev.internalOnly
+                                    ? 'border-amber-300 bg-amber-50 text-amber-950'
+                                    : 'border-emerald-300 bg-emerald-50 text-emerald-950'
+                                }`}
+                              >
+                                <span aria-hidden="true">{ev.internalOnly ? '🔒' : '🌐'}</span>
+                                <span>{ev.internalOnly ? 'Internal only' : 'External-safe'}</span>
+                              </span>
+                            </div>
+
+                            <div className="flex flex-wrap items-center justify-end gap-2 border-t border-slate-100 pt-2">
+                              {canManageEvidence ? (
+                                <button
+                                  type="button"
+                                  disabled={isToggling}
+                                  aria-pressed={ev.internalOnly}
+                                  data-testid={`finding-evidence-toggle-internal-${ev.id}`}
+                                  onClick={() => void handleToggleEvidenceInternalOnly(ev)}
+                                  className="rounded-lg border border-slate-300 bg-slate-50 px-2.5 py-1 text-xs font-semibold text-slate-800 hover:bg-slate-100 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+                                >
+                                  {isToggling
+                                    ? 'Updating…'
+                                    : ev.internalOnly
+                                      ? 'Allow external view'
+                                      : 'Mark internal only'}
+                                </button>
+                              ) : null}
+
+                              <button
+                                type="button"
+                                disabled={isDownloading}
+                                aria-label={`Download evidence ${ev.fileName}`}
+                                data-testid={`finding-evidence-download-btn-${ev.id}`}
+                                onClick={() => void handleDownloadEvidence(ev)}
+                                className="rounded-lg bg-slate-900 px-2.5 py-1 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+                              >
+                                {isDownloading ? 'Preparing…' : '↓ Download'}
+                              </button>
+                            </div>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  )}
+
+                  {canManageEvidence ? (
+                    <div className="space-y-2 border-t border-slate-200 pt-2.5">
+                      <label
+                        htmlFor="finding-evidence-internal-checkbox"
+                        className="flex cursor-pointer items-center gap-2 text-xs font-medium text-slate-800"
+                      >
+                        <input
+                          id="finding-evidence-internal-checkbox"
+                          type="checkbox"
+                          checked={uploadInternalOnly}
+                          disabled={uploadingEvidence}
+                          data-testid="finding-evidence-internal-checkbox"
+                          onChange={(event) => setUploadInternalOnly(event.target.checked)}
+                        />
+                        <span>Internal only (hide from external viewers &amp; responders)</span>
+                      </label>
+
+                      <div>
+                        <label
+                          htmlFor="finding-evidence-file-input"
+                          className="block text-xs font-semibold text-slate-800"
+                        >
+                          {uploadingEvidence
+                            ? 'Uploading & verifying magic bytes…'
+                            : `Attach evidence file on ${selectedFinding.code}`}
+                        </label>
+                        <input
+                          ref={evidenceInputRef}
+                          id="finding-evidence-file-input"
+                          type="file"
+                          accept={EVIDENCE_FILE_INPUT_ACCEPT}
+                          disabled={uploadingEvidence}
+                          data-testid="finding-evidence-file-input"
+                          onChange={(event) => void handleFindingEvidenceUpload(event)}
+                          className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900 file:mr-2.5 file:rounded-md file:border-0 file:bg-slate-900 file:px-2.5 file:py-1 file:text-xs file:font-semibold file:text-white hover:file:bg-slate-800 disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+                        />
+                      </div>
+                    </div>
+                  ) : null}
+                </div>
+              ) : null}
+            </>
+          )}
+        </div>
+      </div>
+    </section>
+  );
+}

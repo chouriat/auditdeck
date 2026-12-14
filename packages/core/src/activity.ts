@@ -52,6 +52,7 @@ export const ActivityAction = Object.freeze({
   COMMENT_CREATED: 'comment.created',
   FINDING_CREATED: 'finding.created',
   FINDING_UPDATED: 'finding.updated',
+  FINDING_DELETED: 'finding.deleted',
   FINDING_VERIFIED: 'finding.verified',
   ACTION_CREATED: 'action.created',
   ACTION_UPDATED: 'action.updated',

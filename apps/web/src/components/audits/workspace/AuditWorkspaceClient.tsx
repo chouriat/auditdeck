@@ -11,11 +11,13 @@ import {
   type AuditCommentResponse,
   type AuditDetailResponse,
   type AuditEvidenceResponse,
+  type AuditFindingResponse,
   type AuditGateSnapshotResponse,
   type AuditItemResponse,
 } from '@auditdeck/api-client';
 import {
   buildChecklistSections,
+  buildDraftFindingFromItem,
   countWorkspaceFilterMatches,
   describeAuditActivityEntry,
   enqueueItemPatch,
@@ -33,6 +35,7 @@ import {
   RiskLevelValues,
   selectAdjacentItemId,
   type AuditStatus,
+  type DraftFindingPrefill,
   type ItemPatchQueueEntry,
   type ItemResult,
   type ModuleKey,
@@ -50,6 +53,7 @@ import {
   AUDIT_PARTY_LABELS,
   SEVERITY_BADGE_META,
 } from '../../templates/template-labels';
+import { FindingsWorkspacePanel } from './FindingsWorkspacePanel';
 import {
   AUDIT_STATUS_META,
   DEADLINE_STATUS_META,
@@ -65,6 +69,7 @@ export interface AuditWorkspaceClientProps {
   readonly profile: ResolvedProfile;
   readonly initialGateSnapshot: AuditGateSnapshotResponse;
   readonly initialItems: readonly AuditItemResponse[];
+  readonly initialFindings: readonly AuditFindingResponse[];
   readonly initialComments: readonly AuditCommentResponse[];
   readonly initialEvidence: readonly AuditEvidenceResponse[];
   readonly initialActivity: readonly AuditActivityEntryResponse[];
@@ -79,6 +84,9 @@ export interface AuditWorkspaceClientProps {
   readonly canCreateCustomItems: boolean;
   readonly canCreateComments: boolean;
   readonly canUploadEvidence: boolean;
+  readonly canCreateFindings: boolean;
+  readonly canUpdateFindings: boolean;
+  readonly canDeleteFindings: boolean;
   readonly canAssignAuditors: boolean;
   readonly canUpdateAudit: boolean;
   readonly canTransitionAudit: boolean;
@@ -151,6 +159,7 @@ export function AuditWorkspaceClient({
   profile,
   initialGateSnapshot,
   initialItems,
+  initialFindings,
   initialComments,
   initialEvidence,
   initialActivity,
@@ -162,6 +171,9 @@ export function AuditWorkspaceClient({
   canCreateCustomItems,
   canCreateComments,
   canUploadEvidence,
+  canCreateFindings,
+  canUpdateFindings,
+  canDeleteFindings,
   canAssignAuditors,
   canUpdateAudit,
   canTransitionAudit,
@@ -169,6 +181,7 @@ export function AuditWorkspaceClient({
   const [currentAudit, setCurrentAudit] = useState<AuditDetailResponse>(audit);
   const [gateSnapshot, setGateSnapshot] = useState<AuditGateSnapshotResponse>(initialGateSnapshot);
   const [items, setItems] = useState<readonly AuditItemResponse[]>(initialItems);
+  const [findings, setFindings] = useState<readonly AuditFindingResponse[]>(initialFindings);
   const [comments, setComments] = useState<readonly AuditCommentResponse[]>(initialComments);
   const [evidenceList, setEvidenceList] =
     useState<readonly AuditEvidenceResponse[]>(initialEvidence);
@@ -183,6 +196,11 @@ export function AuditWorkspaceClient({
   const [findingPromptDismissedForItem, setFindingPromptDismissedForItem] = useState<string | null>(
     null,
   );
+  const [pendingFindingDraft, setPendingFindingDraft] = useState<{
+    readonly prefill: DraftFindingPrefill;
+    readonly sourceItemKey: string;
+  } | null>(null);
+  const [focusedFindingId, setFocusedFindingId] = useState<string | null>(null);
 
   // Assignees inline management state (FR-31 / PLAN 4.5)
   const [assigneesPanelOpen, setAssigneesPanelOpen] = useState(false);
@@ -705,6 +723,129 @@ export function AuditWorkspaceClient({
     [evidenceList, selectedItem],
   );
 
+  const selectedItemFindings = useMemo(
+    () =>
+      selectedItem ? findings.filter((entry) => entry.linkedItemIds.includes(selectedItem.id)) : [],
+    [findings, selectedItem],
+  );
+
+  function handleStartCreateFindingFromItem(item: AuditItemResponse) {
+    flushDebouncedNotesForItem(item.id);
+    const prefill = buildDraftFindingFromItem({
+      id: item.id,
+      itemKey: item.itemKey,
+      areaKey: item.areaKey,
+      title: item.title,
+      notes: item.notes,
+      guidance: item.guidance,
+    });
+    setPendingFindingDraft({
+      prefill,
+      sourceItemKey: item.itemKey,
+    });
+    setFocusedFindingId(null);
+    setActiveModuleKey(null);
+    setActiveTopView('findings');
+  }
+
+  function handleOpenFindingDetail(findingId: string) {
+    setPendingFindingDraft(null);
+    setFocusedFindingId(findingId);
+    setActiveModuleKey(null);
+    setActiveTopView('findings');
+  }
+
+  const handleConsumePendingDraft = useCallback(() => {
+    setPendingFindingDraft(null);
+  }, []);
+
+  const handleConsumeFocusedFinding = useCallback(() => {
+    setFocusedFindingId(null);
+  }, []);
+
+  function handleFindingCreated(created: AuditFindingResponse) {
+    setFindings((prev) => [...prev, created]);
+    setCurrentAudit((prev) => ({
+      ...prev,
+      findingCount: prev.findingCount + 1,
+    }));
+    if (created.linkedItemIds.length > 0) {
+      const linkedSet = new Set(created.linkedItemIds);
+      setItems((prev) =>
+        prev.map((item) =>
+          linkedSet.has(item.id) ? { ...item, findingCount: item.findingCount + 1 } : item,
+        ),
+      );
+    }
+    void refreshActivityFeed();
+  }
+
+  function handleFindingUpdated(
+    updated: AuditFindingResponse,
+    previousLinkedItemIds: readonly string[],
+  ) {
+    setFindings((prev) =>
+      prev.map((existing) => (existing.id === updated.id ? updated : existing)),
+    );
+    const prevSet = new Set(previousLinkedItemIds);
+    const nextSet = new Set(updated.linkedItemIds);
+    setItems((prev) =>
+      prev.map((item) => {
+        const wasLinked = prevSet.has(item.id);
+        const isLinked = nextSet.has(item.id);
+        if (wasLinked === isLinked) {
+          return item;
+        }
+        return {
+          ...item,
+          findingCount: Math.max(0, item.findingCount + (isLinked ? 1 : -1)),
+        };
+      }),
+    );
+    void refreshActivityFeed();
+  }
+
+  function handleFindingDeleted(deletedId: string, previousLinkedItemIds: readonly string[]) {
+    setFindings((prev) => prev.filter((existing) => existing.id !== deletedId));
+    setCurrentAudit((prev) => ({
+      ...prev,
+      findingCount: Math.max(0, prev.findingCount - 1),
+    }));
+    if (previousLinkedItemIds.length > 0) {
+      const prevSet = new Set(previousLinkedItemIds);
+      setItems((prev) =>
+        prev.map((item) =>
+          prevSet.has(item.id)
+            ? { ...item, findingCount: Math.max(0, item.findingCount - 1) }
+            : item,
+        ),
+      );
+    }
+    setEvidenceList((prev) =>
+      prev.map((ev) =>
+        ev.findingId === deletedId ? { ...ev, findingId: null, finding: null } : ev,
+      ),
+    );
+    void refreshActivityFeed();
+  }
+
+  function handleFindingEvidenceCreated(confirmed: AuditEvidenceResponse) {
+    setEvidenceList((prev) => [...prev, confirmed]);
+    if (confirmed.findingId !== null) {
+      setFindings((prev) =>
+        prev.map((f) =>
+          f.id === confirmed.findingId ? { ...f, evidenceCount: f.evidenceCount + 1 } : f,
+        ),
+      );
+    }
+    void refreshActivityFeed();
+  }
+
+  function handleFindingEvidenceUpdated(updated: AuditEvidenceResponse) {
+    setEvidenceList((prev) => prev.map((ev) => (ev.id === updated.id ? updated : ev)));
+    void refreshActivityFeed();
+  }
+
   async function handleEvidenceFileChange(event: React.ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
     if (!file || !canManageEvidence || !selectedItem) {
@@ -1016,13 +1157,28 @@ export function AuditWorkspaceClient({
         profile,
         {
           items: items.map((item) => ({ itemKey: item.itemKey, result: item.result })),
-          findings: gateSnapshot.findings,
+          findings:
+            actorRole === 'AUDITEE_RESPONDER'
+              ? gateSnapshot.findings
+              : findings.map((f) => ({
+                  id: f.id,
+                  code: f.code,
+                  title: f.title,
+                  likelihood: f.likelihood,
+                  impact: f.impact,
+                  riskLevel: f.riskLevel,
+                  status: f.status,
+                  manuallyVerified: f.manuallyVerified,
+                  cvssVector: f.cvssVector,
+                  classification: f.classification,
+                  remediation: f.remediation,
+                })),
           controlStatuses: gateSnapshot.controlStatuses,
           riskEntries: gateSnapshot.riskEntries,
           seCampaigns: gateSnapshot.seCampaigns,
         },
       ),
-    [currentAudit, profile, items, gateSnapshot],
+    [currentAudit, profile, items, actorRole, findings, gateSnapshot],
   );
   const currentPublishBlockers = publishReadiness.blockers;
   const currentPublishWarnings = publishReadiness.warnings;
@@ -1541,7 +1697,7 @@ export function AuditWorkspaceClient({
             {(
               [
                 { key: 'checklist', label: 'Checklist' },
-                { key: 'findings', label: `Findings (${currentAudit.findingCount})` },
+                { key: 'findings', label: `Findings (${findings.length})` },
                 { key: 'risk-matrix', label: 'Risk matrix' },
                 { key: 'next-steps', label: `Next steps (${currentAudit.actionCount})` },
                 { key: 'report', label: 'Report' },
@@ -1733,6 +1889,30 @@ export function AuditWorkspaceClient({
             </ul>
           )}
         </section>
+      ) : activeTopView === 'findings' ? (
+        <FindingsWorkspacePanel
+          audit={currentAudit}
+          items={items}
+          findings={findings}
+          evidenceList={evidenceList}
+          actorRole={actorRole}
+          isEditableAudit={isAuditChecklistEditable(currentAudit.status)}
+          canCreateFindings={canCreateFindings}
+          canUpdateFindings={canUpdateFindings}
+          canDeleteFindings={canDeleteFindings}
+          canManageEvidence={canManageEvidence}
+          pendingDraft={pendingFindingDraft}
+          focusedFindingId={focusedFindingId}
+          onConsumePendingDraft={handleConsumePendingDraft}
+          onConsumeFocusedFinding={handleConsumeFocusedFinding}
+          onFindingCreated={handleFindingCreated}
+          onFindingUpdated={handleFindingUpdated}
+          onFindingDeleted={handleFindingDeleted}
+          onEvidenceCreated={handleFindingEvidenceCreated}
+          onEvidenceUpdated={handleFindingEvidenceUpdated}
+          onEvidenceDownloaded={() => void refreshActivityFeed()}
+          onReturnToChecklist={() => setActiveTopView('checklist')}
+        />
       ) : activeTopView !== 'checklist' ? (
         <section
           aria-label="Audit workspace section"
@@ -1740,13 +1920,11 @@ export function AuditWorkspaceClient({
           className="rounded-xl border border-slate-200 bg-white p-6 shadow-xs"
         >
           <h2 className="text-lg font-semibold text-slate-900">
-            {activeTopView === 'findings'
-              ? `Findings (${currentAudit.findingCount})`
-              : activeTopView === 'risk-matrix'
-                ? '5×5 Risk assessment matrix'
-                : activeTopView === 'next-steps'
-                  ? `Next steps (${currentAudit.actionCount})`
-                  : 'Audit report preview & publication'}
+            {activeTopView === 'risk-matrix'
+              ? '5×5 Risk assessment matrix'
+              : activeTopView === 'next-steps'
+                ? `Next steps (${currentAudit.actionCount})`
+                : 'Audit report preview & publication'}
           </h2>
           <p className="mt-1 text-sm text-slate-700">
             {currentPublishBlockers.length > 0
@@ -2195,6 +2373,11 @@ export function AuditWorkspaceClient({
                                   <span data-testid={`workspace-item-evidence-${item.itemKey}`}>
                                     Evidence: {item.evidenceCount}
                                   </span>
+                                  {item.findingCount > 0 ? (
+                                    <span data-testid={`workspace-item-findings-${item.itemKey}`}>
+                                      Findings: {item.findingCount}
+                                    </span>
+                                  ) : null}
                                   {item.commentCount > 0 ? (
                                     <span>Comments: {item.commentCount}</span>
                                   ) : null}
@@ -2352,6 +2535,8 @@ export function AuditWorkspaceClient({
 
                   {/* Create finding prompt when FAIL or PARTIAL (FR-34 / SPEC §9.5) */}
                   {(selectedItem.result === 'FAIL' || selectedItem.result === 'PARTIAL') &&
+                  canCreateFindings &&
+                  isAuditChecklistEditable(currentAudit.status) &&
                   findingPromptDismissedForItem !== selectedItem.id ? (
                     <div
                       data-testid="create-finding-prompt"
@@ -2368,7 +2553,8 @@ export function AuditWorkspaceClient({
                       <div className="mt-2.5 flex flex-wrap items-center gap-2">
                         <button
                           type="button"
-                          onClick={() => setActiveTopView('findings')}
+                          data-testid="create-finding-prompt-btn"
+                          onClick={() => handleStartCreateFindingFromItem(selectedItem)}
                           className="rounded-lg bg-rose-800 px-3 py-1.5 text-xs font-semibold text-white hover:bg-rose-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
                         >
                           Create finding
@@ -2381,6 +2567,56 @@ export function AuditWorkspaceClient({
                           Dismiss
                         </button>
                       </div>
+                    </div>
+                  ) : null}
+
+                  {/* Linked findings & direct Create finding trigger (FR-34 / SPEC §9.5) */}
+                  {selectedItemFindings.length > 0 ||
+                  (canCreateFindings && isAuditChecklistEditable(currentAudit.status)) ? (
+                    <div
+                      data-testid="item-linked-findings-panel"
+                      className="space-y-2 rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs text-slate-800"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <h3 className="font-semibold text-slate-900">
+                          Linked findings ({selectedItemFindings.length})
+                        </h3>
+                        {canCreateFindings && isAuditChecklistEditable(currentAudit.status) ? (
+                          <button
+                            type="button"
+                            data-testid="item-create-finding-btn"
+                            onClick={() => handleStartCreateFindingFromItem(selectedItem)}
+                            className="rounded-lg border border-slate-900 bg-white px-2.5 py-1 text-xs font-semibold text-slate-900 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+                          >
+                            + Create finding from {selectedItem.itemKey}
+                          </button>
+                        ) : null}
+                      </div>
+
+                      {selectedItemFindings.length > 0 ? (
+                        <div className="flex flex-wrap gap-1.5">
+                          {selectedItemFindings.map((finding) => {
+                            const sevMeta = SEVERITY_BADGE_META[finding.riskLevel];
+                            return (
+                              <button
+                                key={finding.id}
+                                type="button"
+                                data-testid={`item-finding-link-${finding.code}`}
+                                onClick={() => handleOpenFindingDetail(finding.id)}
+                                className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-semibold hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 ${sevMeta.className}`}
+                              >
+                                <span aria-hidden="true">{sevMeta.icon}</span>
+                                <span>
+                                  {finding.code} · {sevMeta.label} ({finding.likelihood}×
+                                  {finding.impact})
+                                </span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      ) : (
+                        <p className="text-slate-700">No findings linked to this item yet.</p>
+                      )}
                     </div>
                   ) : null}
 

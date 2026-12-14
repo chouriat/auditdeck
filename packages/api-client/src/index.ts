@@ -6,6 +6,7 @@ import {
   type AuditEvidenceListQuery,
   type AuditeeInput,
   type AuditeeUpdateInput,
+  type AuditFindingListQuery,
   type AuditItemGuidance,
   type AuditListQuery,
   type AuditObjective,
@@ -20,6 +21,9 @@ import {
   type CreateAuditCommentInput,
   type CreateAuditInput,
   type CustomAuditItemCreateInput,
+  type FindingClassification,
+  type FindingCreateRequestInput,
+  type FindingStatus,
   type FrameworkKind,
   type GateControlStatusInput,
   type GateFindingInput,
@@ -34,6 +38,7 @@ import {
   type PublishReadiness,
   type ResolveAuditProfileInput,
   type ResolvedProfile,
+  type RiskLevel,
   type Role,
   type ScopeInput,
   type TargetIdentifiers,
@@ -49,6 +54,7 @@ import {
   type UpdateAuditInput,
   type UpdateAuditItemInput,
   type UpdateEvidenceInput,
+  type UpdateFindingInput,
   type UpdateMemberRoleInput,
 } from '@auditdeck/core';
 
@@ -421,6 +427,45 @@ export interface EvidenceDownloadUrlResponse {
   readonly fileName: string;
   readonly contentType: string;
   readonly expiresInSeconds: number;
+}
+
+export interface AuditFindingResponse {
+  readonly id: string;
+  readonly orgId: string;
+  readonly auditId: string;
+  readonly code: string;
+  readonly title: string;
+  readonly description: string;
+  readonly affectedAsset: string | null;
+  readonly areaKey: string;
+  readonly linkedItemIds: readonly string[];
+  readonly linkedItems: ReadonlyArray<{
+    readonly id: string;
+    readonly itemKey: string;
+    readonly areaKey: string;
+    readonly title: string;
+  }>;
+  readonly likelihood: number;
+  readonly impact: number;
+  readonly riskScore: number;
+  readonly riskLevel: RiskLevel;
+  readonly cvssVector: string | null;
+  readonly cvssScore: number | null;
+  readonly classification: FindingClassification | null;
+  readonly sharedWithAuditee: boolean;
+  readonly stepsToReproduce: string | null;
+  readonly remediation: string | null;
+  readonly references: readonly string[];
+  readonly status: FindingStatus;
+  readonly manuallyVerified: boolean;
+  readonly verifiedBy: {
+    readonly id: string;
+    readonly name: string;
+  } | null;
+  readonly internalOnly: boolean;
+  readonly evidenceCount: number;
+  readonly commentCount: number;
+  readonly createdAt: string;
 }
 
 export interface ApiClientOptions {
@@ -918,6 +963,66 @@ export function createApiClient(options?: ApiClientOptions) {
             ? `/audits/${encodeURIComponent(auditId)}/evidence?${qs}`
             : `/audits/${encodeURIComponent(auditId)}/evidence`,
         );
+      },
+      listFindings(
+        auditId: string,
+        query?: AuditFindingListQuery,
+      ): Promise<{ readonly findings: readonly AuditFindingResponse[] }> {
+        const params = new URLSearchParams();
+        if (query?.riskLevel) {
+          params.set('riskLevel', query.riskLevel);
+        }
+        if (query?.status) {
+          params.set('status', query.status);
+        }
+        if (query?.areaKey) {
+          params.set('areaKey', query.areaKey);
+        }
+        if (query?.linkedItemId) {
+          params.set('linkedItemId', query.linkedItemId);
+        }
+        const qs = params.toString();
+        return request<{ readonly findings: readonly AuditFindingResponse[] }>(
+          qs.length > 0
+            ? `/audits/${encodeURIComponent(auditId)}/findings?${qs}`
+            : `/audits/${encodeURIComponent(auditId)}/findings`,
+        );
+      },
+      createFinding(
+        auditId: string,
+        input: FindingCreateRequestInput,
+      ): Promise<{ readonly finding: AuditFindingResponse }> {
+        return request<{ readonly finding: AuditFindingResponse }>(
+          `/audits/${encodeURIComponent(auditId)}/findings`,
+          {
+            method: 'POST',
+            body: input,
+          },
+        );
+      },
+    },
+    findings: {
+      get(findingId: string): Promise<{ readonly finding: AuditFindingResponse }> {
+        return request<{ readonly finding: AuditFindingResponse }>(
+          `/findings/${encodeURIComponent(findingId)}`,
+        );
+      },
+      update(
+        findingId: string,
+        input: UpdateFindingInput,
+      ): Promise<{ readonly finding: AuditFindingResponse }> {
+        return request<{ readonly finding: AuditFindingResponse }>(
+          `/findings/${encodeURIComponent(findingId)}`,
+          {
+            method: 'PATCH',
+            body: input,
+          },
+        );
+      },
+      delete(findingId: string): Promise<{ readonly deleted: true }> {
+        return request<{ readonly deleted: true }>(`/findings/${encodeURIComponent(findingId)}`, {
+          method: 'DELETE',
+        });
       },
     },
     evidence: {
