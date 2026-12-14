@@ -1,6 +1,7 @@
 import {
   type AuditStatus,
   type DeadlineStatus,
+  type FindingStatus,
   type ItemResult,
   type ModuleKey,
   type WorkspaceItemFilter,
@@ -159,6 +160,70 @@ export const DEADLINE_STATUS_META: Readonly<
     className: 'border-rose-300 bg-rose-50 text-rose-950',
   },
 });
+
+export const FINDING_STATUS_META: Readonly<
+  Record<
+    FindingStatus,
+    {
+      readonly icon: string;
+      readonly label: string;
+      readonly className: string;
+    }
+  >
+> = Object.freeze({
+  OPEN: {
+    icon: '●',
+    label: 'Open',
+    className: 'border-rose-300 bg-rose-50 text-rose-950',
+  },
+  IN_REMEDIATION: {
+    icon: '⟳',
+    label: 'In remediation',
+    className: 'border-amber-300 bg-amber-50 text-amber-950',
+  },
+  FIXED: {
+    icon: '◐',
+    label: 'Fixed',
+    className: 'border-indigo-300 bg-indigo-50 text-indigo-950',
+  },
+  VERIFIED: {
+    icon: '✓',
+    label: 'Verified',
+    className: 'border-emerald-300 bg-emerald-50 text-emerald-950',
+  },
+  ACCEPTED_RISK: {
+    icon: '◆',
+    label: 'Accepted risk',
+    className: 'border-slate-300 bg-slate-100 text-slate-900',
+  },
+  FALSE_POSITIVE: {
+    icon: '—',
+    label: 'False positive',
+    className: 'border-slate-300 bg-slate-100 text-slate-800',
+  },
+});
+
+export const LIKELIHOOD_SCALE_OPTIONS: ReadonlyArray<{
+  readonly value: number;
+  readonly label: string;
+}> = Object.freeze([
+  { value: 1, label: '1 — Rare' },
+  { value: 2, label: '2 — Unlikely' },
+  { value: 3, label: '3 — Possible' },
+  { value: 4, label: '4 — Likely' },
+  { value: 5, label: '5 — Almost certain' },
+]);
+
+export const IMPACT_SCALE_OPTIONS: ReadonlyArray<{
+  readonly value: number;
+  readonly label: string;
+}> = Object.freeze([
+  { value: 1, label: '1 — Negligible' },
+  { value: 2, label: '2 — Minor' },
+  { value: 3, label: '3 — Moderate' },
+  { value: 4, label: '4 — Major' },
+  { value: 5, label: '5 — Critical' },
+]);
 
 export const WORKSPACE_FILTER_OPTIONS: ReadonlyArray<{
   readonly key: WorkspaceItemFilter;

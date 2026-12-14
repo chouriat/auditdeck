@@ -1,13 +1,16 @@
 import {
+  Cvss4VectorRegex,
   FindingClassificationSchema,
   FindingInputSchema,
   FindingStatusSchema,
   isAuditChecklistEditable,
+  MAX_SHORT_TEXT_LENGTH,
   riskLevel,
   riskScore,
   type AuditStatus,
   type FindingClassification,
   type FindingStatus,
+  type RiskLevel,
 } from '@auditdeck/core';
 
 import { ConflictError, NotFoundError, RepositoryValidationError } from '../errors.js';
@@ -73,6 +76,11 @@ const FINDING_INCLUDE = {
     },
   },
   findingItems: {
+    orderBy: {
+      auditItem: {
+        sortOrder: 'asc',
+      },
+    },
     include: {
       auditItem: {
         select: {
@@ -82,6 +90,12 @@ const FINDING_INCLUDE = {
           title: true,
         },
       },
+    },
+  },
+  _count: {
+    select: {
+      evidence: true,
+      comments: true,
     },
   },
 } as const;
@@ -97,14 +111,26 @@ type FindingWithRelations = Awaited<ReturnType<PrismaClient['finding']['findFirs
       readonly title: string;
     };
   }[];
+  readonly _count?: {
+    readonly evidence: number;
+    readonly comments: number;
+  };
 };
 
 function mapFindingRecord(row: FindingWithRelations) {
   return {
     ...row,
     verifiedByName: row.verifiedBy?.name ?? null,
+    linkedItems: row.findingItems.map((fi) => ({
+      id: fi.auditItem.id,
+      itemKey: fi.auditItem.itemKey,
+      areaKey: fi.auditItem.areaKey,
+      title: fi.auditItem.title,
+    })),
     linkedItemIds: row.findingItems.map((fi) => fi.auditItemId),
     linkedItemKeys: row.findingItems.map((fi) => fi.auditItem.itemKey),
+    evidenceCount: row._count?.evidence ?? 0,
+    commentCount: row._count?.comments ?? 0,
   };
 }
 
@@ -127,7 +153,13 @@ export function createFindingsRepository(db: PrismaClient) {
     async listByAudit(
       orgId: string,
       auditId: string,
-      options?: { readonly responderMode?: boolean },
+      options?: {
+        readonly responderMode?: boolean;
+        readonly riskLevel?: RiskLevel;
+        readonly status?: FindingStatus;
+        readonly areaKey?: string;
+        readonly linkedItemId?: string;
+      },
     ) {
       const cleanOrgId = requireOrgId(orgId);
       const audit = await requireAuditInOrg(db, cleanOrgId, auditId);
@@ -140,6 +172,18 @@ export function createFindingsRepository(db: PrismaClient) {
             ? {
                 sharedWithAuditee: true,
                 internalOnly: false,
+              }
+            : {}),
+          ...(options?.riskLevel !== undefined ? { riskLevel: options.riskLevel } : {}),
+          ...(options?.status !== undefined ? { status: options.status } : {}),
+          ...(options?.areaKey !== undefined ? { areaKey: options.areaKey.trim() } : {}),
+          ...(options?.linkedItemId !== undefined
+            ? {
+                findingItems: {
+                  some: {
+                    auditItemId: requireId(options.linkedItemId, 'linkedItemId'),
+                  },
+                },
               }
             : {}),
         },
@@ -296,7 +340,25 @@ export function createFindingsRepository(db: PrismaClient) {
       orgId: string,
       findingId: string,
       input: UpdateFindingRepoInput,
-      options?: { readonly requireEditableAudit?: boolean },
+      options?: {
+        readonly requireEditableAudit?: boolean;
+        readonly validateInTx?: (
+          existing: {
+            readonly id: string;
+            readonly auditId: string;
+            readonly code: string;
+            readonly status: FindingStatus;
+            readonly sharedWithAuditee: boolean;
+            readonly internalOnly: boolean;
+            readonly likelihood: number;
+            readonly impact: number;
+            readonly riskLevel: RiskLevel;
+            readonly cvssVector: string | null;
+            readonly cvssScore: number | null;
+          },
+          auditStatus: AuditStatus,
+        ) => void;
+      },
     ) {
       const cleanOrgId = requireOrgId(orgId);
       const cleanFindingId = requireId(findingId, 'findingId');
@@ -315,7 +377,7 @@ export function createFindingsRepository(db: PrismaClient) {
             AND f."orgId" = ${cleanOrgId}
             AND a."orgId" = ${cleanOrgId}
             AND a."deletedAt" IS NULL
-          FOR SHARE OF a
+          FOR SHARE OF a FOR UPDATE OF f
         `);
         const lockedAudit = lockedAudits[0];
         if (!lockedAudit) {
@@ -341,6 +403,8 @@ export function createFindingsRepository(db: PrismaClient) {
           throw new ConflictError(`Cannot update findings while audit is ${lockedAudit.status}`);
         }
 
+        options?.validateInTx?.(existing, lockedAudit.status);
+
         const nextLikelihood = input.likelihood ?? existing.likelihood;
         const nextImpact = input.impact ?? existing.impact;
         let computedScore: number;
@@ -355,10 +419,33 @@ export function createFindingsRepository(db: PrismaClient) {
 
         const nextCvssVector =
           input.cvssVector !== undefined ? input.cvssVector?.trim() || null : existing.cvssVector;
-        const nextCvssScore = input.cvssScore !== undefined ? input.cvssScore : existing.cvssScore;
+        if (
+          nextCvssVector !== null &&
+          (nextCvssVector.length > MAX_SHORT_TEXT_LENGTH || !Cvss4VectorRegex.test(nextCvssVector))
+        ) {
+          throw new RepositoryValidationError('cvssVector must be a valid CVSS:4.0/... vector', {
+            cvssVector: 'cvssVector must be a valid CVSS:4.0/... vector',
+          });
+        }
+
+        const nextCvssScore =
+          input.cvssScore !== undefined
+            ? input.cvssScore
+            : nextCvssVector === null
+              ? null
+              : existing.cvssScore;
+        if (
+          nextCvssScore !== null &&
+          (Number.isNaN(nextCvssScore) || nextCvssScore < 0 || nextCvssScore > 10)
+        ) {
+          throw new RepositoryValidationError('cvssScore must be between 0 and 10', {
+            cvssScore: 'cvssScore must be between 0 and 10',
+          });
+        }
         if (nextCvssScore !== null && nextCvssVector === null) {
           throw new RepositoryValidationError(
             'cvssVector is required whenever cvssScore is provided',
+            { cvssVector: 'cvssVector is required whenever cvssScore is provided' },
           );
         }
 
@@ -473,38 +560,44 @@ export function createFindingsRepository(db: PrismaClient) {
       orgId: string,
       findingId: string,
       options?: { readonly requireEditableAudit?: boolean },
-    ): Promise<void> {
+    ): Promise<{ readonly id: string; readonly auditId: string; readonly code: string }> {
       const cleanOrgId = requireOrgId(orgId);
       const cleanFindingId = requireId(findingId, 'findingId');
-      await db.$transaction(async (tx) => {
-        const lockedAudits = await tx.$queryRaw<
+      return db.$transaction(async (tx) => {
+        const lockedRows = await tx.$queryRaw<
           Array<{
-            id: string;
-            status: AuditStatus;
+            auditId: string;
+            auditStatus: AuditStatus;
+            findingCode: string;
           }>
         >(Prisma.sql`
-          SELECT a."id", a."status"
+          SELECT a."id" AS "auditId", a."status" AS "auditStatus", f."code" AS "findingCode"
           FROM "Audit" a
           INNER JOIN "Finding" f ON f."auditId" = a."id"
           WHERE f."id" = ${cleanFindingId}
             AND f."orgId" = ${cleanOrgId}
             AND a."orgId" = ${cleanOrgId}
             AND a."deletedAt" IS NULL
-          FOR SHARE OF a
+          FOR SHARE OF a FOR UPDATE OF f
         `);
-        const lockedAudit = lockedAudits[0];
-        if (!lockedAudit) {
+        const locked = lockedRows[0];
+        if (!locked) {
           throw new NotFoundError('Finding not found');
         }
-        if (options?.requireEditableAudit && !isAuditChecklistEditable(lockedAudit.status)) {
-          throw new ConflictError(`Cannot delete findings while audit is ${lockedAudit.status}`);
+        if (options?.requireEditableAudit && !isAuditChecklistEditable(locked.auditStatus)) {
+          throw new ConflictError(`Cannot delete findings while audit is ${locked.auditStatus}`);
         }
         const deleted = await tx.finding.deleteMany({
-          where: { id: cleanFindingId, orgId: cleanOrgId, auditId: lockedAudit.id },
+          where: { id: cleanFindingId, orgId: cleanOrgId, auditId: locked.auditId },
         });
         if (deleted.count === 0) {
           throw new NotFoundError('Finding not found');
         }
+        return {
+          id: cleanFindingId,
+          auditId: locked.auditId,
+          code: locked.findingCode,
+        };
       });
     },
   };

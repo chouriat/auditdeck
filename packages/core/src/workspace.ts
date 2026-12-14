@@ -7,11 +7,13 @@ import {
   type AuditStatus as AuditStatusType,
   type DeadlineStatus,
   type ItemResult as ItemResultType,
+  type RiskLevel as RiskLevelType,
   type Role as RoleType,
 } from './enums.js';
 import { deadlineStatus } from './modules.js';
 import { AUDITOR_EXECUTION_ROLES, LEAD_ONLY_ROLES } from './permissions.js';
 import { type ResolvedProfile, type ResolvedProfileField } from './profile.js';
+import { riskLevel, riskScore, severityToLikelihoodImpact } from './risk.js';
 import { type TemplateContent } from './schemas.js';
 import { ALLOWED_AUDIT_TRANSITIONS } from './status.js';
 
@@ -589,6 +591,11 @@ export function describeAuditActivityEntry(entry: AuditActivityDescriptorInput):
       return code ? `${actorLabel} updated finding ${code}` : `${actorLabel} updated a finding`;
     }
 
+    case ActivityAction.FINDING_DELETED: {
+      const code = readMetaString(meta, 'code');
+      return code ? `${actorLabel} deleted finding ${code}` : `${actorLabel} deleted a finding`;
+    }
+
     case ActivityAction.FINDING_VERIFIED: {
       const code = readMetaString(meta, 'code');
       return code
@@ -598,8 +605,12 @@ export function describeAuditActivityEntry(entry: AuditActivityDescriptorInput):
 
     case ActivityAction.EVIDENCE_UPLOADED: {
       const fileName = readMetaString(meta, 'fileName');
+      const findingCode = readMetaString(meta, 'findingCode');
       if (fileName && itemKey) {
         return `${actorLabel} uploaded evidence ${fileName} on item ${itemKey}`;
+      }
+      if (fileName && findingCode) {
+        return `${actorLabel} uploaded evidence ${fileName} on finding ${findingCode}`;
       }
       return fileName
         ? `${actorLabel} uploaded evidence ${fileName}`
@@ -633,4 +644,68 @@ export function describeAuditActivityEntry(entry: AuditActivityDescriptorInput):
     default:
       return `${actorLabel} recorded ${entry.action} on ${entry.entityType}`;
   }
+}
+
+// ---- Draft finding pre-fill from failed/partial checklist item (Task 5.1 / FR-34) ----
+
+export interface FindingPrefillSourceItem {
+  readonly id: string;
+  readonly areaKey: string;
+  readonly itemKey: string;
+  readonly title: string;
+  readonly notes?: string | null;
+  readonly guidance: {
+    readonly why: string;
+    readonly defaultSeverity: RiskLevelType;
+    readonly remediationHint: string;
+    readonly references: readonly string[];
+  };
+}
+
+export interface DraftFindingPrefill {
+  readonly title: string;
+  readonly description: string;
+  readonly areaKey: string;
+  readonly linkedItemIds: readonly string[];
+  readonly likelihood: 2 | 3 | 4 | 5;
+  readonly impact: 2 | 3 | 4 | 5;
+  readonly riskScore: number;
+  readonly riskLevel: RiskLevelType;
+  readonly remediation: string;
+  readonly references: readonly string[];
+}
+
+/**
+ * Pre-fills a draft finding from a failed or partial checklist item using
+ * `severityToLikelihoodImpact(defaultSeverity)` (SPEC FR-34, §8.2 & PLAN 5.1:
+ * CRITICAL -> 5×5 = 25, HIGH -> 4×4 = 16, MEDIUM -> 3×3 = 9, LOW -> 2×2 = 4).
+ */
+export function buildDraftFindingFromItem(item: FindingPrefillSourceItem): DraftFindingPrefill {
+  const coords = severityToLikelihoodImpact(item.guidance.defaultSeverity);
+  const computedScore = riskScore(coords.likelihood, coords.impact);
+  const computedLevel = riskLevel(computedScore);
+  const cleanTitle = item.title.trim();
+  const cleanNotes = typeof item.notes === 'string' ? item.notes.trim() : '';
+  const cleanWhy = item.guidance.why.trim();
+  const description =
+    cleanNotes.length > 0
+      ? cleanNotes
+      : cleanWhy.length > 0
+        ? cleanWhy
+        : `Failed check ${item.itemKey.trim()}: ${cleanTitle}`;
+
+  return Object.freeze({
+    title: cleanTitle,
+    description,
+    areaKey: item.areaKey.trim(),
+    linkedItemIds: Object.freeze([item.id]),
+    likelihood: coords.likelihood,
+    impact: coords.impact,
+    riskScore: computedScore,
+    riskLevel: computedLevel,
+    remediation: item.guidance.remediationHint.trim(),
+    references: Object.freeze(
+      item.guidance.references.map((ref) => ref.trim()).filter((ref) => ref.length > 0),
+    ),
+  });
 }

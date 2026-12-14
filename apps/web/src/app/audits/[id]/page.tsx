@@ -13,6 +13,7 @@ import {
   listAuditItemsForOrg,
 } from '../../../server/services/audits';
 import { listAuditEvidenceForOrg } from '../../../server/services/evidence';
+import { listAuditFindingsForOrg } from '../../../server/services/findings';
 import { requirePageSession } from '../../../server/session';
 
 export interface AuditDetailPageProps {
@@ -42,39 +43,54 @@ export default async function AuditDetailPage({ params }: AuditDetailPageProps) 
   const canCreateCustomItems = can(actor.membership.role, 'item.createCustom', permCtx);
   const canCreateComments = can(actor.membership.role, 'comment.create', permCtx);
   const canUploadEvidence = can(actor.membership.role, 'evidence.upload', permCtx);
+  const canCreateFindings = can(actor.membership.role, 'finding.create', permCtx);
+  const canUpdateFindings = can(actor.membership.role, 'finding.update', permCtx);
+  const canDeleteFindings = can(actor.membership.role, 'finding.delete', permCtx);
   const canAssignAuditors = can(actor.membership.role, 'audit.assign');
   const canUpdateAudit = can(actor.membership.role, 'audit.update');
   const canTransitionAudit = can(actor.membership.role, 'audit.transition', permCtx);
 
-  const [{ items }, { comments }, { evidence }, { entries: activityEntries }, assignableMembers] =
-    await Promise.all([
-      listAuditItemsForOrg({
-        orgId: actor.organization.id,
-        auditId: detail.audit.id,
-        actorRole: actor.membership.role,
-        actorUserId: actor.user.id,
-      }),
-      listAuditCommentsForOrg({
-        orgId: actor.organization.id,
-        auditId: detail.audit.id,
-        actorRole: actor.membership.role,
-        actorUserId: actor.user.id,
-      }),
-      listAuditEvidenceForOrg({
-        orgId: actor.organization.id,
-        auditId: detail.audit.id,
-        actorRole: actor.membership.role,
-        actorUserId: actor.user.id,
-      }),
-      listAuditActivityForOrg({
-        orgId: actor.organization.id,
-        auditId: detail.audit.id,
-        actorRole: actor.membership.role,
-        actorUserId: actor.user.id,
-        query: { limit: 100 },
-      }),
-      canAssignAuditors ? listAssignableMembersForOrg(actor.organization.id) : Promise.resolve([]),
-    ]);
+  const [
+    { items },
+    { findings },
+    { comments },
+    { evidence },
+    { entries: activityEntries },
+    assignableMembers,
+  ] = await Promise.all([
+    listAuditItemsForOrg({
+      orgId: actor.organization.id,
+      auditId: detail.audit.id,
+      actorRole: actor.membership.role,
+      actorUserId: actor.user.id,
+    }),
+    listAuditFindingsForOrg({
+      orgId: actor.organization.id,
+      auditId: detail.audit.id,
+      actorRole: actor.membership.role,
+      actorUserId: actor.user.id,
+    }),
+    listAuditCommentsForOrg({
+      orgId: actor.organization.id,
+      auditId: detail.audit.id,
+      actorRole: actor.membership.role,
+      actorUserId: actor.user.id,
+    }),
+    listAuditEvidenceForOrg({
+      orgId: actor.organization.id,
+      auditId: detail.audit.id,
+      actorRole: actor.membership.role,
+      actorUserId: actor.user.id,
+    }),
+    listAuditActivityForOrg({
+      orgId: actor.organization.id,
+      auditId: detail.audit.id,
+      actorRole: actor.membership.role,
+      actorUserId: actor.user.id,
+      query: { limit: 100 },
+    }),
+    canAssignAuditors ? listAssignableMembersForOrg(actor.organization.id) : Promise.resolve([]),
+  ]);
 
   return (
     <div className="min-h-screen bg-slate-50">
@@ -94,6 +110,7 @@ export default async function AuditDetailPage({ params }: AuditDetailPageProps) 
           profile={detail.profile}
           initialGateSnapshot={detail.gateSnapshot}
           initialItems={items}
+          initialFindings={findings}
           initialComments={comments}
           initialEvidence={evidence}
           initialActivity={activityEntries}
@@ -108,6 +125,9 @@ export default async function AuditDetailPage({ params }: AuditDetailPageProps) 
           canCreateCustomItems={canCreateCustomItems}
           canCreateComments={canCreateComments}
           canUploadEvidence={canUploadEvidence}
+          canCreateFindings={canCreateFindings}
+          canUpdateFindings={canUpdateFindings}
+          canDeleteFindings={canDeleteFindings}
           canAssignAuditors={canAssignAuditors}
           canUpdateAudit={canUpdateAudit}
           canTransitionAudit={canTransitionAudit}

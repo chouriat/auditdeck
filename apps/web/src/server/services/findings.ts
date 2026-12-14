@@ -1,0 +1,558 @@
+import 'server-only';
+
+import {
+  ActivityAction,
+  ActivityEntityType,
+  can,
+  canTransitionFinding,
+  isAuditChecklistEditable,
+  TemplateContentSchema,
+  type AuditFindingListQuery,
+  type FindingClassification,
+  type FindingInput,
+  type FindingStatus,
+  type PermissionContext,
+  type RiskLevel,
+  type Role,
+  type UpdateFindingInput,
+} from '@auditdeck/core';
+import { getRepositories, NotFoundError } from '@auditdeck/db';
+
+import { recordOrgActivity } from '../activity-log';
+import { ApiError, ForbiddenError } from '../errors';
+
+export interface AuditFindingDto {
+  readonly id: string;
+  readonly orgId: string;
+  readonly auditId: string;
+  readonly code: string;
+  readonly title: string;
+  readonly description: string;
+  readonly affectedAsset: string | null;
+  readonly areaKey: string;
+  readonly linkedItemIds: readonly string[];
+  readonly linkedItems: ReadonlyArray<{
+    readonly id: string;
+    readonly itemKey: string;
+    readonly areaKey: string;
+    readonly title: string;
+  }>;
+  readonly likelihood: number;
+  readonly impact: number;
+  readonly riskScore: number;
+  readonly riskLevel: RiskLevel;
+  readonly cvssVector: string | null;
+  readonly cvssScore: number | null;
+  readonly classification: FindingClassification | null;
+  readonly sharedWithAuditee: boolean;
+  readonly stepsToReproduce: string | null;
+  readonly remediation: string | null;
+  readonly references: readonly string[];
+  readonly status: FindingStatus;
+  readonly manuallyVerified: boolean;
+  readonly verifiedBy: {
+    readonly id: string;
+    readonly name: string;
+  } | null;
+  readonly internalOnly: boolean;
+  readonly evidenceCount: number;
+  readonly commentCount: number;
+  readonly createdAt: string;
+}
+
+type FindingScopedPermissionAction = 'finding.view' | 'finding.update' | 'finding.delete';
+
+function toAuditFindingDto(
+  row: Awaited<ReturnType<ReturnType<typeof getRepositories>['findings']['getById']>>,
+): AuditFindingDto {
+  return {
+    id: row.id,
+    orgId: row.orgId,
+    auditId: row.auditId,
+    code: row.code,
+    title: row.title,
+    description: row.description,
+    affectedAsset: row.affectedAsset,
+    areaKey: row.areaKey,
+    linkedItemIds: [...row.linkedItemIds],
+    linkedItems: row.linkedItems.map((item) => ({
+      id: item.id,
+      itemKey: item.itemKey,
+      areaKey: item.areaKey,
+      title: item.title,
+    })),
+    likelihood: row.likelihood,
+    impact: row.impact,
+    riskScore: row.riskScore,
+    riskLevel: row.riskLevel,
+    cvssVector: row.cvssVector,
+    cvssScore: row.cvssScore,
+    classification: row.classification,
+    sharedWithAuditee: row.sharedWithAuditee,
+    stepsToReproduce: row.stepsToReproduce,
+    remediation: row.remediation,
+    references: [...row.references],
+    status: row.status,
+    manuallyVerified: row.manuallyVerified,
+    verifiedBy: row.verifiedBy
+      ? {
+          id: row.verifiedBy.id,
+          name: row.verifiedBy.name,
+        }
+      : null,
+    internalOnly: row.internalOnly,
+    evidenceCount: row.evidenceCount,
+    commentCount: row.commentCount,
+    createdAt: row.createdAt.toISOString(),
+  };
+}
+
+function assertAreaExistsInAttachedTemplates(
+  auditRow: Awaited<ReturnType<ReturnType<typeof getRepositories>['audits']['getById']>>,
+  rawAreaKey: string,
+): string {
+  const cleanAreaKey = rawAreaKey.trim();
+  const hasMatchingArea = auditRow.templates.some((entry) => {
+    const content = TemplateContentSchema.parse(entry.templateVersion.content);
+    return content.areas.some((area) => area.key === cleanAreaKey);
+  });
+
+  if (!hasMatchingArea) {
+    const message = `Area "${cleanAreaKey}" does not exist in any template attached to this audit`;
+    throw new ApiError({
+      code: 'VALIDATION_ERROR',
+      status: 422,
+      message,
+      fields: {
+        areaKey: message,
+      },
+    });
+  }
+
+  return cleanAreaKey;
+}
+
+export async function resolveAuditFindingsListPermissionContextForOrg(options: {
+  readonly orgId: string;
+  readonly auditId: string;
+  readonly actorRole: Role;
+  readonly actorUserId: string;
+}): Promise<PermissionContext> {
+  // Org-scoped load first so cross-tenant audit IDs always return 404 NOT_FOUND (NFR-2)
+  const auditRow = await getRepositories().audits.getById(options.orgId, options.auditId);
+
+  if (options.actorRole === 'AUDITEE_RESPONDER') {
+    const isResponderOnAudit = auditRow.responders.some(
+      (entry) => entry.user.id === options.actorUserId,
+    );
+    if (!isResponderOnAudit) {
+      throw new NotFoundError('Audit not found');
+    }
+    return {
+      isResponderOnAudit: true,
+      sharedWithAuditee: true,
+      internalOnly: false,
+    };
+  }
+
+  const isAssignedToAudit = auditRow.assignees.some(
+    (entry) => entry.user.id === options.actorUserId,
+  );
+  return { isAssignedToAudit };
+}
+
+export async function resolveAuditFindingsCreatePermissionContextForOrg(options: {
+  readonly orgId: string;
+  readonly auditId: string;
+  readonly actorRole: Role;
+  readonly actorUserId: string;
+}): Promise<PermissionContext> {
+  // Org-scoped load first so cross-tenant audit IDs always return 404 NOT_FOUND (NFR-2)
+  const auditRow = await getRepositories().audits.getById(options.orgId, options.auditId);
+
+  if (options.actorRole === 'AUDITEE_RESPONDER') {
+    const isResponderOnAudit = auditRow.responders.some(
+      (entry) => entry.user.id === options.actorUserId,
+    );
+    if (!isResponderOnAudit) {
+      throw new NotFoundError('Audit not found');
+    }
+    return { isResponderOnAudit };
+  }
+
+  const isAssignedToAudit = auditRow.assignees.some(
+    (entry) => entry.user.id === options.actorUserId,
+  );
+  return { isAssignedToAudit };
+}
+
+export async function resolveFindingPermissionContextForOrg(options: {
+  readonly orgId: string;
+  readonly findingId: string;
+  readonly actorRole: Role;
+  readonly actorUserId: string;
+  readonly action: FindingScopedPermissionAction;
+}): Promise<PermissionContext> {
+  const repos = getRepositories();
+  // Org-scoped load first so cross-tenant finding IDs always return 404 NOT_FOUND (NFR-2)
+  const findingRow = await repos.findings.getById(options.orgId, options.findingId);
+  const auditRow = await repos.audits.getById(options.orgId, findingRow.auditId);
+
+  if (options.actorRole === 'AUDITEE_RESPONDER') {
+    const isResponderOnAudit = auditRow.responders.some(
+      (entry) => entry.user.id === options.actorUserId,
+    );
+    const responderViewCtx: PermissionContext = {
+      isResponderOnAudit,
+      sharedWithAuditee: findingRow.sharedWithAuditee,
+      internalOnly: findingRow.internalOnly,
+    };
+    // External responders receive 404 on uninvited audits or unshared/internal findings
+    if (!can(options.actorRole, 'finding.view', responderViewCtx)) {
+      throw new NotFoundError('Finding not found');
+    }
+    return responderViewCtx;
+  }
+
+  const isAssignedToAudit = auditRow.assignees.some(
+    (entry) => entry.user.id === options.actorUserId,
+  );
+  return {
+    isAssignedToAudit,
+    sharedWithAuditee: findingRow.sharedWithAuditee,
+    internalOnly: findingRow.internalOnly,
+  };
+}
+
+export async function listAuditFindingsForOrg(options: {
+  readonly orgId: string;
+  readonly auditId: string;
+  readonly actorRole: Role;
+  readonly actorUserId: string;
+  readonly query?: AuditFindingListQuery;
+}): Promise<{ readonly findings: readonly AuditFindingDto[] }> {
+  const permCtx = await resolveAuditFindingsListPermissionContextForOrg(options);
+  if (!can(options.actorRole, 'finding.view', permCtx)) {
+    throw new ForbiddenError();
+  }
+
+  const repos = getRepositories();
+  if (options.query?.linkedItemId !== undefined) {
+    const item = await repos.items.getById(options.orgId, options.query.linkedItemId);
+    if (item.auditId !== options.auditId) {
+      throw new NotFoundError('Audit item not found');
+    }
+  }
+
+  const rows = await repos.findings.listByAudit(options.orgId, options.auditId, {
+    responderMode: options.actorRole === 'AUDITEE_RESPONDER',
+    ...(options.query?.riskLevel !== undefined ? { riskLevel: options.query.riskLevel } : {}),
+    ...(options.query?.status !== undefined ? { status: options.query.status } : {}),
+    ...(options.query?.areaKey !== undefined ? { areaKey: options.query.areaKey } : {}),
+    ...(options.query?.linkedItemId !== undefined
+      ? { linkedItemId: options.query.linkedItemId }
+      : {}),
+  });
+
+  return {
+    findings: rows.map(toAuditFindingDto),
+  };
+}
+
+export async function createAuditFindingForOrg(options: {
+  readonly orgId: string;
+  readonly auditId: string;
+  readonly actorRole: Role;
+  readonly actorUserId: string;
+  readonly clientIp: string | null;
+  readonly input: FindingInput;
+}): Promise<{ readonly finding: AuditFindingDto }> {
+  const repos = getRepositories();
+  const auditRow = await repos.audits.getById(options.orgId, options.auditId);
+
+  const isAssignedToAudit = auditRow.assignees.some(
+    (entry) => entry.user.id === options.actorUserId,
+  );
+  if (!can(options.actorRole, 'finding.create', { isAssignedToAudit })) {
+    if (options.actorRole === 'AUDITEE_RESPONDER') {
+      const isResponderOnAudit = auditRow.responders.some(
+        (entry) => entry.user.id === options.actorUserId,
+      );
+      if (!isResponderOnAudit) {
+        throw new NotFoundError('Audit not found');
+      }
+    }
+    throw new ForbiddenError();
+  }
+
+  if (options.input.sharedWithAuditee && !can(options.actorRole, 'finding.shareWithAuditee')) {
+    throw new ForbiddenError('Only an Owner or Lead Auditor may share findings with the auditee');
+  }
+
+  if (!isAuditChecklistEditable(auditRow.status)) {
+    throw new ApiError({
+      code: 'CONFLICT',
+      status: 409,
+      message: `Cannot create findings while audit is ${auditRow.status}`,
+    });
+  }
+
+  const validAreaKey = assertAreaExistsInAttachedTemplates(auditRow, options.input.areaKey);
+
+  const created = await repos.findings.create(
+    options.orgId,
+    auditRow.id,
+    {
+      title: options.input.title,
+      description: options.input.description,
+      ...(options.input.affectedAsset !== undefined
+        ? { affectedAsset: options.input.affectedAsset }
+        : {}),
+      areaKey: validAreaKey,
+      linkedItemIds: options.input.linkedItemIds,
+      likelihood: options.input.likelihood,
+      impact: options.input.impact,
+      ...(options.input.cvssVector !== undefined ? { cvssVector: options.input.cvssVector } : {}),
+      ...(options.input.cvssScore !== undefined ? { cvssScore: options.input.cvssScore } : {}),
+      ...(options.input.classification !== undefined
+        ? { classification: options.input.classification }
+        : {}),
+      sharedWithAuditee: options.input.sharedWithAuditee,
+      ...(options.input.stepsToReproduce !== undefined
+        ? { stepsToReproduce: options.input.stepsToReproduce }
+        : {}),
+      ...(options.input.remediation !== undefined
+        ? { remediation: options.input.remediation }
+        : {}),
+      references: options.input.references,
+      internalOnly: options.input.internalOnly,
+    },
+    { requireEditableAudit: true },
+  );
+
+  await recordOrgActivity({
+    orgId: options.orgId,
+    actorId: options.actorUserId,
+    action: ActivityAction.FINDING_CREATED,
+    entityType: ActivityEntityType.FINDING,
+    entityId: created.id,
+    clientIp: options.clientIp,
+    meta: {
+      auditId: auditRow.id,
+      code: created.code,
+      riskLevel: created.riskLevel,
+      riskScore: created.riskScore,
+      areaKey: created.areaKey,
+    },
+  });
+
+  return {
+    finding: toAuditFindingDto(created),
+  };
+}
+
+export async function getFindingForOrg(options: {
+  readonly orgId: string;
+  readonly findingId: string;
+  readonly actorRole: Role;
+  readonly actorUserId: string;
+}): Promise<{ readonly finding: AuditFindingDto }> {
+  const permCtx = await resolveFindingPermissionContextForOrg({
+    ...options,
+    action: 'finding.view',
+  });
+  if (!can(options.actorRole, 'finding.view', permCtx)) {
+    throw new ForbiddenError();
+  }
+
+  const findingRow = await getRepositories().findings.getById(options.orgId, options.findingId);
+  return {
+    finding: toAuditFindingDto(findingRow),
+  };
+}
+
+export async function updateFindingForOrg(options: {
+  readonly orgId: string;
+  readonly findingId: string;
+  readonly actorRole: Role;
+  readonly actorUserId: string;
+  readonly clientIp: string | null;
+  readonly input: UpdateFindingInput;
+}): Promise<{ readonly finding: AuditFindingDto }> {
+  const repos = getRepositories();
+  const existing = await repos.findings.getById(options.orgId, options.findingId);
+  const auditRow = await repos.audits.getById(options.orgId, existing.auditId);
+
+  if (options.actorRole === 'AUDITEE_RESPONDER') {
+    const isResponderOnAudit = auditRow.responders.some(
+      (entry) => entry.user.id === options.actorUserId,
+    );
+    const responderViewCtx: PermissionContext = {
+      isResponderOnAudit,
+      sharedWithAuditee: existing.sharedWithAuditee,
+      internalOnly: existing.internalOnly,
+    };
+    if (!can(options.actorRole, 'finding.view', responderViewCtx)) {
+      throw new NotFoundError('Finding not found');
+    }
+    throw new ForbiddenError();
+  }
+
+  const isAssignedToAudit = auditRow.assignees.some(
+    (entry) => entry.user.id === options.actorUserId,
+  );
+  if (!can(options.actorRole, 'finding.update', { isAssignedToAudit })) {
+    throw new ForbiddenError();
+  }
+
+  if (!isAuditChecklistEditable(auditRow.status)) {
+    throw new ApiError({
+      code: 'CONFLICT',
+      status: 409,
+      message: `Cannot update findings while audit is ${auditRow.status}`,
+    });
+  }
+
+  const validAreaKey =
+    options.input.areaKey !== undefined
+      ? assertAreaExistsInAttachedTemplates(auditRow, options.input.areaKey)
+      : undefined;
+
+  const updated = await repos.findings.update(
+    options.orgId,
+    existing.id,
+    {
+      ...(options.input.title !== undefined ? { title: options.input.title } : {}),
+      ...(options.input.description !== undefined
+        ? { description: options.input.description }
+        : {}),
+      ...(options.input.affectedAsset !== undefined
+        ? { affectedAsset: options.input.affectedAsset }
+        : {}),
+      ...(validAreaKey !== undefined ? { areaKey: validAreaKey } : {}),
+      ...(options.input.linkedItemIds !== undefined
+        ? { linkedItemIds: options.input.linkedItemIds }
+        : {}),
+      ...(options.input.likelihood !== undefined ? { likelihood: options.input.likelihood } : {}),
+      ...(options.input.impact !== undefined ? { impact: options.input.impact } : {}),
+      ...(options.input.cvssVector !== undefined ? { cvssVector: options.input.cvssVector } : {}),
+      ...(options.input.cvssScore !== undefined ? { cvssScore: options.input.cvssScore } : {}),
+      ...(options.input.classification !== undefined
+        ? { classification: options.input.classification }
+        : {}),
+      ...(options.input.sharedWithAuditee !== undefined
+        ? { sharedWithAuditee: options.input.sharedWithAuditee }
+        : {}),
+      ...(options.input.stepsToReproduce !== undefined
+        ? { stepsToReproduce: options.input.stepsToReproduce }
+        : {}),
+      ...(options.input.remediation !== undefined
+        ? { remediation: options.input.remediation }
+        : {}),
+      ...(options.input.references !== undefined ? { references: options.input.references } : {}),
+      ...(options.input.internalOnly !== undefined
+        ? { internalOnly: options.input.internalOnly }
+        : {}),
+      ...(options.input.status !== undefined ? { status: options.input.status } : {}),
+    },
+    {
+      requireEditableAudit: true,
+      validateInTx: (lockedExisting) => {
+        if (
+          options.input.sharedWithAuditee !== undefined &&
+          options.input.sharedWithAuditee !== lockedExisting.sharedWithAuditee &&
+          !can(options.actorRole, 'finding.shareWithAuditee')
+        ) {
+          throw new ForbiddenError(
+            'Only an Owner or Lead Auditor may share findings with the auditee',
+          );
+        }
+
+        if (options.input.status !== undefined && options.input.status !== lockedExisting.status) {
+          const transitionCheck = canTransitionFinding(
+            lockedExisting.status,
+            options.input.status,
+            options.actorRole,
+          );
+          if (!transitionCheck.allowed) {
+            if (transitionCheck.reasonCode === 'FORBIDDEN_ROLE') {
+              throw new ForbiddenError(
+                transitionCheck.reasons[0] ??
+                  'You do not have permission to perform this finding status transition',
+              );
+            }
+            throw new ApiError({
+              code: 'CONFLICT',
+              status: 409,
+              message:
+                transitionCheck.reasons[0] ??
+                `Cannot transition finding status from ${lockedExisting.status} to ${options.input.status}.`,
+            });
+          }
+        }
+      },
+    },
+  );
+
+  const updatedFields = Object.keys(options.input).filter(
+    (key) => options.input[key as keyof UpdateFindingInput] !== undefined,
+  );
+
+  await recordOrgActivity({
+    orgId: options.orgId,
+    actorId: options.actorUserId,
+    action: ActivityAction.FINDING_UPDATED,
+    entityType: ActivityEntityType.FINDING,
+    entityId: updated.id,
+    clientIp: options.clientIp,
+    meta: {
+      auditId: updated.auditId,
+      code: updated.code,
+      riskLevel: updated.riskLevel,
+      riskScore: updated.riskScore,
+      status: updated.status,
+      updatedFields,
+    },
+  });
+
+  return {
+    finding: toAuditFindingDto(updated),
+  };
+}
+
+export async function deleteFindingForOrg(options: {
+  readonly orgId: string;
+  readonly findingId: string;
+  readonly actorRole: Role;
+  readonly actorUserId: string;
+  readonly clientIp: string | null;
+}): Promise<{ readonly deleted: true }> {
+  const permCtx = await resolveFindingPermissionContextForOrg({
+    ...options,
+    action: 'finding.delete',
+  });
+  if (!can(options.actorRole, 'finding.delete', permCtx)) {
+    throw new ForbiddenError();
+  }
+
+  const deleted = await getRepositories().findings.delete(options.orgId, options.findingId, {
+    requireEditableAudit: true,
+  });
+
+  await recordOrgActivity({
+    orgId: options.orgId,
+    actorId: options.actorUserId,
+    action: ActivityAction.FINDING_DELETED,
+    entityType: ActivityEntityType.FINDING,
+    entityId: deleted.id,
+    clientIp: options.clientIp,
+    meta: {
+      auditId: deleted.auditId,
+      code: deleted.code,
+    },
+  });
+
+  return {
+    deleted: true,
+  };
+}
