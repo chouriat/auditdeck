@@ -1,0 +1,1655 @@
+'use client';
+
+import {
+  FindingClassificationValues,
+  REPORT_SECTION_ORDER,
+  riskLevel,
+  RiskLevelValues,
+  riskScore,
+  type ReportChecklistItemLine,
+  type ReportChecklistsBlock,
+  type ReportModel,
+  type ReportSection,
+  type RiskLevel,
+  type RiskMatrix,
+} from '@auditdeck/core';
+import {
+  ACTION_STATUS_LABELS,
+  CAP_DECISION_LABELS,
+  CLASSIFICATION_LABELS,
+  CONTROL_STATUS_LABELS,
+  DEADLINE_STATUS_LABELS,
+  EVIDENCE_REQUEST_STATUS_LABELS,
+  FINDING_STATUS_LABELS,
+  formatByteCount,
+  formatRatePercent,
+  IMPACT_AXIS_LABELS,
+  LIKELIHOOD_AXIS_LABELS,
+  OBJECTIVE_LABELS,
+  OPINION_LABELS,
+  PARTY_LABELS,
+  RISK_LEVEL_LABELS,
+  RISK_STATUS_LABELS,
+  RISK_TREATMENT_LABELS,
+  SCHEDULED_AUDIT_KIND_LABELS,
+  SE_CAMPAIGN_TYPE_LABELS,
+  TARGET_TYPE_LABELS,
+  TRIGGER_LABELS,
+} from '@auditdeck/report';
+
+const RISK_BADGE_CLASSES: Readonly<Record<RiskLevel, string>> = Object.freeze({
+  CRITICAL: 'border-rose-300 bg-rose-50 text-rose-950',
+  HIGH: 'border-amber-300 bg-amber-50 text-amber-950',
+  MEDIUM: 'border-yellow-400 bg-yellow-50 text-yellow-950',
+  LOW: 'border-emerald-300 bg-emerald-50 text-emerald-950',
+});
+
+function RiskBadge({ level, detail }: { readonly level: RiskLevel; readonly detail?: string }) {
+  return (
+    <span
+      className={`inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-semibold ${RISK_BADGE_CLASSES[level]}`}
+    >
+      {RISK_LEVEL_LABELS[level]}
+      {detail ? ` (${detail})` : ''}
+    </span>
+  );
+}
+
+function MatrixGridTable({
+  matrix,
+  label,
+}: {
+  readonly matrix: RiskMatrix;
+  readonly label: string;
+}) {
+  const likelihoodRows = [5, 4, 3, 2, 1] as const;
+  const impactCols = [1, 2, 3, 4, 5] as const;
+
+  return (
+    <div className="overflow-x-auto">
+      <table
+        aria-label={label}
+        className="min-w-full border-collapse border border-slate-300 text-xs"
+      >
+        <thead>
+          <tr className="bg-slate-100 text-slate-900">
+            <th scope="col" className="border border-slate-300 px-2.5 py-1.5 text-left font-bold">
+              Likelihood \ Impact
+            </th>
+            {impactCols.map((impact) => (
+              <th
+                key={impact}
+                scope="col"
+                className="border border-slate-300 px-2.5 py-1.5 text-center font-bold"
+              >
+                {IMPACT_AXIS_LABELS[impact]}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {likelihoodRows.map((likelihood) => {
+            const row = matrix[likelihood - 1] ?? [0, 0, 0, 0, 0];
+            return (
+              <tr key={likelihood}>
+                <th
+                  scope="row"
+                  className="border border-slate-300 bg-slate-50 px-2.5 py-1.5 text-left font-semibold text-slate-900"
+                >
+                  {LIKELIHOOD_AXIS_LABELS[likelihood]}
+                </th>
+                {impactCols.map((impact) => {
+                  const count = row[impact - 1] ?? 0;
+                  const lvl = riskLevel(riskScore(likelihood, impact));
+                  const cellClass =
+                    count === 0
+                      ? 'bg-white text-slate-700'
+                      : `${RISK_BADGE_CLASSES[lvl]} font-bold`;
+                  return (
+                    <td
+                      key={impact}
+                      className={`border border-slate-300 px-2.5 py-1.5 text-center ${cellClass}`}
+                    >
+                      {count}
+                      {count > 0 ? ` (${RISK_LEVEL_LABELS[lvl]})` : ''}
+                    </td>
+                  );
+                })}
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function ChecklistItemRow({ item }: { readonly item: ReportChecklistItemLine }) {
+  return (
+    <li className="flex flex-wrap items-baseline gap-1.5 border-b border-slate-200 py-1.5 text-xs text-slate-900 last:border-b-0">
+      <span aria-hidden="true">{item.icon}</span>
+      <span className="font-bold">{item.itemKey}</span>
+      <span>{item.title}</span>
+      <span className="rounded border border-slate-300 bg-slate-100 px-1.5 py-0.5 text-[11px] font-semibold text-slate-800">
+        {item.result}
+      </span>
+      {item.isCustom ? (
+        <span className="rounded border border-indigo-300 bg-indigo-50 px-1.5 py-0.5 text-[11px] font-semibold text-indigo-950">
+          Custom
+        </span>
+      ) : null}
+      {item.note ? <span className="text-slate-700">— {item.note}</span> : null}
+    </li>
+  );
+}
+
+function ChecklistsSectionView({ checklists }: { readonly checklists: ReportChecklistsBlock }) {
+  return (
+    <section
+      data-testid="report-section-area_checklists"
+      className="space-y-4 border-t border-slate-200 pt-5"
+    >
+      <div>
+        <h3 className="text-base font-bold text-slate-900">Audit Checklists</h3>
+        <p className="mt-1 text-xs text-slate-700">
+          Overall checklist completion:{' '}
+          <strong className="text-slate-900">
+            {checklists.overallProgress.completed}/{checklists.overallProgress.total} (
+            {checklists.overallProgress.percent}%)
+          </strong>
+        </p>
+      </div>
+
+      {checklists.templates.map((tpl) => (
+        <div
+          key={`${tpl.templateKey}-${tpl.version}`}
+          className="space-y-3 rounded-lg border border-slate-200 bg-slate-50/60 p-4"
+        >
+          <h4 className="text-sm font-bold text-slate-900">
+            Template: {tpl.templateName} (
+            <code className="rounded bg-slate-200/70 px-1 py-0.5 text-xs">{tpl.templateKey}</code> v
+            {tpl.version}) — {tpl.progress.completed}/{tpl.progress.total} ({tpl.progress.percent}
+            %)
+          </h4>
+
+          {tpl.areas.map((area) => (
+            <div key={area.areaKey} className="rounded-lg border border-slate-200 bg-white p-3.5">
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <p className="text-xs font-bold text-slate-900">
+                  Area {area.number}: {area.title} (<code>{area.areaKey}</code>)
+                </p>
+                {area.progress ? (
+                  <span className="text-xs font-semibold text-slate-700">
+                    {area.progress.completed}/{area.progress.total} · {area.progress.percent}%
+                  </span>
+                ) : null}
+              </div>
+              {area.objective.trim().length > 0 ? (
+                <p className="mt-0.5 text-xs italic text-slate-700">{area.objective}</p>
+              ) : null}
+
+              {!area.hasApplicableItems || area.items.length === 0 ? (
+                <p className="mt-2 text-xs italic text-slate-700">
+                  {area.emptyStateLabel ?? 'No applicable items'}
+                </p>
+              ) : (
+                <ul className="mt-2">
+                  {area.items.map((item) => (
+                    <ChecklistItemRow key={item.itemKey} item={item} />
+                  ))}
+                </ul>
+              )}
+            </div>
+          ))}
+        </div>
+      ))}
+
+      {checklists.customItems.length > 0 ? (
+        <div className="rounded-lg border border-slate-200 bg-white p-3.5">
+          <h4 className="text-sm font-bold text-slate-900">Additional Custom Audit Checks</h4>
+          <ul className="mt-2">
+            {checklists.customItems.map((item) => (
+              <ChecklistItemRow key={item.itemKey} item={item} />
+            ))}
+          </ul>
+        </div>
+      ) : null}
+    </section>
+  );
+}
+
+function ProfileSectionView({ section }: { readonly section: ReportSection }) {
+  switch (section.key) {
+    case 'assessor_statement':
+      return (
+        <section
+          data-testid="report-section-assessor_statement"
+          className="space-y-2 border-t border-slate-200 pt-5"
+        >
+          <h3 className="text-base font-bold text-slate-900">
+            Assessor Statement &amp; Independence
+          </h3>
+          <ul className="space-y-1 text-xs text-slate-800">
+            <li>
+              <strong>Assessing Firm:</strong> {section.assessorFirm ?? '—'}
+            </li>
+            {section.accreditation ? (
+              <li>
+                <strong>Accreditation:</strong> {section.accreditation}
+              </li>
+            ) : null}
+            {section.engagementType ? (
+              <li>
+                <strong>Engagement Type:</strong> {section.engagementType}
+              </li>
+            ) : null}
+            {section.periodUnderReview ? (
+              <li>
+                <strong>Period Under Review:</strong> {section.periodUnderReview.start} to{' '}
+                {section.periodUnderReview.end}
+              </li>
+            ) : null}
+            {section.samplingMethod ? (
+              <li>
+                <strong>Sampling Method:</strong> {section.samplingMethod}
+              </li>
+            ) : null}
+            {section.independenceDeclaration ? (
+              <li>
+                <strong>Independence Declaration:</strong> {section.independenceDeclaration}
+              </li>
+            ) : null}
+          </ul>
+        </section>
+      );
+
+    case 'opinion':
+      return (
+        <section
+          data-testid="report-section-opinion"
+          className="space-y-3 border-t border-slate-200 pt-5"
+        >
+          <h3 className="text-base font-bold text-slate-900">
+            Audit Opinion &amp; Conformity Summary
+          </h3>
+          {section.opinion ? (
+            <div className="space-y-1 rounded-lg border border-slate-300 bg-slate-50 p-3.5 text-xs text-slate-900">
+              <p>
+                <strong>Overall Opinion:</strong> {OPINION_LABELS[section.opinion.value]} (
+                <code>{section.opinion.value}</code>)
+              </p>
+              <p>
+                <strong>Opinion Statement:</strong> {section.opinion.statement}
+              </p>
+              {section.opinion.decidedBy ? (
+                <p>
+                  <strong>Decided By:</strong> {section.opinion.decidedBy}
+                </p>
+              ) : null}
+              {section.opinion.decidedAt ? (
+                <p>
+                  <strong>Decision Date:</strong> {section.opinion.decidedAt}
+                </p>
+              ) : null}
+            </div>
+          ) : (
+            <p className="text-xs italic text-slate-700">No formal audit opinion recorded yet.</p>
+          )}
+          <div className="overflow-x-auto">
+            <table className="min-w-full border-collapse border border-slate-300 text-xs">
+              <thead>
+                <tr className="bg-slate-100 text-slate-900">
+                  <th scope="col" className="border border-slate-300 px-2.5 py-1.5 text-left">
+                    Conformity Classification
+                  </th>
+                  <th scope="col" className="border border-slate-300 px-2.5 py-1.5 text-right">
+                    Count
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {FindingClassificationValues.map((cls) => (
+                  <tr key={cls}>
+                    <td className="border border-slate-300 px-2.5 py-1.5 text-slate-900">
+                      {CLASSIFICATION_LABELS[cls]} (<code>{cls}</code>)
+                    </td>
+                    <td className="border border-slate-300 px-2.5 py-1.5 text-right font-semibold text-slate-900">
+                      {section.classificationCounts[cls]}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      );
+
+    case 'trigger_summary':
+      return (
+        <section
+          data-testid="report-section-trigger_summary"
+          className="space-y-2 border-t border-slate-200 pt-5"
+        >
+          <h3 className="text-base font-bold text-slate-900">Event Trigger Summary</h3>
+          <ul className="space-y-1 text-xs text-slate-800">
+            <li>
+              <strong>Trigger:</strong>{' '}
+              {section.trigger ? `${TRIGGER_LABELS[section.trigger]} (${section.trigger})` : '—'}
+            </li>
+            {section.triggerDate ? (
+              <li>
+                <strong>Event Date:</strong> {section.triggerDate}
+              </li>
+            ) : null}
+            {section.deadline ? (
+              <li>
+                <strong>Review Deadline:</strong> {section.deadline}
+                {section.deadlineStatus
+                  ? ` — ${DEADLINE_STATUS_LABELS[section.deadlineStatus]} (${section.deadlineStatus})`
+                  : ''}
+              </li>
+            ) : null}
+            {section.triggerReference ? (
+              <li>
+                <strong>Reference:</strong> {section.triggerReference}
+              </li>
+            ) : null}
+            {section.description ? (
+              <li>
+                <strong>Summary:</strong> {section.description}
+              </li>
+            ) : null}
+          </ul>
+        </section>
+      );
+
+    case 'timeline':
+      return (
+        <section
+          data-testid="report-section-timeline"
+          className="space-y-2 border-t border-slate-200 pt-5"
+        >
+          <h3 className="text-base font-bold text-slate-900">Event &amp; Incident Timeline</h3>
+          {section.entries.length === 0 ? (
+            <p className="text-xs italic text-slate-700">No timeline entries recorded.</p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="min-w-full border-collapse border border-slate-300 text-xs">
+                <thead>
+                  <tr className="bg-slate-100 text-slate-900">
+                    <th scope="col" className="border border-slate-300 px-2.5 py-1.5 text-left">
+                      Timestamp (UTC)
+                    </th>
+                    <th scope="col" className="border border-slate-300 px-2.5 py-1.5 text-left">
+                      Description
+                    </th>
+                    <th scope="col" className="border border-slate-300 px-2.5 py-1.5 text-left">
+                      Source
+                    </th>
+                    <th scope="col" className="border border-slate-300 px-2.5 py-1.5 text-left">
+                      Evidence IDs
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {section.entries.map((entry, idx) => (
+                    <tr key={`${entry.at}-${idx}`}>
+                      <td className="border border-slate-300 px-2.5 py-1.5 text-slate-900">
+                        {entry.at}
+                      </td>
+                      <td className="border border-slate-300 px-2.5 py-1.5 text-slate-900">
+                        {entry.description}
+                      </td>
+                      <td className="border border-slate-300 px-2.5 py-1.5 text-slate-700">
+                        {entry.source ?? '—'}
+                      </td>
+                      <td className="border border-slate-300 px-2.5 py-1.5 text-slate-700">
+                        {entry.evidenceIds.join(', ') || '—'}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+      );
+
+    case 'root_cause_and_lessons':
+      return (
+        <section
+          data-testid="report-section-root_cause_and_lessons"
+          className="space-y-2 border-t border-slate-200 pt-5"
+        >
+          <h3 className="text-base font-bold text-slate-900">Root Cause &amp; Lessons Learned</h3>
+          <ul className="space-y-1 text-xs text-slate-800">
+            <li>
+              <strong>Root Cause:</strong> {section.rootCause ?? 'Not recorded'}
+            </li>
+            <li>
+              <strong>Lessons Learned:</strong> {section.lessonsLearned ?? 'Not recorded'}
+            </li>
+          </ul>
+        </section>
+      );
+
+    case 'contract_requirements':
+      return (
+        <section
+          data-testid="report-section-contract_requirements"
+          className="space-y-3 border-t border-slate-200 pt-5"
+        >
+          <h3 className="text-base font-bold text-slate-900">
+            Contractual &amp; Supplier Requirements
+          </h3>
+          <ul className="space-y-1 text-xs text-slate-800">
+            <li>
+              <strong>Contract / Program Reference:</strong> {section.contractReference ?? '—'}
+            </li>
+            <li>
+              <strong>Data Categories Shared:</strong>{' '}
+              {section.dataShared.length > 0 ? section.dataShared.join(', ') : 'None specified'}
+            </li>
+          </ul>
+          {section.contractualRequirements.length > 0 ? (
+            <div className="overflow-x-auto">
+              <table className="min-w-full border-collapse border border-slate-300 text-xs">
+                <thead>
+                  <tr className="bg-slate-100 text-slate-900">
+                    <th scope="col" className="border border-slate-300 px-2.5 py-1.5 text-left">
+                      Contractual Requirement
+                    </th>
+                    <th scope="col" className="border border-slate-300 px-2.5 py-1.5 text-left">
+                      Status
+                    </th>
+                    <th scope="col" className="border border-slate-300 px-2.5 py-1.5 text-left">
+                      Notes
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {section.contractualRequirements.map((req, idx) => (
+                    <tr key={`${req.requirement}-${idx}`}>
+                      <td className="border border-slate-300 px-2.5 py-1.5 text-slate-900">
+                        {req.requirement}
+                      </td>
+                      <td className="border border-slate-300 px-2.5 py-1.5 font-semibold text-slate-900">
+                        {req.status}
+                      </td>
+                      <td className="border border-slate-300 px-2.5 py-1.5 text-slate-700">
+                        {req.note ?? '—'}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : null}
+        </section>
+      );
+
+    case 'control_conformity':
+      return (
+        <section
+          data-testid="report-section-control_conformity"
+          className="space-y-3 border-t border-slate-200 pt-5"
+        >
+          <h3 className="text-base font-bold text-slate-900">Control Conformity Table</h3>
+          {section.frameworks.length === 0 ? (
+            <p className="text-xs italic text-slate-700">
+              No in-scope compliance frameworks recorded.
+            </p>
+          ) : (
+            section.frameworks.map((fw) => (
+              <div key={fw.frameworkKey} className="space-y-2">
+                <h4 className="text-sm font-bold text-slate-900">
+                  {fw.frameworkName} (<code>{fw.frameworkKey}</code>)
+                </h4>
+                <div className="overflow-x-auto">
+                  <table className="min-w-full border-collapse border border-slate-300 text-xs">
+                    <thead>
+                      <tr className="bg-slate-100 text-slate-900">
+                        <th scope="col" className="border border-slate-300 px-2 py-1.5 text-left">
+                          Control ID
+                        </th>
+                        <th scope="col" className="border border-slate-300 px-2 py-1.5 text-left">
+                          Control Title
+                        </th>
+                        <th scope="col" className="border border-slate-300 px-2 py-1.5 text-left">
+                          Derived Status
+                        </th>
+                        <th scope="col" className="border border-slate-300 px-2 py-1.5 text-left">
+                          Override
+                        </th>
+                        <th scope="col" className="border border-slate-300 px-2 py-1.5 text-left">
+                          Effective Status
+                        </th>
+                        <th scope="col" className="border border-slate-300 px-2 py-1.5 text-left">
+                          Mapped Items
+                        </th>
+                        <th scope="col" className="border border-slate-300 px-2 py-1.5 text-left">
+                          Justification
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {fw.controls.map((ctrl) => (
+                        <tr key={ctrl.controlId}>
+                          <td className="border border-slate-300 px-2 py-1.5 font-mono text-slate-900">
+                            {ctrl.controlId}
+                          </td>
+                          <td className="border border-slate-300 px-2 py-1.5 text-slate-900">
+                            {ctrl.title}
+                          </td>
+                          <td className="border border-slate-300 px-2 py-1.5 text-slate-800">
+                            {CONTROL_STATUS_LABELS[ctrl.derivedStatus]}
+                          </td>
+                          <td className="border border-slate-300 px-2 py-1.5 text-slate-800">
+                            {ctrl.overrideStatus ? CONTROL_STATUS_LABELS[ctrl.overrideStatus] : '—'}
+                          </td>
+                          <td className="border border-slate-300 px-2 py-1.5 font-bold text-slate-900">
+                            {CONTROL_STATUS_LABELS[ctrl.effectiveStatus]}
+                          </td>
+                          <td className="border border-slate-300 px-2 py-1.5 text-slate-700">
+                            {ctrl.mappedItemKeys.join(', ') || '—'}
+                          </td>
+                          <td className="border border-slate-300 px-2 py-1.5 text-slate-700">
+                            {ctrl.overrideJustification ?? '—'}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            ))
+          )}
+        </section>
+      );
+
+    case 'framework_coverage':
+      return (
+        <section
+          data-testid="report-section-framework_coverage"
+          className="space-y-2 border-t border-slate-200 pt-5"
+        >
+          <h3 className="text-base font-bold text-slate-900">Compliance Framework Coverage</h3>
+          {section.frameworks.length === 0 ? (
+            <p className="text-xs italic text-slate-700">
+              No framework coverage metrics available.
+            </p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="min-w-full border-collapse border border-slate-300 text-xs">
+                <thead>
+                  <tr className="bg-slate-100 text-slate-900">
+                    <th scope="col" className="border border-slate-300 px-2 py-1.5 text-left">
+                      Framework
+                    </th>
+                    <th scope="col" className="border border-slate-300 px-2 py-1.5 text-right">
+                      In Scope
+                    </th>
+                    <th scope="col" className="border border-slate-300 px-2 py-1.5 text-right">
+                      Assessed
+                    </th>
+                    <th scope="col" className="border border-slate-300 px-2 py-1.5 text-right">
+                      Met
+                    </th>
+                    <th scope="col" className="border border-slate-300 px-2 py-1.5 text-right">
+                      Partially Met
+                    </th>
+                    <th scope="col" className="border border-slate-300 px-2 py-1.5 text-right">
+                      Not Met
+                    </th>
+                    <th scope="col" className="border border-slate-300 px-2 py-1.5 text-right">
+                      Not Assessed
+                    </th>
+                    <th scope="col" className="border border-slate-300 px-2 py-1.5 text-right">
+                      Not Covered
+                    </th>
+                    <th scope="col" className="border border-slate-300 px-2 py-1.5 text-right">
+                      Coverage
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {section.frameworks.map((fw) => (
+                    <tr key={fw.frameworkKey}>
+                      <td className="border border-slate-300 px-2 py-1.5 text-slate-900">
+                        {fw.frameworkName} (<code>{fw.frameworkKey}</code>)
+                      </td>
+                      <td className="border border-slate-300 px-2 py-1.5 text-right text-slate-900">
+                        {fw.coverage.total}
+                      </td>
+                      <td className="border border-slate-300 px-2 py-1.5 text-right text-slate-900">
+                        {fw.coverage.assessed}
+                      </td>
+                      <td className="border border-slate-300 px-2 py-1.5 text-right text-slate-900">
+                        {fw.coverage.byStatus.MET}
+                      </td>
+                      <td className="border border-slate-300 px-2 py-1.5 text-right text-slate-900">
+                        {fw.coverage.byStatus.PARTIALLY_MET}
+                      </td>
+                      <td className="border border-slate-300 px-2 py-1.5 text-right text-slate-900">
+                        {fw.coverage.byStatus.NOT_MET}
+                      </td>
+                      <td className="border border-slate-300 px-2 py-1.5 text-right text-slate-900">
+                        {fw.coverage.byStatus.NOT_ASSESSED}
+                      </td>
+                      <td className="border border-slate-300 px-2 py-1.5 text-right text-slate-900">
+                        {fw.coverage.byStatus.NOT_COVERED}
+                      </td>
+                      <td className="border border-slate-300 px-2 py-1.5 text-right font-bold text-slate-900">
+                        {fw.coverage.percent.toFixed(1)}%
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+      );
+
+    case 'internal_readiness':
+      return (
+        <section
+          data-testid="report-section-internal_readiness"
+          className="space-y-2 border-t border-slate-200 pt-5"
+        >
+          <h3 className="text-base font-bold text-slate-900">
+            Internal Audit Context &amp; Readiness
+          </h3>
+          <ul className="space-y-1 text-xs text-slate-800">
+            {section.purpose ? (
+              <li>
+                <strong>Purpose:</strong> {section.purpose}
+              </li>
+            ) : null}
+            {section.independenceNote ? (
+              <li>
+                <strong>Auditor Independence:</strong> {section.independenceNote}
+              </li>
+            ) : null}
+            {section.upcomingExternalAudit ? (
+              <li>
+                <strong>Target External Audit:</strong> {section.upcomingExternalAudit}
+              </li>
+            ) : null}
+          </ul>
+          {section.isReadinessAudit ? (
+            <div className="space-y-2 pt-2">
+              <h4 className="text-sm font-bold text-slate-900">
+                External Audit Readiness — Non-Conforming Controls
+              </h4>
+              {section.nonConformingControls.length === 0 ? (
+                <p className="text-xs italic text-slate-700">
+                  All assessed framework controls currently conform.
+                </p>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="min-w-full border-collapse border border-slate-300 text-xs">
+                    <thead>
+                      <tr className="bg-slate-100 text-slate-900">
+                        <th scope="col" className="border border-slate-300 px-2 py-1.5 text-left">
+                          Framework
+                        </th>
+                        <th scope="col" className="border border-slate-300 px-2 py-1.5 text-left">
+                          Control ID
+                        </th>
+                        <th scope="col" className="border border-slate-300 px-2 py-1.5 text-left">
+                          Title
+                        </th>
+                        <th scope="col" className="border border-slate-300 px-2 py-1.5 text-left">
+                          Current Status
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {section.nonConformingControls.map((ctrl) => (
+                        <tr key={`${ctrl.frameworkKey}-${ctrl.controlId}`}>
+                          <td className="border border-slate-300 px-2 py-1.5 font-mono text-slate-900">
+                            {ctrl.frameworkKey}
+                          </td>
+                          <td className="border border-slate-300 px-2 py-1.5 font-mono text-slate-900">
+                            {ctrl.controlId}
+                          </td>
+                          <td className="border border-slate-300 px-2 py-1.5 text-slate-900">
+                            {ctrl.title}
+                          </td>
+                          <td className="border border-slate-300 px-2 py-1.5 font-semibold text-slate-900">
+                            {CONTROL_STATUS_LABELS[ctrl.effectiveStatus]}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          ) : null}
+        </section>
+      );
+
+    case 'risk_register':
+      return (
+        <section
+          data-testid="report-section-risk_register"
+          className="space-y-3 border-t border-slate-200 pt-5"
+        >
+          <h3 className="text-base font-bold text-slate-900">
+            Risk Register &amp; Asset Inventory
+          </h3>
+          <ul className="space-y-1 text-xs text-slate-800">
+            <li>
+              <strong>Methodology:</strong> {section.methodology ?? '—'}
+            </li>
+            <li>
+              <strong>Risk Appetite Threshold:</strong>{' '}
+              {section.riskAppetite !== null ? `${section.riskAppetite} / 25` : '—'}
+            </li>
+          </ul>
+          {section.entries.length === 0 ? (
+            <p className="text-xs italic text-slate-700">No risk entries recorded.</p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="min-w-full border-collapse border border-slate-300 text-xs">
+                <thead>
+                  <tr className="bg-slate-100 text-slate-900">
+                    <th scope="col" className="border border-slate-300 px-2 py-1.5 text-left">
+                      Code
+                    </th>
+                    <th scope="col" className="border border-slate-300 px-2 py-1.5 text-left">
+                      Risk Title
+                    </th>
+                    <th scope="col" className="border border-slate-300 px-2 py-1.5 text-left">
+                      Assets
+                    </th>
+                    <th scope="col" className="border border-slate-300 px-2 py-1.5 text-left">
+                      Inherent
+                    </th>
+                    <th scope="col" className="border border-slate-300 px-2 py-1.5 text-left">
+                      Residual
+                    </th>
+                    <th scope="col" className="border border-slate-300 px-2 py-1.5 text-left">
+                      Above Appetite
+                    </th>
+                    <th scope="col" className="border border-slate-300 px-2 py-1.5 text-left">
+                      Treatment
+                    </th>
+                    <th scope="col" className="border border-slate-300 px-2 py-1.5 text-left">
+                      Status
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {section.entries.map((entry) => (
+                    <tr key={entry.code}>
+                      <td className="border border-slate-300 px-2 py-1.5 font-mono text-slate-900">
+                        {entry.code}
+                      </td>
+                      <td className="border border-slate-300 px-2 py-1.5 text-slate-900">
+                        {entry.title}
+                      </td>
+                      <td className="border border-slate-300 px-2 py-1.5 text-slate-700">
+                        {entry.assetNames.join(', ') || '—'}
+                      </td>
+                      <td className="border border-slate-300 px-2 py-1.5">
+                        <RiskBadge
+                          level={entry.inherentLevel}
+                          detail={String(entry.inherentScore)}
+                        />
+                      </td>
+                      <td className="border border-slate-300 px-2 py-1.5">
+                        <RiskBadge
+                          level={entry.residualLevel}
+                          detail={String(entry.residualScore)}
+                        />
+                      </td>
+                      <td className="border border-slate-300 px-2 py-1.5 font-semibold text-slate-900">
+                        {entry.aboveAppetite ? 'Yes' : 'No'}
+                      </td>
+                      <td className="border border-slate-300 px-2 py-1.5 text-slate-800">
+                        {entry.treatment ? RISK_TREATMENT_LABELS[entry.treatment] : '—'}
+                      </td>
+                      <td className="border border-slate-300 px-2 py-1.5 text-slate-800">
+                        {RISK_STATUS_LABELS[entry.status]}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+      );
+
+    case 'inherent_vs_residual_matrix':
+      return (
+        <section
+          data-testid="report-section-inherent_vs_residual_matrix"
+          className="space-y-3 border-t border-slate-200 pt-5"
+        >
+          <h3 className="text-base font-bold text-slate-900">
+            Inherent vs. Residual Risk Matrices
+          </h3>
+          <div className="grid gap-4 lg:grid-cols-2">
+            <div className="space-y-1.5">
+              <h4 className="text-sm font-bold text-slate-900">Inherent Risk Matrix (5×5)</h4>
+              <MatrixGridTable matrix={section.inherent} label="Inherent Risk Matrix" />
+            </div>
+            <div className="space-y-1.5">
+              <h4 className="text-sm font-bold text-slate-900">Residual Risk Matrix (5×5)</h4>
+              <MatrixGridTable matrix={section.residual} label="Residual Risk Matrix" />
+            </div>
+          </div>
+        </section>
+      );
+
+    case 'treatment_plan':
+      return (
+        <section
+          data-testid="report-section-treatment_plan"
+          className="space-y-2 border-t border-slate-200 pt-5"
+        >
+          <h3 className="text-base font-bold text-slate-900">Risk Treatment Plan</h3>
+          {section.entries.length === 0 ? (
+            <p className="text-xs italic text-slate-700">No risk treatment entries recorded.</p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="min-w-full border-collapse border border-slate-300 text-xs">
+                <thead>
+                  <tr className="bg-slate-100 text-slate-900">
+                    <th scope="col" className="border border-slate-300 px-2 py-1.5 text-left">
+                      Code
+                    </th>
+                    <th scope="col" className="border border-slate-300 px-2 py-1.5 text-left">
+                      Risk
+                    </th>
+                    <th scope="col" className="border border-slate-300 px-2 py-1.5 text-left">
+                      Residual
+                    </th>
+                    <th scope="col" className="border border-slate-300 px-2 py-1.5 text-left">
+                      Treatment
+                    </th>
+                    <th scope="col" className="border border-slate-300 px-2 py-1.5 text-left">
+                      Owner
+                    </th>
+                    <th scope="col" className="border border-slate-300 px-2 py-1.5 text-left">
+                      Due Date
+                    </th>
+                    <th scope="col" className="border border-slate-300 px-2 py-1.5 text-left">
+                      Status
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {section.entries.map((entry) => (
+                    <tr key={entry.code}>
+                      <td className="border border-slate-300 px-2 py-1.5 font-mono text-slate-900">
+                        {entry.code}
+                      </td>
+                      <td className="border border-slate-300 px-2 py-1.5 text-slate-900">
+                        {entry.title}
+                      </td>
+                      <td className="border border-slate-300 px-2 py-1.5">
+                        <RiskBadge
+                          level={entry.residualLevel}
+                          detail={String(entry.residualScore)}
+                        />
+                      </td>
+                      <td className="border border-slate-300 px-2 py-1.5 text-slate-800">
+                        {entry.treatment ? RISK_TREATMENT_LABELS[entry.treatment] : '—'}
+                      </td>
+                      <td className="border border-slate-300 px-2 py-1.5 text-slate-800">
+                        {entry.ownerName ?? '—'}
+                      </td>
+                      <td className="border border-slate-300 px-2 py-1.5 text-slate-800">
+                        {entry.dueDate ?? '—'}
+                      </td>
+                      <td className="border border-slate-300 px-2 py-1.5 text-slate-800">
+                        {RISK_STATUS_LABELS[entry.status]}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+      );
+
+    case 'attack_narrative':
+      return (
+        <section
+          data-testid="report-section-attack_narrative"
+          className="space-y-2 border-t border-slate-200 pt-5"
+        >
+          <h3 className="text-base font-bold text-slate-900">Penetration Test Attack Narrative</h3>
+          {section.testApproach ? (
+            <p className="text-xs text-slate-800">
+              <strong>Testing Approach:</strong> {section.testApproach}
+            </p>
+          ) : null}
+          {section.steps.length === 0 ? (
+            <p className="text-xs italic text-slate-700">No attack narrative steps recorded.</p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="min-w-full border-collapse border border-slate-300 text-xs">
+                <thead>
+                  <tr className="bg-slate-100 text-slate-900">
+                    <th scope="col" className="border border-slate-300 px-2 py-1.5 text-right">
+                      Step
+                    </th>
+                    <th scope="col" className="border border-slate-300 px-2 py-1.5 text-left">
+                      Timestamp
+                    </th>
+                    <th scope="col" className="border border-slate-300 px-2 py-1.5 text-left">
+                      Narrative Description
+                    </th>
+                    <th scope="col" className="border border-slate-300 px-2 py-1.5 text-left">
+                      Linked Findings
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {section.steps.map((step) => (
+                    <tr key={step.order}>
+                      <td className="border border-slate-300 px-2 py-1.5 text-right font-semibold text-slate-900">
+                        {step.order}
+                      </td>
+                      <td className="border border-slate-300 px-2 py-1.5 text-slate-700">
+                        {step.at ?? '—'}
+                      </td>
+                      <td className="border border-slate-300 px-2 py-1.5 text-slate-900">
+                        {step.description}
+                      </td>
+                      <td className="border border-slate-300 px-2 py-1.5 text-slate-700">
+                        {step.findingCodes.join(', ') || '—'}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+      );
+
+    case 'social_engineering_results':
+      return (
+        <section
+          data-testid="report-section-social_engineering_results"
+          className="space-y-2 border-t border-slate-200 pt-5"
+        >
+          <h3 className="text-base font-bold text-slate-900">
+            Social Engineering Campaign Results (Aggregate Only)
+          </h3>
+          {section.campaigns.length === 0 ? (
+            <p className="text-xs italic text-slate-700">
+              No social engineering campaigns recorded.
+            </p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="min-w-full border-collapse border border-slate-300 text-xs">
+                <thead>
+                  <tr className="bg-slate-100 text-slate-900">
+                    <th scope="col" className="border border-slate-300 px-2 py-1.5 text-left">
+                      Type
+                    </th>
+                    <th scope="col" className="border border-slate-300 px-2 py-1.5 text-right">
+                      Population
+                    </th>
+                    <th scope="col" className="border border-slate-300 px-2 py-1.5 text-right">
+                      Sent
+                    </th>
+                    <th scope="col" className="border border-slate-300 px-2 py-1.5 text-right">
+                      Delivered
+                    </th>
+                    <th scope="col" className="border border-slate-300 px-2 py-1.5 text-right">
+                      Clicked
+                    </th>
+                    <th scope="col" className="border border-slate-300 px-2 py-1.5 text-right">
+                      Submitted
+                    </th>
+                    <th scope="col" className="border border-slate-300 px-2 py-1.5 text-right">
+                      Reported
+                    </th>
+                    <th scope="col" className="border border-slate-300 px-2 py-1.5 text-right">
+                      Click %
+                    </th>
+                    <th scope="col" className="border border-slate-300 px-2 py-1.5 text-right">
+                      Report %
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {section.campaigns.map((camp, idx) => (
+                    <tr key={`${camp.type}-${idx}`}>
+                      <td className="border border-slate-300 px-2 py-1.5 text-slate-900">
+                        {SE_CAMPAIGN_TYPE_LABELS[camp.type]}
+                      </td>
+                      <td className="border border-slate-300 px-2 py-1.5 text-right text-slate-900">
+                        {camp.populationSize}
+                      </td>
+                      <td className="border border-slate-300 px-2 py-1.5 text-right text-slate-900">
+                        {camp.metrics.sent}
+                      </td>
+                      <td className="border border-slate-300 px-2 py-1.5 text-right text-slate-900">
+                        {camp.metrics.delivered}
+                      </td>
+                      <td className="border border-slate-300 px-2 py-1.5 text-right text-slate-900">
+                        {camp.metrics.clicked}
+                      </td>
+                      <td className="border border-slate-300 px-2 py-1.5 text-right text-slate-900">
+                        {camp.metrics.submitted}
+                      </td>
+                      <td className="border border-slate-300 px-2 py-1.5 text-right text-slate-900">
+                        {camp.metrics.reported}
+                      </td>
+                      <td className="border border-slate-300 px-2 py-1.5 text-right font-semibold text-slate-900">
+                        {formatRatePercent(camp.rates.clickRate)}
+                      </td>
+                      <td className="border border-slate-300 px-2 py-1.5 text-right font-semibold text-slate-900">
+                        {formatRatePercent(camp.rates.reportRate)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+          <p className="rounded border-l-4 border-slate-500 bg-slate-50 px-3 py-1.5 text-xs text-slate-700">
+            {section.footnote}
+          </p>
+        </section>
+      );
+
+    case 'area_checklists':
+      return (
+        <ChecklistsSectionView
+          checklists={{
+            overallProgress: section.overallProgress,
+            templates: section.templates,
+            customItems: section.customItems,
+          }}
+        />
+      );
+
+    case 'scan_coverage':
+      return (
+        <section
+          data-testid="report-section-scan_coverage"
+          className="space-y-2 border-t border-slate-200 pt-5"
+        >
+          <h3 className="text-base font-bold text-slate-900">
+            Configuration Baselines &amp; Tool Coverage
+          </h3>
+          <ul className="space-y-1 text-xs text-slate-800">
+            <li>
+              <strong>Configuration Baselines:</strong>{' '}
+              {section.baselines.length > 0 ? section.baselines.join(', ') : 'None specified'}
+            </li>
+            <li>
+              <strong>Assessment Tools Used:</strong>{' '}
+              {section.toolsUsed.length > 0 ? section.toolsUsed.join(', ') : 'None specified'}
+            </li>
+            {section.notes ? (
+              <li>
+                <strong>Coverage Notes:</strong> {section.notes}
+              </li>
+            ) : null}
+          </ul>
+        </section>
+      );
+
+    case 'corrective_action_plan':
+      return (
+        <section
+          data-testid="report-section-corrective_action_plan"
+          className="space-y-2 border-t border-slate-200 pt-5"
+        >
+          <h3 className="text-base font-bold text-slate-900">
+            Supplier Corrective Action Plans (CAP)
+          </h3>
+          {section.plans.length === 0 ? (
+            <p className="text-xs italic text-slate-700">No corrective action plans submitted.</p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="min-w-full border-collapse border border-slate-300 text-xs">
+                <thead>
+                  <tr className="bg-slate-100 text-slate-900">
+                    <th scope="col" className="border border-slate-300 px-2 py-1.5 text-left">
+                      Finding
+                    </th>
+                    <th scope="col" className="border border-slate-300 px-2 py-1.5 text-left">
+                      Planned Action
+                    </th>
+                    <th scope="col" className="border border-slate-300 px-2 py-1.5 text-left">
+                      Responsible Owner
+                    </th>
+                    <th scope="col" className="border border-slate-300 px-2 py-1.5 text-left">
+                      Target Date
+                    </th>
+                    <th scope="col" className="border border-slate-300 px-2 py-1.5 text-left">
+                      Decision
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {section.plans.map((plan, idx) => (
+                    <tr key={`${plan.findingCode}-${idx}`}>
+                      <td className="border border-slate-300 px-2 py-1.5 text-slate-900">
+                        <code>{plan.findingCode}</code> {plan.findingTitle}
+                      </td>
+                      <td className="border border-slate-300 px-2 py-1.5 text-slate-900">
+                        {plan.plannedAction}
+                      </td>
+                      <td className="border border-slate-300 px-2 py-1.5 text-slate-800">
+                        {plan.ownerName}
+                      </td>
+                      <td className="border border-slate-300 px-2 py-1.5 text-slate-800">
+                        {plan.targetDate}
+                      </td>
+                      <td className="border border-slate-300 px-2 py-1.5 font-semibold text-slate-900">
+                        {CAP_DECISION_LABELS[plan.decision]}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+      );
+
+    case 'evidence_request_status':
+      return (
+        <section
+          data-testid="report-section-evidence_request_status"
+          className="space-y-2 border-t border-slate-200 pt-5"
+        >
+          <h3 className="text-base font-bold text-slate-900">Client Evidence Request Status</h3>
+          <p className="text-xs text-slate-800">
+            Summary: <strong>{section.summary.total}</strong> total (
+            <strong>{section.summary.accepted}</strong> accepted,{' '}
+            <strong>{section.summary.provided}</strong> provided,{' '}
+            <strong>{section.summary.requested}</strong> pending,{' '}
+            <strong>{section.summary.rejected}</strong> rejected)
+          </p>
+          {section.requests.length === 0 ? (
+            <p className="text-xs italic text-slate-700">No evidence requests recorded.</p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="min-w-full border-collapse border border-slate-300 text-xs">
+                <thead>
+                  <tr className="bg-slate-100 text-slate-900">
+                    <th scope="col" className="border border-slate-300 px-2 py-1.5 text-left">
+                      Evidence Request
+                    </th>
+                    <th scope="col" className="border border-slate-300 px-2 py-1.5 text-left">
+                      Mapped Controls
+                    </th>
+                    <th scope="col" className="border border-slate-300 px-2 py-1.5 text-left">
+                      Requested From
+                    </th>
+                    <th scope="col" className="border border-slate-300 px-2 py-1.5 text-left">
+                      Due Date
+                    </th>
+                    <th scope="col" className="border border-slate-300 px-2 py-1.5 text-left">
+                      Status
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {section.requests.map((req, idx) => (
+                    <tr key={`${req.title}-${idx}`}>
+                      <td className="border border-slate-300 px-2 py-1.5 text-slate-900">
+                        {req.title}
+                      </td>
+                      <td className="border border-slate-300 px-2 py-1.5 text-slate-700">
+                        {req.controlRefs.join(', ') || '—'}
+                      </td>
+                      <td className="border border-slate-300 px-2 py-1.5 text-slate-800">
+                        {req.requestedFrom ?? '—'}
+                      </td>
+                      <td className="border border-slate-300 px-2 py-1.5 text-slate-800">
+                        {req.dueDate ?? '—'}
+                      </td>
+                      <td className="border border-slate-300 px-2 py-1.5 font-semibold text-slate-900">
+                        {EVIDENCE_REQUEST_STATUS_LABELS[req.status]}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+      );
+  }
+}
+
+export function ReportModelDocumentView({ model }: { readonly model: ReportModel }) {
+  const hasAreaChecklistsSection = model.sections.some((s) => s.key === 'area_checklists');
+  const checklistsRank = REPORT_SECTION_ORDER.indexOf('area_checklists');
+  const orderedNodes: React.ReactNode[] = [];
+  let checklistsInserted = hasAreaChecklistsSection;
+
+  for (const section of model.sections) {
+    const rank = REPORT_SECTION_ORDER.indexOf(section.key);
+    if (!checklistsInserted && rank > checklistsRank) {
+      orderedNodes.push(
+        <ChecklistsSectionView key="__mandatory_checklists__" checklists={model.checklists} />,
+      );
+      checklistsInserted = true;
+    }
+    orderedNodes.push(<ProfileSectionView key={section.key} section={section} />);
+  }
+  if (!checklistsInserted) {
+    orderedNodes.push(
+      <ChecklistsSectionView key="__mandatory_checklists__" checklists={model.checklists} />,
+    );
+  }
+
+  const showClassification =
+    model.cover.findingScheme === 'CONFORMITY' ||
+    model.summary.findings.some((f) => f.classification !== null);
+
+  return (
+    <article
+      aria-label="Formatted audit report preview"
+      data-testid="report-formatted-preview"
+      className="space-y-6 rounded-xl border border-slate-300 bg-white p-6 shadow-xs"
+    >
+      {/* Title & Cover */}
+      <header className="space-y-4 border-b-2 border-slate-900 pb-5">
+        <h3 data-testid="report-preview-title" className="text-xl font-bold text-slate-900">
+          <span aria-hidden="true">{model.icon} </span>
+          {model.title}
+        </h3>
+
+        <dl className="grid gap-3 rounded-lg border border-slate-200 bg-slate-50 p-4 text-xs sm:grid-cols-2 lg:grid-cols-3">
+          <div>
+            <dt className="font-bold uppercase tracking-wide text-slate-700">Organization</dt>
+            <dd className="mt-0.5 text-slate-900">{model.cover.organizationName}</dd>
+          </div>
+          <div>
+            <dt className="font-bold uppercase tracking-wide text-slate-700">Audit Party</dt>
+            <dd className="mt-0.5 text-slate-900">{PARTY_LABELS[model.cover.party]}</dd>
+          </div>
+          <div>
+            <dt className="font-bold uppercase tracking-wide text-slate-700">Objectives</dt>
+            <dd className="mt-0.5 text-slate-900">
+              {model.cover.objectives.map((o) => OBJECTIVE_LABELS[o]).join(', ')}
+            </dd>
+          </div>
+          <div>
+            <dt className="font-bold uppercase tracking-wide text-slate-700">Auditee</dt>
+            <dd className="mt-0.5 text-slate-900">{model.cover.auditee.name}</dd>
+          </div>
+          <div>
+            <dt className="font-bold uppercase tracking-wide text-slate-700">Targets</dt>
+            <dd className="mt-0.5 text-slate-900">
+              {model.cover.targets
+                .map(
+                  (t) =>
+                    `${t.name} (${TARGET_TYPE_LABELS[t.type]}${t.environment ? `, ${t.environment}` : ''})`,
+                )
+                .join('; ')}
+            </dd>
+          </div>
+          <div>
+            <dt className="font-bold uppercase tracking-wide text-slate-700">Publication</dt>
+            <dd className="mt-0.5 text-slate-900">{model.cover.publishedAt ?? 'Draft Preview'}</dd>
+          </div>
+          {model.cover.leadAuditor ? (
+            <div>
+              <dt className="font-bold uppercase tracking-wide text-slate-700">Lead Auditor</dt>
+              <dd className="mt-0.5 text-slate-900">{model.cover.leadAuditor}</dd>
+            </div>
+          ) : null}
+          {model.cover.periodUnderReview ? (
+            <div>
+              <dt className="font-bold uppercase tracking-wide text-slate-700">
+                Period Under Review
+              </dt>
+              <dd className="mt-0.5 text-slate-900">
+                {model.cover.periodUnderReview.start} to {model.cover.periodUnderReview.end}
+              </dd>
+            </div>
+          ) : null}
+        </dl>
+      </header>
+
+      {/* Profile sections + Checklists */}
+      {orderedNodes}
+
+      {/* Audit Summary */}
+      <section
+        data-testid="report-section-audit-summary"
+        className="space-y-4 border-t border-slate-200 pt-5"
+      >
+        <h3 className="text-base font-bold text-slate-900">Audit Summary</h3>
+        <div className="flex flex-wrap items-center gap-2 text-xs text-slate-800">
+          <span>
+            Total reportable findings: <strong>{model.summary.totalFindings}</strong> (
+            <strong>{model.summary.openFindings}</strong> open)
+          </span>
+          {RiskLevelValues.map((lvl) => (
+            <RiskBadge
+              key={lvl}
+              level={lvl}
+              detail={`${model.summary.countsByRiskLevel[lvl]} total / ${model.summary.openCountsByRiskLevel[lvl]} open`}
+            />
+          ))}
+        </div>
+
+        <div className="space-y-1.5">
+          <h4 className="text-sm font-bold text-slate-900">Most Critical Vulnerabilities</h4>
+          {model.summary.topFindings.length === 0 ? (
+            <p className="text-xs italic text-slate-700">No reportable findings recorded.</p>
+          ) : (
+            <ul className="list-disc space-y-1.5 pl-5 text-xs text-slate-900">
+              {model.summary.topFindings.map((f) => (
+                <li key={f.code}>
+                  <strong>
+                    {f.code} — {f.title}
+                  </strong>{' '}
+                  <RiskBadge
+                    level={f.riskLevel}
+                    detail={`${f.riskScore}: ${f.likelihood}×${f.impact}`}
+                  />{' '}
+                  <span className="text-slate-700">({FINDING_STATUS_LABELS[f.status]}):</span>{' '}
+                  {f.description}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+
+        <div className="space-y-1.5">
+          <h4 className="text-sm font-bold text-slate-900">Key Recommendations</h4>
+          {model.summary.keyRecommendations.length === 0 ? (
+            <p className="text-xs italic text-slate-700">
+              No remediation recommendations recorded.
+            </p>
+          ) : (
+            <ol className="list-decimal space-y-1 pl-5 text-xs text-slate-900">
+              {model.summary.keyRecommendations.map((rec, idx) => (
+                <li key={`${idx}-${rec.slice(0, 24)}`}>{rec}</li>
+              ))}
+            </ol>
+          )}
+        </div>
+
+        <div className="space-y-1.5">
+          <h4 className="text-sm font-bold text-slate-900">
+            Risk Assessment Matrix (Open Findings, 5×5)
+          </h4>
+          <MatrixGridTable
+            matrix={model.summary.riskMatrix}
+            label="Open Findings Risk Assessment Matrix"
+          />
+        </div>
+
+        <div className="space-y-1.5">
+          <h4 className="text-sm font-bold text-slate-900">Findings Register</h4>
+          {model.summary.findings.length === 0 ? (
+            <p className="text-xs italic text-slate-700">No findings recorded.</p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="min-w-full border-collapse border border-slate-300 text-xs">
+                <thead>
+                  <tr className="bg-slate-100 text-slate-900">
+                    <th scope="col" className="border border-slate-300 px-2 py-1.5 text-left">
+                      Code
+                    </th>
+                    <th scope="col" className="border border-slate-300 px-2 py-1.5 text-left">
+                      Title
+                    </th>
+                    <th scope="col" className="border border-slate-300 px-2 py-1.5 text-left">
+                      Area
+                    </th>
+                    <th scope="col" className="border border-slate-300 px-2 py-1.5 text-left">
+                      Risk (L×I)
+                    </th>
+                    {showClassification ? (
+                      <th scope="col" className="border border-slate-300 px-2 py-1.5 text-left">
+                        Classification
+                      </th>
+                    ) : null}
+                    <th scope="col" className="border border-slate-300 px-2 py-1.5 text-left">
+                      Status
+                    </th>
+                    <th scope="col" className="border border-slate-300 px-2 py-1.5 text-left">
+                      Linked Items
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {model.summary.findings.map((f) => (
+                    <tr key={f.code}>
+                      <td className="border border-slate-300 px-2 py-1.5 font-mono text-slate-900">
+                        {f.code}
+                      </td>
+                      <td className="border border-slate-300 px-2 py-1.5 text-slate-900">
+                        {f.title}
+                      </td>
+                      <td className="border border-slate-300 px-2 py-1.5 font-mono text-slate-800">
+                        {f.areaKey}
+                      </td>
+                      <td className="border border-slate-300 px-2 py-1.5">
+                        <RiskBadge
+                          level={f.riskLevel}
+                          detail={`${f.riskScore}: ${f.likelihood}×${f.impact}`}
+                        />
+                      </td>
+                      {showClassification ? (
+                        <td className="border border-slate-300 px-2 py-1.5 text-slate-800">
+                          {f.classification ? CLASSIFICATION_LABELS[f.classification] : '—'}
+                        </td>
+                      ) : null}
+                      <td className="border border-slate-300 px-2 py-1.5 text-slate-800">
+                        {FINDING_STATUS_LABELS[f.status]}
+                      </td>
+                      <td className="border border-slate-300 px-2 py-1.5 text-slate-700">
+                        {f.linkedItemKeys.join(', ') || '—'}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      </section>
+
+      {/* Next Steps */}
+      <section
+        data-testid="report-section-next-steps"
+        className="space-y-4 border-t border-slate-200 pt-5"
+      >
+        <h3 className="text-base font-bold text-slate-900">Next Steps</h3>
+        <div className="space-y-1.5">
+          <h4 className="text-sm font-bold text-slate-900">Remediation Action Plan</h4>
+          {model.nextSteps.actions.length === 0 ? (
+            <p className="text-xs italic text-slate-700">No remediation actions recorded.</p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="min-w-full border-collapse border border-slate-300 text-xs">
+                <thead>
+                  <tr className="bg-slate-100 text-slate-900">
+                    <th scope="col" className="border border-slate-300 px-2 py-1.5 text-left">
+                      Action
+                    </th>
+                    <th scope="col" className="border border-slate-300 px-2 py-1.5 text-left">
+                      Linked Findings
+                    </th>
+                    <th scope="col" className="border border-slate-300 px-2 py-1.5 text-left">
+                      Responsible Party
+                    </th>
+                    <th scope="col" className="border border-slate-300 px-2 py-1.5 text-left">
+                      Timeline (Due Date)
+                    </th>
+                    <th scope="col" className="border border-slate-300 px-2 py-1.5 text-left">
+                      Required Resources
+                    </th>
+                    <th scope="col" className="border border-slate-300 px-2 py-1.5 text-left">
+                      Status
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {model.nextSteps.actions.map((act, idx) => (
+                    <tr key={`${act.title}-${idx}`}>
+                      <td className="border border-slate-300 px-2 py-1.5 text-slate-900">
+                        <strong>{act.title}</strong>
+                        {act.description ? ` — ${act.description}` : ''}
+                      </td>
+                      <td className="border border-slate-300 px-2 py-1.5 text-slate-700">
+                        {act.linkedFindingCodes.join(', ') || '—'}
+                      </td>
+                      <td className="border border-slate-300 px-2 py-1.5 text-slate-800">
+                        {act.owner ?? 'Unassigned'}
+                      </td>
+                      <td className="border border-slate-300 px-2 py-1.5 text-slate-800">
+                        {act.dueDate}
+                      </td>
+                      <td className="border border-slate-300 px-2 py-1.5 text-slate-700">
+                        {act.resources ?? '—'}
+                      </td>
+                      <td className="border border-slate-300 px-2 py-1.5 font-semibold text-slate-900">
+                        {ACTION_STATUS_LABELS[act.status]}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+
+        <div className="space-y-1.5">
+          <h4 className="text-sm font-bold text-slate-900">Follow-Up Audit Schedule</h4>
+          {model.nextSteps.followUps.length === 0 ? (
+            <p className="text-xs italic text-slate-700">No follow-up audits scheduled.</p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="min-w-full border-collapse border border-slate-300 text-xs">
+                <thead>
+                  <tr className="bg-slate-100 text-slate-900">
+                    <th scope="col" className="border border-slate-300 px-2 py-1.5 text-left">
+                      Follow-Up Type
+                    </th>
+                    <th scope="col" className="border border-slate-300 px-2 py-1.5 text-left">
+                      Proposed Date
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {model.nextSteps.followUps.map((fu, idx) => (
+                    <tr key={`${fu.kind}-${idx}`}>
+                      <td className="border border-slate-300 px-2 py-1.5 text-slate-900">
+                        {SCHEDULED_AUDIT_KIND_LABELS[fu.kind]} (<code>{fu.kind}</code>)
+                      </td>
+                      <td className="border border-slate-300 px-2 py-1.5 text-slate-800">
+                        {fu.dueDate}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      </section>
+
+      {/* Appendix */}
+      <section
+        data-testid="report-section-appendix"
+        className="space-y-3 border-t border-slate-200 pt-5"
+      >
+        <h3 className="text-base font-bold text-slate-900">Appendix</h3>
+        <ul className="space-y-1 text-xs text-slate-800">
+          <li>
+            <strong>In Scope:</strong>{' '}
+            {model.appendix.scope.inScope.length > 0
+              ? model.appendix.scope.inScope.join('; ')
+              : 'None recorded'}
+          </li>
+          <li>
+            <strong>Out of Scope:</strong>{' '}
+            {model.appendix.scope.outOfScope.length > 0
+              ? model.appendix.scope.outOfScope.join('; ')
+              : 'None recorded'}
+          </li>
+          <li>
+            <strong>Authorization:</strong>{' '}
+            {model.appendix.authorization
+              ? `${model.appendix.authorization.name} (${model.appendix.authorization.role}) on ${model.appendix.authorization.date}`
+              : 'No authorization record attached'}
+          </li>
+          <li>
+            <strong>Templates Used:</strong>{' '}
+            {model.appendix.templatesUsed
+              .map((t) => `${t.name} (${t.key} v${t.version})`)
+              .join(', ') || 'None'}
+          </li>
+        </ul>
+
+        <div className="space-y-1.5">
+          <h4 className="text-sm font-bold text-slate-900">
+            Evidence Index ({model.appendix.evidenceIndex.length})
+          </h4>
+          {model.appendix.evidenceIndex.length === 0 ? (
+            <p className="text-xs italic text-slate-700">
+              No public evidence files indexed in this report.
+            </p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="min-w-full border-collapse border border-slate-300 text-xs">
+                <thead>
+                  <tr className="bg-slate-100 text-slate-900">
+                    <th scope="col" className="border border-slate-300 px-2 py-1.5 text-left">
+                      File Name
+                    </th>
+                    <th scope="col" className="border border-slate-300 px-2 py-1.5 text-left">
+                      Type
+                    </th>
+                    <th scope="col" className="border border-slate-300 px-2 py-1.5 text-right">
+                      Size
+                    </th>
+                    <th scope="col" className="border border-slate-300 px-2 py-1.5 text-left">
+                      Linked Ref
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {model.appendix.evidenceIndex.map((ev) => (
+                    <tr key={ev.id}>
+                      <td className="border border-slate-300 px-2 py-1.5 text-slate-900">
+                        {ev.fileName}
+                      </td>
+                      <td className="border border-slate-300 px-2 py-1.5 font-mono text-slate-700">
+                        {ev.contentType}
+                      </td>
+                      <td className="border border-slate-300 px-2 py-1.5 text-right text-slate-800">
+                        {formatByteCount(ev.size)}
+                      </td>
+                      <td className="border border-slate-300 px-2 py-1.5 text-slate-700">
+                        {[ev.linkedItemKey, ev.linkedFindingCode]
+                          .filter((v): v is string => v !== null)
+                          .join(', ') || '—'}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      </section>
+    </article>
+  );
+}

@@ -3,6 +3,7 @@ import {
   AuditPartySchema,
   AuditStatusSchema,
   AUDITOR_EXECUTION_ROLES,
+  deriveControlStatus,
   generateAuditItems,
   isAuditChecklistEditable,
   LEAD_ONLY_ROLES,
@@ -192,97 +193,130 @@ async function validateAndReplaceAssigneesTx(
   }
 }
 
+function extractGuidanceControlRefs(guidance: unknown): readonly string[] {
+  if (typeof guidance !== 'object' || guidance === null || Array.isArray(guidance)) {
+    return [];
+  }
+  const controls = (guidance as Record<string, unknown>)['controls'];
+  if (!Array.isArray(controls)) {
+    return [];
+  }
+  return controls.filter((entry): entry is string => typeof entry === 'string' && entry.length > 0);
+}
+
 async function loadPublishGateDataTx(
   tx: PrismaClientOrTx,
   cleanOrgId: string,
   auditId: string,
 ): Promise<PublishGateData> {
-  const [itemRows, findingRows, controlRows, riskRows, seRows] = await Promise.all([
-    tx.auditItem.findMany({
-      where: {
-        auditId,
-        audit: {
-          orgId: cleanOrgId,
-          deletedAt: null,
+  const [itemRows, findingRows, auditFrameworks, controlRows, riskRows, seRows] = await Promise.all(
+    [
+      tx.auditItem.findMany({
+        where: {
+          auditId,
+          audit: {
+            orgId: cleanOrgId,
+            deletedAt: null,
+          },
         },
-      },
-      select: {
-        itemKey: true,
-        result: true,
-      },
-      orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }],
-    }),
-    tx.finding.findMany({
-      where: {
-        orgId: cleanOrgId,
-        auditId,
-      },
-      select: {
-        id: true,
-        code: true,
-        title: true,
-        likelihood: true,
-        impact: true,
-        riskLevel: true,
-        status: true,
-        manuallyVerified: true,
-        cvssVector: true,
-        classification: true,
-        remediation: true,
-      },
-      orderBy: [{ code: 'asc' }],
-    }),
-    tx.auditControlStatus.findMany({
-      where: {
-        orgId: cleanOrgId,
-        auditId,
-      },
-      include: {
-        frameworkControl: {
-          select: {
-            controlId: true,
-            framework: {
-              select: {
-                key: true,
+        select: {
+          itemKey: true,
+          result: true,
+          guidance: true,
+        },
+        orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }],
+      }),
+      tx.finding.findMany({
+        where: {
+          orgId: cleanOrgId,
+          auditId,
+        },
+        select: {
+          id: true,
+          code: true,
+          title: true,
+          likelihood: true,
+          impact: true,
+          riskLevel: true,
+          status: true,
+          manuallyVerified: true,
+          cvssVector: true,
+          classification: true,
+          remediation: true,
+        },
+        orderBy: [{ code: 'asc' }],
+      }),
+      tx.auditFramework.findMany({
+        where: {
+          auditId,
+          audit: {
+            orgId: cleanOrgId,
+            deletedAt: null,
+          },
+        },
+        include: {
+          framework: {
+            include: {
+              controls: {
+                orderBy: { controlId: 'asc' },
               },
             },
           },
         },
-      },
-      orderBy: [{ id: 'asc' }],
-    }),
-    tx.riskEntry.findMany({
-      where: {
-        orgId: cleanOrgId,
-        auditId,
-      },
-      select: {
-        id: true,
-        code: true,
-        title: true,
-        residualLikelihood: true,
-        residualImpact: true,
-        treatment: true,
-        acceptedById: true,
-        acceptedByExternal: true,
-        acceptedAt: true,
-        status: true,
-      },
-      orderBy: [{ code: 'asc' }],
-    }),
-    tx.socialEngineeringCampaign.findMany({
-      where: {
-        orgId: cleanOrgId,
-        auditId,
-      },
-      select: {
-        id: true,
-        type: true,
-        approval: true,
-      },
-      orderBy: [{ id: 'asc' }],
-    }),
-  ]);
+        orderBy: [{ frameworkId: 'asc' }],
+      }),
+      tx.auditControlStatus.findMany({
+        where: {
+          orgId: cleanOrgId,
+          auditId,
+        },
+        include: {
+          frameworkControl: {
+            select: {
+              controlId: true,
+              framework: {
+                select: {
+                  key: true,
+                },
+              },
+            },
+          },
+        },
+        orderBy: [{ id: 'asc' }],
+      }),
+      tx.riskEntry.findMany({
+        where: {
+          orgId: cleanOrgId,
+          auditId,
+        },
+        select: {
+          id: true,
+          code: true,
+          title: true,
+          residualLikelihood: true,
+          residualImpact: true,
+          treatment: true,
+          acceptedById: true,
+          acceptedByExternal: true,
+          acceptedAt: true,
+          status: true,
+        },
+        orderBy: [{ code: 'asc' }],
+      }),
+      tx.socialEngineeringCampaign.findMany({
+        where: {
+          orgId: cleanOrgId,
+          auditId,
+        },
+        select: {
+          id: true,
+          type: true,
+          approval: true,
+        },
+        orderBy: [{ id: 'asc' }],
+      }),
+    ],
+  );
 
   const acceptedByIds = [
     ...new Set(
@@ -312,6 +346,57 @@ async function loadPublishGateDataTx(
     }
   }
 
+  const itemControlsByKey = new Map<string, readonly string[]>();
+  for (const item of itemRows) {
+    itemControlsByKey.set(item.itemKey, extractGuidanceControlRefs(item.guidance));
+  }
+
+  const persistedControlById = new Map(
+    controlRows.map((row) => [row.frameworkControlId, row] as const),
+  );
+  const emittedControlIds = new Set<string>();
+  const mergedControlStatuses: Array<{
+    readonly frameworkControlId: string;
+    readonly controlRef: string;
+    readonly derivedStatus: (typeof controlRows)[number]['derivedStatus'];
+    readonly overrideStatus: (typeof controlRows)[number]['overrideStatus'];
+    readonly overrideJustification: string | null;
+  }> = [];
+
+  for (const af of auditFrameworks) {
+    for (const ctrl of af.framework.controls) {
+      emittedControlIds.add(ctrl.id);
+      const controlRef = `${af.framework.key}/${ctrl.controlId}`;
+      const mappedItems = itemRows.filter((item) =>
+        (itemControlsByKey.get(item.itemKey) ?? []).includes(controlRef),
+      );
+      const liveDerived = deriveControlStatus(mappedItems.map((i) => ({ result: i.result })));
+      const persisted = persistedControlById.get(ctrl.id);
+      const derivedStatus =
+        mappedItems.length > 0 ? liveDerived : (persisted?.derivedStatus ?? liveDerived);
+      mergedControlStatuses.push({
+        frameworkControlId: ctrl.id,
+        controlRef,
+        derivedStatus,
+        overrideStatus: persisted?.overrideStatus ?? null,
+        overrideJustification: persisted?.overrideJustification ?? null,
+      });
+    }
+  }
+
+  for (const row of controlRows) {
+    if (emittedControlIds.has(row.frameworkControlId)) {
+      continue;
+    }
+    mergedControlStatuses.push({
+      frameworkControlId: row.frameworkControlId,
+      controlRef: `${row.frameworkControl.framework.key}/${row.frameworkControl.controlId}`,
+      derivedStatus: row.derivedStatus,
+      overrideStatus: row.overrideStatus,
+      overrideJustification: row.overrideJustification,
+    });
+  }
+
   return {
     items: itemRows.map((row) => ({
       itemKey: row.itemKey,
@@ -330,13 +415,7 @@ async function loadPublishGateDataTx(
       classification: row.classification,
       remediation: row.remediation,
     })),
-    controlStatuses: controlRows.map((row) => ({
-      frameworkControlId: row.frameworkControlId,
-      controlRef: `${row.frameworkControl.framework.key}/${row.frameworkControl.controlId}`,
-      derivedStatus: row.derivedStatus,
-      overrideStatus: row.overrideStatus,
-      overrideJustification: row.overrideJustification,
-    })),
+    controlStatuses: mergedControlStatuses,
     riskEntries: riskRows.map((row) => ({
       id: row.id,
       code: row.code,

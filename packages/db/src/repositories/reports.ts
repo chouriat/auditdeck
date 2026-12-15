@@ -1,11 +1,36 @@
 import {
+  deriveControlStatus,
+  ExternalOwnerSchema,
   ScheduledAuditKindSchema,
+  SeCampaignMetricsSchema,
+  TemplateContentSchema,
+  type AuditObjective,
+  type AuditParty,
+  type AuditStatus,
+  type PublishGateData,
+  type ReportActionInput,
+  type ReportAssetInput,
+  type ReportAttackStepInput,
+  type ReportAuditItemInput,
+  type ReportCapInput,
+  type ReportComplianceControlInput,
+  type ReportComplianceFrameworkInput,
+  type ReportEvidenceInput,
+  type ReportEvidenceRequestInput,
+  type ReportFindingInput,
+  type ReportFollowUpInput,
   type ReportModel,
+  type ReportRiskEntryInput,
+  type ReportSeCampaignInput,
+  type ReportTimelineEntryInput,
+  type Role,
   type ScheduledAuditKind,
+  type TargetType,
+  type TemplateContent,
 } from '@auditdeck/core';
 
 import { ConflictError, NotFoundError, RepositoryValidationError } from '../errors.js';
-import { type PrismaClient } from '../generated/prisma/client.js';
+import { Prisma, type PrismaClient } from '../generated/prisma/client.js';
 import {
   isPrismaErrorWithCode,
   requireAuditInOrg,
@@ -45,11 +70,785 @@ const REPORT_INCLUDE = {
       name: true,
     },
   },
+  audit: {
+    select: {
+      id: true,
+      title: true,
+      status: true,
+      deletedAt: true,
+      assignees: {
+        select: {
+          userId: true,
+        },
+      },
+      responders: {
+        select: {
+          userId: true,
+        },
+      },
+    },
+  },
 } as const;
+
+export type ReportSnapshotRecord = Prisma.ReportSnapshotGetPayload<{
+  include: typeof REPORT_INCLUDE;
+}>;
+
+export interface LoadedAuditReportSource {
+  readonly org: {
+    readonly id: string;
+    readonly name: string;
+    readonly settings: unknown;
+  };
+  readonly audit: {
+    readonly id: string;
+    readonly orgId: string;
+    readonly auditeeId: string;
+    readonly title: string;
+    readonly status: AuditStatus;
+    readonly party: AuditParty;
+    readonly objectives: readonly AuditObjective[];
+    readonly partyDetails: unknown;
+    readonly objectiveDetails: unknown;
+    readonly opinion: unknown;
+    readonly opinionDecidedByName: string | null;
+    readonly scope: unknown;
+    readonly authorization: unknown;
+    readonly methodology: string | null;
+    readonly toolsUsed: readonly string[];
+    readonly startedAt: Date | null;
+    readonly publishedAt: Date | null;
+    readonly closedAt: Date | null;
+    readonly auditee: {
+      readonly id: string;
+      readonly name: string;
+      readonly isSelf: boolean;
+    };
+    readonly lead: {
+      readonly id: string;
+      readonly name: string;
+    };
+    readonly targets: readonly {
+      readonly id: string;
+      readonly name: string;
+      readonly type: TargetType;
+      readonly environment: string;
+    }[];
+    readonly templates: readonly TemplateContent[];
+    readonly assigneeUserIds: readonly string[];
+    readonly auditorNames: readonly string[];
+    readonly responderUserIds: readonly string[];
+    readonly frameworkKeys: readonly string[];
+  };
+  readonly items: readonly ReportAuditItemInput[];
+  readonly findings: readonly ReportFindingInput[];
+  readonly actions: readonly ReportActionInput[];
+  readonly persistedFollowUps: readonly ReportFollowUpInput[];
+  readonly evidence: readonly ReportEvidenceInput[];
+  readonly complianceFrameworks: readonly ReportComplianceFrameworkInput[];
+  readonly evidenceRequests: readonly ReportEvidenceRequestInput[];
+  readonly correctiveActionPlans: readonly ReportCapInput[];
+  readonly attackSteps: readonly ReportAttackStepInput[];
+  readonly seCampaigns: readonly ReportSeCampaignInput[];
+  readonly assets: readonly ReportAssetInput[];
+  readonly riskEntries: readonly ReportRiskEntryInput[];
+  readonly timelineEntries: readonly ReportTimelineEntryInput[];
+  readonly gateData: PublishGateData;
+  readonly snapshots: readonly ReportSnapshotRecord[];
+}
 
 const MAX_SHARE_LINK_DAYS = 30;
 const MS_PER_DAY = 86_400_000;
 const SHA256_HEX_REGEX = /^[0-9a-f]{64}$/i;
+
+type PrismaTxClient = Parameters<Parameters<PrismaClient['$transaction']>[0]>[0];
+type PrismaClientOrTx = PrismaClient | PrismaTxClient;
+
+function extractGuidanceControlRefs(guidance: unknown): readonly string[] {
+  if (typeof guidance !== 'object' || guidance === null || Array.isArray(guidance)) {
+    return [];
+  }
+  const controls = (guidance as Record<string, unknown>)['controls'];
+  if (!Array.isArray(controls)) {
+    return [];
+  }
+  return controls.filter((entry): entry is string => typeof entry === 'string' && entry.length > 0);
+}
+
+function extractOpinionDecidedById(opinion: unknown): string | null {
+  if (typeof opinion !== 'object' || opinion === null || Array.isArray(opinion)) {
+    return null;
+  }
+  const decidedById = (opinion as Record<string, unknown>)['decidedById'];
+  return typeof decidedById === 'string' && decidedById.trim().length > 0
+    ? decidedById.trim()
+    : null;
+}
+
+async function loadReportSourceTx(
+  tx: PrismaClientOrTx,
+  cleanOrgId: string,
+  auditId: string,
+): Promise<LoadedAuditReportSource> {
+  const cleanAuditId = requireId(auditId, 'auditId');
+
+  const [orgRow, auditRow] = await Promise.all([
+    tx.organization.findFirst({
+      where: { id: cleanOrgId },
+      select: {
+        id: true,
+        name: true,
+        settings: true,
+      },
+    }),
+    tx.audit.findFirst({
+      where: {
+        id: cleanAuditId,
+        orgId: cleanOrgId,
+        deletedAt: null,
+      },
+      include: {
+        auditee: {
+          select: {
+            id: true,
+            name: true,
+            isSelf: true,
+          },
+        },
+        lead: {
+          select: {
+            id: true,
+            name: true,
+          },
+        },
+        targets: {
+          include: {
+            target: {
+              select: {
+                id: true,
+                name: true,
+                type: true,
+                environment: true,
+              },
+            },
+          },
+        },
+        templates: {
+          orderBy: { sortOrder: 'asc' },
+          include: {
+            templateVersion: {
+              include: {
+                template: true,
+              },
+            },
+          },
+        },
+        assignees: {
+          include: {
+            user: {
+              select: {
+                id: true,
+                name: true,
+              },
+            },
+          },
+        },
+        responders: {
+          select: {
+            userId: true,
+          },
+        },
+        frameworks: {
+          include: {
+            framework: {
+              include: {
+                controls: {
+                  orderBy: { controlId: 'asc' },
+                },
+              },
+            },
+          },
+          orderBy: { frameworkId: 'asc' },
+        },
+      },
+    }),
+  ]);
+
+  if (!orgRow || !auditRow) {
+    throw new NotFoundError('Audit not found');
+  }
+
+  const [
+    itemRows,
+    findingRows,
+    actionRows,
+    evidenceRows,
+    scheduledRows,
+    controlRows,
+    evidenceRequestRows,
+    attackStepRows,
+    seRows,
+    assetRows,
+    riskRows,
+    timelineRows,
+    snapshotRows,
+  ] = await Promise.all([
+    tx.auditItem.findMany({
+      where: {
+        auditId: auditRow.id,
+        audit: {
+          orgId: cleanOrgId,
+          deletedAt: null,
+        },
+      },
+      orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }],
+    }),
+    tx.finding.findMany({
+      where: {
+        orgId: cleanOrgId,
+        auditId: auditRow.id,
+      },
+      include: {
+        findingItems: {
+          include: {
+            auditItem: {
+              select: {
+                id: true,
+                itemKey: true,
+              },
+            },
+          },
+        },
+        correctiveActionPlans: {
+          orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        },
+      },
+      orderBy: [{ code: 'asc' }],
+    }),
+    tx.action.findMany({
+      where: {
+        orgId: cleanOrgId,
+        auditId: auditRow.id,
+      },
+      include: {
+        ownerUser: {
+          select: {
+            id: true,
+            name: true,
+          },
+        },
+        actionFindings: {
+          select: {
+            findingId: true,
+          },
+        },
+      },
+      orderBy: [{ dueDate: 'asc' }, { createdAt: 'asc' }, { id: 'asc' }],
+    }),
+    tx.evidence.findMany({
+      where: {
+        orgId: cleanOrgId,
+        auditId: auditRow.id,
+      },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+    }),
+    tx.scheduledAudit.findMany({
+      where: {
+        orgId: cleanOrgId,
+        sourceAuditId: auditRow.id,
+      },
+      orderBy: [{ dueDate: 'asc' }, { id: 'asc' }],
+    }),
+    tx.auditControlStatus.findMany({
+      where: {
+        orgId: cleanOrgId,
+        auditId: auditRow.id,
+      },
+      include: {
+        frameworkControl: {
+          select: {
+            id: true,
+            controlId: true,
+            title: true,
+            framework: {
+              select: {
+                id: true,
+                key: true,
+                name: true,
+              },
+            },
+          },
+        },
+      },
+      orderBy: [{ id: 'asc' }],
+    }),
+    tx.evidenceRequest.findMany({
+      where: {
+        orgId: cleanOrgId,
+        auditId: auditRow.id,
+      },
+      include: {
+        requestedFromUser: {
+          select: {
+            id: true,
+            name: true,
+          },
+        },
+      },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+    }),
+    tx.attackStep.findMany({
+      where: {
+        orgId: cleanOrgId,
+        auditId: auditRow.id,
+      },
+      orderBy: [{ order: 'asc' }, { id: 'asc' }],
+    }),
+    tx.socialEngineeringCampaign.findMany({
+      where: {
+        orgId: cleanOrgId,
+        auditId: auditRow.id,
+      },
+      orderBy: [{ id: 'asc' }],
+    }),
+    tx.asset.findMany({
+      where: {
+        orgId: cleanOrgId,
+        auditeeId: auditRow.auditeeId,
+      },
+      orderBy: [{ name: 'asc' }, { id: 'asc' }],
+    }),
+    tx.riskEntry.findMany({
+      where: {
+        orgId: cleanOrgId,
+        auditId: auditRow.id,
+      },
+      include: {
+        acceptedBy: {
+          select: {
+            id: true,
+            name: true,
+          },
+        },
+      },
+      orderBy: [{ code: 'asc' }],
+    }),
+    tx.timelineEntry.findMany({
+      where: {
+        orgId: cleanOrgId,
+        auditId: auditRow.id,
+      },
+      orderBy: [{ at: 'asc' }, { id: 'asc' }],
+    }),
+    tx.reportSnapshot.findMany({
+      where: {
+        orgId: cleanOrgId,
+        auditId: auditRow.id,
+      },
+      include: REPORT_INCLUDE,
+      orderBy: { version: 'desc' },
+    }),
+  ]);
+
+  // Hydrate opinion decider name (if opinion JSON stores decidedById) and risk acceptor roles
+  const opinionDecidedById = extractOpinionDecidedById(auditRow.opinion);
+  const acceptedByIds = [
+    ...new Set(
+      riskRows
+        .map((row) => row.acceptedById)
+        .filter((val): val is string => typeof val === 'string' && val.length > 0),
+    ),
+  ];
+  const membershipLookupIds = [
+    ...new Set([...acceptedByIds, ...(opinionDecidedById !== null ? [opinionDecidedById] : [])]),
+  ];
+
+  const roleByUserId = new Map<string, Role>();
+  const nameByUserId = new Map<string, string>();
+  nameByUserId.set(auditRow.lead.id, auditRow.lead.name);
+  for (const entry of auditRow.assignees) {
+    nameByUserId.set(entry.user.id, entry.user.name);
+  }
+
+  if (membershipLookupIds.length > 0) {
+    const memberships = await tx.membership.findMany({
+      where: {
+        orgId: cleanOrgId,
+        userId: { in: membershipLookupIds },
+      },
+      select: {
+        userId: true,
+        role: true,
+        user: {
+          select: {
+            name: true,
+          },
+        },
+      },
+    });
+    for (const m of memberships) {
+      roleByUserId.set(m.userId, m.role);
+      nameByUserId.set(m.userId, m.user.name);
+    }
+  }
+
+  const opinionDecidedByName =
+    opinionDecidedById !== null ? (nameByUserId.get(opinionDecidedById) ?? null) : null;
+
+  // Parse templates
+  const templates: TemplateContent[] = [];
+  for (const at of auditRow.templates) {
+    const parsed = TemplateContentSchema.safeParse(at.templateVersion.content);
+    if (parsed.success) {
+      templates.push({
+        ...parsed.data,
+        version: at.templateVersion.version,
+      });
+    }
+  }
+
+  // Build compliance framework inputs + gate controlStatuses
+  const itemControlsByKey = new Map<string, readonly string[]>();
+  for (const item of itemRows) {
+    itemControlsByKey.set(item.itemKey, extractGuidanceControlRefs(item.guidance));
+  }
+
+  const persistedControlById = new Map(
+    controlRows.map((row) => [row.frameworkControlId, row] as const),
+  );
+  const emittedControlIds = new Set<string>();
+  const gateControlStatuses: Array<{
+    readonly frameworkControlId: string;
+    readonly controlRef: string;
+    readonly derivedStatus: (typeof controlRows)[number]['derivedStatus'];
+    readonly overrideStatus: (typeof controlRows)[number]['overrideStatus'];
+    readonly overrideJustification: string | null;
+  }> = [];
+
+  const complianceFrameworks: ReportComplianceFrameworkInput[] = auditRow.frameworks.map((af) => {
+    const controls: ReportComplianceControlInput[] = af.framework.controls.map((ctrl) => {
+      emittedControlIds.add(ctrl.id);
+      const controlRef = `${af.framework.key}/${ctrl.controlId}`;
+      const mappedItems = itemRows.filter((item) =>
+        (itemControlsByKey.get(item.itemKey) ?? []).includes(controlRef),
+      );
+      const liveDerived = deriveControlStatus(mappedItems.map((i) => ({ result: i.result })));
+      const persisted = persistedControlById.get(ctrl.id);
+      const derivedStatus =
+        mappedItems.length > 0 ? liveDerived : (persisted?.derivedStatus ?? liveDerived);
+
+      gateControlStatuses.push({
+        frameworkControlId: ctrl.id,
+        controlRef,
+        derivedStatus,
+        overrideStatus: persisted?.overrideStatus ?? null,
+        overrideJustification: persisted?.overrideJustification ?? null,
+      });
+
+      return {
+        controlId: ctrl.controlId,
+        title: ctrl.title,
+        derivedStatus,
+        overrideStatus: persisted?.overrideStatus ?? null,
+        overrideJustification: persisted?.overrideJustification ?? null,
+        mappedItemKeys: mappedItems.map((i) => i.itemKey),
+      };
+    });
+
+    return {
+      key: af.framework.key,
+      name: af.framework.name,
+      controls,
+    };
+  });
+
+  for (const row of controlRows) {
+    if (emittedControlIds.has(row.frameworkControlId)) {
+      continue;
+    }
+    gateControlStatuses.push({
+      frameworkControlId: row.frameworkControlId,
+      controlRef: `${row.frameworkControl.framework.key}/${row.frameworkControl.controlId}`,
+      derivedStatus: row.derivedStatus,
+      overrideStatus: row.overrideStatus,
+      overrideJustification: row.overrideJustification,
+    });
+  }
+
+  const items: ReportAuditItemInput[] = itemRows.map((row) => ({
+    id: row.id,
+    templateKey: row.templateKey,
+    areaKey: row.areaKey,
+    itemKey: row.itemKey,
+    title: row.title,
+    isCustom: row.isCustom,
+    result: row.result,
+    notes: row.notes,
+    sortOrder: row.sortOrder,
+  }));
+
+  const findings: ReportFindingInput[] = findingRows.map((row) => ({
+    id: row.id,
+    code: row.code,
+    title: row.title,
+    description: row.description,
+    affectedAsset: row.affectedAsset,
+    areaKey: row.areaKey,
+    linkedItemIds: row.findingItems.map((fi) => fi.auditItem.id),
+    linkedItemKeys: row.findingItems.map((fi) => fi.auditItem.itemKey),
+    likelihood: row.likelihood,
+    impact: row.impact,
+    cvssVector: row.cvssVector,
+    cvssScore: row.cvssScore,
+    classification: row.classification,
+    stepsToReproduce: row.stepsToReproduce,
+    remediation: row.remediation,
+    references: row.references,
+    status: row.status,
+    manuallyVerified: row.manuallyVerified,
+    internalOnly: row.internalOnly,
+  }));
+
+  const correctiveActionPlans: ReportCapInput[] = findingRows.flatMap((finding) =>
+    finding.correctiveActionPlans.map((cap) => ({
+      findingId: finding.id,
+      plannedAction: cap.plannedAction,
+      ownerName: cap.ownerName,
+      targetDate: cap.targetDate.toISOString(),
+      comment: cap.comment,
+      decision: cap.decision,
+      decisionComment: cap.decisionComment,
+    })),
+  );
+
+  const actions: ReportActionInput[] = actionRows.map((row) => {
+    const parsedExternal = ExternalOwnerSchema.safeParse(row.ownerExternal);
+    const ownerExternal = parsedExternal.success
+      ? {
+          name: parsedExternal.data.name,
+          email: parsedExternal.data.email ?? null,
+        }
+      : null;
+
+    return {
+      id: row.id,
+      title: row.title,
+      description: row.description,
+      linkedFindingIds: row.actionFindings.map((af) => af.findingId),
+      ownerName: row.ownerUser?.name ?? null,
+      ownerUserId: row.ownerUserId,
+      ownerExternal,
+      dueDate: row.dueDate.toISOString(),
+      resources: row.resources,
+      status: row.status,
+    };
+  });
+
+  // Group persisted ScheduledAudit rows by (kind, dueDate ISO) into ReportFollowUpInput[]
+  const followUpGroupMap = new Map<
+    string,
+    { readonly kind: ScheduledAuditKind; readonly dueDate: string; readonly targetIds: string[] }
+  >();
+  for (const row of scheduledRows) {
+    const dueIso = row.dueDate.toISOString();
+    const key = `${row.kind}::${dueIso}`;
+    const existing = followUpGroupMap.get(key);
+    if (existing) {
+      if (!existing.targetIds.includes(row.targetId)) {
+        existing.targetIds.push(row.targetId);
+      }
+    } else {
+      followUpGroupMap.set(key, {
+        kind: row.kind,
+        dueDate: dueIso,
+        targetIds: [row.targetId],
+      });
+    }
+  }
+  const persistedFollowUps: ReportFollowUpInput[] = Array.from(followUpGroupMap.values());
+
+  const evidence: ReportEvidenceInput[] = evidenceRows.map((row) => ({
+    id: row.id,
+    fileName: row.fileName,
+    contentType: row.contentType,
+    size: row.size,
+    sha256: row.sha256,
+    auditItemId: row.auditItemId,
+    findingId: row.findingId,
+    internalOnly: row.internalOnly,
+    createdAt: row.createdAt.toISOString(),
+  }));
+
+  const evidenceRequests: ReportEvidenceRequestInput[] = evidenceRequestRows.map((row) => ({
+    id: row.id,
+    title: row.title,
+    controlRefs: row.controlRefs,
+    requestedFromName: row.requestedFromName ?? row.requestedFromUser?.name ?? null,
+    dueDate: row.dueDate ? row.dueDate.toISOString() : null,
+    status: row.status,
+  }));
+
+  const attackSteps: ReportAttackStepInput[] = attackStepRows.map((row) => ({
+    order: row.order,
+    at: row.at ? row.at.toISOString() : null,
+    description: row.description,
+    findingIds: row.findingIds,
+    evidenceIds: row.evidenceIds,
+  }));
+
+  const seCampaigns: ReportSeCampaignInput[] = [];
+  for (const row of seRows) {
+    const parsedMetrics = SeCampaignMetricsSchema.safeParse(row.metrics);
+    if (!parsedMetrics.success) {
+      continue;
+    }
+    seCampaigns.push({
+      type: row.type,
+      startAt: row.startAt ? row.startAt.toISOString() : null,
+      endAt: row.endAt ? row.endAt.toISOString() : null,
+      populationSize: row.populationSize,
+      metrics: parsedMetrics.data,
+      notes: row.notes,
+    });
+  }
+
+  const assets: ReportAssetInput[] = assetRows.map((row) => ({
+    id: row.id,
+    name: row.name,
+    type: row.type,
+    owner: row.owner,
+    confidentiality: row.confidentiality,
+    integrity: row.integrity,
+    availability: row.availability,
+  }));
+
+  const riskEntries: ReportRiskEntryInput[] = riskRows.map((row) => ({
+    id: row.id,
+    code: row.code,
+    title: row.title,
+    assetIds: row.assetIds,
+    threat: row.threat,
+    vulnerability: row.vulnerability,
+    existingControls: row.existingControls,
+    inherentLikelihood: row.inherentLikelihood,
+    inherentImpact: row.inherentImpact,
+    residualLikelihood: row.residualLikelihood,
+    residualImpact: row.residualImpact,
+    treatment: row.treatment,
+    treatmentDetails: row.treatmentDetails,
+    ownerName: row.ownerName,
+    dueDate: row.dueDate ? row.dueDate.toISOString() : null,
+    acceptedByName: row.acceptedBy?.name ?? null,
+    acceptedByExternal: row.acceptedByExternal,
+    acceptedAt: row.acceptedAt ? row.acceptedAt.toISOString() : null,
+    status: row.status,
+    findingIds: row.findingIds,
+  }));
+
+  const timelineEntries: ReportTimelineEntryInput[] = timelineRows.map((row) => ({
+    at: row.at.toISOString(),
+    description: row.description,
+    source: row.source,
+    evidenceIds: row.evidenceIds,
+  }));
+
+  const gateData: PublishGateData = {
+    items: itemRows.map((row) => ({
+      itemKey: row.itemKey,
+      result: row.result,
+    })),
+    findings: findingRows.map((row) => ({
+      id: row.id,
+      code: row.code,
+      title: row.title,
+      likelihood: row.likelihood,
+      impact: row.impact,
+      riskLevel: row.riskLevel,
+      status: row.status,
+      manuallyVerified: row.manuallyVerified,
+      cvssVector: row.cvssVector,
+      classification: row.classification,
+      remediation: row.remediation,
+    })),
+    controlStatuses: gateControlStatuses,
+    riskEntries: riskRows.map((row) => ({
+      id: row.id,
+      code: row.code,
+      title: row.title,
+      residualLikelihood: row.residualLikelihood,
+      residualImpact: row.residualImpact,
+      treatment: row.treatment,
+      acceptedById: row.acceptedById,
+      ...(row.acceptedById !== null
+        ? { acceptedByRole: roleByUserId.get(row.acceptedById) ?? 'VIEWER' }
+        : {}),
+      acceptedByExternal: row.acceptedByExternal,
+      acceptedAt: row.acceptedAt,
+      status: row.status,
+    })),
+    seCampaigns: seRows.map((row) => ({
+      id: row.id,
+      type: row.type,
+      approval: row.approval,
+    })),
+  };
+
+  const auditorNameSet = new Set<string>([auditRow.lead.name]);
+  for (const assignee of auditRow.assignees) {
+    auditorNameSet.add(assignee.user.name);
+  }
+
+  return {
+    org: {
+      id: orgRow.id,
+      name: orgRow.name,
+      settings: orgRow.settings,
+    },
+    audit: {
+      id: auditRow.id,
+      orgId: auditRow.orgId,
+      auditeeId: auditRow.auditeeId,
+      title: auditRow.title,
+      status: auditRow.status,
+      party: auditRow.party,
+      objectives: auditRow.objectives,
+      partyDetails: auditRow.partyDetails,
+      objectiveDetails: auditRow.objectiveDetails,
+      opinion: auditRow.opinion,
+      opinionDecidedByName,
+      scope: auditRow.scope,
+      authorization: auditRow.authorization,
+      methodology: auditRow.methodology,
+      toolsUsed: auditRow.toolsUsed,
+      startedAt: auditRow.startedAt,
+      publishedAt: auditRow.publishedAt,
+      closedAt: auditRow.closedAt,
+      auditee: auditRow.auditee,
+      lead: auditRow.lead,
+      targets: auditRow.targets.map((entry) => entry.target),
+      templates,
+      assigneeUserIds: auditRow.assignees.map((entry) => entry.user.id),
+      auditorNames: Array.from(auditorNameSet),
+      responderUserIds: auditRow.responders.map((entry) => entry.userId),
+      frameworkKeys: auditRow.frameworks.map((entry) => entry.framework.key),
+    },
+    items,
+    findings,
+    actions,
+    persistedFollowUps,
+    evidence,
+    complianceFrameworks,
+    evidenceRequests,
+    correctiveActionPlans,
+    attackSteps,
+    seCampaigns,
+    assets,
+    riskEntries,
+    timelineEntries,
+    gateData,
+    snapshots: snapshotRows,
+  };
+}
 
 export function createReportsRepository(db: PrismaClient) {
   return {
@@ -71,13 +870,135 @@ export function createReportsRepository(db: PrismaClient) {
       const cleanOrgId = requireOrgId(orgId);
       const cleanReportId = requireId(reportId, 'reportId');
       const report = await db.reportSnapshot.findFirst({
-        where: { id: cleanReportId, orgId: cleanOrgId },
+        where: {
+          id: cleanReportId,
+          orgId: cleanOrgId,
+          audit: {
+            deletedAt: null,
+          },
+        },
         include: REPORT_INCLUDE,
       });
       if (!report) {
         throw new NotFoundError('Report snapshot not found');
       }
       return report;
+    },
+
+    async loadReportSource(orgId: string, auditId: string): Promise<LoadedAuditReportSource> {
+      const cleanOrgId = requireOrgId(orgId);
+      return loadReportSourceTx(db, cleanOrgId, auditId);
+    },
+
+    async publishAuditSnapshot<TExtra = undefined>(
+      orgId: string,
+      auditId: string,
+      options: {
+        readonly publishedById: string;
+        readonly now?: Date;
+        readonly buildSnapshotInTx: (args: {
+          readonly source: LoadedAuditReportSource;
+          readonly publishedAt: Date;
+        }) => {
+          readonly model: ReportModel;
+          readonly markdown: string;
+          readonly extra?: TExtra;
+        };
+      },
+    ) {
+      const cleanOrgId = requireOrgId(orgId);
+      const cleanAuditId = requireId(auditId, 'auditId');
+      const now = options.now ?? new Date();
+
+      return db.$transaction(async (tx) => {
+        // 1. Acquire PostgreSQL row lock on Audit to serialize against concurrent item/finding/action edits
+        const lockedRows = await tx.$queryRaw<
+          Array<{
+            id: string;
+            status: AuditStatus;
+          }>
+        >(Prisma.sql`
+          SELECT "id", "status"
+          FROM "Audit"
+          WHERE "id" = ${cleanAuditId}
+            AND "orgId" = ${cleanOrgId}
+            AND "deletedAt" IS NULL
+          FOR UPDATE
+        `);
+        const lockedAudit = lockedRows[0];
+        if (!lockedAudit) {
+          throw new NotFoundError('Audit not found');
+        }
+
+        const publisher = await requireMemberUserInOrg(
+          tx,
+          cleanOrgId,
+          options.publishedById,
+          'publishedById',
+        );
+
+        if (lockedAudit.status === 'CLOSED' || lockedAudit.status === 'ARCHIVED') {
+          throw new ConflictError(`Cannot publish report while audit is ${lockedAudit.status}`);
+        }
+
+        // 2. Load full audit report source + publish gate data inside the locked transaction
+        const source = await loadReportSourceTx(tx, cleanOrgId, cleanAuditId);
+
+        // 3. Evaluate RBAC, publishBlockers, ReportModel, and Markdown via caller callback
+        const built = options.buildSnapshotInTx({
+          source,
+          publishedAt: now,
+        });
+        if (built.markdown.trim().length === 0) {
+          throw new RepositoryValidationError('Report markdown must not be empty');
+        }
+
+        // 4. Transition Audit to PUBLISHED (preserving startedAt if already set)
+        if (source.audit.status !== 'PUBLISHED' || source.audit.publishedAt === null) {
+          await tx.audit.update({
+            where: { id: source.audit.id },
+            data: {
+              status: 'PUBLISHED',
+              startedAt: source.audit.startedAt ?? now,
+              publishedAt: now,
+            },
+          });
+        } else {
+          await tx.audit.update({
+            where: { id: source.audit.id },
+            data: {
+              publishedAt: now,
+            },
+          });
+        }
+
+        // 5. Persist frozen ReportSnapshot version (n + 1)
+        const latestVersion = source.snapshots[0]?.version ?? 0;
+        const nextVersion = latestVersion + 1;
+
+        const snapshot = await tx.reportSnapshot.create({
+          data: {
+            orgId: cleanOrgId,
+            auditId: source.audit.id,
+            version: nextVersion,
+            data: toInputJson(built.model),
+            markdown: built.markdown,
+            htmlKey: null,
+            pdfKey: null,
+            publishedById: publisher.userId,
+            publishedAt: now,
+          },
+          include: REPORT_INCLUDE,
+        });
+
+        return {
+          snapshot,
+          previousStatus: source.audit.status,
+          publishedAt: now,
+          model: built.model,
+          extra: built.extra,
+        };
+      });
     },
 
     async createSnapshot(orgId: string, auditId: string, input: CreateReportSnapshotInput) {

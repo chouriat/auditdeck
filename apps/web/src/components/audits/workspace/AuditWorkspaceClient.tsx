@@ -16,10 +16,12 @@ import {
   type AuditFindingResponse,
   type AuditGateSnapshotResponse,
   type AuditItemResponse,
+  type PublishAuditReportResponse,
 } from '@auditdeck/api-client';
 import {
   buildChecklistSections,
   buildDraftFindingFromItem,
+  can,
   countWorkspaceFilterMatches,
   describeAuditActivityEntry,
   enqueueItemPatch,
@@ -59,6 +61,7 @@ import {
 } from '../../templates/template-labels';
 import { ActionsWorkspacePanel } from './ActionsWorkspacePanel';
 import { FindingsWorkspacePanel } from './FindingsWorkspacePanel';
+import { ReportWorkspacePanel } from './ReportWorkspacePanel';
 import { RiskMatrixWorkspacePanel } from './RiskMatrixWorkspacePanel';
 import {
   AUDIT_STATUS_META,
@@ -2058,31 +2061,22 @@ export function AuditWorkspaceClient({
           onReturnToChecklist={() => setActiveTopView('checklist')}
         />
       ) : activeTopView !== 'checklist' ? (
-        <section
-          aria-label="Audit workspace section"
-          data-testid={`workspace-top-view-${activeTopView}`}
-          className="rounded-xl border border-slate-200 bg-white p-6 shadow-xs"
-        >
-          <h2 className="text-lg font-semibold text-slate-900">
-            Audit report preview & publication
-          </h2>
-          <p className="mt-1 text-sm text-slate-700">
-            {currentPublishBlockers.length > 0
-              ? `Current publish blockers (${currentPublishBlockers.length}): ${currentPublishBlockers
-                  .map((b) => b.message)
-                  .join(' · ')}`
-              : 'No active publish blockers recorded on this audit yet.'}
-          </p>
-          <div className="mt-4">
-            <button
-              type="button"
-              onClick={() => setActiveTopView('checklist')}
-              className="rounded-lg bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
-            >
-              ← Return to checklist workspace
-            </button>
-          </div>
-        </section>
+        <ReportWorkspacePanel
+          auditId={currentAudit.id}
+          auditStatus={currentAudit.status}
+          canPublishRole={can(actorRole, 'audit.publish')}
+          onAuditPublished={(published: PublishAuditReportResponse) => {
+            setCurrentAudit((prev) => ({
+              ...prev,
+              status: published.auditStatus,
+              publishedAt: published.publishedAt,
+            }));
+            setCustomItemFormOpen(false);
+            setAuthFormOpen(false);
+            void refreshActivityFeed();
+          }}
+          onReturnToChecklist={() => setActiveTopView('checklist')}
+        />
       ) : (
         <>
           {/* MOBILE WEB FALLBACK SWITCHER (< 1024px stacked pane navigation per PLAN 4.2) */}
