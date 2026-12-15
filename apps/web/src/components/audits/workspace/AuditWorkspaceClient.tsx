@@ -6,7 +6,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ApiClientError,
   apiClient,
+  type ActionOwnerMemberResponse,
   type AssignableMemberResponse,
+  type AuditActionResponse,
   type AuditActivityEntryResponse,
   type AuditCommentResponse,
   type AuditDetailResponse,
@@ -45,6 +47,7 @@ import {
   type RiskLevel,
   type RiskMatrixCellSelection,
   type Role,
+  type SlaDays,
   type WorkspaceItemFilter,
 } from '@auditdeck/core';
 
@@ -54,6 +57,7 @@ import {
   AUDIT_PARTY_LABELS,
   SEVERITY_BADGE_META,
 } from '../../templates/template-labels';
+import { ActionsWorkspacePanel } from './ActionsWorkspacePanel';
 import { FindingsWorkspacePanel } from './FindingsWorkspacePanel';
 import { RiskMatrixWorkspacePanel } from './RiskMatrixWorkspacePanel';
 import {
@@ -72,10 +76,13 @@ export interface AuditWorkspaceClientProps {
   readonly initialGateSnapshot: AuditGateSnapshotResponse;
   readonly initialItems: readonly AuditItemResponse[];
   readonly initialFindings: readonly AuditFindingResponse[];
+  readonly initialActions: readonly AuditActionResponse[];
   readonly initialComments: readonly AuditCommentResponse[];
   readonly initialEvidence: readonly AuditEvidenceResponse[];
   readonly initialActivity: readonly AuditActivityEntryResponse[];
   readonly assignableMembers: readonly AssignableMemberResponse[];
+  readonly actionOwnerMembers: readonly ActionOwnerMemberResponse[];
+  readonly slaDays: SlaDays;
   readonly currentUser: {
     readonly id: string;
     readonly name: string;
@@ -90,6 +97,8 @@ export interface AuditWorkspaceClientProps {
   readonly canUpdateFindings: boolean;
   readonly canDeleteFindings: boolean;
   readonly canVerifyFindings: boolean;
+  readonly canManageActions: boolean;
+  readonly canUpdateActionStatus: boolean;
   readonly canAssignAuditors: boolean;
   readonly canUpdateAudit: boolean;
   readonly canTransitionAudit: boolean;
@@ -163,10 +172,13 @@ export function AuditWorkspaceClient({
   initialGateSnapshot,
   initialItems,
   initialFindings,
+  initialActions,
   initialComments,
   initialEvidence,
   initialActivity,
   assignableMembers,
+  actionOwnerMembers,
+  slaDays,
   currentUser,
   actorRole,
   isAssignedToAudit,
@@ -178,6 +190,8 @@ export function AuditWorkspaceClient({
   canUpdateFindings,
   canDeleteFindings,
   canVerifyFindings,
+  canManageActions,
+  canUpdateActionStatus,
   canAssignAuditors,
   canUpdateAudit,
   canTransitionAudit,
@@ -186,6 +200,7 @@ export function AuditWorkspaceClient({
   const [gateSnapshot, setGateSnapshot] = useState<AuditGateSnapshotResponse>(initialGateSnapshot);
   const [items, setItems] = useState<readonly AuditItemResponse[]>(initialItems);
   const [findings, setFindings] = useState<readonly AuditFindingResponse[]>(initialFindings);
+  const [actions, setActions] = useState<readonly AuditActionResponse[]>(initialActions);
   const [comments, setComments] = useState<readonly AuditCommentResponse[]>(initialComments);
   const [evidenceList, setEvidenceList] =
     useState<readonly AuditEvidenceResponse[]>(initialEvidence);
@@ -841,6 +856,72 @@ export function AuditWorkspaceClient({
         ev.findingId === deletedId ? { ...ev, findingId: null, finding: null } : ev,
       ),
     );
+    setActions((prev) =>
+      prev.map((act) => {
+        if (!act.linkedFindingIds.includes(deletedId)) {
+          return act;
+        }
+        const remainingFindings = act.linkedFindings.filter((f) => f.id !== deletedId);
+        return {
+          ...act,
+          linkedFindingIds: remainingFindings.map((f) => f.id),
+          linkedFindingCodes: remainingFindings.map((f) => f.code),
+          linkedFindings: remainingFindings,
+        };
+      }),
+    );
+    void refreshActivityFeed();
+  }
+
+  function sortActionsByDueDate(
+    list: readonly AuditActionResponse[],
+  ): readonly AuditActionResponse[] {
+    return [...list].sort((a, b) => {
+      const dueDiff = Date.parse(a.dueDate) - Date.parse(b.dueDate);
+      if (dueDiff !== 0) {
+        return dueDiff;
+      }
+      return Date.parse(a.createdAt) - Date.parse(b.createdAt);
+    });
+  }
+
+  function handleActionsReplaced(nextActions: readonly AuditActionResponse[]) {
+    setActions(nextActions);
+    setCurrentAudit((prev) => ({
+      ...prev,
+      actionCount: nextActions.length,
+    }));
+    void refreshActivityFeed();
+  }
+
+  function handleActionCreated(created: AuditActionResponse) {
+    setActions((prev) => {
+      const next = sortActionsByDueDate([...prev, created]);
+      setCurrentAudit((auditPrev) => ({
+        ...auditPrev,
+        actionCount: next.length,
+      }));
+      return next;
+    });
+    void refreshActivityFeed();
+  }
+
+  function handleActionUpdated(updated: AuditActionResponse) {
+    setActions((prev) =>
+      sortActionsByDueDate(prev.map((act) => (act.id === updated.id ? updated : act))),
+    );
+    void refreshActivityFeed();
+  }
+
+  function handleActionDeleted(deletedActionId: string) {
+    setActions((prev) => {
+      const next = prev.filter((act) => act.id !== deletedActionId);
+      setCurrentAudit((auditPrev) => ({
+        ...auditPrev,
+        actionCount: next.length,
+      }));
+      return next;
+    });
     void refreshActivityFeed();
   }
 
@@ -1727,7 +1808,7 @@ export function AuditWorkspaceClient({
                 { key: 'checklist', label: 'Checklist' },
                 { key: 'findings', label: `Findings (${findings.length})` },
                 { key: 'risk-matrix', label: 'Risk matrix' },
-                { key: 'next-steps', label: `Next steps (${currentAudit.actionCount})` },
+                { key: 'next-steps', label: `Next steps (${actions.length})` },
                 { key: 'report', label: 'Report' },
                 { key: 'activity', label: `Activity (${activityEntries.length})` },
               ] as const
@@ -1960,6 +2041,22 @@ export function AuditWorkspaceClient({
           }}
           onReturnToChecklist={() => setActiveTopView('checklist')}
         />
+      ) : activeTopView === 'next-steps' ? (
+        <ActionsWorkspacePanel
+          auditId={currentAudit.id}
+          auditStatus={currentAudit.status}
+          actions={actions}
+          findings={findings}
+          ownerMembers={actionOwnerMembers}
+          slaDays={slaDays}
+          canManageActions={canManageActions}
+          canUpdateActionStatus={canUpdateActionStatus}
+          onActionsReplaced={handleActionsReplaced}
+          onActionCreated={handleActionCreated}
+          onActionUpdated={handleActionUpdated}
+          onActionDeleted={handleActionDeleted}
+          onReturnToChecklist={() => setActiveTopView('checklist')}
+        />
       ) : activeTopView !== 'checklist' ? (
         <section
           aria-label="Audit workspace section"
@@ -1967,9 +2064,7 @@ export function AuditWorkspaceClient({
           className="rounded-xl border border-slate-200 bg-white p-6 shadow-xs"
         >
           <h2 className="text-lg font-semibold text-slate-900">
-            {activeTopView === 'next-steps'
-              ? `Next steps (${currentAudit.actionCount})`
-              : 'Audit report preview & publication'}
+            Audit report preview & publication
           </h2>
           <p className="mt-1 text-sm text-slate-700">
             {currentPublishBlockers.length > 0

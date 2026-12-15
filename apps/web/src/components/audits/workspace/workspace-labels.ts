@@ -1,4 +1,5 @@
 import {
+  type ActionStatus,
   type AuditStatus,
   type DeadlineStatus,
   type FindingStatus,
@@ -200,6 +201,38 @@ export const FINDING_STATUS_META: Readonly<
     icon: '—',
     label: 'False positive',
     className: 'border-slate-300 bg-slate-100 text-slate-800',
+  },
+});
+
+export const ACTION_STATUS_META: Readonly<
+  Record<
+    ActionStatus,
+    {
+      readonly icon: string;
+      readonly label: string;
+      readonly className: string;
+    }
+  >
+> = Object.freeze({
+  TODO: {
+    icon: '○',
+    label: 'To do',
+    className: 'border-slate-300 bg-slate-100 text-slate-900',
+  },
+  IN_PROGRESS: {
+    icon: '⟳',
+    label: 'In progress',
+    className: 'border-indigo-300 bg-indigo-50 text-indigo-950',
+  },
+  DONE: {
+    icon: '✓',
+    label: 'Done',
+    className: 'border-emerald-300 bg-emerald-50 text-emerald-950',
+  },
+  BLOCKED: {
+    icon: '⚠',
+    label: 'Blocked',
+    className: 'border-rose-300 bg-rose-50 text-rose-950',
   },
 });
 

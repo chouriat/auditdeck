@@ -609,6 +609,50 @@ export function describeAuditActivityEntry(entry: AuditActivityDescriptorInput):
         : `${actorLabel} manually verified a finding`;
     }
 
+    case ActivityAction.ACTION_CREATED: {
+      const title = readMetaString(meta, 'title');
+      return title
+        ? `${actorLabel} created remediation action "${title}"`
+        : `${actorLabel} created a remediation action`;
+    }
+
+    case ActivityAction.ACTION_UPDATED: {
+      const title = readMetaString(meta, 'title');
+      const status = readMetaString(meta, 'status');
+      const updatedFields = readMetaStringList(meta, 'updatedFields');
+      if (updatedFields.length === 1 && updatedFields[0] === 'status' && status) {
+        return title
+          ? `${actorLabel} updated action "${title}" status to ${status}`
+          : `${actorLabel} updated remediation action status to ${status}`;
+      }
+      return title
+        ? `${actorLabel} updated remediation action "${title}"`
+        : `${actorLabel} updated a remediation action`;
+    }
+
+    case ActivityAction.ACTION_DELETED: {
+      const title = readMetaString(meta, 'title');
+      return title
+        ? `${actorLabel} deleted remediation action "${title}"`
+        : `${actorLabel} deleted a remediation action`;
+    }
+
+    case ActivityAction.ACTION_GENERATED: {
+      const createdCount =
+        meta !== null &&
+        Object.hasOwn(meta, 'createdCount') &&
+        typeof meta.createdCount === 'number' &&
+        Number.isInteger(meta.createdCount)
+          ? meta.createdCount
+          : null;
+      if (createdCount !== null) {
+        return createdCount === 1
+          ? `${actorLabel} generated 1 draft remediation action from open findings`
+          : `${actorLabel} generated ${createdCount} draft remediation actions from open findings`;
+      }
+      return `${actorLabel} generated draft remediation actions from open findings`;
+    }
+
     case ActivityAction.EVIDENCE_UPLOADED: {
       const fileName = readMetaString(meta, 'fileName');
       const findingCode = readMetaString(meta, 'findingCode');

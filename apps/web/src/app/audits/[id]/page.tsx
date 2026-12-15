@@ -6,6 +6,10 @@ import { AuditWorkspaceClient } from '../../../components/audits/workspace/Audit
 import { WorkspaceHeader } from '../../../components/workspace/WorkspaceHeader';
 import { env } from '../../../env';
 import {
+  listActionOwnerMembersForOrg,
+  listAuditActionsForOrg,
+} from '../../../server/services/actions';
+import {
   getAuditDetailOrNullForOrg,
   listAssignableMembersForOrg,
   listAuditActivityForOrg,
@@ -14,6 +18,7 @@ import {
 } from '../../../server/services/audits';
 import { listAuditEvidenceForOrg } from '../../../server/services/evidence';
 import { listAuditFindingsForOrg } from '../../../server/services/findings';
+import { getOrganizationSettings } from '../../../server/services/org';
 import { requirePageSession } from '../../../server/session';
 
 export interface AuditDetailPageProps {
@@ -50,6 +55,9 @@ export default async function AuditDetailPage({ params }: AuditDetailPageProps) 
     ...permCtx,
     hasVerificationNote: true,
   });
+  const canViewActions = can(actor.membership.role, 'action.view', permCtx);
+  const canManageActions = can(actor.membership.role, 'action.manage');
+  const canUpdateActionStatus = can(actor.membership.role, 'action.updateStatus', permCtx);
   const canAssignAuditors = can(actor.membership.role, 'audit.assign');
   const canUpdateAudit = can(actor.membership.role, 'audit.update');
   const canTransitionAudit = can(actor.membership.role, 'audit.transition', permCtx);
@@ -57,10 +65,13 @@ export default async function AuditDetailPage({ params }: AuditDetailPageProps) 
   const [
     { items },
     { findings },
+    { actions },
     { comments },
     { evidence },
     { entries: activityEntries },
     assignableMembers,
+    actionOwnerMembers,
+    orgSettingsEnvelope,
   ] = await Promise.all([
     listAuditItemsForOrg({
       orgId: actor.organization.id,
@@ -74,6 +85,14 @@ export default async function AuditDetailPage({ params }: AuditDetailPageProps) 
       actorRole: actor.membership.role,
       actorUserId: actor.user.id,
     }),
+    canViewActions
+      ? listAuditActionsForOrg({
+          orgId: actor.organization.id,
+          auditId: detail.audit.id,
+          actorRole: actor.membership.role,
+          actorUserId: actor.user.id,
+        })
+      : Promise.resolve({ actions: [] }),
     listAuditCommentsForOrg({
       orgId: actor.organization.id,
       auditId: detail.audit.id,
@@ -94,6 +113,8 @@ export default async function AuditDetailPage({ params }: AuditDetailPageProps) 
       query: { limit: 100 },
     }),
     canAssignAuditors ? listAssignableMembersForOrg(actor.organization.id) : Promise.resolve([]),
+    canManageActions ? listActionOwnerMembersForOrg(actor.organization.id) : Promise.resolve([]),
+    getOrganizationSettings(actor.organization.id),
   ]);
 
   return (
@@ -115,10 +136,13 @@ export default async function AuditDetailPage({ params }: AuditDetailPageProps) 
           initialGateSnapshot={detail.gateSnapshot}
           initialItems={items}
           initialFindings={findings}
+          initialActions={actions}
           initialComments={comments}
           initialEvidence={evidence}
           initialActivity={activityEntries}
           assignableMembers={assignableMembers}
+          actionOwnerMembers={actionOwnerMembers}
+          slaDays={orgSettingsEnvelope.settings.slaDays}
           currentUser={{
             id: actor.user.id,
             name: actor.user.name,
@@ -133,6 +157,8 @@ export default async function AuditDetailPage({ params }: AuditDetailPageProps) 
           canUpdateFindings={canUpdateFindings}
           canDeleteFindings={canDeleteFindings}
           canVerifyFindings={canVerifyFindings}
+          canManageActions={canManageActions}
+          canUpdateActionStatus={canUpdateActionStatus}
           canAssignAuditors={canAssignAuditors}
           canUpdateAudit={canUpdateAudit}
           canTransitionAudit={canTransitionAudit}
