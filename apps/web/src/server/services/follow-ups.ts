@@ -169,7 +169,7 @@ export async function resolveAuditFollowUpsPermissionContextForOrg(options: {
   return {
     isAssignedToAudit,
     auditStatus: auditRow.status,
-    isSharedWithViewer: false,
+    isSharedWithViewer: auditRow.sharedWithViewerIds.includes(options.actorUserId),
   };
 }
 

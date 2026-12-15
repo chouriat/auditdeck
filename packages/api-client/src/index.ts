@@ -22,6 +22,7 @@ import {
   type CreateActionRequestInput,
   type CreateAuditCommentInput,
   type CreateAuditInput,
+  type CreateShareLinkRequestInput,
   type CustomAuditItemCreateInput,
   type ExternalOwner,
   type FindingClassification,
@@ -51,6 +52,7 @@ import {
   type Role,
   type ScheduledAuditKind,
   type ScopeInput,
+  type ShareLinkStatus,
   type TargetIdentifiers,
   type TargetInput,
   type TargetListQuery,
@@ -64,6 +66,7 @@ import {
   type UpdateActionRequestInput,
   type UpdateAuditInput,
   type UpdateAuditItemInput,
+  type UpdateAuditViewersInput,
   type UpdateEvidenceInput,
   type UpdateFindingInput,
   type UpdateFollowUpInput,
@@ -626,6 +629,116 @@ export interface PublishAuditReportResponse {
   readonly markdown: string;
   readonly snapshots: readonly ReportSnapshotSummaryResponse[];
   readonly followUps?: readonly ScheduledAuditResponse[];
+}
+
+export interface ShareLinkSummaryResponse {
+  readonly id: string;
+  readonly reportId: string;
+  readonly auditId: string;
+  readonly reportVersion: number;
+  readonly status: ShareLinkStatus;
+  readonly expiresAt: string;
+  readonly revokedAt: string | null;
+  readonly createdAt: string;
+}
+
+export interface CreatedShareLinkResponse {
+  readonly shareLink: ShareLinkSummaryResponse;
+  readonly token: string;
+  readonly shareUrl: string;
+}
+
+export interface PublicSharedReportResponse {
+  readonly organizationName: string;
+  readonly reportId: string;
+  readonly version: number;
+  readonly publishedAt: string;
+  readonly expiresAt: string;
+  readonly model: ReportModel;
+  readonly markdown: string;
+  readonly markdownDownloadUrl: string;
+  readonly pdfDownloadUrl: string;
+}
+
+export interface AuditViewerMemberOptionResponse {
+  readonly userId: string;
+  readonly name: string;
+  readonly email: string;
+  readonly shared: boolean;
+}
+
+export interface AuditViewersEnvelopeResponse {
+  readonly auditId: string;
+  readonly sharedViewerUserIds: readonly string[];
+  readonly viewerMembers: readonly AuditViewerMemberOptionResponse[];
+}
+
+export interface ViewerPortalEvidenceResponse {
+  readonly id: string;
+  readonly fileName: string;
+  readonly contentType: string;
+  readonly size: number;
+  readonly createdAt: string;
+  readonly findingCode: string | null;
+  readonly itemKey: string | null;
+}
+
+export interface ViewerPortalActionResponse {
+  readonly id: string;
+  readonly auditId: string;
+  readonly auditTitle: string;
+  readonly title: string;
+  readonly description: string | null;
+  readonly ownerName: string | null;
+  readonly dueDate: string;
+  readonly resources: string | null;
+  readonly status: ActionStatus;
+  readonly linkedFindingCodes: readonly string[];
+  readonly assignedToMe: boolean;
+  readonly canUpdateStatus: boolean;
+}
+
+export interface ViewerPortalAuditSummaryResponse {
+  readonly auditId: string;
+  readonly title: string;
+  readonly status: AuditStatus;
+  readonly party: AuditParty;
+  readonly publishedAt: string | null;
+  readonly auditee: {
+    readonly id: string;
+    readonly name: string;
+    readonly isSelf: boolean;
+  };
+  readonly latestSnapshot: ReportSnapshotSummaryResponse | null;
+  readonly actionCount: number;
+  readonly openActionCount: number;
+  readonly assignedToMeCount: number;
+}
+
+export interface ViewerPortalOverviewResponse {
+  readonly sharedAudits: readonly ViewerPortalAuditSummaryResponse[];
+  readonly actions: readonly ViewerPortalActionResponse[];
+}
+
+export interface ViewerPortalAuditDetailResponse {
+  readonly audit: {
+    readonly id: string;
+    readonly title: string;
+    readonly status: AuditStatus;
+    readonly party: AuditParty;
+    readonly publishedAt: string | null;
+    readonly auditee: {
+      readonly id: string;
+      readonly name: string;
+      readonly isSelf: boolean;
+    };
+  };
+  readonly latestSnapshot: ReportSnapshotSummaryResponse;
+  readonly snapshots: readonly ReportSnapshotSummaryResponse[];
+  readonly model: ReportModel;
+  readonly markdown: string;
+  readonly actions: readonly ViewerPortalActionResponse[];
+  readonly publicEvidence: readonly ViewerPortalEvidenceResponse[];
 }
 
 export interface ApiClientOptions {
@@ -1214,6 +1327,23 @@ export function createApiClient(options?: ApiClientOptions) {
           },
         );
       },
+      listViewers(auditId: string): Promise<AuditViewersEnvelopeResponse> {
+        return request<AuditViewersEnvelopeResponse>(
+          `/audits/${encodeURIComponent(auditId)}/viewers`,
+        );
+      },
+      setViewers(
+        auditId: string,
+        input: UpdateAuditViewersInput,
+      ): Promise<AuditViewersEnvelopeResponse> {
+        return request<AuditViewersEnvelopeResponse>(
+          `/audits/${encodeURIComponent(auditId)}/viewers`,
+          {
+            method: 'PUT',
+            body: input,
+          },
+        );
+      },
     },
     reports: {
       get(reportId: string): Promise<{
@@ -1232,6 +1362,48 @@ export function createApiClient(options?: ApiClientOptions) {
       },
       getPdfDownloadUrl(reportId: string): string {
         return `${baseUrl}/reports/${encodeURIComponent(reportId)}.pdf`;
+      },
+      listShareLinks(
+        reportId: string,
+      ): Promise<{ readonly shareLinks: readonly ShareLinkSummaryResponse[] }> {
+        return request<{ readonly shareLinks: readonly ShareLinkSummaryResponse[] }>(
+          `/reports/${encodeURIComponent(reportId)}/share-links`,
+        );
+      },
+      createShareLink(
+        reportId: string,
+        input: CreateShareLinkRequestInput = {},
+      ): Promise<CreatedShareLinkResponse> {
+        return request<CreatedShareLinkResponse>(
+          `/reports/${encodeURIComponent(reportId)}/share-links`,
+          {
+            method: 'POST',
+            body: input,
+          },
+        );
+      },
+    },
+    shareLinks: {
+      revoke(shareLinkId: string): Promise<{ readonly shareLink: ShareLinkSummaryResponse }> {
+        return request<{ readonly shareLink: ShareLinkSummaryResponse }>(
+          `/share-links/${encodeURIComponent(shareLinkId)}`,
+          {
+            method: 'DELETE',
+          },
+        );
+      },
+      getSharedReport(token: string): Promise<PublicSharedReportResponse> {
+        return request<PublicSharedReportResponse>(`/share/${encodeURIComponent(token)}`);
+      },
+    },
+    portal: {
+      getOverview(): Promise<ViewerPortalOverviewResponse> {
+        return request<ViewerPortalOverviewResponse>('/portal');
+      },
+      getSharedAudit(auditId: string): Promise<ViewerPortalAuditDetailResponse> {
+        return request<ViewerPortalAuditDetailResponse>(
+          `/portal/audits/${encodeURIComponent(auditId)}`,
+        );
       },
     },
     actions: {

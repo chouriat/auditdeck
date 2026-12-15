@@ -307,9 +307,7 @@ function buildEvidenceViewPermissionContext(options: {
     sharedWithAuditee: evidenceRow.finding?.sharedWithAuditee === true,
     isPublished,
     auditStatus: auditRow.status,
-    // Viewer report-share grants are added in Task 6.4 (FR-62); even when granted,
-    // `internalOnly === true` unconditionally fails `can('VIEWER', 'evidence.view', ctx)`.
-    isSharedWithViewer: false,
+    isSharedWithViewer: auditRow.sharedWithViewerIds.includes(actorUserId),
     internalOnly: effectiveInternalOnly,
   };
 }

@@ -3,9 +3,11 @@ import { redirect } from 'next/navigation';
 
 import { can } from '@auditdeck/core';
 
+import { ViewerPortalOverviewClient } from '../components/portal/ViewerPortalOverviewClient';
 import { WorkspaceHeader } from '../components/workspace/WorkspaceHeader';
 import { env } from '../env';
 import { listVisibleDashboardAudits, listVisibleDashboardFollowUps } from '../server/services/org';
+import { getViewerPortalOverviewForOrg } from '../server/services/portal';
 import { getPageSession, isMfaSetupRequired } from '../server/session';
 
 export default async function HomePage() {
@@ -41,6 +43,34 @@ export default async function HomePage() {
           </div>
         </div>
       </main>
+    );
+  }
+
+  if (actor.membership.role === 'VIEWER') {
+    const overview = await getViewerPortalOverviewForOrg({
+      orgId: actor.organization.id,
+      actorRole: actor.membership.role,
+      actorUserId: actor.user.id,
+    });
+
+    return (
+      <div className="min-h-screen bg-slate-50">
+        <WorkspaceHeader
+          appName={env.APP_NAME}
+          organizationName={actor.organization.name}
+          userName={actor.user.name}
+          userEmail={actor.user.email}
+          role={actor.membership.role}
+          mfaEnabled={actor.user.mfaEnabled}
+          activeNav="portal"
+        />
+
+        <ViewerPortalOverviewClient
+          userName={actor.user.name}
+          role={actor.membership.role}
+          initialOverview={overview}
+        />
+      </div>
     );
   }
 

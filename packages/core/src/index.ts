@@ -14,3 +14,4 @@ export * from './template-library.js';
 export * from './audit-wizard.js';
 export * from './workspace.js';
 export * from './evidence.js';
+export * from './share-links.js';

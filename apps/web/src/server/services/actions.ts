@@ -176,7 +176,7 @@ export async function resolveAuditActionsPermissionContextForOrg(options: {
   return {
     isAssignedToAudit,
     auditStatus: auditRow.status,
-    isSharedWithViewer: false,
+    isSharedWithViewer: auditRow.sharedWithViewerIds.includes(options.actorUserId),
   };
 }
 
@@ -211,7 +211,7 @@ export async function resolveActionPermissionContextForOrg(options: {
     isAssignedToAudit,
     isAssignedToAction: actionRow.ownerUserId === options.actorUserId,
     auditStatus: auditRow.status,
-    isSharedWithViewer: false,
+    isSharedWithViewer: auditRow.sharedWithViewerIds.includes(options.actorUserId),
   };
 }
 
@@ -382,8 +382,8 @@ export async function updateActionForOrg(options: {
 
   if (!can(options.actorRole, requiredPermission, permCtx)) {
     throw new ForbiddenError(
-      options.actorRole === 'AUDITOR' && hasManagementField
-        ? 'Only an Owner or Lead Auditor may modify action details; assigned Auditors may only update action status'
+      (options.actorRole === 'AUDITOR' || options.actorRole === 'VIEWER') && hasManagementField
+        ? 'Only an Owner or Lead Auditor may modify action details; assigned Auditors and Viewers may only update action status'
         : undefined,
     );
   }

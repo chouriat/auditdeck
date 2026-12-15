@@ -2115,8 +2115,10 @@ export function AuditWorkspaceClient({
           auditId={currentAudit.id}
           auditStatus={currentAudit.status}
           canPublishRole={can(actorRole, 'audit.publish')}
+          canManageSharing={can(actorRole, 'shareLink.manage')}
           canManageFollowUps={canManageFollowUps}
           canCreateAudit={canCreateAudit}
+          onSharingChanged={() => void refreshActivityFeed()}
           onAuditPublished={(published: PublishAuditReportResponse) => {
             setCurrentAudit((prev) => ({
               ...prev,

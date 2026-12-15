@@ -1,4 +1,4 @@
-import { notFound } from 'next/navigation';
+import { notFound, redirect } from 'next/navigation';
 
 import { can } from '@auditdeck/core';
 
@@ -20,6 +20,7 @@ import { listAuditEvidenceForOrg } from '../../../server/services/evidence';
 import { listAuditFindingsForOrg } from '../../../server/services/findings';
 import { listAuditFollowUpsForOrg } from '../../../server/services/follow-ups';
 import { getOrganizationSettings } from '../../../server/services/org';
+import { getViewerPortalAuditDetailOrNullForOrg } from '../../../server/services/portal';
 import { requirePageSession } from '../../../server/session';
 
 export interface AuditDetailPageProps {
@@ -29,6 +30,19 @@ export interface AuditDetailPageProps {
 export default async function AuditDetailPage({ params }: AuditDetailPageProps) {
   const actor = await requirePageSession();
   const { id } = await params;
+
+  if (actor.membership.role === 'VIEWER') {
+    const sharedDetail = await getViewerPortalAuditDetailOrNullForOrg({
+      orgId: actor.organization.id,
+      auditId: id,
+      actorRole: actor.membership.role,
+      actorUserId: actor.user.id,
+    });
+    if (!sharedDetail) {
+      notFound();
+    }
+    redirect(`/portal/audits/${encodeURIComponent(sharedDetail.audit.id)}`);
+  }
 
   const detail = await getAuditDetailOrNullForOrg({
     orgId: actor.organization.id,

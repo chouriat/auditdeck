@@ -221,6 +221,12 @@ export type ScheduledAuditPrefillRecord = Prisma.ScheduledAuditGetPayload<{
 }>;
 
 const REPORT_INCLUDE = {
+  org: {
+    select: {
+      id: true,
+      name: true,
+    },
+  },
   publishedBy: {
     select: {
       id: true,
@@ -230,9 +236,20 @@ const REPORT_INCLUDE = {
   audit: {
     select: {
       id: true,
+      orgId: true,
       title: true,
       status: true,
+      party: true,
+      publishedAt: true,
       deletedAt: true,
+      sharedWithViewerIds: true,
+      auditee: {
+        select: {
+          id: true,
+          name: true,
+          isSelf: true,
+        },
+      },
       assignees: {
         select: {
           userId: true,
@@ -249,6 +266,30 @@ const REPORT_INCLUDE = {
 
 export type ReportSnapshotRecord = Prisma.ReportSnapshotGetPayload<{
   include: typeof REPORT_INCLUDE;
+}>;
+
+const SHARE_LINK_SUMMARY_INCLUDE = {
+  report: {
+    select: {
+      id: true,
+      auditId: true,
+      version: true,
+    },
+  },
+} as const;
+
+export type ShareLinkSummaryRecord = Prisma.ShareLinkGetPayload<{
+  include: typeof SHARE_LINK_SUMMARY_INCLUDE;
+}>;
+
+const SHARE_LINK_WITH_REPORT_INCLUDE = {
+  report: {
+    include: REPORT_INCLUDE,
+  },
+} as const;
+
+export type ShareLinkWithReportRecord = Prisma.ShareLinkGetPayload<{
+  include: typeof SHARE_LINK_WITH_REPORT_INCLUDE;
 }>;
 
 export interface LoadedAuditReportSource {
@@ -295,6 +336,7 @@ export interface LoadedAuditReportSource {
     readonly assigneeUserIds: readonly string[];
     readonly auditorNames: readonly string[];
     readonly responderUserIds: readonly string[];
+    readonly sharedViewerUserIds: readonly string[];
     readonly frameworkKeys: readonly string[];
   };
   readonly items: readonly ReportAuditItemInput[];
@@ -991,6 +1033,7 @@ async function loadReportSourceTx(
       assigneeUserIds: auditRow.assignees.map((entry) => entry.user.id),
       auditorNames: Array.from(auditorNameSet),
       responderUserIds: auditRow.responders.map((entry) => entry.userId),
+      sharedViewerUserIds: auditRow.sharedWithViewerIds,
       frameworkKeys: auditRow.frameworks.map((entry) => entry.framework.key),
     },
     items,
@@ -1408,7 +1451,10 @@ export function createReportsRepository(db: PrismaClient) {
       });
     },
 
-    async listShareLinks(orgId: string, reportId: string) {
+    async listShareLinks(
+      orgId: string,
+      reportId: string,
+    ): Promise<readonly ShareLinkSummaryRecord[]> {
       const cleanOrgId = requireOrgId(orgId);
       const report = await requireReportInOrg(db, cleanOrgId, reportId);
       return db.shareLink.findMany({
@@ -1416,8 +1462,25 @@ export function createReportsRepository(db: PrismaClient) {
           orgId: cleanOrgId,
           reportId: report.id,
         },
-        orderBy: { createdAt: 'desc' },
+        include: SHARE_LINK_SUMMARY_INCLUDE,
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       });
+    },
+
+    async getShareLinkById(orgId: string, shareLinkId: string): Promise<ShareLinkSummaryRecord> {
+      const cleanOrgId = requireOrgId(orgId);
+      const cleanShareLinkId = requireId(shareLinkId, 'shareLinkId');
+      const existing = await db.shareLink.findFirst({
+        where: {
+          id: cleanShareLinkId,
+          orgId: cleanOrgId,
+        },
+        include: SHARE_LINK_SUMMARY_INCLUDE,
+      });
+      if (!existing) {
+        throw new NotFoundError('Share link not found');
+      }
+      return existing;
     },
 
     async createShareLink(
@@ -1425,7 +1488,8 @@ export function createReportsRepository(db: PrismaClient) {
       reportId: string,
       input: CreateShareLinkInput,
       now: Date = new Date(),
-    ) {
+      options?: { readonly requirePublishedAudit?: boolean },
+    ): Promise<ShareLinkSummaryRecord> {
       const cleanOrgId = requireOrgId(orgId);
       const tokenHash = input.tokenHash.trim().toLowerCase();
       if (!SHA256_HEX_REGEX.test(tokenHash)) {
@@ -1449,6 +1513,31 @@ export function createReportsRepository(db: PrismaClient) {
           // Cross-tenant guard: reportId MUST belong to cleanOrgId
           const report = await requireReportInOrg(tx, cleanOrgId, reportId);
 
+          if (options?.requirePublishedAudit) {
+            const lockedAudits = await tx.$queryRaw<
+              Array<{
+                id: string;
+                status: AuditStatus;
+                deletedAt: Date | null;
+              }>
+            >(Prisma.sql`
+              SELECT "id", "status", "deletedAt"
+              FROM "Audit"
+              WHERE "id" = ${report.auditId}
+                AND "orgId" = ${cleanOrgId}
+              FOR SHARE
+            `);
+            const parentAudit = lockedAudits[0];
+            if (!parentAudit || parentAudit.deletedAt !== null) {
+              throw new NotFoundError('Report snapshot not found');
+            }
+            if (parentAudit.status !== 'PUBLISHED' && parentAudit.status !== 'CLOSED') {
+              throw new ConflictError(
+                `Cannot create a share link while parent audit is ${parentAudit.status}`,
+              );
+            }
+          }
+
           return tx.shareLink.create({
             data: {
               orgId: cleanOrgId,
@@ -1456,6 +1545,7 @@ export function createReportsRepository(db: PrismaClient) {
               tokenHash,
               expiresAt: input.expiresAt,
             },
+            include: SHARE_LINK_SUMMARY_INCLUDE,
           });
         });
       } catch (err) {
@@ -1466,7 +1556,11 @@ export function createReportsRepository(db: PrismaClient) {
       }
     },
 
-    async revokeShareLink(orgId: string, shareLinkId: string, revokedAt: Date = new Date()) {
+    async revokeShareLink(
+      orgId: string,
+      shareLinkId: string,
+      revokedAt: Date = new Date(),
+    ): Promise<ShareLinkSummaryRecord> {
       const cleanOrgId = requireOrgId(orgId);
       const cleanShareLinkId = requireId(shareLinkId, 'shareLinkId');
 
@@ -1479,9 +1573,45 @@ export function createReportsRepository(db: PrismaClient) {
         }
         return tx.shareLink.update({
           where: { id: existing.id },
-          data: { revokedAt },
+          data: { revokedAt: existing.revokedAt ?? revokedAt },
+          include: SHARE_LINK_SUMMARY_INCLUDE,
         });
       });
+    },
+
+    async getActiveShareLinkByTokenHash(
+      orgId: string,
+      tokenHash: string,
+      now: Date = new Date(),
+    ): Promise<ShareLinkWithReportRecord> {
+      const cleanOrgId = requireOrgId(orgId);
+      const cleanHash = tokenHash.trim().toLowerCase();
+      if (!SHA256_HEX_REGEX.test(cleanHash)) {
+        throw new NotFoundError('Share link not found');
+      }
+
+      const shareLink = await db.shareLink.findFirst({
+        where: {
+          orgId: cleanOrgId,
+          tokenHash: cleanHash,
+        },
+        include: SHARE_LINK_WITH_REPORT_INCLUDE,
+      });
+
+      if (
+        !shareLink ||
+        shareLink.revokedAt !== null ||
+        shareLink.expiresAt.getTime() <= now.getTime() ||
+        shareLink.report.orgId !== cleanOrgId ||
+        shareLink.report.audit.orgId !== cleanOrgId ||
+        shareLink.report.audit.deletedAt !== null ||
+        (shareLink.report.audit.status !== 'PUBLISHED' &&
+          shareLink.report.audit.status !== 'CLOSED')
+      ) {
+        throw new NotFoundError('Share link not found');
+      }
+
+      return shareLink;
     },
 
     async listScheduledAudits(

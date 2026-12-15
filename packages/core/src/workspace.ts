@@ -691,6 +691,35 @@ export function describeAuditActivityEntry(entry: AuditActivityDescriptorInput):
     case ActivityAction.REPORT_PUBLISHED:
       return `${actorLabel} published the audit report`;
 
+    case ActivityAction.SHARE_LINK_CREATED: {
+      const expiresAt = readMetaString(meta, 'expiresAt');
+      return expiresAt
+        ? `${actorLabel} created an expiring report share link (expires ${expiresAt.slice(0, 10)})`
+        : `${actorLabel} created an expiring report share link`;
+    }
+
+    case ActivityAction.SHARE_LINK_REVOKED:
+      return `${actorLabel} revoked a report share link`;
+
+    case ActivityAction.AUDIT_VIEWERS_UPDATED: {
+      const viewerCount =
+        meta !== null &&
+        Object.hasOwn(meta, 'viewerCount') &&
+        typeof meta.viewerCount === 'number' &&
+        Number.isInteger(meta.viewerCount)
+          ? meta.viewerCount
+          : null;
+      if (viewerCount !== null) {
+        if (viewerCount === 0) {
+          return `${actorLabel} removed all Viewer access from the published report`;
+        }
+        return viewerCount === 1
+          ? `${actorLabel} shared the published report with 1 Viewer member`
+          : `${actorLabel} shared the published report with ${viewerCount} Viewer members`;
+      }
+      return `${actorLabel} updated Viewer access on the published report`;
+    }
+
     case ActivityAction.FOLLOW_UP_UPDATED: {
       const kind = readMetaString(meta, 'kind');
       const dueDate = readMetaString(meta, 'dueDate');
