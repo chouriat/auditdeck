@@ -15,7 +15,7 @@ import {
   SHARE_LINK_TOKEN_BYTES,
   TargetType,
 } from '@auditdeck/core';
-import { disconnectDatabase, getRepositories } from '@auditdeck/db';
+import { disconnectDatabase, expireShareLinkForTesting, getRepositories } from '@auditdeck/db';
 
 import { startS3TestServer, type RunningS3TestServer } from '../e2e/helpers/s3-test-server';
 import { POST as authPost } from '../src/app/api/auth/[...all]/route';
@@ -74,7 +74,10 @@ import {
   setReportRenderBaseUrlForTesting,
   waitForAllInFlightReportPdfJobsForTesting,
 } from '../src/server/services/reports';
-import { resolvePublicShareLinkReportOrNull } from '../src/server/services/share-links';
+import {
+  hashShareLinkToken,
+  resolvePublicShareLinkReportOrNull,
+} from '../src/server/services/share-links';
 import { setEvidenceStorageConfigForTesting } from '../src/server/storage/s3';
 
 const BASE_ORIGIN = 'http://127.0.0.1:3000';
@@ -1091,7 +1094,7 @@ describe.skipIf(!canRun)(
           method: 'POST',
           jar: ownerA.jar,
           body: {
-            expiresAt: new Date(Date.now() + 50).toISOString(),
+            expiresInDays: 1,
           },
         }),
         { params: Promise.resolve({ id: reportId }) },
@@ -1099,7 +1102,7 @@ describe.skipIf(!canRun)(
       expect(shortLivedRes.status).toBe(201);
       const shortLivedToken = ((await shortLivedRes.json()) as { token: string }).token;
 
-      await new Promise((resolve) => setTimeout(resolve, 120));
+      await expireShareLinkForTesting(ownerA.orgId, hashShareLinkToken(shortLivedToken));
 
       for (const suffix of ['', '.md', '.pdf'] as const) {
         const expiredRes = await getPublicShareRoute(

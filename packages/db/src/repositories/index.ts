@@ -71,6 +71,29 @@ export async function disconnectDatabase(): Promise<void> {
   await disconnectSharedPrismaHandle();
 }
 
+/**
+ * Test-only helper that sets `ShareLink.expiresAt` (`TIMESTAMP(3)` UTC) to
+ * `(now() AT TIME ZONE 'UTC') - interval '1 second'` directly in PostgreSQL for `(orgId, tokenHash)`
+ * without relying on millisecond-level sleeps or the PostgreSQL server's local `TimeZone`.
+ */
+export async function expireShareLinkForTesting(orgId: string, tokenHash: string): Promise<void> {
+  const cleanOrgId = orgId.trim();
+  const cleanHash = tokenHash.trim().toLowerCase();
+  if (cleanOrgId.length === 0 || cleanHash.length === 0) {
+    throw new Error('orgId and tokenHash are required');
+  }
+  const handle = getSharedPrismaHandle();
+  const result = await handle.pool.query(
+    `UPDATE "ShareLink" SET "expiresAt" = (now() AT TIME ZONE 'UTC') - interval '1 second' WHERE "orgId" = $1 AND "tokenHash" = $2`,
+    [cleanOrgId, cleanHash],
+  );
+  if (result.rowCount !== 1) {
+    throw new Error(
+      `Expected 1 ShareLink row updated in expireShareLinkForTesting, got ${result.rowCount ?? 0}`,
+    );
+  }
+}
+
 export type {
   ActionsRepository,
   ActivityRepository,

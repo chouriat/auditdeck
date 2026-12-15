@@ -18,6 +18,7 @@ export {
 } from './seed.js';
 export {
   disconnectDatabase,
+  expireShareLinkForTesting,
   getRepositories,
   type ActionsRepository,
   type ActivityRepository,

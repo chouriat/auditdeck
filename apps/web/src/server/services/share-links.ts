@@ -76,7 +76,7 @@ export interface AuditViewersEnvelopeDto {
   readonly viewerMembers: readonly AuditViewerMemberOptionDto[];
 }
 
-function hashShareLinkToken(rawToken: string): string {
+export function hashShareLinkToken(rawToken: string): string {
   return createHash('sha256').update(rawToken, 'utf8').digest('hex');
 }
 
