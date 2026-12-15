@@ -84,9 +84,14 @@ export interface ListAuditsFilter {
   readonly party?: AuditParty;
   readonly objective?: AuditObjective;
   readonly auditeeId?: string;
+  readonly q?: string;
   readonly assigneeUserId?: string;
   readonly responderUserId?: string;
   readonly sharedViewerUserId?: string;
+}
+
+export interface LoadDashboardRepoOptions {
+  readonly assigneeUserId?: string;
 }
 
 export interface CreateCommentInput {
@@ -484,6 +489,9 @@ export function createAuditsRepository(db: PrismaClient) {
         return [];
       }
 
+      const cleanQ =
+        filter?.q !== undefined && filter.q.trim().length > 0 ? filter.q.trim() : undefined;
+
       return db.audit.findMany({
         where: {
           orgId: cleanOrgId,
@@ -503,6 +511,21 @@ export function createAuditsRepository(db: PrismaClient) {
           ...(filter?.objective !== undefined ? { objectives: { has: filter.objective } } : {}),
           ...(filter?.auditeeId !== undefined
             ? { auditeeId: requireId(filter.auditeeId, 'auditeeId') }
+            : {}),
+          ...(cleanQ !== undefined
+            ? {
+                OR: [
+                  { title: { contains: cleanQ, mode: 'insensitive' } },
+                  { auditee: { name: { contains: cleanQ, mode: 'insensitive' } } },
+                  {
+                    targets: {
+                      some: {
+                        target: { name: { contains: cleanQ, mode: 'insensitive' } },
+                      },
+                    },
+                  },
+                ],
+              }
             : {}),
           ...(filter?.assigneeUserId !== undefined
             ? {
@@ -553,6 +576,175 @@ export function createAuditsRepository(db: PrismaClient) {
         },
         orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       });
+    },
+
+    async loadDashboardData(orgId: string, options?: LoadDashboardRepoOptions) {
+      const cleanOrgId = requireOrgId(orgId);
+      const cleanAssigneeId =
+        options?.assigneeUserId !== undefined
+          ? requireId(options.assigneeUserId, 'assigneeUserId')
+          : undefined;
+
+      const auditScopeWhere = {
+        orgId: cleanOrgId,
+        deletedAt: null,
+        ...(cleanAssigneeId !== undefined
+          ? {
+              assignees: {
+                some: { userId: cleanAssigneeId },
+              },
+            }
+          : {}),
+      };
+
+      const [audits, findings, actionRows, capRows] = await Promise.all([
+        db.audit.findMany({
+          where: auditScopeWhere,
+          include: {
+            auditee: {
+              select: {
+                id: true,
+                name: true,
+                isSelf: true,
+              },
+            },
+            lead: {
+              select: {
+                id: true,
+                name: true,
+              },
+            },
+            targets: {
+              include: {
+                target: {
+                  select: {
+                    id: true,
+                    name: true,
+                    type: true,
+                    environment: true,
+                  },
+                },
+              },
+            },
+            _count: {
+              select: {
+                items: true,
+              },
+            },
+          },
+          orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        }),
+        db.finding.findMany({
+          where: {
+            orgId: cleanOrgId,
+            audit: auditScopeWhere,
+          },
+          select: {
+            id: true,
+            auditId: true,
+            code: true,
+            title: true,
+            riskLevel: true,
+            riskScore: true,
+            status: true,
+          },
+          orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+        }),
+        db.action.findMany({
+          where: {
+            orgId: cleanOrgId,
+            status: { not: 'DONE' },
+            audit: auditScopeWhere,
+          },
+          select: {
+            id: true,
+            auditId: true,
+            title: true,
+            ownerExternal: true,
+            dueDate: true,
+            status: true,
+            ownerUser: {
+              select: {
+                id: true,
+                name: true,
+              },
+            },
+          },
+          orderBy: [{ dueDate: 'asc' }, { id: 'asc' }],
+        }),
+        db.correctiveActionPlan.findMany({
+          where: {
+            orgId: cleanOrgId,
+            decision: 'PENDING',
+            finding: {
+              orgId: cleanOrgId,
+              audit: auditScopeWhere,
+            },
+          },
+          select: {
+            id: true,
+            findingId: true,
+            plannedAction: true,
+            ownerName: true,
+            targetDate: true,
+            decision: true,
+            createdAt: true,
+            finding: {
+              select: {
+                id: true,
+                auditId: true,
+                code: true,
+                title: true,
+                riskLevel: true,
+              },
+            },
+          },
+          orderBy: [{ targetDate: 'asc' }, { createdAt: 'asc' }, { id: 'asc' }],
+        }),
+      ]);
+
+      const actions = actionRows.map((row) => {
+        const ext =
+          typeof row.ownerExternal === 'object' &&
+          row.ownerExternal !== null &&
+          !Array.isArray(row.ownerExternal)
+            ? (row.ownerExternal as { readonly name?: unknown })
+            : null;
+        const extName =
+          ext && typeof ext.name === 'string' && ext.name.trim().length > 0
+            ? ext.name.trim()
+            : null;
+
+        return {
+          id: row.id,
+          auditId: row.auditId,
+          title: row.title,
+          ownerName: row.ownerUser?.name ?? extName,
+          dueDate: row.dueDate,
+          status: row.status,
+        };
+      });
+
+      const correctiveActionPlans = capRows.map((cap) => ({
+        id: cap.id,
+        findingId: cap.findingId,
+        auditId: cap.finding.auditId,
+        findingCode: cap.finding.code,
+        findingTitle: cap.finding.title,
+        findingRiskLevel: cap.finding.riskLevel,
+        plannedAction: cap.plannedAction,
+        ownerName: cap.ownerName,
+        targetDate: cap.targetDate,
+        decision: cap.decision,
+        createdAt: cap.createdAt,
+      }));
+
+      return {
+        audits,
+        findings,
+        actions,
+        correctiveActionPlans,
+      };
     },
 
     async getById(

@@ -116,10 +116,15 @@ export type {
   CreateAuditRepoInput,
   CreateCommentInput,
   ListAuditsFilter,
+  LoadDashboardRepoOptions,
   UpdateAuditRepoInput,
 } from './audits.js';
 export type { CreateEvidenceRepoInput, UpdateEvidenceRepoInput } from './evidence.js';
-export type { CreateFindingRepoInput, UpdateFindingRepoInput } from './findings.js';
+export type {
+  CreateCapRepoInput,
+  CreateFindingRepoInput,
+  UpdateFindingRepoInput,
+} from './findings.js';
 export type { UpdateAuditItemResultInput } from './items.js';
 export type { AddMemberInput } from './members.js';
 export type {
