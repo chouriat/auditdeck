@@ -1,5 +1,6 @@
 import {
   type AcceptInvitationInput,
+  type ActionStatus,
   type AssignAuditInput,
   type AuditActivityListQuery,
   type AuditCommentListQuery,
@@ -18,9 +19,11 @@ import {
   type CloneTemplateInput,
   type ConfirmEvidenceInput,
   type ContactPerson,
+  type CreateActionRequestInput,
   type CreateAuditCommentInput,
   type CreateAuditInput,
   type CustomAuditItemCreateInput,
+  type ExternalOwner,
   type FindingClassification,
   type FindingCreateRequestInput,
   type FindingStatus,
@@ -52,6 +55,7 @@ import {
   type TemplateListQuery,
   type TemplateVersionInput,
   type TransitionAuditInput,
+  type UpdateActionRequestInput,
   type UpdateAuditInput,
   type UpdateAuditItemInput,
   type UpdateEvidenceInput,
@@ -481,6 +485,51 @@ export interface AuditRiskMatrixResponse {
   readonly totalOpenFindings: number;
   readonly totalAllFindings: number;
   readonly openByLevel: Readonly<Record<RiskLevel, number>>;
+}
+
+export interface AuditActionLinkedFindingResponse {
+  readonly id: string;
+  readonly code: string;
+  readonly title: string;
+  readonly riskLevel: RiskLevel;
+  readonly riskScore: number;
+  readonly status: FindingStatus;
+}
+
+export interface AuditActionResponse {
+  readonly id: string;
+  readonly orgId: string;
+  readonly auditId: string;
+  readonly title: string;
+  readonly description: string | null;
+  readonly ownerUserId: string | null;
+  readonly ownerUser: {
+    readonly id: string;
+    readonly name: string;
+  } | null;
+  readonly ownerExternal: ExternalOwner | null;
+  readonly ownerName: string | null;
+  readonly dueDate: string;
+  readonly resources: string | null;
+  readonly status: ActionStatus;
+  readonly linkedFindingIds: readonly string[];
+  readonly linkedFindingCodes: readonly string[];
+  readonly linkedFindings: readonly AuditActionLinkedFindingResponse[];
+  readonly createdAt: string;
+}
+
+export interface GenerateAuditActionsResponse {
+  readonly created: readonly AuditActionResponse[];
+  readonly actions: readonly AuditActionResponse[];
+  readonly createdCount: number;
+  readonly skippedCoveredFindingCount: number;
+}
+
+export interface ActionOwnerMemberResponse {
+  readonly userId: string;
+  readonly name: string;
+  readonly email: string;
+  readonly role: Role;
 }
 
 export interface ApiClientOptions {
@@ -1028,6 +1077,51 @@ export function createApiClient(options?: ApiClientOptions) {
             body: input,
           },
         );
+      },
+      listActions(auditId: string): Promise<{ readonly actions: readonly AuditActionResponse[] }> {
+        return request<{ readonly actions: readonly AuditActionResponse[] }>(
+          `/audits/${encodeURIComponent(auditId)}/actions`,
+        );
+      },
+      createAction(
+        auditId: string,
+        input: CreateActionRequestInput,
+      ): Promise<{ readonly action: AuditActionResponse }> {
+        return request<{ readonly action: AuditActionResponse }>(
+          `/audits/${encodeURIComponent(auditId)}/actions`,
+          {
+            method: 'POST',
+            body: input,
+          },
+        );
+      },
+      generateActions(auditId: string): Promise<GenerateAuditActionsResponse> {
+        return request<GenerateAuditActionsResponse>(
+          `/audits/${encodeURIComponent(auditId)}/actions/generate`,
+          {
+            method: 'POST',
+            body: {},
+          },
+        );
+      },
+    },
+    actions: {
+      update(
+        actionId: string,
+        input: UpdateActionRequestInput,
+      ): Promise<{ readonly action: AuditActionResponse }> {
+        return request<{ readonly action: AuditActionResponse }>(
+          `/actions/${encodeURIComponent(actionId)}`,
+          {
+            method: 'PATCH',
+            body: input,
+          },
+        );
+      },
+      delete(actionId: string): Promise<{ readonly deleted: true }> {
+        return request<{ readonly deleted: true }>(`/actions/${encodeURIComponent(actionId)}`, {
+          method: 'DELETE',
+        });
       },
     },
     findings: {

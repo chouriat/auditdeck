@@ -232,6 +232,56 @@ interface ActionBucket {
 }
 
 /**
+ * Computes the default remediation due date for a manually created action from the SLA of its
+ * highest-risk linked finding, falling back to `MEDIUM` SLA when no findings are linked
+ * (SPEC FR-44, FR-50 & PLAN 6.1).
+ */
+export function defaultActionDueDate(
+  linkedFindings: ReadonlyArray<{
+    readonly likelihood?: number;
+    readonly impact?: number;
+    readonly riskLevel?: RiskLevelType;
+  }>,
+  settings: Pick<OrgSettings, 'slaDays'> = { slaDays: DEFAULT_SLA_DAYS },
+  now: Date = new Date(),
+): Date {
+  assertValidDateInstance(now, 'now');
+  assertValidSlaSettings(settings);
+
+  if (linkedFindings.length === 0) {
+    return dueDateFor(RiskLevel.MEDIUM, now, settings);
+  }
+
+  let highest: RiskLevelType | null = null;
+  for (const finding of linkedFindings) {
+    const level = resolveValidatedRiskLevel(finding);
+    if (highest === null || RISK_LEVEL_RANK[level] > RISK_LEVEL_RANK[highest]) {
+      highest = level;
+    }
+  }
+
+  return dueDateFor(highest ?? RiskLevel.MEDIUM, now, settings);
+}
+
+/**
+ * Filters `findings` down to entries whose IDs are not already covered by an existing
+ * remediation action on the audit, so repeated clicks of "Generate next steps" (`FR-51`)
+ * never duplicate actions for findings that already have a linked action.
+ */
+export function selectUncoveredFindingsForDrafting<T extends { readonly id: string }>(
+  findings: readonly T[],
+  existingCoveredFindingIds: Iterable<string>,
+): readonly T[] {
+  const covered = new Set<string>();
+  for (const rawId of existingCoveredFindingIds) {
+    if (typeof rawId === 'string' && rawId.trim().length > 0) {
+      covered.add(rawId.trim());
+    }
+  }
+  return Object.freeze(findings.filter((finding) => !covered.has(finding.id.trim())));
+}
+
+/**
  * Generates draft Next Steps actions from open findings (SPEC FR-50, FR-51 & PLAN 1.6):
  * - Skips closed/resolved findings (`FIXED`, `VERIFIED`, `ACCEPTED_RISK`, `FALSE_POSITIVE`).
  * - Groups open findings that share identical non-empty trimmed `remediation` text; findings

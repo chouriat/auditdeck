@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import {
+  ActionStatusSchema,
   AuditObjectiveSchema,
   AuditObjectiveValues,
   AuditOpinionSchema,
@@ -803,6 +804,81 @@ export function refineActionInput(
 export const ActionInputSchema = ActionInputBaseSchema.superRefine(refineActionInput);
 export const ActionInput = ActionInputSchema;
 export type ActionInput = z.infer<typeof ActionInputSchema>;
+
+/**
+ * Request body schema for `POST /api/v1/audits/:id/actions` (SPEC FR-50 & PLAN 6.1).
+ * `dueDate` may be omitted when `linkedFindingIds` is non-empty so the server defaults it
+ * from the SLA of the highest-risk linked finding (`defaultActionDueDate`).
+ */
+export const CreateActionInputBaseSchema = z.strictObject({
+  title: z.string().trim().min(1).max(300),
+  description: longTextString.optional(),
+  linkedFindingIds: z.array(shortString).max(MAX_LIST_ITEMS).default([]),
+  ownerUserId: shortString.optional(),
+  ownerExternal: ExternalOwnerSchema.optional(),
+  dueDate: isoDateOrDateTime.optional(),
+  resources: longTextString.optional(),
+});
+
+export const CreateActionInputSchema = CreateActionInputBaseSchema.superRefine((val, ctx) => {
+  refineActionInput(val, ctx);
+  if (val.dueDate === undefined && val.linkedFindingIds.length === 0) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['dueDate'],
+      message: 'dueDate is required when no findings are linked',
+    });
+  }
+});
+export const CreateActionInput = CreateActionInputSchema;
+export type CreateActionInput = z.output<typeof CreateActionInputSchema>;
+export type CreateActionRequestInput = z.input<typeof CreateActionInputSchema>;
+
+export const UpdateActionInputBaseSchema = z.strictObject({
+  title: z.string().trim().min(1).max(300).optional(),
+  description: longTextString.nullable().optional(),
+  linkedFindingIds: z.array(shortString).max(MAX_LIST_ITEMS).optional(),
+  ownerUserId: shortString.nullable().optional(),
+  ownerExternal: ExternalOwnerSchema.nullable().optional(),
+  dueDate: isoDateOrDateTime.optional(),
+  resources: longTextString.nullable().optional(),
+  status: ActionStatusSchema.optional(),
+});
+
+export const UpdateActionInputSchema = UpdateActionInputBaseSchema.superRefine((val, ctx) => {
+  const hasAnyField =
+    val.title !== undefined ||
+    val.description !== undefined ||
+    val.linkedFindingIds !== undefined ||
+    val.ownerUserId !== undefined ||
+    val.ownerExternal !== undefined ||
+    val.dueDate !== undefined ||
+    val.resources !== undefined ||
+    val.status !== undefined;
+
+  if (!hasAnyField) {
+    ctx.addIssue({
+      code: 'custom',
+      message: 'At least one action field must be provided',
+    });
+  }
+
+  if (
+    val.ownerUserId !== undefined &&
+    val.ownerUserId !== null &&
+    val.ownerExternal !== undefined &&
+    val.ownerExternal !== null
+  ) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['ownerExternal'],
+      message: 'Specify at most one of ownerUserId or ownerExternal',
+    });
+  }
+});
+export const UpdateActionInput = UpdateActionInputSchema;
+export type UpdateActionInput = z.output<typeof UpdateActionInputSchema>;
+export type UpdateActionRequestInput = z.input<typeof UpdateActionInputSchema>;
 
 export const SlaDaysSchema = z.strictObject({
   CRITICAL: z.number().int().min(1).max(3_650).default(7),

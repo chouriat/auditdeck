@@ -56,6 +56,8 @@ export const ActivityAction = Object.freeze({
   FINDING_VERIFIED: 'finding.verified',
   ACTION_CREATED: 'action.created',
   ACTION_UPDATED: 'action.updated',
+  ACTION_DELETED: 'action.deleted',
+  ACTION_GENERATED: 'action.generated',
 
   // Reports, share links & evidence (Milestones 4 & 6 / SPEC §7.3)
   REPORT_PUBLISHED: 'report.published',
