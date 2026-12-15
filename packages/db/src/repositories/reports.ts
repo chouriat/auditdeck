@@ -1,12 +1,17 @@
 import {
+  attachActionDueDatesToFindings,
   deriveControlStatus,
   ExternalOwnerSchema,
+  FindingStatus,
+  OrgSettingsSchema,
+  proposeFollowUps,
   ScheduledAuditKindSchema,
   SeCampaignMetricsSchema,
   TemplateContentSchema,
   type AuditObjective,
   type AuditParty,
   type AuditStatus,
+  type OrgSettings,
   type PublishGateData,
   type ReportActionInput,
   type ReportAssetInput,
@@ -62,6 +67,158 @@ export interface CreateScheduledAuditInput {
   readonly kind: ScheduledAuditKind;
   readonly dueDate: Date;
 }
+
+export interface ListScheduledAuditsFilter {
+  readonly sourceAuditId?: string;
+  readonly pendingOnly?: boolean;
+  readonly assigneeUserId?: string;
+}
+
+const SCHEDULED_AUDIT_SUMMARY_INCLUDE = {
+  target: {
+    select: {
+      id: true,
+      auditeeId: true,
+      name: true,
+      type: true,
+      environment: true,
+    },
+  },
+  sourceAudit: {
+    select: {
+      id: true,
+      title: true,
+      status: true,
+      party: true,
+      objectives: true,
+      auditeeId: true,
+      deletedAt: true,
+      assignees: {
+        select: {
+          userId: true,
+        },
+      },
+      targets: {
+        orderBy: { targetId: 'asc' },
+        include: {
+          target: {
+            select: {
+              id: true,
+              name: true,
+              type: true,
+              environment: true,
+            },
+          },
+        },
+      },
+    },
+  },
+  createdAudit: {
+    select: {
+      id: true,
+      title: true,
+      status: true,
+      deletedAt: true,
+    },
+  },
+} as const;
+
+const SCHEDULED_AUDIT_PREFILL_INCLUDE = {
+  target: {
+    select: {
+      id: true,
+      auditeeId: true,
+      name: true,
+      type: true,
+      environment: true,
+      auditee: {
+        select: {
+          id: true,
+          name: true,
+          isSelf: true,
+        },
+      },
+    },
+  },
+  sourceAudit: {
+    select: {
+      id: true,
+      title: true,
+      status: true,
+      party: true,
+      objectives: true,
+      auditeeId: true,
+      partyDetails: true,
+      objectiveDetails: true,
+      scope: true,
+      authorization: true,
+      deletedAt: true,
+      assignees: {
+        select: {
+          userId: true,
+        },
+      },
+      targets: {
+        orderBy: { targetId: 'asc' },
+        include: {
+          target: {
+            select: {
+              id: true,
+              name: true,
+              type: true,
+              environment: true,
+            },
+          },
+        },
+      },
+      templates: {
+        orderBy: { sortOrder: 'asc' },
+        include: {
+          templateVersion: {
+            select: {
+              id: true,
+              version: true,
+              template: {
+                select: {
+                  id: true,
+                  key: true,
+                  name: true,
+                },
+              },
+            },
+          },
+        },
+      },
+      items: {
+        orderBy: { sortOrder: 'asc' },
+        select: {
+          itemKey: true,
+          areaKey: true,
+          templateKey: true,
+          title: true,
+          result: true,
+          isCustom: true,
+        },
+      },
+    },
+  },
+  createdAudit: {
+    select: {
+      id: true,
+      title: true,
+      status: true,
+      deletedAt: true,
+    },
+  },
+} as const;
+
+export type ScheduledAuditSummaryRecord = Prisma.ScheduledAuditGetPayload<{
+  include: typeof SCHEDULED_AUDIT_SUMMARY_INCLUDE;
+}>;
+
+export type ScheduledAuditPrefillRecord = Prisma.ScheduledAuditGetPayload<{
+  include: typeof SCHEDULED_AUDIT_PREFILL_INCLUDE;
+}>;
 
 const REPORT_INCLUDE = {
   publishedBy: {
@@ -645,6 +802,7 @@ async function loadReportSourceTx(
   });
 
   // Group persisted ScheduledAudit rows by (kind, dueDate ISO) into ReportFollowUpInput[]
+  const auditTargetIds = auditRow.targets.map((entry) => entry.target.id);
   const followUpGroupMap = new Map<
     string,
     { readonly kind: ScheduledAuditKind; readonly dueDate: string; readonly targetIds: string[] }
@@ -652,16 +810,19 @@ async function loadReportSourceTx(
   for (const row of scheduledRows) {
     const dueIso = row.dueDate.toISOString();
     const key = `${row.kind}::${dueIso}`;
+    const mergedTargetIds = [...new Set([row.targetId, ...auditTargetIds])];
     const existing = followUpGroupMap.get(key);
     if (existing) {
-      if (!existing.targetIds.includes(row.targetId)) {
-        existing.targetIds.push(row.targetId);
+      for (const tid of mergedTargetIds) {
+        if (!existing.targetIds.includes(tid)) {
+          existing.targetIds.push(tid);
+        }
       }
     } else {
       followUpGroupMap.set(key, {
         kind: row.kind,
         dueDate: dueIso,
-        targetIds: [row.targetId],
+        targetIds: mergedTargetIds,
       });
     }
   }
@@ -850,6 +1011,68 @@ async function loadReportSourceTx(
   };
 }
 
+function parseOrgSettingsForFollowUps(raw: unknown): OrgSettings {
+  const parsed = OrgSettingsSchema.safeParse(raw);
+  return parsed.success ? parsed.data : OrgSettingsSchema.parse({});
+}
+
+async function ensureProposedScheduledAuditsInTx(
+  tx: PrismaClientOrTx,
+  cleanOrgId: string,
+  source: LoadedAuditReportSource,
+  publishTimestamp: Date,
+): Promise<readonly ScheduledAuditSummaryRecord[]> {
+  const existing = await tx.scheduledAudit.findMany({
+    where: {
+      orgId: cleanOrgId,
+      sourceAuditId: source.audit.id,
+    },
+    include: SCHEDULED_AUDIT_SUMMARY_INCLUDE,
+    orderBy: [{ dueDate: 'asc' }, { id: 'asc' }],
+  });
+  if (existing.length > 0) {
+    return existing;
+  }
+
+  const orgSettings = parseOrgSettingsForFollowUps(source.org.settings);
+  const reportableFindings = source.findings.filter(
+    (f) => !f.internalOnly && f.status !== FindingStatus.FALSE_POSITIVE,
+  );
+  const enrichedFindings = attachActionDueDatesToFindings(reportableFindings, source.actions);
+  const proposals = proposeFollowUps(
+    {
+      id: source.audit.id,
+      targetIds: source.audit.targets.map((t) => t.id),
+      publishedAt: publishTimestamp,
+    },
+    enrichedFindings,
+    orgSettings,
+    publishTimestamp,
+  );
+
+  const createdRows: ScheduledAuditSummaryRecord[] = [];
+  for (const proposal of proposals) {
+    const targetId = proposal.targetId ?? source.audit.targets[0]?.id ?? null;
+    if (!targetId) {
+      continue;
+    }
+    const created = await tx.scheduledAudit.create({
+      data: {
+        orgId: cleanOrgId,
+        targetId,
+        sourceAuditId: source.audit.id,
+        kind: proposal.kind,
+        dueDate: proposal.dueDate,
+      },
+      include: SCHEDULED_AUDIT_SUMMARY_INCLUDE,
+    });
+    createdRows.push(created);
+  }
+
+  createdRows.sort((a, b) => a.dueDate.getTime() - b.dueDate.getTime());
+  return createdRows;
+}
+
 export function createReportsRepository(db: PrismaClient) {
   return {
     async listByAudit(orgId: string, auditId: string) {
@@ -981,7 +1204,15 @@ export function createReportsRepository(db: PrismaClient) {
             });
           }
 
-          // 5. Persist frozen ReportSnapshot version (n + 1)
+          // 5. Ensure proposed ScheduledAudit follow-up rows exist on initial publish (FR-52, PLAN 6.3)
+          const scheduledAudits = await ensureProposedScheduledAuditsInTx(
+            tx,
+            cleanOrgId,
+            source,
+            auditPublishedAt,
+          );
+
+          // 6. Persist frozen ReportSnapshot version (n + 1)
           const latestVersion = source.snapshots[0]?.version ?? 0;
           const nextVersion = latestVersion + 1;
 
@@ -1002,6 +1233,7 @@ export function createReportsRepository(db: PrismaClient) {
 
           return {
             snapshot,
+            scheduledAudits,
             previousStatus: source.audit.status,
             publishedAt: auditPublishedAt,
             model: built.model,
@@ -1127,6 +1359,13 @@ export function createReportsRepository(db: PrismaClient) {
             throw new RepositoryValidationError('Report markdown must not be empty');
           }
 
+          await ensureProposedScheduledAuditsInTx(
+            tx,
+            cleanOrgId,
+            source,
+            built.publishedAt ?? source.audit.publishedAt ?? new Date(),
+          );
+
           return tx.reportSnapshot.create({
             data: {
               orgId: cleanOrgId,
@@ -1245,20 +1484,162 @@ export function createReportsRepository(db: PrismaClient) {
       });
     },
 
-    async listScheduledAudits(orgId: string) {
+    async listScheduledAudits(
+      orgId: string,
+      filter?: ListScheduledAuditsFilter,
+    ): Promise<readonly ScheduledAuditSummaryRecord[]> {
       const cleanOrgId = requireOrgId(orgId);
-      return db.scheduledAudit.findMany({
-        where: { orgId: cleanOrgId },
-        include: {
-          target: {
-            select: {
-              id: true,
-              name: true,
-              type: true,
-            },
-          },
+      const cleanSourceAuditId =
+        filter?.sourceAuditId !== undefined
+          ? requireId(filter.sourceAuditId, 'sourceAuditId')
+          : undefined;
+      const cleanAssigneeId =
+        filter?.assigneeUserId !== undefined
+          ? requireId(filter.assigneeUserId, 'assigneeUserId')
+          : undefined;
+
+      if (cleanSourceAuditId !== undefined) {
+        await requireAuditInOrg(db, cleanOrgId, cleanSourceAuditId);
+      }
+
+      const rows = await db.scheduledAudit.findMany({
+        where: {
+          orgId: cleanOrgId,
+          ...(cleanSourceAuditId !== undefined ? { sourceAuditId: cleanSourceAuditId } : {}),
+          ...(cleanAssigneeId !== undefined
+            ? {
+                sourceAudit: {
+                  deletedAt: null,
+                  assignees: {
+                    some: {
+                      userId: cleanAssigneeId,
+                    },
+                  },
+                },
+              }
+            : {
+                OR: [{ sourceAuditId: null }, { sourceAudit: { deletedAt: null } }],
+              }),
         },
-        orderBy: { dueDate: 'asc' },
+        include: SCHEDULED_AUDIT_SUMMARY_INCLUDE,
+        orderBy: [{ dueDate: 'asc' }, { id: 'asc' }],
+      });
+
+      if (filter?.pendingOnly) {
+        return rows.filter(
+          (row) => row.createdAudit === null || row.createdAudit.deletedAt !== null,
+        );
+      }
+
+      return rows;
+    },
+
+    async getScheduledAuditById(
+      orgId: string,
+      followUpId: string,
+    ): Promise<ScheduledAuditSummaryRecord> {
+      const cleanOrgId = requireOrgId(orgId);
+      const cleanId = requireId(followUpId, 'followUpId');
+      const row = await db.scheduledAudit.findFirst({
+        where: {
+          id: cleanId,
+          orgId: cleanOrgId,
+          OR: [{ sourceAuditId: null }, { sourceAudit: { deletedAt: null } }],
+        },
+        include: SCHEDULED_AUDIT_SUMMARY_INCLUDE,
+      });
+      if (!row) {
+        throw new NotFoundError('Scheduled follow-up audit not found');
+      }
+      return row;
+    },
+
+    async getScheduledAuditForPrefill(
+      orgId: string,
+      followUpId: string,
+    ): Promise<ScheduledAuditPrefillRecord> {
+      const cleanOrgId = requireOrgId(orgId);
+      const cleanId = requireId(followUpId, 'followUpId');
+      const row = await db.scheduledAudit.findFirst({
+        where: {
+          id: cleanId,
+          orgId: cleanOrgId,
+          OR: [{ sourceAuditId: null }, { sourceAudit: { deletedAt: null } }],
+        },
+        include: SCHEDULED_AUDIT_PREFILL_INCLUDE,
+      });
+      if (!row) {
+        throw new NotFoundError('Scheduled follow-up audit not found');
+      }
+      return row;
+    },
+
+    async updateScheduledAuditDueDate(
+      orgId: string,
+      followUpId: string,
+      dueDate: Date,
+    ): Promise<{
+      readonly updated: ScheduledAuditSummaryRecord;
+      readonly previousDueDate: Date;
+    }> {
+      const cleanOrgId = requireOrgId(orgId);
+      const cleanId = requireId(followUpId, 'followUpId');
+      if (!(dueDate instanceof Date) || Number.isNaN(dueDate.getTime())) {
+        throw new RepositoryValidationError('Invalid scheduled audit dueDate');
+      }
+
+      return db.$transaction(async (tx) => {
+        const lockedRows = await tx.$queryRaw<
+          Array<{
+            id: string;
+            dueDate: Date;
+            sourceAuditId: string | null;
+            sourceAuditStatus: AuditStatus | null;
+            sourceAuditDeletedAt: Date | null;
+            createdAuditId: string | null;
+            createdAuditDeletedAt: Date | null;
+          }>
+        >(Prisma.sql`
+          SELECT
+            sa."id",
+            sa."dueDate",
+            sa."sourceAuditId",
+            src."status" AS "sourceAuditStatus",
+            src."deletedAt" AS "sourceAuditDeletedAt",
+            sa."createdAuditId",
+            ca."deletedAt" AS "createdAuditDeletedAt"
+          FROM "ScheduledAudit" sa
+          LEFT JOIN "Audit" src ON src."id" = sa."sourceAuditId"
+          LEFT JOIN "Audit" ca ON ca."id" = sa."createdAuditId"
+          WHERE sa."id" = ${cleanId}
+            AND sa."orgId" = ${cleanOrgId}
+          FOR UPDATE OF sa
+        `);
+        const locked = lockedRows[0];
+        if (!locked || (locked.sourceAuditId !== null && locked.sourceAuditDeletedAt !== null)) {
+          throw new NotFoundError('Scheduled follow-up audit not found');
+        }
+        if (locked.sourceAuditStatus === 'ARCHIVED') {
+          throw new ConflictError('Cannot update follow-up dates while source audit is ARCHIVED');
+        }
+        if (locked.createdAuditId !== null && locked.createdAuditDeletedAt === null) {
+          throw new ConflictError(
+            'Cannot update follow-up due date after the follow-up audit has already been started',
+          );
+        }
+
+        const updated = await tx.scheduledAudit.update({
+          where: { id: locked.id },
+          data: {
+            dueDate,
+          },
+          include: SCHEDULED_AUDIT_SUMMARY_INCLUDE,
+        });
+
+        return {
+          updated,
+          previousDueDate: locked.dueDate,
+        };
       });
     },
 

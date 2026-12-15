@@ -18,6 +18,7 @@ export default defineConfig({
       'apps/*/tests/**/*.integration.test.ts',
     ],
     environment: 'node',
+    maxWorkers: 6,
     testTimeout: 30_000,
   },
 });

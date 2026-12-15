@@ -27,6 +27,8 @@ import {
   type FindingClassification,
   type FindingCreateRequestInput,
   type FindingStatus,
+  type FollowUpListQuery,
+  type FollowUpWizardPrefill,
   type FrameworkKind,
   type GateControlStatusInput,
   type GateFindingInput,
@@ -47,6 +49,7 @@ import {
   type RiskLevel,
   type RiskMatrix,
   type Role,
+  type ScheduledAuditKind,
   type ScopeInput,
   type TargetIdentifiers,
   type TargetInput,
@@ -63,6 +66,7 @@ import {
   type UpdateAuditItemInput,
   type UpdateEvidenceInput,
   type UpdateFindingInput,
+  type UpdateFollowUpInput,
   type UpdateMemberRoleInput,
   type VerifyFindingRequestInput,
 } from '@auditdeck/core';
@@ -281,6 +285,14 @@ export interface AuditSummaryResponse {
   readonly createdAt: string;
 }
 
+export interface AuditFollowUpOriginResponse {
+  readonly followUpId: string;
+  readonly kind: ScheduledAuditKind;
+  readonly sourceAuditId: string | null;
+  readonly sourceAuditTitle: string | null;
+  readonly priorFailedItemKeys: readonly string[];
+}
+
 export interface AuditDetailResponse extends AuditSummaryResponse {
   readonly leadEmail: string;
   readonly partyDetails: Readonly<Record<string, unknown>>;
@@ -316,6 +328,7 @@ export interface AuditDetailResponse extends AuditSummaryResponse {
   }>;
   readonly findingCount: number;
   readonly actionCount: number;
+  readonly followUpOrigin?: AuditFollowUpOriginResponse | null;
 }
 
 export interface AuditGateSnapshotResponse {
@@ -535,6 +548,48 @@ export interface ActionOwnerMemberResponse {
   readonly role: Role;
 }
 
+export interface ScheduledAuditResponse {
+  readonly id: string;
+  readonly orgId: string;
+  readonly kind: ScheduledAuditKind;
+  readonly dueDate: string;
+  readonly targetId: string;
+  readonly target: {
+    readonly id: string;
+    readonly auditeeId: string;
+    readonly name: string;
+    readonly type: TargetType;
+    readonly environment: string;
+  };
+  readonly targets: ReadonlyArray<{
+    readonly id: string;
+    readonly name: string;
+    readonly type: TargetType;
+    readonly environment: string;
+  }>;
+  readonly sourceAuditId: string | null;
+  readonly sourceAudit: {
+    readonly id: string;
+    readonly title: string;
+    readonly status: AuditStatus;
+    readonly party: AuditParty;
+    readonly objectives: readonly AuditObjective[];
+    readonly auditeeId: string;
+  } | null;
+  readonly createdAuditId: string | null;
+  readonly createdAudit: {
+    readonly id: string;
+    readonly title: string;
+    readonly status: AuditStatus;
+  } | null;
+  readonly createdAt: string;
+}
+
+export interface FollowUpDetailResponse {
+  readonly followUp: ScheduledAuditResponse;
+  readonly prefill: FollowUpWizardPrefill;
+}
+
 export interface ReportSnapshotSummaryResponse {
   readonly id: string;
   readonly auditId: string;
@@ -559,6 +614,7 @@ export interface AuditReportPreviewResponse {
   readonly publishWarnings: readonly PublishWarning[];
   readonly canPublish: boolean;
   readonly snapshots: readonly ReportSnapshotSummaryResponse[];
+  readonly followUps?: readonly ScheduledAuditResponse[];
 }
 
 export interface PublishAuditReportResponse {
@@ -569,6 +625,7 @@ export interface PublishAuditReportResponse {
   readonly model: ReportModel;
   readonly markdown: string;
   readonly snapshots: readonly ReportSnapshotSummaryResponse[];
+  readonly followUps?: readonly ScheduledAuditResponse[];
 }
 
 export interface ApiClientOptions {
@@ -1260,7 +1317,49 @@ export function createApiClient(options?: ApiClientOptions) {
         );
       },
     },
+    followUps: {
+      list(query?: {
+        readonly pendingOnly?: boolean;
+        readonly sourceAuditId?: string;
+      }): Promise<{ readonly followUps: readonly ScheduledAuditResponse[] }> {
+        const params = new URLSearchParams();
+        if (query?.pendingOnly !== undefined) {
+          params.set('pendingOnly', query.pendingOnly ? 'true' : 'false');
+        }
+        if (query?.sourceAuditId) {
+          params.set('sourceAuditId', query.sourceAuditId);
+        }
+        const qs = params.toString();
+        return request<{ readonly followUps: readonly ScheduledAuditResponse[] }>(
+          qs.length > 0 ? `/follow-ups?${qs}` : '/follow-ups',
+        );
+      },
+      listByAudit(
+        auditId: string,
+      ): Promise<{ readonly followUps: readonly ScheduledAuditResponse[] }> {
+        return request<{ readonly followUps: readonly ScheduledAuditResponse[] }>(
+          `/audits/${encodeURIComponent(auditId)}/follow-ups`,
+        );
+      },
+      get(followUpId: string): Promise<FollowUpDetailResponse> {
+        return request<FollowUpDetailResponse>(`/follow-ups/${encodeURIComponent(followUpId)}`);
+      },
+      updateDueDate(
+        followUpId: string,
+        input: UpdateFollowUpInput,
+      ): Promise<{ readonly followUp: ScheduledAuditResponse }> {
+        return request<{ readonly followUp: ScheduledAuditResponse }>(
+          `/follow-ups/${encodeURIComponent(followUpId)}`,
+          {
+            method: 'PATCH',
+            body: input,
+          },
+        );
+      },
+    },
   };
 }
+
+export type { FollowUpListQuery };
 
 export const apiClient = createApiClient();

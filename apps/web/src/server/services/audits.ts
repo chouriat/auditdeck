@@ -57,6 +57,7 @@ import {
   type ResolveAuditProfileInput,
   type ResolvedProfile,
   type Role,
+  type ScheduledAuditKind,
   type ScopeInput,
   type TargetType,
   type TemplateContent,
@@ -138,6 +139,14 @@ export interface AuditSummaryDto {
   readonly createdAt: string;
 }
 
+export interface AuditFollowUpOriginDto {
+  readonly followUpId: string;
+  readonly kind: ScheduledAuditKind;
+  readonly sourceAuditId: string | null;
+  readonly sourceAuditTitle: string | null;
+  readonly priorFailedItemKeys: readonly string[];
+}
+
 export interface AuditDetailDto extends AuditSummaryDto {
   readonly leadEmail: string;
   readonly partyDetails: Readonly<Record<string, unknown>>;
@@ -173,6 +182,7 @@ export interface AuditDetailDto extends AuditSummaryDto {
   }>;
   readonly findingCount: number;
   readonly actionCount: number;
+  readonly followUpOrigin: AuditFollowUpOriginDto | null;
 }
 
 export interface AuditGateSnapshotDto {
@@ -449,6 +459,26 @@ function toAuditDetailDto(
     })),
     findingCount: row._count.findings,
     actionCount: row._count.actions,
+    followUpOrigin: (() => {
+      const originSchedule = row.spawnedFromSchedules[0];
+      if (!originSchedule) {
+        return null;
+      }
+      const activeSource =
+        originSchedule.sourceAudit && originSchedule.sourceAudit.deletedAt === null
+          ? originSchedule.sourceAudit
+          : null;
+      const priorFailedItemKeys = activeSource
+        ? [...new Set(activeSource.items.map((item) => item.itemKey))]
+        : [];
+      return {
+        followUpId: originSchedule.id,
+        kind: originSchedule.kind,
+        sourceAuditId: activeSource ? activeSource.id : null,
+        sourceAuditTitle: activeSource ? activeSource.title : null,
+        priorFailedItemKeys,
+      };
+    })(),
   };
 }
 
@@ -1212,6 +1242,9 @@ export async function createAuditForOrg(options: {
     generateItemsFromTemplates: {
       ...(trigger !== undefined ? { trigger } : {}),
     },
+    ...(options.input.scheduledAuditId !== undefined
+      ? { scheduledAuditId: options.input.scheduledAuditId }
+      : {}),
   });
 
   await recordOrgActivity({
@@ -1227,6 +1260,9 @@ export async function createAuditForOrg(options: {
       objectives: created.objectives,
       auditeeId: created.auditeeId,
       itemCount: created._count.items,
+      ...(options.input.scheduledAuditId !== undefined
+        ? { scheduledAuditId: options.input.scheduledAuditId }
+        : {}),
     },
   });
 

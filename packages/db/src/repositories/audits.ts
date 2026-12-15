@@ -57,6 +57,7 @@ export interface CreateAuditRepoInput {
   readonly generateItemsFromTemplates?: {
     readonly trigger?: EventTrigger | undefined;
   };
+  readonly scheduledAuditId?: string | undefined;
 }
 
 export interface UpdateAuditRepoInput {
@@ -143,6 +144,31 @@ const AUDIT_DETAIL_INCLUDE = {
   frameworks: {
     include: {
       framework: true,
+    },
+  },
+  spawnedFromSchedules: {
+    orderBy: { createdAt: 'asc' },
+    include: {
+      sourceAudit: {
+        select: {
+          id: true,
+          title: true,
+          deletedAt: true,
+          items: {
+            where: {
+              result: 'FAIL',
+            },
+            orderBy: { sortOrder: 'asc' },
+            select: {
+              itemKey: true,
+              areaKey: true,
+              templateKey: true,
+              title: true,
+              isCustom: true,
+            },
+          },
+        },
+      },
     },
   },
   _count: {
@@ -733,6 +759,46 @@ export function createAuditsRepository(db: PrismaClient) {
           'responderIds',
         );
 
+        let lockedScheduledAuditId: string | null = null;
+        if (input.scheduledAuditId !== undefined && input.scheduledAuditId.trim().length > 0) {
+          const cleanSchedId = requireId(input.scheduledAuditId, 'scheduledAuditId');
+          const schedRows = await tx.$queryRaw<
+            Array<{
+              id: string;
+              targetId: string;
+              createdAuditId: string | null;
+              createdAuditDeletedAt: Date | null;
+            }>
+          >(Prisma.sql`
+            SELECT
+              sa."id",
+              sa."targetId",
+              sa."createdAuditId",
+              ca."deletedAt" AS "createdAuditDeletedAt"
+            FROM "ScheduledAudit" sa
+            LEFT JOIN "Audit" ca ON ca."id" = sa."createdAuditId"
+            WHERE sa."id" = ${cleanSchedId}
+              AND sa."orgId" = ${cleanOrgId}
+            FOR UPDATE OF sa
+          `);
+          const schedRow = schedRows[0];
+          if (!schedRow) {
+            throw new NotFoundError('Scheduled follow-up audit not found');
+          }
+          if (schedRow.createdAuditId !== null && schedRow.createdAuditDeletedAt === null) {
+            throw new ConflictError(
+              'A follow-up audit has already been created for this scheduled follow-up',
+            );
+          }
+          if (!uniqueTargetIds.includes(schedRow.targetId)) {
+            const msg = 'Follow-up audit must include the scheduled target';
+            throw new RepositoryValidationError(msg, {
+              targetIds: msg,
+            });
+          }
+          lockedScheduledAuditId = schedRow.id;
+        }
+
         const created = await tx.audit.create({
           data: {
             orgId: cleanOrgId,
@@ -793,6 +859,13 @@ export function createAuditsRepository(db: PrismaClient) {
                       result: item.result,
                       sortOrder: item.sortOrder,
                     })),
+                  },
+                }
+              : {}),
+            ...(lockedScheduledAuditId !== null
+              ? {
+                  spawnedFromSchedules: {
+                    connect: { id: lockedScheduledAuditId },
                   },
                 }
               : {}),

@@ -23,6 +23,7 @@ import { buildOrganizationInviteEmail, getEmailSender } from '../email';
 import { ForbiddenError } from '../errors';
 import { signInvitationToken, verifyInvitationToken } from '../invitation-token';
 import { type AuthenticatedActor } from '../session';
+import { toScheduledAuditDto, type ScheduledAuditDto } from './follow-ups';
 
 export interface OrganizationSettingsDto {
   readonly organization: {
@@ -199,6 +200,20 @@ export async function listVisibleDashboardAudits(
       isSelf: row.auditee.isSelf,
     },
   }));
+}
+
+export async function listVisibleDashboardFollowUps(
+  actor: AuthenticatedActor,
+): Promise<readonly ScheduledAuditDto[]> {
+  if (!can(actor.membership.role, 'dashboard.view')) {
+    return [];
+  }
+
+  const rows = await getRepositories().reports.listScheduledAudits(actor.organization.id, {
+    pendingOnly: true,
+    ...(actor.membership.role === 'AUDITOR' ? { assigneeUserId: actor.user.id } : {}),
+  });
+  return rows.map(toScheduledAuditDto);
 }
 
 export async function getOrganizationSettings(orgId: string): Promise<OrganizationSettingsDto> {

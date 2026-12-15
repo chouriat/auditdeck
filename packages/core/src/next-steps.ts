@@ -73,6 +73,11 @@ export interface ProposedFollowUp {
   readonly targetIds: readonly string[];
 }
 
+export interface FollowUpLinkedActionInput {
+  readonly dueDate: Date | string;
+  readonly linkedFindingIds?: readonly string[] | undefined;
+}
+
 const RISK_LEVEL_RANK: Readonly<Record<RiskLevelType, number>> = Object.freeze({
   LOW: 1,
   MEDIUM: 2,
@@ -428,6 +433,52 @@ function extractTargetIds(audit: FollowUpAuditInput): readonly string[] {
     }
   }
   return Object.freeze([...new Set(collected)]);
+}
+
+/**
+ * Attaches the latest linked remediation action `dueDate` onto each finding in `findings` when
+ * one or more actions in `actions` reference `finding.id` (`SPEC FR-52`, `PLAN 1.6` & `6.3`).
+ * Findings with an explicit `finding.dueDate` retain it; findings without any linked action omit
+ * `dueDate` so `proposeFollowUps` falls back to the organization's default SLA.
+ */
+export function attachActionDueDatesToFindings(
+  findings: readonly FollowUpFindingInput[],
+  actions: readonly FollowUpLinkedActionInput[],
+): readonly FollowUpFindingInput[] {
+  const latestDueByFindingId = new Map<string, Date>();
+
+  for (const action of actions) {
+    const parsedDue = parseDateOrIso(action.dueDate, 'action.dueDate');
+    const dueMs = parsedDue.getTime();
+    for (const rawFindingId of action.linkedFindingIds ?? []) {
+      if (typeof rawFindingId !== 'string' || rawFindingId.trim().length === 0) {
+        continue;
+      }
+      const findingId = rawFindingId.trim();
+      const existing = latestDueByFindingId.get(findingId);
+      if (existing === undefined || dueMs > existing.getTime()) {
+        latestDueByFindingId.set(findingId, parsedDue);
+      }
+    }
+  }
+
+  return Object.freeze(
+    findings.map((finding) => {
+      if (finding.dueDate !== undefined && finding.dueDate !== null) {
+        return Object.freeze({ ...finding });
+      }
+      const cleanId =
+        typeof finding.id === 'string' && finding.id.trim().length > 0 ? finding.id.trim() : null;
+      const actionDue = cleanId !== null ? latestDueByFindingId.get(cleanId) : undefined;
+      if (actionDue === undefined) {
+        return Object.freeze({ ...finding });
+      }
+      return Object.freeze({
+        ...finding,
+        dueDate: new Date(actionDue.getTime()),
+      });
+    }),
+  );
 }
 
 /**
