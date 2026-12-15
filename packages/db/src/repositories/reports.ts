@@ -910,137 +910,244 @@ export function createReportsRepository(db: PrismaClient) {
       const cleanAuditId = requireId(auditId, 'auditId');
       const now = options.now ?? new Date();
 
-      return db.$transaction(async (tx) => {
-        // 1. Acquire PostgreSQL row lock on Audit to serialize against concurrent item/finding/action edits
-        const lockedRows = await tx.$queryRaw<
-          Array<{
-            id: string;
-            status: AuditStatus;
-          }>
-        >(Prisma.sql`
-          SELECT "id", "status"
-          FROM "Audit"
-          WHERE "id" = ${cleanAuditId}
-            AND "orgId" = ${cleanOrgId}
-            AND "deletedAt" IS NULL
-          FOR UPDATE
-        `);
-        const lockedAudit = lockedRows[0];
-        if (!lockedAudit) {
-          throw new NotFoundError('Audit not found');
-        }
+      try {
+        return await db.$transaction(async (tx) => {
+          // 1. Acquire PostgreSQL row lock on Audit to serialize against concurrent item/finding/action/status mutations
+          const lockedRows = await tx.$queryRaw<
+            Array<{
+              id: string;
+              status: AuditStatus;
+            }>
+          >(Prisma.sql`
+            SELECT "id", "status"
+            FROM "Audit"
+            WHERE "id" = ${cleanAuditId}
+              AND "orgId" = ${cleanOrgId}
+              AND "deletedAt" IS NULL
+            FOR UPDATE
+          `);
+          const lockedAudit = lockedRows[0];
+          if (!lockedAudit) {
+            throw new NotFoundError('Audit not found');
+          }
 
-        const publisher = await requireMemberUserInOrg(
-          tx,
-          cleanOrgId,
-          options.publishedById,
-          'publishedById',
-        );
+          const publisher = await requireMemberUserInOrg(
+            tx,
+            cleanOrgId,
+            options.publishedById,
+            'publishedById',
+          );
 
-        if (lockedAudit.status === 'CLOSED' || lockedAudit.status === 'ARCHIVED') {
-          throw new ConflictError(`Cannot publish report while audit is ${lockedAudit.status}`);
-        }
+          if (lockedAudit.status === 'CLOSED' || lockedAudit.status === 'ARCHIVED') {
+            throw new ConflictError(`Cannot publish report while audit is ${lockedAudit.status}`);
+          }
+          if (lockedAudit.status !== 'IN_REVIEW' && lockedAudit.status !== 'PUBLISHED') {
+            throw new ConflictError(
+              `Audit must be IN_REVIEW to publish (current status: ${lockedAudit.status})`,
+            );
+          }
 
-        // 2. Load full audit report source + publish gate data inside the locked transaction
-        const source = await loadReportSourceTx(tx, cleanOrgId, cleanAuditId);
+          // 2. Load full audit report source + publish gate data inside the locked transaction
+          const source = await loadReportSourceTx(tx, cleanOrgId, cleanAuditId);
 
-        // 3. Evaluate RBAC, publishBlockers, ReportModel, and Markdown via caller callback
-        const built = options.buildSnapshotInTx({
-          source,
-          publishedAt: now,
-        });
-        if (built.markdown.trim().length === 0) {
-          throw new RepositoryValidationError('Report markdown must not be empty');
-        }
-
-        // 4. Transition Audit to PUBLISHED (preserving startedAt if already set)
-        if (source.audit.status !== 'PUBLISHED' || source.audit.publishedAt === null) {
-          await tx.audit.update({
-            where: { id: source.audit.id },
-            data: {
-              status: 'PUBLISHED',
-              startedAt: source.audit.startedAt ?? now,
-              publishedAt: now,
-            },
-          });
-        } else {
-          await tx.audit.update({
-            where: { id: source.audit.id },
-            data: {
-              publishedAt: now,
-            },
-          });
-        }
-
-        // 5. Persist frozen ReportSnapshot version (n + 1)
-        const latestVersion = source.snapshots[0]?.version ?? 0;
-        const nextVersion = latestVersion + 1;
-
-        const snapshot = await tx.reportSnapshot.create({
-          data: {
-            orgId: cleanOrgId,
-            auditId: source.audit.id,
-            version: nextVersion,
-            data: toInputJson(built.model),
-            markdown: built.markdown,
-            htmlKey: null,
-            pdfKey: null,
-            publishedById: publisher.userId,
+          // 3. Evaluate RBAC, canTransition / publishBlockers, ReportModel, and Markdown via caller callback
+          const built = options.buildSnapshotInTx({
+            source,
             publishedAt: now,
-          },
-          include: REPORT_INCLUDE,
-        });
+          });
+          if (built.markdown.trim().length === 0) {
+            throw new RepositoryValidationError('Report markdown must not be empty');
+          }
 
-        return {
-          snapshot,
-          previousStatus: source.audit.status,
-          publishedAt: now,
-          model: built.model,
-          extra: built.extra,
-        };
-      });
+          // 4. Transition IN_REVIEW -> PUBLISHED (startedAt was already set on DRAFT -> IN_PROGRESS);
+          //    on PUBLISHED republish, leave Audit.publishedAt untouched if already stamped.
+          let auditPublishedAt = source.audit.publishedAt ?? now;
+          if (source.audit.status === 'IN_REVIEW') {
+            auditPublishedAt = now;
+            await tx.audit.update({
+              where: { id: source.audit.id },
+              data: {
+                status: 'PUBLISHED',
+                publishedAt: now,
+              },
+            });
+          } else if (source.audit.publishedAt === null) {
+            auditPublishedAt = now;
+            await tx.audit.update({
+              where: { id: source.audit.id },
+              data: {
+                publishedAt: now,
+              },
+            });
+          }
+
+          // 5. Persist frozen ReportSnapshot version (n + 1)
+          const latestVersion = source.snapshots[0]?.version ?? 0;
+          const nextVersion = latestVersion + 1;
+
+          const snapshot = await tx.reportSnapshot.create({
+            data: {
+              orgId: cleanOrgId,
+              auditId: source.audit.id,
+              version: nextVersion,
+              data: toInputJson(built.model),
+              markdown: built.markdown,
+              htmlKey: null,
+              pdfKey: null,
+              publishedById: publisher.userId,
+              publishedAt: now,
+            },
+            include: REPORT_INCLUDE,
+          });
+
+          return {
+            snapshot,
+            previousStatus: source.audit.status,
+            publishedAt: auditPublishedAt,
+            model: built.model,
+            extra: built.extra,
+          };
+        });
+      } catch (err) {
+        if (isPrismaErrorWithCode(err, 'P2002')) {
+          throw new ConflictError('A concurrent report snapshot version already exists');
+        }
+        throw err;
+      }
     },
 
     async createSnapshot(orgId: string, auditId: string, input: CreateReportSnapshotInput) {
       const cleanOrgId = requireOrgId(orgId);
+      const cleanAuditId = requireId(auditId, 'auditId');
       if (input.markdown.trim().length === 0) {
         throw new RepositoryValidationError('Report markdown must not be empty');
       }
 
-      return db.$transaction(async (tx) => {
-        // 1. Cross-tenant guard: auditId MUST belong to cleanOrgId
-        const audit = await requireAuditInOrg(tx, cleanOrgId, auditId);
+      try {
+        return await db.$transaction(async (tx) => {
+          // 1. Cross-tenant guard + Audit FOR UPDATE lock to serialize snapshot version allocation
+          const lockedRows = await tx.$queryRaw<Array<{ id: string }>>(Prisma.sql`
+            SELECT "id"
+            FROM "Audit"
+            WHERE "id" = ${cleanAuditId}
+              AND "orgId" = ${cleanOrgId}
+              AND "deletedAt" IS NULL
+            FOR UPDATE
+          `);
+          const lockedAudit = lockedRows[0];
+          if (!lockedAudit) {
+            throw new NotFoundError('Audit not found');
+          }
 
-        // 2. Cross-tenant guard: publishedById MUST be a member of cleanOrgId
-        const publisher = await requireMemberUserInOrg(
-          tx,
-          cleanOrgId,
-          input.publishedById,
-          'publishedById',
-        );
+          // 2. Cross-tenant guard: publishedById MUST be a member of cleanOrgId
+          const publisher = await requireMemberUserInOrg(
+            tx,
+            cleanOrgId,
+            input.publishedById,
+            'publishedById',
+          );
 
-        const latest = await tx.reportSnapshot.findFirst({
-          where: { orgId: cleanOrgId, auditId: audit.id },
-          orderBy: { version: 'desc' },
-          select: { version: true },
+          const latest = await tx.reportSnapshot.findFirst({
+            where: { orgId: cleanOrgId, auditId: lockedAudit.id },
+            orderBy: { version: 'desc' },
+            select: { version: true },
+          });
+          const nextVersion = (latest?.version ?? 0) + 1;
+
+          return tx.reportSnapshot.create({
+            data: {
+              orgId: cleanOrgId,
+              auditId: lockedAudit.id,
+              version: nextVersion,
+              data: toInputJson(input.data),
+              markdown: input.markdown,
+              htmlKey: input.htmlKey ?? null,
+              pdfKey: input.pdfKey ?? null,
+              publishedById: publisher.userId,
+              ...(input.publishedAt !== undefined ? { publishedAt: input.publishedAt } : {}),
+            },
+            include: REPORT_INCLUDE,
+          });
         });
-        const nextVersion = (latest?.version ?? 0) + 1;
+      } catch (err) {
+        if (isPrismaErrorWithCode(err, 'P2002')) {
+          throw new ConflictError('A concurrent report snapshot version already exists');
+        }
+        throw err;
+      }
+    },
 
-        return tx.reportSnapshot.create({
-          data: {
-            orgId: cleanOrgId,
-            auditId: audit.id,
-            version: nextVersion,
-            data: toInputJson(input.data),
-            markdown: input.markdown,
-            htmlKey: input.htmlKey ?? null,
-            pdfKey: input.pdfKey ?? null,
-            publishedById: publisher.userId,
-            ...(input.publishedAt !== undefined ? { publishedAt: input.publishedAt } : {}),
-          },
-          include: REPORT_INCLUDE,
+    async createInitialSnapshotIfMissing(
+      orgId: string,
+      auditId: string,
+      options: {
+        readonly publishedById: string;
+        readonly buildFromSourceInTx: (source: LoadedAuditReportSource) => {
+          readonly data: ReportModel | Record<string, unknown>;
+          readonly markdown: string;
+          readonly publishedAt?: Date;
+        };
+      },
+    ): Promise<ReportSnapshotRecord | null> {
+      const cleanOrgId = requireOrgId(orgId);
+      const cleanAuditId = requireId(auditId, 'auditId');
+
+      try {
+        return await db.$transaction(async (tx) => {
+          const lockedRows = await tx.$queryRaw<Array<{ id: string }>>(Prisma.sql`
+            SELECT "id"
+            FROM "Audit"
+            WHERE "id" = ${cleanAuditId}
+              AND "orgId" = ${cleanOrgId}
+              AND "deletedAt" IS NULL
+            FOR UPDATE
+          `);
+          const lockedAudit = lockedRows[0];
+          if (!lockedAudit) {
+            throw new NotFoundError('Audit not found');
+          }
+
+          const existing = await tx.reportSnapshot.findFirst({
+            where: { orgId: cleanOrgId, auditId: lockedAudit.id },
+            select: { id: true },
+          });
+          if (existing) {
+            return null;
+          }
+
+          const publisher = await requireMemberUserInOrg(
+            tx,
+            cleanOrgId,
+            options.publishedById,
+            'publishedById',
+          );
+          const source = await loadReportSourceTx(tx, cleanOrgId, lockedAudit.id);
+          const built = options.buildFromSourceInTx(source);
+          if (built.markdown.trim().length === 0) {
+            throw new RepositoryValidationError('Report markdown must not be empty');
+          }
+
+          return tx.reportSnapshot.create({
+            data: {
+              orgId: cleanOrgId,
+              auditId: lockedAudit.id,
+              version: 1,
+              data: toInputJson(built.data),
+              markdown: built.markdown,
+              htmlKey: null,
+              pdfKey: null,
+              publishedById: publisher.userId,
+              ...(built.publishedAt !== undefined ? { publishedAt: built.publishedAt } : {}),
+            },
+            include: REPORT_INCLUDE,
+          });
         });
-      });
+      } catch (err) {
+        if (isPrismaErrorWithCode(err, 'P2002')) {
+          return null;
+        }
+        throw err;
+      }
     },
 
     async updateArtifactKeys(

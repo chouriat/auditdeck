@@ -65,20 +65,46 @@ describe('Task 6.2: report-render-token HMAC verification & ReportWorkspacePanel
       reportId: 'rep_v1',
     });
 
-    // Wrong reportId rejected
+    // Single-use replay rejected within the 60-second TTL
     expect(
       verifyReportRenderToken({
         token,
+        expectedReportId: 'rep_v1',
+        now: new Date('2026-12-15T12:00:31.000Z'),
+        secret,
+      }),
+    ).toBeNull();
+
+    const wrongIdToken = signReportRenderToken({
+      orgId: 'org_alpha',
+      reportId: 'rep_v1',
+      ttlMs: 60_000,
+      now,
+      secret,
+    });
+
+    // Wrong reportId rejected
+    expect(
+      verifyReportRenderToken({
+        token: wrongIdToken,
         expectedReportId: 'rep_other',
         now: new Date('2026-12-15T12:00:30.000Z'),
         secret,
       }),
     ).toBeNull();
 
+    const expiredToken = signReportRenderToken({
+      orgId: 'org_alpha',
+      reportId: 'rep_v1',
+      ttlMs: 60_000,
+      now,
+      secret,
+    });
+
     // Expired token rejected
     expect(
       verifyReportRenderToken({
-        token,
+        token: expiredToken,
         expectedReportId: 'rep_v1',
         now: new Date('2026-12-15T12:01:01.000Z'),
         secret,
@@ -88,7 +114,7 @@ describe('Task 6.2: report-render-token HMAC verification & ReportWorkspacePanel
     // Tampered signature rejected
     expect(
       verifyReportRenderToken({
-        token: `${token.slice(0, -2)}aa`,
+        token: `${expiredToken.slice(0, -2)}aa`,
         expectedReportId: 'rep_v1',
         now: new Date('2026-12-15T12:00:10.000Z'),
         secret,

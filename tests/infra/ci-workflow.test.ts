@@ -92,6 +92,11 @@ describe('.github/workflows/ci.yml pipeline (Task 0.3)', () => {
     const integrationJob = workflow.jobs?.['integration'];
     expect(integrationJob?.services?.['postgres']?.image).toMatch(/^postgres:(1[6-9]|[2-9]\d)\b/);
     expect(
+      (integrationJob?.steps ?? []).some((s) =>
+        s.run?.includes('playwright install --with-deps chromium'),
+      ),
+    ).toBe(true);
+    expect(
       (integrationJob?.steps ?? []).some((s) => s.run?.includes('pnpm test:integration')),
     ).toBe(true);
 

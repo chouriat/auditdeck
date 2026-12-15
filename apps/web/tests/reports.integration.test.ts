@@ -47,7 +47,9 @@ import {
   type TransactionalEmail,
 } from '../src/server/email';
 import { resetAuthRateLimitersForTesting } from '../src/server/rate-limit';
+import { REPORT_RENDER_TOKEN_HEADER } from '../src/server/report-render-token';
 import {
+  setReportChromiumForTesting,
   setReportRenderBaseUrlForTesting,
   waitForAllInFlightReportPdfJobsForTesting,
 } from '../src/server/services/reports';
@@ -196,9 +198,20 @@ describe.skipIf(!canRun)(
             res.writeHead(404).end('Not Found');
             return;
           }
+          // Verify no secret token is ever leaked in the query string
+          if (reqUrl.search.length > 0) {
+            res.writeHead(400).end('Unexpected query parameters');
+            return;
+          }
           const reportId = decodeURIComponent(match[1]);
-          const webReq = new Request(`http://127.0.0.1${reqUrl.pathname}${reqUrl.search}`, {
+          const forwardHeaders = new Headers();
+          const tokenHeader = req.headers[REPORT_RENDER_TOKEN_HEADER];
+          if (typeof tokenHeader === 'string') {
+            forwardHeaders.set(REPORT_RENDER_TOKEN_HEADER, tokenHeader);
+          }
+          const webReq = new Request(`http://127.0.0.1${reqUrl.pathname}`, {
             method: 'GET',
+            headers: forwardHeaders,
           });
           const webRes = await getReportHtmlRoute(webReq, {
             params: Promise.resolve({ id: reportId }),
@@ -230,6 +243,7 @@ describe.skipIf(!canRun)(
 
     afterAll(async () => {
       await waitForAllInFlightReportPdfJobsForTesting();
+      setReportChromiumForTesting(null);
       setReportRenderBaseUrlForTesting(null);
       setEvidenceStorageConfigForTesting(null);
       setEmailSenderForTesting(null);
@@ -522,7 +536,7 @@ describe.skipIf(!canRun)(
       );
       expect(auditorPublishRes.status).toBe(403);
 
-      // 2. Owner publish fails with 422 while authorization is missing & High finding is unverified
+      // 2. FR-31 status flow enforcement: publishing from DRAFT or IN_PROGRESS returns 409 CONFLICT
       const createFindingRes = await createAuditFindingRoute(
         buildRequest(`/api/v1/audits/${auditId}/findings`, {
           method: 'POST',
@@ -541,16 +555,7 @@ describe.skipIf(!canRun)(
       expect(createFindingRes.status).toBe(201);
       const findingId = ((await createFindingRes.json()) as { finding: { id: string } }).finding.id;
 
-      const blockedPublishRes = await publishAuditReportRoute(
-        buildRequest(`/api/v1/audits/${auditId}/report/publish`, {
-          method: 'POST',
-          jar: ownerA.jar,
-        }),
-        { params: Promise.resolve({ id: auditId }) },
-      );
-      expect(blockedPublishRes.status).toBe(422);
-
-      // Record authorization, manually verify High finding, and generate Next Steps action
+      // Record authorization first; publishing while still DRAFT must return 409 (not skip FR-31)
       const authPatchRes = await patchAuditRoute(
         buildRequest(`/api/v1/audits/${auditId}`, {
           method: 'PATCH',
@@ -567,6 +572,65 @@ describe.skipIf(!canRun)(
       );
       expect(authPatchRes.status).toBe(200);
 
+      const draftPublishRes = await publishAuditReportRoute(
+        buildRequest(`/api/v1/audits/${auditId}/report/publish`, {
+          method: 'POST',
+          jar: ownerA.jar,
+        }),
+        { params: Promise.resolve({ id: auditId }) },
+      );
+      expect(draftPublishRes.status).toBe(409);
+      const draftPublishErr = (await draftPublishRes.json()) as {
+        error: { code: string; message: string };
+      };
+      expect(draftPublishErr.error.code).toBe('CONFLICT');
+      expect(draftPublishErr.error.message).toContain('IN_REVIEW');
+
+      // Transition DRAFT -> IN_PROGRESS (stamps startedAt) -> publishing from IN_PROGRESS still returns 409
+      const inProgressRes = await transitionAuditRoute(
+        buildRequest(`/api/v1/audits/${auditId}/transition`, {
+          method: 'POST',
+          jar: ownerA.jar,
+          body: { status: AuditStatus.IN_PROGRESS },
+        }),
+        { params: Promise.resolve({ id: auditId }) },
+      );
+      expect(inProgressRes.status).toBe(200);
+      const inProgressStartedAt = (
+        (await inProgressRes.json()) as { audit: { startedAt: string | null } }
+      ).audit.startedAt;
+      expect(inProgressStartedAt).toBeTruthy();
+
+      const inProgressPublishRes = await publishAuditReportRoute(
+        buildRequest(`/api/v1/audits/${auditId}/report/publish`, {
+          method: 'POST',
+          jar: ownerA.jar,
+        }),
+        { params: Promise.resolve({ id: auditId }) },
+      );
+      expect(inProgressPublishRes.status).toBe(409);
+
+      // Transition IN_PROGRESS -> IN_REVIEW -> now publish evaluates canTransition & returns 422 while High finding is unverified
+      const inReviewRes = await transitionAuditRoute(
+        buildRequest(`/api/v1/audits/${auditId}/transition`, {
+          method: 'POST',
+          jar: ownerA.jar,
+          body: { status: AuditStatus.IN_REVIEW },
+        }),
+        { params: Promise.resolve({ id: auditId }) },
+      );
+      expect(inReviewRes.status).toBe(200);
+
+      const blockedPublishRes = await publishAuditReportRoute(
+        buildRequest(`/api/v1/audits/${auditId}/report/publish`, {
+          method: 'POST',
+          jar: ownerA.jar,
+        }),
+        { params: Promise.resolve({ id: auditId }) },
+      );
+      expect(blockedPublishRes.status).toBe(422);
+
+      // Manually verify High finding and generate Next Steps action
       const verifyRes = await verifyFindingRoute(
         buildRequest(`/api/v1/findings/${findingId}/verify`, {
           method: 'POST',
@@ -587,7 +651,7 @@ describe.skipIf(!canRun)(
       );
       expect(genActionsRes.status).toBe(200);
 
-      // 3. Publish report v1 -> transitions audit to PUBLISHED, freezes ReportSnapshot v1, renders PDF
+      // 3. Publish report v1 from IN_REVIEW -> transitions audit to PUBLISHED (preserving startedAt), freezes ReportSnapshot v1, renders PDF
       const publishV1Res = await publishAuditReportRoute(
         buildRequest(`/api/v1/audits/${auditId}/report/publish`, {
           method: 'POST',
@@ -598,9 +662,11 @@ describe.skipIf(!canRun)(
       expect(publishV1Res.status).toBe(200);
       const publishV1Json = (await publishV1Res.json()) as {
         snapshot: { id: string; version: number };
+        previousStatus: string;
         auditStatus: string;
         markdown: string;
       };
+      expect(publishV1Json.previousStatus).toBe('IN_REVIEW');
       expect(publishV1Json.auditStatus).toBe('PUBLISHED');
       expect(publishV1Json.snapshot.version).toBe(1);
       expect(
@@ -609,6 +675,9 @@ describe.skipIf(!canRun)(
         ),
       ).toBe(true);
       expect(publishV1Json.markdown).toContain('Cross-account invoice IDOR');
+
+      const auditAfterPublish = await getRepositories().audits.getById(ownerA.orgId, auditId);
+      expect(auditAfterPublish.startedAt?.toISOString()).toBe(inProgressStartedAt);
 
       const reportIdV1 = publishV1Json.snapshot.id;
 
@@ -657,7 +726,7 @@ describe.skipIf(!canRun)(
       expect(s3Server!.hasObject(storedSnap.pdfKey!)).toBe(true);
       expect(s3Server!.hasObject(storedSnap.htmlKey!)).toBe(true);
 
-      // Re-publishing creates snapshot version 2 (n + 1)
+      // Re-publishing while PUBLISHED creates snapshot version 2 (n + 1)
       const publishV2Res = await publishAuditReportRoute(
         buildRequest(`/api/v1/audits/${auditId}/report/publish`, {
           method: 'POST',
@@ -668,12 +737,58 @@ describe.skipIf(!canRun)(
       expect(publishV2Res.status).toBe(200);
       const publishV2Json = (await publishV2Res.json()) as {
         snapshot: { id: string; version: number };
+        previousStatus: string;
         snapshots: Array<{ version: number }>;
       };
+      expect(publishV2Json.previousStatus).toBe('PUBLISHED');
       expect(publishV2Json.snapshot.version).toBe(2);
       expect(publishV2Json.snapshots.map((s) => s.version)).toEqual([2, 1]);
 
       await waitForAllInFlightReportPdfJobsForTesting();
+
+      // When Chromium cannot launch, publish STILL succeeds (200 + .md available), and .pdf download
+      // returns 503 SERVICE_UNAVAILABLE with Retry-After: 5 until Chromium recovers
+      setReportChromiumForTesting({
+        async launch() {
+          throw new Error("browserType.launch: Executable doesn't exist");
+        },
+      });
+      try {
+        const publishV3Res = await publishAuditReportRoute(
+          buildRequest(`/api/v1/audits/${auditId}/report/publish`, {
+            method: 'POST',
+            jar: ownerA.jar,
+          }),
+          { params: Promise.resolve({ id: auditId }) },
+        );
+        expect(publishV3Res.status).toBe(200);
+        const publishV3Json = (await publishV3Res.json()) as {
+          snapshot: { id: string; version: number };
+        };
+        expect(publishV3Json.snapshot.version).toBe(3);
+
+        await waitForAllInFlightReportPdfJobsForTesting();
+
+        const v3MdRes = await getReportRoute(
+          buildRequest(`/api/v1/reports/${publishV3Json.snapshot.id}.md`, { jar: ownerA.jar }),
+          { params: Promise.resolve({ id: `${publishV3Json.snapshot.id}.md` }) },
+        );
+        expect(v3MdRes.status).toBe(200);
+
+        const unavailablePdfRes = await getReportRoute(
+          buildRequest(`/api/v1/reports/${publishV3Json.snapshot.id}.pdf`, { jar: ownerA.jar }),
+          { params: Promise.resolve({ id: `${publishV3Json.snapshot.id}.pdf` }) },
+        );
+        expect(unavailablePdfRes.status).toBe(503);
+        expect(unavailablePdfRes.headers.get('Retry-After')).toBe('5');
+        const unavailableErr = (await unavailablePdfRes.json()) as {
+          error: { code: string; message: string };
+        };
+        expect(unavailableErr.error.code).toBe('SERVICE_UNAVAILABLE');
+        expect(unavailableErr.error.message).toContain('retry');
+      } finally {
+        setReportChromiumForTesting(null);
+      }
 
       // Closing the audit blocks further report publishing with 409 CONFLICT
       const closeRes = await transitionAuditRoute(
@@ -789,7 +904,28 @@ describe.skipIf(!canRun)(
       expect(createAuditRes.status).toBe(201);
       const auditId = ((await createAuditRes.json()) as { audit: { id: string } }).audit.id;
 
-      // Publish blocked initially because mapped ISO 27001 controls are NOT_ASSESSED and opinion is missing
+      // Transition DRAFT -> IN_PROGRESS -> IN_REVIEW before attempting first publish
+      const isoInProgressRes = await transitionAuditRoute(
+        buildRequest(`/api/v1/audits/${auditId}/transition`, {
+          method: 'POST',
+          jar: owner.jar,
+          body: { status: AuditStatus.IN_PROGRESS },
+        }),
+        { params: Promise.resolve({ id: auditId }) },
+      );
+      expect(isoInProgressRes.status).toBe(200);
+
+      const isoInReviewBeforeItemsRes = await transitionAuditRoute(
+        buildRequest(`/api/v1/audits/${auditId}/transition`, {
+          method: 'POST',
+          jar: owner.jar,
+          body: { status: AuditStatus.IN_REVIEW },
+        }),
+        { params: Promise.resolve({ id: auditId }) },
+      );
+      expect(isoInReviewBeforeItemsRes.status).toBe(200);
+
+      // Publish blocked in IN_REVIEW because mapped ISO 27001 controls are NOT_ASSESSED and opinion is missing
       const blockedRes = await publishAuditReportRoute(
         buildRequest(`/api/v1/audits/${auditId}/report/publish`, {
           method: 'POST',
@@ -799,7 +935,7 @@ describe.skipIf(!canRun)(
       );
       expect(blockedRes.status).toBe(422);
 
-      // Mark all compliance checklist items PASS (except OPS-01 FAIL)
+      // Mark all compliance checklist items PASS (except OPS-01 FAIL) while IN_REVIEW
       const listItemsRes = await listAuditItemsRoute(
         buildRequest(`/api/v1/audits/${auditId}/items`, { jar: owner.jar }),
         { params: Promise.resolve({ id: auditId }) },

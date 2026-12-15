@@ -2,15 +2,14 @@ import { z } from 'zod';
 
 import { MfaRequiredError } from '../../../../../../server/errors';
 import { handler } from '../../../../../../server/handler';
+import { REPORT_RENDER_TOKEN_HEADER } from '../../../../../../server/report-render-token';
 import { CSP_NONCE_HEADER } from '../../../../../../server/security-headers';
 import { renderReportSnapshotHtmlForOrgOrToken } from '../../../../../../server/services/reports';
 import { isMfaSetupRequired } from '../../../../../../server/session';
 
 type ReportHtmlRouteParams = { readonly id: string };
 
-const ReportHtmlQuerySchema = z.strictObject({
-  renderToken: z.string().min(1).max(2048).optional(),
-});
+const ReportHtmlQuerySchema = z.strictObject({});
 
 export const GET = handler<typeof ReportHtmlQuerySchema, 'optional', ReportHtmlRouteParams>(
   {
@@ -18,8 +17,9 @@ export const GET = handler<typeof ReportHtmlQuerySchema, 'optional', ReportHtmlR
     allowWithoutMfa: true,
     input: ReportHtmlQuerySchema,
   },
-  async ({ actor, params, input, request }) => {
-    const hasRenderToken = typeof input.renderToken === 'string' && input.renderToken.length > 0;
+  async ({ actor, params, request }) => {
+    const rawRenderToken = request.headers.get(REPORT_RENDER_TOKEN_HEADER);
+    const hasRenderToken = typeof rawRenderToken === 'string' && rawRenderToken.trim().length > 0;
 
     if (!hasRenderToken && actor && isMfaSetupRequired(actor)) {
       throw new MfaRequiredError();
@@ -27,7 +27,7 @@ export const GET = handler<typeof ReportHtmlQuerySchema, 'optional', ReportHtmlR
 
     const html = await renderReportSnapshotHtmlForOrgOrToken({
       reportId: params.id,
-      renderToken: input.renderToken ?? null,
+      renderToken: hasRenderToken ? rawRenderToken!.trim() : null,
       cspNonce: request.headers.get(CSP_NONCE_HEADER) ?? undefined,
       sessionActor: actor
         ? {

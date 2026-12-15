@@ -13,11 +13,13 @@ import {
   AuthorizationInputSchema,
   buildReportModel,
   can,
+  canTransition,
   evaluatePublishGate,
   EventTriggerSchema,
   FindingStatus,
   OrgSettingsSchema,
   proposeFollowUps,
+  publishBlockers,
   resolveProfile,
   ScopeInputSchema,
   type AuditObjective,
@@ -47,7 +49,11 @@ import { toHtml, toMarkdown } from '@auditdeck/report';
 import { env } from '../../env';
 import { getSecurityLogger, recordOrgActivity } from '../activity-log';
 import { ApiError, ForbiddenError } from '../errors';
-import { signReportRenderToken, verifyReportRenderToken } from '../report-render-token';
+import {
+  REPORT_RENDER_TOKEN_HEADER,
+  signReportRenderToken,
+  verifyReportRenderToken,
+} from '../report-render-token';
 import { getStoredObjectBounded, putStoredObject } from '../storage/s3';
 import { ensureSystemCatalogSeeded } from './templates';
 
@@ -488,34 +494,53 @@ function extractStoredReportModel(snapshot: ReportSnapshotRecord): ReportModel {
   return snapshot.data as unknown as ReportModel;
 }
 
-interface PlaywrightChromiumLike {
-  launch(options?: { readonly headless?: boolean; readonly args?: readonly string[] }): Promise<{
-    newContext(options?: { readonly javaScriptEnabled?: boolean }): Promise<{
-      route(
-        urlPattern: string,
-        handler: (route: {
-          request(): { url(): string };
-          continue(): Promise<void>;
-          abort(errorCode?: string): Promise<void>;
-        }) => Promise<void>,
-      ): Promise<void>;
-      newPage(): Promise<{
-        goto(
-          url: string,
-          options?: { readonly waitUntil?: 'load' | 'networkidle'; readonly timeout?: number },
-        ): Promise<{ status(): number } | null>;
-        pdf(options?: {
-          readonly format?: string;
-          readonly printBackground?: boolean;
-        }): Promise<Buffer>;
-      }>;
-      close(): Promise<void>;
+interface PlaywrightChromiumBrowser {
+  newContext(options?: {
+    readonly javaScriptEnabled?: boolean;
+    readonly extraHTTPHeaders?: Readonly<Record<string, string>>;
+  }): Promise<{
+    route(
+      urlPattern: string,
+      handler: (route: {
+        request(): { url(): string };
+        continue(): Promise<void>;
+        abort(errorCode?: string): Promise<void>;
+      }) => Promise<void>,
+    ): Promise<void>;
+    newPage(): Promise<{
+      goto(
+        url: string,
+        options?: { readonly waitUntil?: 'load' | 'networkidle'; readonly timeout?: number },
+      ): Promise<{ status(): number } | null>;
+      pdf(options?: {
+        readonly format?: string;
+        readonly printBackground?: boolean;
+      }): Promise<Buffer>;
     }>;
     close(): Promise<void>;
   }>;
+  close(): Promise<void>;
+}
+
+export interface PlaywrightChromiumLike {
+  launch(options?: {
+    readonly headless?: boolean;
+    readonly chromiumSandbox?: boolean;
+    readonly args?: readonly string[];
+  }): Promise<PlaywrightChromiumBrowser>;
+}
+
+let testChromiumOverride: PlaywrightChromiumLike | null = null;
+
+export function setReportChromiumForTesting(override: PlaywrightChromiumLike | null): void {
+  testChromiumOverride = override;
 }
 
 function loadPlaywrightChromium(): PlaywrightChromiumLike {
+  if (testChromiumOverride !== null) {
+    return testChromiumOverride;
+  }
+
   const candidateUrls = [
     pathToFileURL(path.join(process.cwd(), 'apps/web/package.json')).href,
     pathToFileURL(path.join(process.cwd(), 'package.json')).href,
@@ -542,6 +567,50 @@ function loadPlaywrightChromium(): PlaywrightChromiumLike {
   }
 
   throw new Error('Unable to resolve playwright-core chromium runtime');
+}
+
+function isUnsupportedLinuxSandboxError(err: unknown): boolean {
+  if (!(err instanceof Error)) {
+    return false;
+  }
+  return /no usable sandbox|--no-sandbox|zygote_host_impl_linux|setuid_sandbox/i.test(err.message);
+}
+
+async function launchChromiumForPdf(
+  chromium: PlaywrightChromiumLike,
+): Promise<PlaywrightChromiumBrowser> {
+  const args = ['--disable-dev-shm-usage'] as const;
+  const disableOsSandbox = process.env.REPORT_PDF_CHROMIUM_SANDBOX === 'false';
+  if (disableOsSandbox) {
+    return chromium.launch({
+      headless: true,
+      chromiumSandbox: false,
+      args,
+    });
+  }
+
+  try {
+    return await chromium.launch({
+      headless: true,
+      chromiumSandbox: true,
+      args,
+    });
+  } catch (err) {
+    // Restricted Linux containers / CI runners with AppArmor unprivileged_userns disabled cannot
+    // initialize Chromium's user-namespace sandbox; fall back cleanly while keeping JS disabled
+    // and the single-URL egress allowlist active.
+    if (process.platform === 'linux' && isUnsupportedLinuxSandboxError(err)) {
+      getSecurityLogger().warn('report.pdf_chromium_sandbox_fallback', {
+        reason: 'linux_userns_unavailable',
+      });
+      return chromium.launch({
+        headless: true,
+        chromiumSandbox: false,
+        args,
+      });
+    }
+    throw err;
+  }
 }
 
 function buildReportArtifactStorageKey(options: {
@@ -572,18 +641,18 @@ async function runReportPdfJobInternal(options: {
     orgId: options.orgId,
     reportId: snapshot.id,
   });
-  const targetHtmlUrl = `${baseUrl}/api/v1/reports/${encodeURIComponent(snapshot.id)}/html?renderToken=${encodeURIComponent(renderToken)}`;
+  const targetHtmlUrl = `${baseUrl}/api/v1/reports/${encodeURIComponent(snapshot.id)}/html`;
 
   const chromium = loadPlaywrightChromium();
-  const browser = await chromium.launch({
-    headless: true,
-    args: ['--disable-dev-shm-usage'],
-  });
+  const browser = await launchChromiumForPdf(chromium);
 
   let pdfBytes: Uint8Array;
   try {
     const context = await browser.newContext({
       javaScriptEnabled: false,
+      extraHTTPHeaders: {
+        [REPORT_RENDER_TOKEN_HEADER]: renderToken,
+      },
     });
     // Strict egress guard: headless Chromium may ONLY load the single snapshot HTML route URL
     await context.route('**/*', async (route) => {
@@ -697,6 +766,78 @@ export function enqueueReportPdfJob(options: {
   });
 }
 
+function evaluatePublishTransitionOrThrow(options: {
+  readonly source: LoadedAuditReportSource;
+  readonly profile: ResolvedProfile;
+  readonly actorRole: Role;
+}): void {
+  const currentStatus = options.source.audit.status;
+  if (currentStatus === 'CLOSED' || currentStatus === 'ARCHIVED') {
+    throw new ApiError({
+      code: 'CONFLICT',
+      status: 409,
+      message: `Cannot publish report while audit is ${currentStatus}`,
+    });
+  }
+  if (currentStatus !== 'IN_REVIEW' && currentStatus !== 'PUBLISHED') {
+    throw new ApiError({
+      code: 'CONFLICT',
+      status: 409,
+      message: `Audit must be IN_REVIEW to publish (current status: ${currentStatus})`,
+    });
+  }
+
+  // Evaluate identical FR-31 transition & profile/gate checks (for PUBLISHED republish, evaluate
+  // from IN_REVIEW -> PUBLISHED so required profile fields and publishBlockers are enforced).
+  const effectiveFromStatus = currentStatus === 'PUBLISHED' ? 'IN_REVIEW' : currentStatus;
+  const auditForGate = {
+    status: effectiveFromStatus,
+    partyDetails: options.source.audit.partyDetails,
+    objectiveDetails: options.source.audit.objectiveDetails,
+    opinion: options.source.audit.opinion,
+    scope: options.source.audit.scope,
+    authorization: options.source.audit.authorization,
+  };
+
+  const check = canTransition(
+    effectiveFromStatus,
+    'PUBLISHED',
+    options.actorRole,
+    options.profile,
+    auditForGate,
+    options.source.gateData,
+  );
+
+  if (!check.allowed) {
+    if (check.reasonCode === 'FORBIDDEN_ROLE') {
+      throw new ForbiddenError(
+        check.reasons[0] ?? 'Only an Owner or Lead Auditor may publish an audit report',
+      );
+    }
+
+    if (check.reasonCode === 'INVALID_TRANSITION') {
+      throw new ApiError({
+        code: 'CONFLICT',
+        status: 409,
+        message: check.reasons[0] ?? `Audit must be IN_REVIEW to publish`,
+      });
+    }
+
+    const allBlockers = publishBlockers(auditForGate, options.profile, options.source.gateData);
+    const fields = buildBlockerFields(allBlockers);
+    if (Object.keys(fields).length === 0) {
+      fields['status'] = check.reasons.join(' ') || 'Audit publish preconditions not met.';
+    }
+
+    throw new ApiError({
+      code: 'VALIDATION_ERROR',
+      status: 422,
+      message: check.reasons.join(' ') || 'Audit publish preconditions not met.',
+      fields,
+    });
+  }
+}
+
 /**
  * Live report preview (`GET /api/v1/audits/:id/report/preview`, `FR-60`, `PLAN 6.2`).
  * Loads org-scoped audit state first so cross-org IDs always return `404` (`NFR-2`), then checks
@@ -716,11 +857,28 @@ export async function previewAuditReportForOrg(options: {
     throw new ForbiddenError();
   }
 
-  const { model, blockers, warnings } = buildReportModelAndReadinessFromSource(source);
+  const { profile, model, blockers, warnings } = buildReportModelAndReadinessFromSource(source);
   const markdown = toMarkdown(model);
-  const isClosedOrArchived = source.audit.status === 'CLOSED' || source.audit.status === 'ARCHIVED';
-  const canActorPublish =
-    can(options.actorRole, 'audit.publish') && !isClosedOrArchived && blockers.length === 0;
+  const isPublishableStatus =
+    source.audit.status === 'IN_REVIEW' || source.audit.status === 'PUBLISHED';
+  const transitionCheck = isPublishableStatus
+    ? canTransition(
+        'IN_REVIEW',
+        'PUBLISHED',
+        options.actorRole,
+        profile,
+        {
+          status: 'IN_REVIEW',
+          partyDetails: source.audit.partyDetails,
+          objectiveDetails: source.audit.objectiveDetails,
+          opinion: source.audit.opinion,
+          scope: source.audit.scope,
+          authorization: source.audit.authorization,
+        },
+        source.gateData,
+      )
+    : null;
+  const canActorPublish = Boolean(transitionCheck?.allowed);
 
   return {
     auditId: source.audit.id,
@@ -752,12 +910,14 @@ export async function previewAuditReportOrNullForOrg(options: {
 }
 
 /**
- * Publishes an audit report (`POST /api/v1/audits/:id/report/publish`, `FR-60`, `FR-61`, `PLAN 6.2`):
+ * Publishes an audit report (`POST /api/v1/audits/:id/report/publish`, `FR-31`, `FR-60`, `FR-61`, `PLAN 6.2`):
  * 1. Verifies org-scoped audit ownership (`404` across orgs for all roles) and `audit.publish` RBAC (`403`).
- * 2. Acquires `Audit FOR UPDATE` row lock, verifies `publishBlockers` is empty (`422` otherwise, `409` if `CLOSED`/`ARCHIVED`).
- * 3. Builds immutable `ReportModel` + `toMarkdown(model)` and persists `ReportSnapshot` (`version = n + 1`),
- *    transitioning `Audit.status` to `PUBLISHED`.
- * 4. Records `ActivityAction.REPORT_PUBLISHED` and enqueues the Playwright Chromium PDF job.
+ * 2. Acquires `Audit FOR UPDATE` row lock; requires `IN_REVIEW` (initial publish) or `PUBLISHED` (republish `v(n+1)`),
+ *    returning `409 CONFLICT` for `DRAFT`, `IN_PROGRESS`, `CLOSED`, or `ARCHIVED`.
+ * 3. Evaluates `canTransition('IN_REVIEW', 'PUBLISHED', ...)` (`403` on role denial, `422` on blockers / invalid details).
+ * 4. Builds immutable `ReportModel` + `toMarkdown(model)` and persists `ReportSnapshot` (`version = n + 1`),
+ *    transitioning `IN_REVIEW` to `PUBLISHED`.
+ * 5. Records `ActivityAction.REPORT_PUBLISHED` and enqueues the Playwright Chromium PDF job.
  */
 export async function publishAuditReportForOrg(options: {
   readonly orgId: string;
@@ -780,19 +940,16 @@ export async function publishAuditReportForOrg(options: {
   const published = await repos.reports.publishAuditSnapshot(options.orgId, options.auditId, {
     publishedById: options.actorUserId,
     buildSnapshotInTx: ({ source, publishedAt }) => {
-      const { model, blockers } = buildReportModelAndReadinessFromSource(source, {
+      const { profile, model } = buildReportModelAndReadinessFromSource(source, {
         publishedAtOverride: publishedAt,
         referenceNow: publishedAt,
       });
 
-      if (blockers.length > 0) {
-        throw new ApiError({
-          code: 'VALIDATION_ERROR',
-          status: 422,
-          message: blockers.map((b) => b.message).join(' '),
-          fields: buildBlockerFields(blockers),
-        });
-      }
+      evaluatePublishTransitionOrThrow({
+        source,
+        profile,
+        actorRole: options.actorRole,
+      });
 
       const markdown = toMarkdown(model);
       return {
@@ -840,7 +997,8 @@ export async function publishAuditReportForOrg(options: {
 
 /**
  * Ensures an audit transitioned to `PUBLISHED` via `/api/v1/audits/:id/transition` also freezes
- * a `ReportSnapshot` `v1` in PostgreSQL if none exists yet (`SPEC FR-60`).
+ * a `ReportSnapshot` `v1` in PostgreSQL under an `Audit FOR UPDATE` row lock (`SPEC FR-60`),
+ * and enqueues background PDF generation when an HTTP render endpoint is active.
  */
 export async function ensureInitialSnapshotOnStatusPublishForOrg(options: {
   readonly orgId: string;
@@ -848,22 +1006,32 @@ export async function ensureInitialSnapshotOnStatusPublishForOrg(options: {
   readonly actorUserId: string;
 }): Promise<void> {
   const repos = getRepositories();
-  const existing = await repos.reports.listByAudit(options.orgId, options.auditId);
-  if (existing.length > 0) {
-    return;
-  }
+  const created = await repos.reports.createInitialSnapshotIfMissing(
+    options.orgId,
+    options.auditId,
+    {
+      publishedById: options.actorUserId,
+      buildFromSourceInTx: (source) => {
+        const snapshotTimestamp = source.audit.publishedAt ?? new Date();
+        const { model } = buildReportModelAndReadinessFromSource(source, {
+          publishedAtOverride: snapshotTimestamp,
+          referenceNow: snapshotTimestamp,
+        });
+        return {
+          data: model,
+          markdown: toMarkdown(model),
+          ...(source.audit.publishedAt ? { publishedAt: source.audit.publishedAt } : {}),
+        };
+      },
+    },
+  );
 
-  const source = await repos.reports.loadReportSource(options.orgId, options.auditId);
-  const { model } = buildReportModelAndReadinessFromSource(source, {
-    publishedAtOverride: source.audit.publishedAt ?? new Date(),
-  });
-  const markdown = toMarkdown(model);
-  await repos.reports.createSnapshot(options.orgId, options.auditId, {
-    data: model,
-    markdown,
-    publishedById: options.actorUserId,
-    ...(source.audit.publishedAt ? { publishedAt: source.audit.publishedAt } : {}),
-  });
+  if (created && (env.NODE_ENV !== 'test' || testRenderBaseUrlOverride !== null)) {
+    enqueueReportPdfJob({
+      orgId: options.orgId,
+      reportId: created.id,
+    });
+  }
 }
 
 export async function getReportSnapshotJsonForOrg(options: {
@@ -940,38 +1108,55 @@ export async function downloadReportPdfForOrg(options: {
   }
 
   const model = extractStoredReportModel(snapshot);
-  let pdfKey = snapshot.pdfKey;
 
-  if (!pdfKey) {
-    pdfKey = await ensureReportPdfGenerated({
-      orgId: options.orgId,
+  try {
+    let pdfKey = snapshot.pdfKey;
+
+    if (!pdfKey) {
+      pdfKey = await ensureReportPdfGenerated({
+        orgId: options.orgId,
+        reportId: snapshot.id,
+      });
+    }
+
+    let stored = await getStoredObjectBounded(pdfKey, MAX_REPORT_PDF_SIZE_BYTES);
+    if (stored.status === 'not_found') {
+      // Re-render if bucket object was missing/evicted
+      await repos.reports.updateArtifactKeys(options.orgId, snapshot.id, { pdfKey: null });
+      pdfKey = await ensureReportPdfGenerated({
+        orgId: options.orgId,
+        reportId: snapshot.id,
+      });
+      stored = await getStoredObjectBounded(pdfKey, MAX_REPORT_PDF_SIZE_BYTES);
+    }
+
+    if (stored.status !== 'ok') {
+      throw new Error(`Unexpected object storage read status: ${stored.status}`);
+    }
+
+    return {
+      pdfBytes: stored.bytes,
+      fileName: slugifyReportFileName(model.title, snapshot.version, 'pdf'),
+    };
+  } catch (err) {
+    if (err instanceof ApiError) {
+      throw err;
+    }
+    getSecurityLogger().warn('report.pdf_download_unavailable', {
       reportId: snapshot.id,
+      errorName: err instanceof Error ? err.name : 'UnknownError',
+      errorMessage: err instanceof Error ? err.message : 'PDF renderer unavailable',
     });
-  }
-
-  let stored = await getStoredObjectBounded(pdfKey, MAX_REPORT_PDF_SIZE_BYTES);
-  if (stored.status === 'not_found') {
-    // Re-render if bucket object was missing/evicted
-    await repos.reports.updateArtifactKeys(options.orgId, snapshot.id, { pdfKey: null });
-    pdfKey = await ensureReportPdfGenerated({
-      orgId: options.orgId,
-      reportId: snapshot.id,
-    });
-    stored = await getStoredObjectBounded(pdfKey, MAX_REPORT_PDF_SIZE_BYTES);
-  }
-
-  if (stored.status !== 'ok') {
     throw new ApiError({
-      code: 'INTERNAL_ERROR',
-      status: 500,
-      message: 'Failed to retrieve rendered report PDF from object storage',
+      code: 'SERVICE_UNAVAILABLE',
+      status: 503,
+      message:
+        'Report PDF is still being generated or the PDF renderer is temporarily unavailable. Please retry in a few seconds, or download the Markdown (.md) snapshot now.',
+      headers: {
+        'Retry-After': '5',
+      },
     });
   }
-
-  return {
-    pdfBytes: stored.bytes,
-    fileName: slugifyReportFileName(model.title, snapshot.version, 'pdf'),
-  };
 }
 
 /**

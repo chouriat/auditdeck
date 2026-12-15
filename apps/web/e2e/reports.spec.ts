@@ -126,16 +126,18 @@ test.describe('Task 6.2: Report preview, publish, and .md / .pdf downloads (FR-6
       await page.getByTestId('save-finding-btn').click();
       await expect(page.getByTestId('editor-finding-code')).toHaveText('F-001');
 
-      // 4. Open Report tab -> shows publish blockers and disables Publish report button
+      // 4. Open Report tab while DRAFT -> shows status gate + publish blockers and disables Publish report button
       await page.getByTestId('workspace-tab-report').click();
       await expect(page.getByTestId('workspace-top-view-report')).toBeVisible();
+      await expect(page.getByTestId('report-publish-status-gate')).toBeVisible();
       await expect(page.getByTestId('report-publish-blockers')).toBeVisible();
       await expect(page.getByTestId('publish-report-btn')).toBeDisabled();
       await expect(page.getByTestId('report-preview-title')).toContainText(
         `Website Security Audit Checklist for ${targetName}`,
       );
 
-      // 5. Resolve blockers: verify High finding, record engagement authorization, and generate Next Steps
+      // 5. Resolve blockers & follow FR-31 status flow: verify High finding, record authorization,
+      //    transition DRAFT -> IN_PROGRESS -> IN_REVIEW, and generate Next Steps
       await page.getByTestId('workspace-tab-findings').click();
       await page.getByTestId('finding-row-F-001').click();
       await page.getByTestId('verify-finding-btn').click();
@@ -149,6 +151,12 @@ test.describe('Task 6.2: Report preview, publish, and .md / .pdf downloads (FR-6
       await page.getByTestId('workspace-auth-date-input').fill('2026-12-15');
       await page.getByTestId('save-authorization-btn').click();
       await expect(page.getByTestId('missing-authorization-banner')).toBeHidden();
+
+      await page.getByTestId('audit-transition-btn-IN_PROGRESS').click();
+      await expect(page.getByTestId('audit-status-badge')).toHaveText('IN_PROGRESS');
+
+      await page.getByTestId('audit-transition-btn-IN_REVIEW').click();
+      await expect(page.getByTestId('audit-status-badge')).toHaveText('IN_REVIEW');
 
       await page.getByTestId('workspace-tab-next-steps').click();
       await expect(page.getByTestId('workspace-top-view-next-steps')).toBeVisible();

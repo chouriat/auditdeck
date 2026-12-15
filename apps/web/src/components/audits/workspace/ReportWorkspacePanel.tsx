@@ -98,6 +98,7 @@ export function ReportWorkspacePanel({
 
   const effectiveStatus = preview?.auditStatus ?? auditStatus;
   const isClosedOrArchived = effectiveStatus === 'CLOSED' || effectiveStatus === 'ARCHIVED';
+  const isPublishableStatus = effectiveStatus === 'IN_REVIEW' || effectiveStatus === 'PUBLISHED';
   const blockers = preview?.publishBlockers ?? [];
   const warnings = preview?.publishWarnings ?? [];
   const snapshots = preview?.snapshots ?? [];
@@ -153,7 +154,13 @@ export function ReportWorkspacePanel({
           {canPublishRole && !isClosedOrArchived ? (
             <button
               type="button"
-              disabled={loading || publishing || blockers.length > 0 || preview === null}
+              disabled={
+                loading ||
+                publishing ||
+                !isPublishableStatus ||
+                blockers.length > 0 ||
+                preview === null
+              }
               data-testid="publish-report-btn"
               onClick={() => void handlePublishReport()}
               className="rounded-lg bg-slate-900 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
@@ -210,6 +217,17 @@ export function ReportWorkspacePanel({
       ) : null}
 
       {/* Publish Readiness Gate Summary */}
+      {preview && !isPublishableStatus && !isClosedOrArchived ? (
+        <div
+          data-testid="report-publish-status-gate"
+          className="rounded-lg border border-amber-300 bg-amber-50 px-4 py-2.5 text-xs font-semibold text-amber-950"
+        >
+          <span aria-hidden="true">⚠ </span>
+          Audit must move through IN_PROGRESS to IN_REVIEW before publishing (current status:{' '}
+          {effectiveStatus}).
+        </div>
+      ) : null}
+
       {preview ? (
         blockers.length > 0 ? (
           <div
@@ -227,7 +245,7 @@ export function ReportWorkspacePanel({
               ))}
             </ul>
           </div>
-        ) : (
+        ) : isPublishableStatus ? (
           <div
             data-testid="report-publish-ready"
             className="rounded-lg border border-emerald-300 bg-emerald-50 px-4 py-2.5 text-xs font-semibold text-emerald-950"
@@ -235,7 +253,7 @@ export function ReportWorkspacePanel({
             <span aria-hidden="true">✓ </span>
             All publish gates satisfied. Ready to freeze a published report snapshot.
           </div>
-        )
+        ) : null
       ) : null}
 
       {warnings.length > 0 ? (
