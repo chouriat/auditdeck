@@ -157,8 +157,14 @@ export function applySecurityHeaders(
   targetHeaders: Headers,
   options: StaticSecurityHeaderOptions & { readonly csp?: string | undefined },
 ): void {
+  const preserveNoReferrer =
+    targetHeaders.get('Referrer-Policy')?.trim().toLowerCase() === 'no-referrer';
   const staticHeaders = buildStaticSecurityHeaders(options);
   for (const [name, value] of Object.entries(staticHeaders)) {
+    if (name === 'Referrer-Policy' && preserveNoReferrer) {
+      targetHeaders.set('Referrer-Policy', 'no-referrer');
+      continue;
+    }
     targetHeaders.set(name, value);
   }
   if (options.csp !== undefined) {

@@ -46,6 +46,7 @@ export const ActivityAction = Object.freeze({
   AUDIT_UPDATED: 'audit.updated',
   AUDIT_STATUS_CHANGED: 'audit.status_changed',
   AUDIT_ASSIGNED: 'audit.assigned',
+  AUDIT_VIEWERS_UPDATED: 'audit.viewers_updated',
   AUDIT_DELETED: 'audit.deleted',
   ITEM_RESULT_UPDATED: 'item.result_updated',
   ITEM_CUSTOM_CREATED: 'item.custom_created',

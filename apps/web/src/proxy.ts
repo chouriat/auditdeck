@@ -72,6 +72,12 @@ export function proxy(request: NextRequest): NextResponse {
     csp,
   });
 
+  if (pathname === '/share' || pathname.startsWith('/share/')) {
+    response.headers.set('Referrer-Policy', 'no-referrer');
+    response.headers.set('Cache-Control', 'no-store');
+    response.headers.set('X-Robots-Tag', 'noindex, nofollow');
+  }
+
   return response;
 }
 

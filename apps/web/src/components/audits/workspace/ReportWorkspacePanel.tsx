@@ -14,17 +14,20 @@ import { type AuditStatus } from '@auditdeck/core';
 
 import { FollowUpScheduleSection } from './FollowUpScheduleSection';
 import { ReportModelDocumentView } from './ReportModelDocumentView';
+import { ReportSharingSection } from './ReportSharingSection';
 
 export interface ReportWorkspacePanelProps {
   readonly auditId: string;
   readonly auditStatus: AuditStatus;
   readonly canPublishRole: boolean;
+  readonly canManageSharing?: boolean | undefined;
   readonly canManageFollowUps?: boolean | undefined;
   readonly canCreateAudit?: boolean | undefined;
   readonly initialPreview?: AuditReportPreviewResponse | undefined;
   readonly standalonePage?: boolean | undefined;
   readonly onAuditPublished?: ((published: PublishAuditReportResponse) => void) | undefined;
   readonly onFollowUpUpdated?: ((updated: ScheduledAuditResponse) => void) | undefined;
+  readonly onSharingChanged?: (() => void) | undefined;
   readonly onReturnToChecklist?: (() => void) | undefined;
 }
 
@@ -32,12 +35,14 @@ export function ReportWorkspacePanel({
   auditId,
   auditStatus,
   canPublishRole,
+  canManageSharing = canPublishRole,
   canManageFollowUps = canPublishRole,
   canCreateAudit = canPublishRole,
   initialPreview,
   standalonePage = false,
   onAuditPublished,
   onFollowUpUpdated,
+  onSharingChanged,
   onReturnToChecklist,
 }: ReportWorkspacePanelProps) {
   const [preview, setPreview] = useState<AuditReportPreviewResponse | null>(initialPreview ?? null);
@@ -354,6 +359,16 @@ export function ReportWorkspacePanel({
             ))}
           </ul>
         </div>
+      ) : null}
+
+      {/* Viewer Member Sharing & Expiring Share Links (FR-62, PLAN 6.4) */}
+      {snapshots.length > 0 && (effectiveStatus === 'PUBLISHED' || effectiveStatus === 'CLOSED') ? (
+        <ReportSharingSection
+          auditId={auditId}
+          snapshots={snapshots}
+          canManageSharing={canManageSharing}
+          onSharingChanged={onSharingChanged}
+        />
       ) : null}
 
       {/* Persisted Follow-Up Schedule on Published Audits (FR-52, PLAN 6.3) */}

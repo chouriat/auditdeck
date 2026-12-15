@@ -86,6 +86,7 @@ export interface ListAuditsFilter {
   readonly auditeeId?: string;
   readonly assigneeUserId?: string;
   readonly responderUserId?: string;
+  readonly sharedViewerUserId?: string;
 }
 
 export interface CreateCommentInput {
@@ -469,11 +470,35 @@ export function createAuditsRepository(db: PrismaClient) {
   return {
     async list(orgId: string, filter?: ListAuditsFilter) {
       const cleanOrgId = requireOrgId(orgId);
+      const cleanSharedViewerUserId =
+        filter?.sharedViewerUserId !== undefined
+          ? requireId(filter.sharedViewerUserId, 'sharedViewerUserId')
+          : undefined;
+
+      if (
+        cleanSharedViewerUserId !== undefined &&
+        filter?.status !== undefined &&
+        filter.status !== 'PUBLISHED' &&
+        filter.status !== 'CLOSED'
+      ) {
+        return [];
+      }
+
       return db.audit.findMany({
         where: {
           orgId: cleanOrgId,
           deletedAt: null,
-          ...(filter?.status !== undefined ? { status: filter.status } : {}),
+          ...(cleanSharedViewerUserId !== undefined
+            ? {
+                status:
+                  filter?.status !== undefined
+                    ? filter.status
+                    : { in: ['PUBLISHED', 'CLOSED'] satisfies AuditStatus[] },
+                sharedWithViewerIds: { has: cleanSharedViewerUserId },
+              }
+            : filter?.status !== undefined
+              ? { status: filter.status }
+              : {}),
           ...(filter?.party !== undefined ? { party: filter.party } : {}),
           ...(filter?.objective !== undefined ? { objectives: { has: filter.objective } } : {}),
           ...(filter?.auditeeId !== undefined
@@ -1063,6 +1088,81 @@ export function createAuditsRepository(db: PrismaClient) {
 
         return tx.audit.findUniqueOrThrow({
           where: { id: lockedAudit.id },
+          include: AUDIT_DETAIL_INCLUDE,
+        });
+      });
+    },
+
+    async setSharedViewers(
+      orgId: string,
+      auditId: string,
+      viewerUserIds: readonly string[],
+      options?: { readonly requirePublishedAudit?: boolean },
+    ) {
+      const cleanOrgId = requireOrgId(orgId);
+      const cleanAuditId = requireId(auditId, 'auditId');
+
+      return db.$transaction(async (tx) => {
+        const lockedRows = await tx.$queryRaw<
+          Array<{
+            id: string;
+            status: AuditStatus;
+          }>
+        >(Prisma.sql`
+          SELECT "id", "status"
+          FROM "Audit"
+          WHERE "id" = ${cleanAuditId}
+            AND "orgId" = ${cleanOrgId}
+            AND "deletedAt" IS NULL
+          FOR UPDATE
+        `);
+        const lockedAudit = lockedRows[0];
+        if (!lockedAudit) {
+          throw new NotFoundError('Audit not found');
+        }
+
+        if (
+          options?.requirePublishedAudit !== false &&
+          lockedAudit.status !== 'PUBLISHED' &&
+          lockedAudit.status !== 'CLOSED'
+        ) {
+          throw new ConflictError(
+            `Cannot share report with Viewer members while audit is ${lockedAudit.status}; publish the report first`,
+          );
+        }
+
+        const validUserIds = await requireMemberUsersInOrg(
+          tx,
+          cleanOrgId,
+          viewerUserIds,
+          'viewerUserIds',
+        );
+        if (validUserIds.length > 0) {
+          const memberships = await tx.membership.findMany({
+            where: {
+              orgId: cleanOrgId,
+              userId: { in: [...validUserIds] },
+            },
+            select: {
+              userId: true,
+              role: true,
+            },
+          });
+          const nonViewer = memberships.find((m) => m.role !== 'VIEWER');
+          if (nonViewer) {
+            const msg =
+              'Only organization members with the Viewer (Client) role can be granted Viewer report access';
+            throw new RepositoryValidationError(msg, {
+              viewerUserIds: msg,
+            });
+          }
+        }
+
+        return tx.audit.update({
+          where: { id: lockedAudit.id },
+          data: {
+            sharedWithViewerIds: [...validUserIds],
+          },
           include: AUDIT_DETAIL_INCLUDE,
         });
       });

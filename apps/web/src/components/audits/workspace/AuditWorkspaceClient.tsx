@@ -871,7 +871,7 @@ export function AuditWorkspaceClient({
     );
     setActions((prev) =>
       prev.map((act) => {
-        if (!act.linkedFindingIds.includes(deletedId)) {
+        if (!(act.linkedFindingIds ?? []).includes(deletedId)) {
           return act;
         }
         const remainingFindings = act.linkedFindings.filter((f) => f.id !== deletedId);
@@ -2115,8 +2115,10 @@ export function AuditWorkspaceClient({
           auditId={currentAudit.id}
           auditStatus={currentAudit.status}
           canPublishRole={can(actorRole, 'audit.publish')}
+          canManageSharing={can(actorRole, 'shareLink.manage')}
           canManageFollowUps={canManageFollowUps}
           canCreateAudit={canCreateAudit}
+          onSharingChanged={() => void refreshActivityFeed()}
           onAuditPublished={(published: PublishAuditReportResponse) => {
             setCurrentAudit((prev) => ({
               ...prev,

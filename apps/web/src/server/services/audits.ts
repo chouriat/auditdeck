@@ -731,7 +731,27 @@ export async function resolveAuditPermissionContextForOrg(options: {
   readonly actorRole: Role;
   readonly actorUserId: string;
   readonly action: AuditScopedPermissionAction;
+  readonly throwNotFoundForUnsharedViewer?: boolean;
 }): Promise<PermissionContext> {
+  if (
+    options.throwNotFoundForUnsharedViewer === true &&
+    options.action === 'audit.view' &&
+    options.actorRole === 'VIEWER'
+  ) {
+    const auditRow = await getRepositories().audits.getById(options.orgId, options.auditId);
+    const isPublished = auditRow.status === 'PUBLISHED' || auditRow.status === 'CLOSED';
+    const isSharedWithViewer = auditRow.sharedWithViewerIds.includes(options.actorUserId);
+    if (!isPublished || !isSharedWithViewer) {
+      throw new NotFoundError('Audit not found');
+    }
+    return {
+      isAssignedToAudit: false,
+      auditStatus: auditRow.status,
+      isPublished: true,
+      isSharedWithViewer: true,
+    };
+  }
+
   if (!can(options.actorRole, options.action, { isAssignedToAudit: true })) {
     return {};
   }
@@ -751,6 +771,16 @@ async function loadAuthorizedAuditRow(options: {
   readonly actorUserId: string;
   readonly action: AuditScopedPermissionAction;
 }) {
+  if (options.action === 'audit.view' && options.actorRole === 'VIEWER') {
+    const auditRow = await getRepositories().audits.getById(options.orgId, options.auditId);
+    const isPublished = auditRow.status === 'PUBLISHED' || auditRow.status === 'CLOSED';
+    const isSharedWithViewer = auditRow.sharedWithViewerIds.includes(options.actorUserId);
+    if (!isPublished || !isSharedWithViewer) {
+      throw new NotFoundError('Audit not found');
+    }
+    throw new ForbiddenError();
+  }
+
   // Fast role gate for external roles that never have `audit.view` / `item.view` / `item.update`
   if (!can(options.actorRole, options.action, { isAssignedToAudit: true })) {
     throw new ForbiddenError();

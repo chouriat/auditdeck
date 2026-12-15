@@ -387,7 +387,7 @@ function buildReportModelAndReadinessFromSource(
   };
 }
 
-function toSnapshotSummaryDto(row: ReportSnapshotRecord): ReportSnapshotSummaryDto {
+export function toSnapshotSummaryDto(row: ReportSnapshotRecord): ReportSnapshotSummaryDto {
   return {
     id: row.id,
     auditId: row.auditId,
@@ -419,10 +419,11 @@ function buildPermissionContextForSource(
     };
   }
 
+  const isSharedWithViewer = source.audit.sharedViewerUserIds.includes(actorUserId);
   if (
     actorRole === 'VIEWER' &&
-    source.audit.status !== 'PUBLISHED' &&
-    source.audit.status !== 'CLOSED'
+    ((source.audit.status !== 'PUBLISHED' && source.audit.status !== 'CLOSED') ||
+      !isSharedWithViewer)
   ) {
     throw new NotFoundError('Audit not found');
   }
@@ -431,7 +432,7 @@ function buildPermissionContextForSource(
     isAssignedToAudit: source.audit.assigneeUserIds.includes(actorUserId),
     auditStatus: source.audit.status,
     isPublished: source.audit.status === 'PUBLISHED' || source.audit.status === 'CLOSED',
-    isSharedWithViewer: false,
+    isSharedWithViewer,
   };
 }
 
@@ -451,10 +452,11 @@ function buildPermissionContextForSnapshot(
     };
   }
 
+  const isSharedWithViewer = snapshot.audit.sharedWithViewerIds.includes(actorUserId);
   if (
     actorRole === 'VIEWER' &&
-    snapshot.audit.status !== 'PUBLISHED' &&
-    snapshot.audit.status !== 'CLOSED'
+    ((snapshot.audit.status !== 'PUBLISHED' && snapshot.audit.status !== 'CLOSED') ||
+      !isSharedWithViewer)
   ) {
     throw new NotFoundError('Report snapshot not found');
   }
@@ -463,7 +465,7 @@ function buildPermissionContextForSnapshot(
     isAssignedToAudit: snapshot.audit.assignees.some((a) => a.userId === actorUserId),
     auditStatus: snapshot.audit.status,
     isPublished: snapshot.audit.status === 'PUBLISHED' || snapshot.audit.status === 'CLOSED',
-    isSharedWithViewer: false,
+    isSharedWithViewer,
   };
 }
 
@@ -478,7 +480,7 @@ function buildBlockerFields(blockers: readonly PublishBlocker[]): Record<string,
   return fields;
 }
 
-function slugifyReportFileName(title: string, version: number, ext: 'md' | 'pdf'): string {
+export function slugifyReportFileName(title: string, version: number, ext: 'md' | 'pdf'): string {
   const base =
     title
       .toLowerCase()
@@ -488,7 +490,7 @@ function slugifyReportFileName(title: string, version: number, ext: 'md' | 'pdf'
   return `${base}-v${version}.${ext}`;
 }
 
-function extractStoredReportModel(snapshot: ReportSnapshotRecord): ReportModel {
+export function extractStoredReportModel(snapshot: ReportSnapshotRecord): ReportModel {
   if (!isPlainRecord(snapshot.data) || snapshot.data['schemaVersion'] !== 1) {
     throw new ApiError({
       code: 'INTERNAL_ERROR',
@@ -1098,26 +1100,14 @@ export async function downloadReportMarkdownForOrg(options: {
   };
 }
 
-export async function downloadReportPdfForOrg(options: {
-  readonly orgId: string;
-  readonly reportId: string;
-  readonly actorRole: Role;
-  readonly actorUserId: string;
-}): Promise<{
+export async function resolveSnapshotPdfBytesForOrg(
+  orgId: string,
+  snapshot: ReportSnapshotRecord,
+): Promise<{
   readonly pdfBytes: Uint8Array;
   readonly fileName: string;
 }> {
   const repos = getRepositories();
-  const snapshot = await repos.reports.getById(options.orgId, options.reportId);
-  const permCtx = buildPermissionContextForSnapshot(
-    snapshot,
-    options.actorRole,
-    options.actorUserId,
-  );
-  if (!can(options.actorRole, 'report.view', permCtx)) {
-    throw new ForbiddenError();
-  }
-
   const model = extractStoredReportModel(snapshot);
 
   try {
@@ -1125,7 +1115,7 @@ export async function downloadReportPdfForOrg(options: {
 
     if (!pdfKey) {
       pdfKey = await ensureReportPdfGenerated({
-        orgId: options.orgId,
+        orgId,
         reportId: snapshot.id,
       });
     }
@@ -1133,9 +1123,9 @@ export async function downloadReportPdfForOrg(options: {
     let stored = await getStoredObjectBounded(pdfKey, MAX_REPORT_PDF_SIZE_BYTES);
     if (stored.status === 'not_found') {
       // Re-render if bucket object was missing/evicted
-      await repos.reports.updateArtifactKeys(options.orgId, snapshot.id, { pdfKey: null });
+      await repos.reports.updateArtifactKeys(orgId, snapshot.id, { pdfKey: null });
       pdfKey = await ensureReportPdfGenerated({
-        orgId: options.orgId,
+        orgId,
         reportId: snapshot.id,
       });
       stored = await getStoredObjectBounded(pdfKey, MAX_REPORT_PDF_SIZE_BYTES);
@@ -1168,6 +1158,29 @@ export async function downloadReportPdfForOrg(options: {
       },
     });
   }
+}
+
+export async function downloadReportPdfForOrg(options: {
+  readonly orgId: string;
+  readonly reportId: string;
+  readonly actorRole: Role;
+  readonly actorUserId: string;
+}): Promise<{
+  readonly pdfBytes: Uint8Array;
+  readonly fileName: string;
+}> {
+  const repos = getRepositories();
+  const snapshot = await repos.reports.getById(options.orgId, options.reportId);
+  const permCtx = buildPermissionContextForSnapshot(
+    snapshot,
+    options.actorRole,
+    options.actorUserId,
+  );
+  if (!can(options.actorRole, 'report.view', permCtx)) {
+    throw new ForbiddenError();
+  }
+
+  return resolveSnapshotPdfBytesForOrg(options.orgId, snapshot);
 }
 
 /**

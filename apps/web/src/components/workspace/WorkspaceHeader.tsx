@@ -12,7 +12,13 @@ export interface WorkspaceHeaderProps {
   readonly role: Role;
   readonly mfaEnabled: boolean;
   readonly activeNav:
-    'dashboard' | 'new-audit' | 'audits' | 'auditees' | 'templates' | 'organization-settings';
+    | 'dashboard'
+    | 'portal'
+    | 'new-audit'
+    | 'audits'
+    | 'auditees'
+    | 'templates'
+    | 'organization-settings';
 }
 
 export function WorkspaceHeader({
@@ -49,14 +55,18 @@ export function WorkspaceHeader({
           <nav aria-label="Workspace navigation" className="flex items-center gap-2">
             <Link
               href="/"
-              aria-current={activeNav === 'dashboard' ? 'page' : undefined}
+              aria-current={
+                activeNav === 'dashboard' || (role === 'VIEWER' && activeNav === 'portal')
+                  ? 'page'
+                  : undefined
+              }
               className={`rounded-lg px-3 py-1.5 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 ${
-                activeNav === 'dashboard'
+                activeNav === 'dashboard' || (role === 'VIEWER' && activeNav === 'portal')
                   ? 'bg-slate-900 text-white'
                   : 'text-slate-700 hover:bg-slate-100 hover:text-slate-900'
               }`}
             >
-              Dashboard
+              {role === 'VIEWER' ? 'Client portal' : 'Dashboard'}
             </Link>
             {canCreateAudit ? (
               <Link

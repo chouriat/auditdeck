@@ -9,7 +9,7 @@ import {
 } from '@auditdeck/core';
 
 import { ConflictError, NotFoundError, RepositoryValidationError } from '../errors.js';
-import { type PrismaClient } from '../generated/prisma/client.js';
+import { Prisma, type PrismaClient } from '../generated/prisma/client.js';
 import {
   assertOrgExists,
   isPrismaErrorWithCode,
@@ -255,6 +255,15 @@ export function createMembersRepository(db: PrismaClient) {
           }
         }
 
+        if (existing.role === 'VIEWER' && parsedRole.data !== 'VIEWER') {
+          await tx.$executeRaw(Prisma.sql`
+            UPDATE "Audit"
+            SET "sharedWithViewerIds" = array_remove("sharedWithViewerIds", ${existing.userId})
+            WHERE "orgId" = ${cleanOrgId}
+              AND ${existing.userId} = ANY("sharedWithViewerIds")
+          `);
+        }
+
         return tx.membership.update({
           where: { id: existing.id },
           data: { role: parsedRole.data },
@@ -291,6 +300,12 @@ export function createMembersRepository(db: PrismaClient) {
           }
         }
 
+        await tx.$executeRaw(Prisma.sql`
+          UPDATE "Audit"
+          SET "sharedWithViewerIds" = array_remove("sharedWithViewerIds", ${existing.userId})
+          WHERE "orgId" = ${cleanOrgId}
+            AND ${existing.userId} = ANY("sharedWithViewerIds")
+        `);
         await tx.membership.delete({ where: { id: existing.id } });
         await tx.session.updateMany({
           where: {

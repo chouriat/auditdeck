@@ -21,6 +21,7 @@ export const GET = handler<undefined, 'required', AuditRouteParams>(
           actorRole: actor.membership.role,
           actorUserId: actor.user.id,
           action: 'audit.view',
+          throwNotFoundForUnsharedViewer: true,
         }),
     },
   },

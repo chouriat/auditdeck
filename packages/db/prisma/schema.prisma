@@ -316,9 +316,10 @@ model Audit {
   opinion          Json?
   scope            Json
   authorization    Json?
-  methodology      String?
-  toolsUsed        String[]         @default([])
-  createdAt        DateTime         @default(now())
+  methodology         String?
+  toolsUsed           String[]         @default([])
+  sharedWithViewerIds String[]         @default([])
+  createdAt           DateTime         @default(now())
   startedAt        DateTime?
   publishedAt      DateTime?
   closedAt         DateTime?

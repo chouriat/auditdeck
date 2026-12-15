@@ -78,6 +78,7 @@ const ACTION_INCLUDE = {
           riskLevel: true,
           riskScore: true,
           status: true,
+          internalOnly: true,
         },
       },
     },
@@ -95,6 +96,7 @@ type ActionWithRelations = Awaited<ReturnType<PrismaClient['action']['findFirstO
       readonly riskLevel: RiskLevel;
       readonly riskScore: number;
       readonly status: FindingStatus;
+      readonly internalOnly: boolean;
     };
   }[];
 };
@@ -158,6 +160,7 @@ function mapActionRecord(row: ActionWithRelations) {
       riskLevel: af.finding.riskLevel,
       riskScore: af.finding.riskScore,
       status: af.finding.status,
+      internalOnly: af.finding.internalOnly,
     })),
   };
 }

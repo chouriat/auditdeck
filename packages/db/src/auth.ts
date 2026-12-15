@@ -511,3 +511,30 @@ export async function findUserOrgScopeByVerificationIdentifier(
     orgIds,
   };
 }
+
+const SHARE_LINK_SHA256_REGEX = /^[0-9a-f]{64}$/i;
+
+/**
+ * Resolves `{ orgId }` from a 64-character SHA-256 `ShareLink.tokenHash` for anonymous
+ * public share-link access (`/share/[token]`, `/api/v1/share/[token]`) before delegating
+ * to `repos.reports.getActiveShareLinkByTokenHash(orgId, tokenHash)` so every repository
+ * call remains `orgId`-first (SPEC FR-62, NFR-2 & PLAN 6.4).
+ */
+export async function findShareLinkOrgScopeByTokenHash(
+  tokenHash: string,
+): Promise<{ readonly orgId: string } | null> {
+  const cleanHash = tokenHash.trim().toLowerCase();
+  if (!SHARE_LINK_SHA256_REGEX.test(cleanHash)) {
+    return null;
+  }
+
+  const { prisma } = getSharedPrismaHandle();
+  const row = await prisma.shareLink.findUnique({
+    where: { tokenHash: cleanHash },
+    select: { orgId: true },
+  });
+  if (!row) {
+    return null;
+  }
+  return { orgId: row.orgId };
+}

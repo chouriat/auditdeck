@@ -62,7 +62,7 @@ See docs/PLAN.md for tasks. Mark each task done here when its PR merges.
 
 - [x] 6.1 Actions
 - [x] 6.2 Report preview and publish
-- [ ] 6.3 Follow-ups
+- [x] 6.3 Follow-ups
 - [ ] 6.4 Viewer portal and share links
 - [ ] 6.5 Dashboard
 
