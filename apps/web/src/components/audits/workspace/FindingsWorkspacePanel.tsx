@@ -17,6 +17,7 @@ import {
   canTransitionFinding,
   Cvss4VectorRegex,
   EVIDENCE_FILE_INPUT_ACCEPT,
+  filterFindingsByMatrixCell,
   FindingStatusValues,
   formatEvidenceByteSize,
   MAX_EVIDENCE_SIZE_BYTES,
@@ -26,6 +27,7 @@ import {
   type DraftFindingPrefill,
   type FindingStatus,
   type RiskLevel,
+  type RiskMatrixCellSelection,
   type Role,
 } from '@auditdeck/core';
 
@@ -54,8 +56,11 @@ export interface FindingsWorkspacePanelProps {
     readonly sourceItemKey: string;
   } | null;
   readonly focusedFindingId: string | null;
+  readonly matrixCellFilter?: RiskMatrixCellSelection | null;
   readonly onConsumePendingDraft: () => void;
   readonly onConsumeFocusedFinding: () => void;
+  readonly onClearMatrixCellFilter?: () => void;
+  readonly onBackToRiskMatrix?: () => void;
   readonly onFindingCreated: (created: AuditFindingResponse) => void;
   readonly onFindingUpdated: (
     updated: AuditFindingResponse,
@@ -99,8 +104,11 @@ export function FindingsWorkspacePanel({
   canManageEvidence,
   pendingDraft,
   focusedFindingId,
+  matrixCellFilter = null,
   onConsumePendingDraft,
   onConsumeFocusedFinding,
+  onClearMatrixCellFilter,
+  onBackToRiskMatrix,
   onFindingCreated,
   onFindingUpdated,
   onFindingDeleted,
@@ -235,6 +243,7 @@ export function FindingsWorkspacePanel({
   }
 
   function openBlankCreateForm() {
+    onClearMatrixCellFilter?.();
     setEditorMode('create');
     setPrefillSourceItemKey(null);
     setTitle('');
@@ -305,10 +314,54 @@ export function FindingsWorkspacePanel({
     onConsumeFocusedFinding();
   }, [focusedFindingId, findings, onConsumeFocusedFinding]);
 
-  const filteredFindings = useMemo(
-    () => (riskFilter === 'ALL' ? findings : findings.filter((f) => f.riskLevel === riskFilter)),
-    [findings, riskFilter],
+  // Apply incoming Risk Matrix cell drill-down filter (FR-42 / PLAN 5.3)
+  useEffect(() => {
+    if (!matrixCellFilter) {
+      return;
+    }
+    setRiskFilter('ALL');
+    const cellMatches = filterFindingsByMatrixCell(findings, matrixCellFilter, {
+      openOnly: true,
+    });
+    const firstMatch = cellMatches[0];
+    if (firstMatch) {
+      setSelectedFindingId(firstMatch.id);
+      setEditorMode('edit');
+      setPrefillSourceItemKey(null);
+      loadFindingIntoForm(firstMatch);
+    }
+  }, [matrixCellFilter, findings]);
+
+  const cellFilteredBaseFindings = useMemo(
+    () =>
+      matrixCellFilter
+        ? filterFindingsByMatrixCell(findings, matrixCellFilter, { openOnly: true })
+        : findings,
+    [findings, matrixCellFilter],
   );
+
+  const filteredFindings = useMemo(
+    () =>
+      riskFilter === 'ALL'
+        ? cellFilteredBaseFindings
+        : cellFilteredBaseFindings.filter((f) => f.riskLevel === riskFilter),
+    [cellFilteredBaseFindings, riskFilter],
+  );
+
+  const activeCellBannerMeta = useMemo(() => {
+    if (!matrixCellFilter) {
+      return null;
+    }
+    const cellScore = riskScore(matrixCellFilter.likelihood, matrixCellFilter.impact);
+    const cellLevel = riskLevel(cellScore);
+    return {
+      likelihood: matrixCellFilter.likelihood,
+      impact: matrixCellFilter.impact,
+      score: cellScore,
+      level: cellLevel,
+      badge: SEVERITY_BADGE_META[cellLevel],
+    };
+  }, [matrixCellFilter]);
 
   // Live risk computation via @auditdeck/core (`riskScore` & `riskLevel`)
   const liveScore = useMemo(() => riskScore(likelihood, impact), [likelihood, impact]);
@@ -690,6 +743,57 @@ export function FindingsWorkspacePanel({
         </div>
       </div>
 
+      {/* Active Risk Matrix Cell Filter Banner (FR-42 / PLAN 5.3) */}
+      {activeCellBannerMeta ? (
+        <div
+          data-testid="findings-cell-filter-banner"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-indigo-300 bg-indigo-50 px-4 py-2.5 text-xs text-indigo-950"
+        >
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="font-semibold">
+              Filtered by Risk Matrix cell ({activeCellBannerMeta.likelihood},
+              {activeCellBannerMeta.impact}):
+            </span>
+            <span
+              className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 font-semibold ${activeCellBannerMeta.badge.className}`}
+            >
+              <span aria-hidden="true">{activeCellBannerMeta.badge.icon}</span>
+              <span>
+                {activeCellBannerMeta.badge.label} · Score {activeCellBannerMeta.score} (Likelihood{' '}
+                {activeCellBannerMeta.likelihood} × Impact {activeCellBannerMeta.impact})
+              </span>
+            </span>
+            <span className="font-medium">
+              Showing {cellFilteredBaseFindings.length} open{' '}
+              {cellFilteredBaseFindings.length === 1 ? 'finding' : 'findings'}
+            </span>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {onClearMatrixCellFilter ? (
+              <button
+                type="button"
+                data-testid="clear-cell-filter-btn"
+                onClick={onClearMatrixCellFilter}
+                className="rounded-lg border border-indigo-400 bg-white px-2.5 py-1 text-xs font-semibold text-indigo-950 hover:bg-indigo-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+              >
+                Clear cell filter
+              </button>
+            ) : null}
+            {onBackToRiskMatrix ? (
+              <button
+                type="button"
+                data-testid="back-to-risk-matrix-btn"
+                onClick={onBackToRiskMatrix}
+                className="rounded-lg bg-slate-900 px-2.5 py-1 text-xs font-semibold text-white hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+              >
+                ← Back to risk matrix
+              </button>
+            ) : null}
+          </div>
+        </div>
+      ) : null}
+
       {/* Risk level filter bar */}
       <div className="flex flex-wrap items-center gap-1.5">
         <button
@@ -745,7 +849,9 @@ export function FindingsWorkspacePanel({
             >
               {findings.length === 0
                 ? 'No findings recorded on this audit yet. Mark a checklist item Fail/Partial or click "+ New finding".'
-                : 'No findings match the selected risk level filter.'}
+                : matrixCellFilter
+                  ? `No open findings in Risk Matrix cell (${matrixCellFilter.likelihood},${matrixCellFilter.impact}).`
+                  : 'No findings match the selected risk level filter.'}
             </p>
           ) : (
             <ul data-testid="findings-list" className="space-y-2">

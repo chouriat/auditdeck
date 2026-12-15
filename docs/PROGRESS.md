@@ -44,7 +44,7 @@ See docs/PLAN.md for tasks. Mark each task done here when its PR merges.
 ## Milestone 5 — Findings and risk
 
 - [x] 5.1 Findings CRUD
-- [ ] 5.2 Manual verification
+- [x] 5.2 Manual verification
 - [ ] 5.3 Risk matrix view
 
 ## Milestone 5B — Audit-type modules

@@ -39,6 +39,7 @@ import {
   type ResolveAuditProfileInput,
   type ResolvedProfile,
   type RiskLevel,
+  type RiskMatrix,
   type Role,
   type ScopeInput,
   type TargetIdentifiers,
@@ -472,6 +473,14 @@ export interface AuditFindingResponse {
 export interface VerifyFindingResponse {
   readonly finding: AuditFindingResponse;
   readonly comment: AuditCommentResponse | null;
+}
+
+export interface AuditRiskMatrixResponse {
+  readonly auditId: string;
+  readonly matrix: RiskMatrix;
+  readonly totalOpenFindings: number;
+  readonly totalAllFindings: number;
+  readonly openByLevel: Readonly<Record<RiskLevel, number>>;
 }
 
 export interface ApiClientOptions {
@@ -987,11 +996,25 @@ export function createApiClient(options?: ApiClientOptions) {
         if (query?.linkedItemId) {
           params.set('linkedItemId', query.linkedItemId);
         }
+        if (query?.likelihood !== undefined) {
+          params.set('likelihood', String(query.likelihood));
+        }
+        if (query?.impact !== undefined) {
+          params.set('impact', String(query.impact));
+        }
+        if (query?.openOnly !== undefined) {
+          params.set('openOnly', query.openOnly ? 'true' : 'false');
+        }
         const qs = params.toString();
         return request<{ readonly findings: readonly AuditFindingResponse[] }>(
           qs.length > 0
             ? `/audits/${encodeURIComponent(auditId)}/findings?${qs}`
             : `/audits/${encodeURIComponent(auditId)}/findings`,
+        );
+      },
+      getRiskMatrix(auditId: string): Promise<AuditRiskMatrixResponse> {
+        return request<AuditRiskMatrixResponse>(
+          `/audits/${encodeURIComponent(auditId)}/risk-matrix`,
         );
       },
       createFinding(
