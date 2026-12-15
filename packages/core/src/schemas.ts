@@ -757,6 +757,13 @@ export const AuditFindingListQuerySchema = z.strictObject({
 });
 export type AuditFindingListQuery = z.infer<typeof AuditFindingListQuerySchema>;
 
+export const VerifyFindingInputSchema = z.strictObject({
+  note: z.string().trim().max(MAX_LONG_TEXT_LENGTH).optional(),
+});
+export const VerifyFindingInput = VerifyFindingInputSchema;
+export type VerifyFindingInput = z.infer<typeof VerifyFindingInputSchema>;
+export type VerifyFindingRequestInput = z.input<typeof VerifyFindingInputSchema>;
+
 export const ExternalOwnerSchema = z.strictObject({
   name: shortString,
   email: boundedEmail.optional(),

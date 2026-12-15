@@ -56,6 +56,7 @@ import {
   type UpdateEvidenceInput,
   type UpdateFindingInput,
   type UpdateMemberRoleInput,
+  type VerifyFindingRequestInput,
 } from '@auditdeck/core';
 
 export const API_BASE_PATH = '/api/v1';
@@ -466,6 +467,11 @@ export interface AuditFindingResponse {
   readonly evidenceCount: number;
   readonly commentCount: number;
   readonly createdAt: string;
+}
+
+export interface VerifyFindingResponse {
+  readonly finding: AuditFindingResponse;
+  readonly comment: AuditCommentResponse | null;
 }
 
 export interface ApiClientOptions {
@@ -1022,6 +1028,15 @@ export function createApiClient(options?: ApiClientOptions) {
       delete(findingId: string): Promise<{ readonly deleted: true }> {
         return request<{ readonly deleted: true }>(`/findings/${encodeURIComponent(findingId)}`, {
           method: 'DELETE',
+        });
+      },
+      verify(
+        findingId: string,
+        input: VerifyFindingRequestInput = {},
+      ): Promise<VerifyFindingResponse> {
+        return request<VerifyFindingResponse>(`/findings/${encodeURIComponent(findingId)}/verify`, {
+          method: 'POST',
+          body: input,
         });
       },
     },

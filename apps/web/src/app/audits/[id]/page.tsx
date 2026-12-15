@@ -46,6 +46,10 @@ export default async function AuditDetailPage({ params }: AuditDetailPageProps) 
   const canCreateFindings = can(actor.membership.role, 'finding.create', permCtx);
   const canUpdateFindings = can(actor.membership.role, 'finding.update', permCtx);
   const canDeleteFindings = can(actor.membership.role, 'finding.delete', permCtx);
+  const canVerifyFindings = can(actor.membership.role, 'finding.verify', {
+    ...permCtx,
+    hasVerificationNote: true,
+  });
   const canAssignAuditors = can(actor.membership.role, 'audit.assign');
   const canUpdateAudit = can(actor.membership.role, 'audit.update');
   const canTransitionAudit = can(actor.membership.role, 'audit.transition', permCtx);
@@ -128,6 +132,7 @@ export default async function AuditDetailPage({ params }: AuditDetailPageProps) 
           canCreateFindings={canCreateFindings}
           canUpdateFindings={canUpdateFindings}
           canDeleteFindings={canDeleteFindings}
+          canVerifyFindings={canVerifyFindings}
           canAssignAuditors={canAssignAuditors}
           canUpdateAudit={canUpdateAudit}
           canTransitionAudit={canTransitionAudit}

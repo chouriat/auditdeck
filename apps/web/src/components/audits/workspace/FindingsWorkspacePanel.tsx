@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ApiClientError,
   apiClient,
+  type AuditCommentResponse,
   type AuditDetailResponse,
   type AuditEvidenceResponse,
   type AuditFindingResponse,
@@ -12,6 +13,7 @@ import {
 } from '@auditdeck/api-client';
 import {
   ALLOWED_FINDING_TRANSITIONS,
+  can,
   canTransitionFinding,
   Cvss4VectorRegex,
   EVIDENCE_FILE_INPUT_ACCEPT,
@@ -38,12 +40,14 @@ export interface FindingsWorkspacePanelProps {
   readonly audit: AuditDetailResponse;
   readonly items: readonly AuditItemResponse[];
   readonly findings: readonly AuditFindingResponse[];
+  readonly comments: readonly AuditCommentResponse[];
   readonly evidenceList: readonly AuditEvidenceResponse[];
   readonly actorRole: Role;
   readonly isEditableAudit: boolean;
   readonly canCreateFindings: boolean;
   readonly canUpdateFindings: boolean;
   readonly canDeleteFindings: boolean;
+  readonly canVerifyFindings: boolean;
   readonly canManageEvidence: boolean;
   readonly pendingDraft: {
     readonly prefill: DraftFindingPrefill;
@@ -58,6 +62,10 @@ export interface FindingsWorkspacePanelProps {
     previousLinkedItemIds: readonly string[],
   ) => void;
   readonly onFindingDeleted: (deletedId: string, previousLinkedItemIds: readonly string[]) => void;
+  readonly onFindingVerified: (
+    verified: AuditFindingResponse,
+    createdComment: AuditCommentResponse | null,
+  ) => void;
   readonly onEvidenceCreated: (created: AuditEvidenceResponse) => void;
   readonly onEvidenceUpdated: (updated: AuditEvidenceResponse) => void;
   readonly onEvidenceDownloaded: () => void;
@@ -80,12 +88,14 @@ export function FindingsWorkspacePanel({
   audit,
   items,
   findings,
+  comments,
   evidenceList,
   actorRole,
   isEditableAudit,
   canCreateFindings,
   canUpdateFindings,
   canDeleteFindings,
+  canVerifyFindings,
   canManageEvidence,
   pendingDraft,
   focusedFindingId,
@@ -94,6 +104,7 @@ export function FindingsWorkspacePanel({
   onFindingCreated,
   onFindingUpdated,
   onFindingDeleted,
+  onFindingVerified,
   onEvidenceCreated,
   onEvidenceUpdated,
   onEvidenceDownloaded,
@@ -183,6 +194,11 @@ export function FindingsWorkspacePanel({
   const [formError, setFormError] = useState<string | null>(null);
   const [formNotice, setFormNotice] = useState<string | null>(null);
 
+  // Manual verification state (FR-43 / PLAN 5.2)
+  const [verificationNote, setVerificationNote] = useState('');
+  const [verifyingFinding, setVerifyingFinding] = useState(false);
+  const [verificationError, setVerificationError] = useState<string | null>(null);
+
   // Finding evidence upload, toggle & download state
   const [uploadInternalOnly, setUploadInternalOnly] = useState(false);
   const [uploadingEvidence, setUploadingEvidence] = useState(false);
@@ -214,6 +230,8 @@ export function FindingsWorkspacePanel({
     setConfirmingDelete(false);
     setFormError(null);
     setEvidenceError(null);
+    setVerificationNote('');
+    setVerificationError(null);
   }
 
   function openBlankCreateForm() {
@@ -237,6 +255,8 @@ export function FindingsWorkspacePanel({
     setFormError(null);
     setFormNotice(null);
     setEvidenceError(null);
+    setVerificationNote('');
+    setVerificationError(null);
   }
 
   // Apply incoming prefill from failed checklist item (FR-34 / PLAN 5.1)
@@ -265,6 +285,8 @@ export function FindingsWorkspacePanel({
     setFormError(null);
     setFormNotice(null);
     setEvidenceError(null);
+    setVerificationNote('');
+    setVerificationError(null);
     onConsumePendingDraft();
   }, [pendingDraft, onConsumePendingDraft]);
 
@@ -314,6 +336,58 @@ export function FindingsWorkspacePanel({
         : [],
     [editorMode, selectedFinding, evidenceList],
   );
+
+  const selectedFindingComments = useMemo(
+    () =>
+      editorMode === 'edit' && selectedFinding
+        ? comments.filter((comment) => comment.findingId === selectedFinding.id)
+        : [],
+    [editorMode, selectedFinding, comments],
+  );
+
+  const requiresVerificationNote = useMemo(
+    () =>
+      !can(actorRole, 'finding.verify', {
+        isAssignedToAudit: true,
+        hasVerificationNote: false,
+      }),
+    [actorRole],
+  );
+
+  async function handleVerifySelectedFinding() {
+    if (!selectedFinding || !canVerifyFindings || !isEditableAudit) {
+      return;
+    }
+
+    const cleanNote = verificationNote.trim();
+    if (requiresVerificationNote && cleanNote.length === 0) {
+      setVerificationError(
+        'A verification note is required when an Auditor marks a finding as manually verified.',
+      );
+      return;
+    }
+
+    setVerificationError(null);
+    setFormNotice(null);
+    setVerifyingFinding(true);
+    try {
+      const { finding: verifiedFinding, comment: createdComment } = await apiClient.findings.verify(
+        selectedFinding.id,
+        cleanNote.length > 0 ? { note: cleanNote } : {},
+      );
+      onFindingVerified(verifiedFinding, createdComment);
+      setVerificationNote('');
+      setFormNotice(`Manually verified finding ${verifiedFinding.code}.`);
+    } catch (err) {
+      setVerificationError(
+        err instanceof ApiClientError
+          ? err.message
+          : 'Unable to mark finding as manually verified right now.',
+      );
+    } finally {
+      setVerifyingFinding(false);
+    }
+  }
 
   function handleSelectFindingRow(finding: AuditFindingResponse) {
     setSelectedFindingId(finding.id);
@@ -733,6 +807,27 @@ export function FindingsWorkspacePanel({
                             🔒 Internal
                           </span>
                         ) : null}
+                        {finding.manuallyVerified ? (
+                          <span
+                            data-testid={`finding-row-verified-${finding.code}`}
+                            className="inline-flex items-center gap-1 rounded-full border border-emerald-300 bg-emerald-50 px-2 py-0.5 font-semibold text-emerald-950"
+                          >
+                            <span aria-hidden="true">✓</span>
+                            <span>
+                              Verified
+                              {finding.verifiedBy ? ` · ${finding.verifiedBy.name}` : ''}
+                            </span>
+                          </span>
+                        ) : (finding.riskLevel === 'HIGH' || finding.riskLevel === 'CRITICAL') &&
+                          finding.status !== 'FALSE_POSITIVE' ? (
+                          <span
+                            data-testid={`finding-row-unverified-${finding.code}`}
+                            className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 font-semibold text-amber-950"
+                          >
+                            <span aria-hidden="true">⚠</span>
+                            <span>Needs verification</span>
+                          </span>
+                        ) : null}
                       </div>
                     </button>
                   </li>
@@ -817,6 +912,148 @@ export function FindingsWorkspacePanel({
                   className="rounded-lg border border-emerald-300 bg-emerald-50 px-3.5 py-2 text-xs font-medium text-emerald-950"
                 >
                   {formNotice}
+                </div>
+              ) : null}
+
+              {/* MANUAL VERIFICATION PANEL (FR-43 / PLAN 5.2) */}
+              {editorMode === 'edit' && selectedFinding ? (
+                <div
+                  data-testid="finding-verification-panel"
+                  className={`space-y-3 rounded-xl border p-4 text-xs ${
+                    selectedFinding.manuallyVerified
+                      ? 'border-emerald-300 bg-emerald-50/60 text-slate-900'
+                      : (selectedFinding.riskLevel === 'HIGH' ||
+                            selectedFinding.riskLevel === 'CRITICAL') &&
+                          selectedFinding.status !== 'FALSE_POSITIVE'
+                        ? 'border-amber-300 bg-amber-50/70 text-slate-900'
+                        : 'border-slate-200 bg-slate-50 text-slate-800'
+                  }`}
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="space-y-0.5">
+                      <h4 className="font-semibold text-slate-900">Manual verification (FR-43)</h4>
+                      <p className="text-slate-700">
+                        High and Critical findings must be manually verified before publishing the
+                        audit report.
+                      </p>
+                    </div>
+
+                    <span
+                      data-testid="finding-verification-status"
+                      className={`inline-flex items-center gap-1 rounded-full border px-3 py-0.5 text-xs font-semibold ${
+                        selectedFinding.manuallyVerified
+                          ? 'border-emerald-300 bg-emerald-50 text-emerald-950'
+                          : (selectedFinding.riskLevel === 'HIGH' ||
+                                selectedFinding.riskLevel === 'CRITICAL') &&
+                              selectedFinding.status !== 'FALSE_POSITIVE'
+                            ? 'border-amber-300 bg-amber-50 text-amber-950'
+                            : 'border-slate-300 bg-white text-slate-800'
+                      }`}
+                    >
+                      <span aria-hidden="true">
+                        {selectedFinding.manuallyVerified
+                          ? '✓'
+                          : (selectedFinding.riskLevel === 'HIGH' ||
+                                selectedFinding.riskLevel === 'CRITICAL') &&
+                              selectedFinding.status !== 'FALSE_POSITIVE'
+                            ? '⚠'
+                            : '○'}
+                      </span>
+                      <span>
+                        {selectedFinding.manuallyVerified
+                          ? 'Manually verified'
+                          : (selectedFinding.riskLevel === 'HIGH' ||
+                                selectedFinding.riskLevel === 'CRITICAL') &&
+                              selectedFinding.status !== 'FALSE_POSITIVE'
+                            ? 'Verification required'
+                            : 'Not manually verified'}
+                      </span>
+                    </span>
+                  </div>
+
+                  {selectedFinding.manuallyVerified ? (
+                    <p data-testid="finding-verified-by" className="text-xs text-slate-800">
+                      Verified by{' '}
+                      <strong className="font-semibold text-slate-950">
+                        {selectedFinding.verifiedBy?.name ?? 'Audit team'}
+                      </strong>
+                      . Modifying the finding&rsquo;s title, description, asset, area, reproduction
+                      steps, or 5×5 risk rating will require re-verification.
+                    </p>
+                  ) : null}
+
+                  {verificationError ? (
+                    <p
+                      role="alert"
+                      data-testid="finding-verification-error"
+                      className="rounded-lg border border-rose-300 bg-rose-50 px-3 py-1.5 text-xs font-medium text-rose-950"
+                    >
+                      {verificationError}
+                    </p>
+                  ) : null}
+
+                  {!selectedFinding.manuallyVerified && canVerifyFindings && isEditableAudit ? (
+                    <div className="space-y-2.5 border-t border-slate-200/80 pt-2.5">
+                      <div>
+                        <label
+                          htmlFor="finding-verification-note-input"
+                          className="block text-xs font-semibold text-slate-800"
+                        >
+                          {requiresVerificationNote
+                            ? 'Verification note (required for Auditors) *'
+                            : 'Verification note (optional for Lead Auditor / Owner)'}
+                        </label>
+                        <textarea
+                          id="finding-verification-note-input"
+                          rows={2}
+                          disabled={verifyingFinding}
+                          value={verificationNote}
+                          data-testid="finding-verification-note-input"
+                          onChange={(event) => {
+                            setVerificationNote(event.target.value);
+                            if (verificationError) {
+                              setVerificationError(null);
+                            }
+                          }}
+                          placeholder="Summarize how you reproduced and confirmed this finding…"
+                          className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-900 placeholder:text-slate-600 disabled:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+                        />
+                      </div>
+
+                      <div className="flex justify-end">
+                        <button
+                          type="button"
+                          disabled={verifyingFinding}
+                          data-testid="verify-finding-btn"
+                          onClick={() => void handleVerifySelectedFinding()}
+                          className="rounded-lg bg-emerald-800 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-900 disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+                        >
+                          {verifyingFinding ? 'Verifying…' : 'Mark as manually verified'}
+                        </button>
+                      </div>
+                    </div>
+                  ) : null}
+
+                  {selectedFindingComments.length > 0 ? (
+                    <div className="space-y-1.5 border-t border-slate-200/80 pt-2.5">
+                      <p className="font-semibold text-slate-900">
+                        Verification &amp; finding notes ({selectedFindingComments.length})
+                      </p>
+                      <ul data-testid="finding-comments-list" className="space-y-1.5">
+                        {selectedFindingComments.map((comment) => (
+                          <li
+                            key={comment.id}
+                            className="rounded-lg border border-slate-200 bg-white px-3 py-2"
+                          >
+                            <p className="font-semibold text-slate-900">{comment.author.name}</p>
+                            <p className="mt-0.5 whitespace-pre-wrap text-slate-800">
+                              {comment.body}
+                            </p>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  ) : null}
                 </div>
               ) : null}
 
