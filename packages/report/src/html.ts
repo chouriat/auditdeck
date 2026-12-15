@@ -1,0 +1,1186 @@
+import {
+  FindingClassificationValues,
+  REPORT_SECTION_ORDER,
+  RiskLevelValues,
+  riskLevel,
+  riskScore,
+  type ReportChecklistItemLine,
+  type ReportChecklistsBlock,
+  type ReportModel,
+  type ReportSection,
+  type RiskLevel,
+  type RiskMatrix,
+} from '@auditdeck/core';
+
+import {
+  ACTION_STATUS_LABELS,
+  CAP_DECISION_LABELS,
+  CLASSIFICATION_LABELS,
+  CONTROL_STATUS_LABELS,
+  DEADLINE_STATUS_LABELS,
+  EVIDENCE_REQUEST_STATUS_LABELS,
+  FINDING_STATUS_LABELS,
+  formatByteCount,
+  formatRatePercent,
+  IMPACT_AXIS_LABELS,
+  LIKELIHOOD_AXIS_LABELS,
+  OBJECTIVE_LABELS,
+  OPINION_LABELS,
+  PARTY_LABELS,
+  RISK_LEVEL_LABELS,
+  RISK_STATUS_LABELS,
+  RISK_TREATMENT_LABELS,
+  SCHEDULED_AUDIT_KIND_LABELS,
+  SE_CAMPAIGN_TYPE_LABELS,
+  TARGET_TYPE_LABELS,
+  TRIGGER_LABELS,
+} from './labels.js';
+
+export interface ToHtmlOptions {
+  /** Optional CSP nonce attribute applied to the embedded `<style>` tag. */
+  readonly cspNonce?: string;
+}
+
+/** Escapes `&`, `<`, `>`, `"`, and `'` for safe HTML text and attribute interpolation. */
+export function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function htmlCell(value: string | number | null | undefined): string {
+  if (value === null || value === undefined) {
+    return '<span class="muted">—</span>';
+  }
+  const text = String(value).trim();
+  if (text.length === 0) {
+    return '<span class="muted">—</span>';
+  }
+  return escapeHtml(text);
+}
+
+function riskBadgeHtml(level: RiskLevel, detail?: string): string {
+  const cls = `badge badge-risk-${level.toLowerCase()}`;
+  const label = detail ? `${RISK_LEVEL_LABELS[level]} (${detail})` : RISK_LEVEL_LABELS[level];
+  return `<span class="${cls}">${escapeHtml(label)}</span>`;
+}
+
+const EMBEDDED_REPORT_CSS = `
+  :root {
+    color-scheme: light;
+  }
+  * {
+    box-sizing: border-box;
+  }
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: #ffffff;
+    color: #0f172a;
+    font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    font-size: 10.5pt;
+    line-height: 1.5;
+  }
+  .report-container {
+    max-width: 1040px;
+    margin: 0 auto;
+    padding: 32px 28px 48px;
+  }
+  .report-header {
+    border-bottom: 2px solid #0f172a;
+    padding-bottom: 18px;
+    margin-bottom: 24px;
+  }
+  h1 {
+    font-size: 20pt;
+    line-height: 1.25;
+    margin: 0 0 14px;
+    color: #0f172a;
+  }
+  h2 {
+    font-size: 14pt;
+    line-height: 1.3;
+    margin: 28px 0 10px;
+    padding-bottom: 5px;
+    border-bottom: 1px solid #cbd5e1;
+    color: #0f172a;
+  }
+  h3 {
+    font-size: 11.5pt;
+    line-height: 1.35;
+    margin: 18px 0 8px;
+    color: #1e293b;
+  }
+  h4 {
+    font-size: 10.5pt;
+    line-height: 1.35;
+    margin: 14px 0 6px;
+    color: #1e293b;
+  }
+  p {
+    margin: 6px 0 10px;
+  }
+  ul, ol {
+    margin: 6px 0 12px;
+    padding-left: 22px;
+  }
+  li {
+    margin-bottom: 4px;
+  }
+  code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+    font-size: 0.9em;
+    background: #f1f5f9;
+    border: 1px solid #e2e8f0;
+    border-radius: 3px;
+    padding: 1px 4px;
+    word-break: break-all;
+  }
+  .muted {
+    color: #475569;
+  }
+  .empty-note {
+    color: #475569;
+    font-style: italic;
+    margin: 6px 0 12px;
+  }
+  .footnote {
+    margin-top: 10px;
+    padding: 8px 12px;
+    border-left: 3px solid #475569;
+    background: #f8fafc;
+    color: #334155;
+    font-size: 9.5pt;
+  }
+  .cover-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px 20px;
+    background: #f8fafc;
+    border: 1px solid #cbd5e1;
+    border-radius: 6px;
+    padding: 14px 16px;
+    margin: 12px 0 0;
+  }
+  .cover-field {
+    margin: 0;
+  }
+  .cover-field dt {
+    font-size: 8.5pt;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: #475569;
+    margin: 0;
+  }
+  .cover-field dd {
+    margin: 2px 0 0;
+    font-size: 10pt;
+    color: #0f172a;
+    word-break: break-word;
+  }
+  .kv-list {
+    list-style: none;
+    padding-left: 0;
+    margin: 8px 0 14px;
+  }
+  .kv-list li {
+    margin-bottom: 5px;
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 10px 0 16px;
+    font-size: 9.5pt;
+  }
+  th, td {
+    border: 1px solid #cbd5e1;
+    padding: 6px 8px;
+    text-align: left;
+    vertical-align: top;
+    word-break: break-word;
+  }
+  th {
+    background: #f1f5f9;
+    color: #0f172a;
+    font-weight: 700;
+  }
+  td.num, th.num {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+  }
+  .matrix-table th, .matrix-table td {
+    text-align: center;
+    vertical-align: middle;
+  }
+  .matrix-table th.axis-row {
+    text-align: left;
+    width: 22%;
+  }
+  .matrix-cell-critical {
+    background: #fef2f2;
+    color: #991b1b;
+    font-weight: 700;
+  }
+  .matrix-cell-high {
+    background: #fff7ed;
+    color: #9a3412;
+    font-weight: 700;
+  }
+  .matrix-cell-medium {
+    background: #fefce8;
+    color: #854d0e;
+    font-weight: 700;
+  }
+  .matrix-cell-low {
+    background: #f0fdf4;
+    color: #166534;
+    font-weight: 700;
+  }
+  .matrix-cell-zero {
+    background: #ffffff;
+    color: #64748b;
+  }
+  .badge {
+    display: inline-block;
+    padding: 1px 7px;
+    border-radius: 999px;
+    font-size: 8.5pt;
+    font-weight: 700;
+    border: 1px solid transparent;
+    white-space: nowrap;
+  }
+  .badge-risk-critical {
+    background: #fef2f2;
+    color: #991b1b;
+    border-color: #fecaca;
+  }
+  .badge-risk-high {
+    background: #fff7ed;
+    color: #9a3412;
+    border-color: #fed7aa;
+  }
+  .badge-risk-medium {
+    background: #fefce8;
+    color: #854d0e;
+    border-color: #fef08a;
+  }
+  .badge-risk-low {
+    background: #f0fdf4;
+    color: #166534;
+    border-color: #bbf7d0;
+  }
+  .badge-neutral {
+    background: #f1f5f9;
+    color: #334155;
+    border-color: #cbd5e1;
+  }
+  .checklist-list {
+    list-style: none;
+    padding-left: 0;
+    margin: 8px 0 14px;
+  }
+  .checklist-item {
+    padding: 5px 8px;
+    border-bottom: 1px solid #e2e8f0;
+  }
+  .checklist-item:last-child {
+    border-bottom: none;
+  }
+  .opinion-box {
+    border: 1px solid #94a3b8;
+    background: #f8fafc;
+    border-radius: 6px;
+    padding: 12px 14px;
+    margin: 10px 0 14px;
+  }
+  @page {
+    size: A4;
+    margin: 16mm 14mm;
+  }
+  @media print {
+    html, body {
+      font-size: 9.5pt;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+    .report-container {
+      max-width: none;
+      padding: 0;
+    }
+    h2, h3, h4 {
+      break-after: avoid;
+      page-break-after: avoid;
+    }
+    tr, .checklist-item, .opinion-box, .cover-grid {
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }
+    table {
+      font-size: 8.5pt;
+    }
+    th, td {
+      padding: 4px 6px;
+    }
+  }
+`.trim();
+
+function renderMatrixHtmlTable(matrix: RiskMatrix, caption: string): string {
+  const rows: string[] = [];
+  for (let likelihood = 5; likelihood >= 1; likelihood -= 1) {
+    const row = matrix[likelihood - 1] ?? [0, 0, 0, 0, 0];
+    const cells: string[] = [];
+    for (let impact = 1; impact <= 5; impact += 1) {
+      const count = row[impact - 1] ?? 0;
+      const lvl = riskLevel(riskScore(likelihood, impact));
+      const cellClass = count === 0 ? 'matrix-cell-zero' : `matrix-cell-${lvl.toLowerCase()}`;
+      cells.push(
+        `<td class="${cellClass}">${count}${count > 0 ? ` <span class="muted">(${escapeHtml(RISK_LEVEL_LABELS[lvl])})</span>` : ''}</td>`,
+      );
+    }
+    rows.push(
+      `<tr><th scope="row" class="axis-row">${escapeHtml(LIKELIHOOD_AXIS_LABELS[likelihood] ?? String(likelihood))}</th>${cells.join('')}</tr>`,
+    );
+  }
+
+  return [
+    `<table class="matrix-table" aria-label="${escapeHtml(caption)}">`,
+    '<thead><tr>',
+    '<th scope="col" class="axis-row">Likelihood \\ Impact</th>',
+    `<th scope="col">${escapeHtml(IMPACT_AXIS_LABELS[1] ?? '1')}</th>`,
+    `<th scope="col">${escapeHtml(IMPACT_AXIS_LABELS[2] ?? '2')}</th>`,
+    `<th scope="col">${escapeHtml(IMPACT_AXIS_LABELS[3] ?? '3')}</th>`,
+    `<th scope="col">${escapeHtml(IMPACT_AXIS_LABELS[4] ?? '4')}</th>`,
+    `<th scope="col">${escapeHtml(IMPACT_AXIS_LABELS[5] ?? '5')}</th>`,
+    '</tr></thead>',
+    `<tbody>${rows.join('')}</tbody>`,
+    '</table>',
+  ].join('');
+}
+
+function renderChecklistItemHtml(item: ReportChecklistItemLine): string {
+  const customTag = item.isCustom ? ' <span class="badge badge-neutral">Custom</span>' : '';
+  const noteHtml = item.note ? ` <span class="muted">— ${escapeHtml(item.note)}</span>` : '';
+  return `<li class="checklist-item"><span aria-hidden="true">${escapeHtml(item.icon)}</span> <strong>${escapeHtml(item.itemKey)}</strong> ${escapeHtml(item.title)} <span class="badge badge-neutral">${escapeHtml(item.result)}</span>${customTag}${noteHtml}</li>`;
+}
+
+function renderChecklistsHtml(checklists: ReportChecklistsBlock): string {
+  const parts: string[] = [
+    '<section data-section="area_checklists">',
+    '<h2>Audit Checklists</h2>',
+    `<p>Overall checklist completion: <strong>${checklists.overallProgress.completed}/${checklists.overallProgress.total} (${checklists.overallProgress.percent}%)</strong></p>`,
+  ];
+
+  for (const tpl of checklists.templates) {
+    parts.push(
+      `<h3>Template: ${escapeHtml(tpl.templateName)} (<code>${escapeHtml(tpl.templateKey)}</code> v${tpl.version}) — ${tpl.progress.completed}/${tpl.progress.total} (${tpl.progress.percent}%)</h3>`,
+    );
+
+    for (const area of tpl.areas) {
+      const progressSuffix = area.progress
+        ? ` (${area.progress.completed}/${area.progress.total} · ${area.progress.percent}%)`
+        : '';
+      parts.push(
+        `<h4>Area ${area.number}: ${escapeHtml(area.title)} (<code>${escapeHtml(area.areaKey)}</code>)${escapeHtml(progressSuffix)}</h4>`,
+      );
+      if (area.objective.trim().length > 0) {
+        parts.push(`<p class="muted"><em>Objective:</em> ${escapeHtml(area.objective)}</p>`);
+      }
+      if (!area.hasApplicableItems || area.items.length === 0) {
+        parts.push(
+          `<p class="empty-note">${escapeHtml(area.emptyStateLabel ?? 'No applicable items')}</p>`,
+        );
+      } else {
+        parts.push(
+          `<ul class="checklist-list">${area.items.map(renderChecklistItemHtml).join('')}</ul>`,
+        );
+      }
+    }
+  }
+
+  if (checklists.customItems.length > 0) {
+    parts.push(
+      '<h3>Additional Custom Audit Checks</h3>',
+      `<ul class="checklist-list">${checklists.customItems.map(renderChecklistItemHtml).join('')}</ul>`,
+    );
+  }
+
+  parts.push('</section>');
+  return parts.join('\n');
+}
+
+function renderProfileSectionHtml(section: ReportSection): string {
+  switch (section.key) {
+    case 'assessor_statement': {
+      const items: string[] = [
+        `<li><strong>Assessing Firm:</strong> ${htmlCell(section.assessorFirm)}</li>`,
+      ];
+      if (section.accreditation) {
+        items.push(`<li><strong>Accreditation:</strong> ${escapeHtml(section.accreditation)}</li>`);
+      }
+      if (section.engagementType) {
+        items.push(
+          `<li><strong>Engagement Type:</strong> ${escapeHtml(section.engagementType)}</li>`,
+        );
+      }
+      if (section.periodUnderReview) {
+        items.push(
+          `<li><strong>Period Under Review:</strong> ${escapeHtml(section.periodUnderReview.start)} to ${escapeHtml(section.periodUnderReview.end)}</li>`,
+        );
+      }
+      if (section.samplingMethod) {
+        items.push(
+          `<li><strong>Sampling Method:</strong> ${escapeHtml(section.samplingMethod)}</li>`,
+        );
+      }
+      if (section.independenceDeclaration) {
+        items.push(
+          `<li><strong>Independence Declaration:</strong> ${escapeHtml(section.independenceDeclaration)}</li>`,
+        );
+      }
+      return `<section data-section="assessor_statement"><h2>Assessor Statement &amp; Independence</h2><ul class="kv-list">${items.join('')}</ul></section>`;
+    }
+
+    case 'opinion': {
+      const parts: string[] = [
+        '<section data-section="opinion">',
+        '<h2>Audit Opinion &amp; Conformity Summary</h2>',
+      ];
+      if (section.opinion) {
+        parts.push(
+          '<div class="opinion-box">',
+          `<p><strong>Overall Opinion:</strong> ${escapeHtml(OPINION_LABELS[section.opinion.value])} (<code>${escapeHtml(section.opinion.value)}</code>)</p>`,
+          `<p><strong>Opinion Statement:</strong> ${escapeHtml(section.opinion.statement)}</p>`,
+          ...(section.opinion.decidedBy
+            ? [`<p><strong>Decided By:</strong> ${escapeHtml(section.opinion.decidedBy)}</p>`]
+            : []),
+          ...(section.opinion.decidedAt
+            ? [`<p><strong>Decision Date:</strong> ${escapeHtml(section.opinion.decidedAt)}</p>`]
+            : []),
+          '</div>',
+        );
+      } else {
+        parts.push('<p class="empty-note">No formal audit opinion recorded yet.</p>');
+      }
+
+      parts.push(
+        '<table><thead><tr><th scope="col">Conformity Classification</th><th scope="col" class="num">Count</th></tr></thead><tbody>',
+        ...FindingClassificationValues.map(
+          (cls) =>
+            `<tr><td>${escapeHtml(CLASSIFICATION_LABELS[cls])} (<code>${escapeHtml(cls)}</code>)</td><td class="num">${section.classificationCounts[cls]}</td></tr>`,
+        ),
+        '</tbody></table></section>',
+      );
+      return parts.join('\n');
+    }
+
+    case 'trigger_summary': {
+      const items: string[] = [
+        `<li><strong>Trigger:</strong> ${
+          section.trigger
+            ? `${escapeHtml(TRIGGER_LABELS[section.trigger])} (<code>${escapeHtml(section.trigger)}</code>)`
+            : '<span class="muted">—</span>'
+        }</li>`,
+      ];
+      if (section.triggerDate) {
+        items.push(`<li><strong>Event Date:</strong> ${escapeHtml(section.triggerDate)}</li>`);
+      }
+      if (section.deadline) {
+        const statusBadge = section.deadlineStatus
+          ? ` — <strong>${escapeHtml(DEADLINE_STATUS_LABELS[section.deadlineStatus])}</strong> (<code>${escapeHtml(section.deadlineStatus)}</code>)`
+          : '';
+        items.push(
+          `<li><strong>Review Deadline:</strong> ${escapeHtml(section.deadline)}${statusBadge}</li>`,
+        );
+      }
+      if (section.triggerReference) {
+        items.push(`<li><strong>Reference:</strong> ${escapeHtml(section.triggerReference)}</li>`);
+      }
+      if (section.description) {
+        items.push(`<li><strong>Summary:</strong> ${escapeHtml(section.description)}</li>`);
+      }
+      return `<section data-section="trigger_summary"><h2>Event Trigger Summary</h2><ul class="kv-list">${items.join('')}</ul></section>`;
+    }
+
+    case 'timeline': {
+      const parts: string[] = [
+        '<section data-section="timeline">',
+        '<h2>Event &amp; Incident Timeline</h2>',
+      ];
+      if (section.entries.length === 0) {
+        parts.push('<p class="empty-note">No timeline entries recorded.</p></section>');
+        return parts.join('\n');
+      }
+      parts.push(
+        '<table><thead><tr><th scope="col">Timestamp (UTC)</th><th scope="col">Description</th><th scope="col">Source</th><th scope="col">Evidence IDs</th></tr></thead><tbody>',
+        ...section.entries.map(
+          (entry) =>
+            `<tr><td>${htmlCell(entry.at)}</td><td>${htmlCell(entry.description)}</td><td>${htmlCell(entry.source)}</td><td>${htmlCell(entry.evidenceIds.join(', ') || null)}</td></tr>`,
+        ),
+        '</tbody></table></section>',
+      );
+      return parts.join('\n');
+    }
+
+    case 'root_cause_and_lessons': {
+      return [
+        '<section data-section="root_cause_and_lessons">',
+        '<h2>Root Cause &amp; Lessons Learned</h2>',
+        '<ul class="kv-list">',
+        `<li><strong>Root Cause:</strong> ${section.rootCause ? escapeHtml(section.rootCause) : '<span class="muted">Not recorded</span>'}</li>`,
+        `<li><strong>Lessons Learned:</strong> ${section.lessonsLearned ? escapeHtml(section.lessonsLearned) : '<span class="muted">Not recorded</span>'}</li>`,
+        '</ul></section>',
+      ].join('\n');
+    }
+
+    case 'contract_requirements': {
+      const parts: string[] = [
+        '<section data-section="contract_requirements">',
+        '<h2>Contractual &amp; Supplier Requirements</h2>',
+        '<ul class="kv-list">',
+        `<li><strong>Contract / Program Reference:</strong> ${htmlCell(section.contractReference)}</li>`,
+        `<li><strong>Data Categories Shared:</strong> ${
+          section.dataShared.length > 0
+            ? escapeHtml(section.dataShared.join(', '))
+            : '<span class="muted">None specified</span>'
+        }</li>`,
+        '</ul>',
+      ];
+      if (section.contractualRequirements.length > 0) {
+        parts.push(
+          '<table><thead><tr><th scope="col">Contractual Requirement</th><th scope="col">Status</th><th scope="col">Notes</th></tr></thead><tbody>',
+          ...section.contractualRequirements.map(
+            (req) =>
+              `<tr><td>${htmlCell(req.requirement)}</td><td>${htmlCell(req.status)}</td><td>${htmlCell(req.note)}</td></tr>`,
+          ),
+          '</tbody></table>',
+        );
+      }
+      parts.push('</section>');
+      return parts.join('\n');
+    }
+
+    case 'control_conformity': {
+      const parts: string[] = [
+        '<section data-section="control_conformity">',
+        '<h2>Control Conformity Table</h2>',
+      ];
+      if (section.frameworks.length === 0) {
+        parts.push(
+          '<p class="empty-note">No in-scope compliance frameworks recorded.</p></section>',
+        );
+        return parts.join('\n');
+      }
+      for (const fw of section.frameworks) {
+        parts.push(
+          `<h3>${escapeHtml(fw.frameworkName)} (<code>${escapeHtml(fw.frameworkKey)}</code>)</h3>`,
+        );
+        if (fw.controls.length === 0) {
+          parts.push('<p class="empty-note">No controls defined.</p>');
+          continue;
+        }
+        parts.push(
+          '<table><thead><tr><th scope="col">Control ID</th><th scope="col">Control Title</th><th scope="col">Derived Status</th><th scope="col">Override</th><th scope="col">Effective Status</th><th scope="col">Mapped Items</th><th scope="col">Justification</th></tr></thead><tbody>',
+          ...fw.controls.map(
+            (ctrl) =>
+              `<tr><td><code>${escapeHtml(ctrl.controlId)}</code></td><td>${htmlCell(ctrl.title)}</td><td>${escapeHtml(CONTROL_STATUS_LABELS[ctrl.derivedStatus])}</td><td>${htmlCell(ctrl.overrideStatus ? CONTROL_STATUS_LABELS[ctrl.overrideStatus] : null)}</td><td><strong>${escapeHtml(CONTROL_STATUS_LABELS[ctrl.effectiveStatus])}</strong></td><td>${htmlCell(ctrl.mappedItemKeys.join(', ') || null)}</td><td>${htmlCell(ctrl.overrideJustification)}</td></tr>`,
+          ),
+          '</tbody></table>',
+        );
+      }
+      parts.push('</section>');
+      return parts.join('\n');
+    }
+
+    case 'framework_coverage': {
+      const parts: string[] = [
+        '<section data-section="framework_coverage">',
+        '<h2>Compliance Framework Coverage</h2>',
+      ];
+      if (section.frameworks.length === 0) {
+        parts.push('<p class="empty-note">No framework coverage metrics available.</p></section>');
+        return parts.join('\n');
+      }
+      parts.push(
+        '<table><thead><tr><th scope="col">Framework</th><th scope="col" class="num">In Scope</th><th scope="col" class="num">Assessed</th><th scope="col" class="num">Met</th><th scope="col" class="num">Partially Met</th><th scope="col" class="num">Not Met</th><th scope="col" class="num">Not Assessed</th><th scope="col" class="num">Not Covered</th><th scope="col" class="num">Coverage</th></tr></thead><tbody>',
+        ...section.frameworks.map((fw) => {
+          const c = fw.coverage;
+          return `<tr><td>${escapeHtml(fw.frameworkName)} (<code>${escapeHtml(fw.frameworkKey)}</code>)</td><td class="num">${c.total}</td><td class="num">${c.assessed}</td><td class="num">${c.byStatus.MET}</td><td class="num">${c.byStatus.PARTIALLY_MET}</td><td class="num">${c.byStatus.NOT_MET}</td><td class="num">${c.byStatus.NOT_ASSESSED}</td><td class="num">${c.byStatus.NOT_COVERED}</td><td class="num"><strong>${c.percent.toFixed(1)}%</strong></td></tr>`;
+        }),
+        '</tbody></table></section>',
+      );
+      return parts.join('\n');
+    }
+
+    case 'internal_readiness': {
+      const items: string[] = [];
+      if (section.purpose) {
+        items.push(`<li><strong>Purpose:</strong> ${escapeHtml(section.purpose)}</li>`);
+      }
+      if (section.independenceNote) {
+        items.push(
+          `<li><strong>Auditor Independence:</strong> ${escapeHtml(section.independenceNote)}</li>`,
+        );
+      }
+      if (section.upcomingExternalAudit) {
+        items.push(
+          `<li><strong>Target External Audit:</strong> ${escapeHtml(section.upcomingExternalAudit)}</li>`,
+        );
+      }
+      const parts: string[] = [
+        '<section data-section="internal_readiness">',
+        '<h2>Internal Audit Context &amp; Readiness</h2>',
+        items.length > 0 ? `<ul class="kv-list">${items.join('')}</ul>` : '',
+      ];
+      if (section.isReadinessAudit) {
+        parts.push('<h3>External Audit Readiness — Non-Conforming Controls</h3>');
+        if (section.nonConformingControls.length === 0) {
+          parts.push(
+            '<p class="empty-note">All assessed framework controls currently conform.</p>',
+          );
+        } else {
+          parts.push(
+            '<table><thead><tr><th scope="col">Framework</th><th scope="col">Control ID</th><th scope="col">Title</th><th scope="col">Current Status</th></tr></thead><tbody>',
+            ...section.nonConformingControls.map(
+              (ctrl) =>
+                `<tr><td><code>${escapeHtml(ctrl.frameworkKey)}</code></td><td><code>${escapeHtml(ctrl.controlId)}</code></td><td>${htmlCell(ctrl.title)}</td><td>${escapeHtml(CONTROL_STATUS_LABELS[ctrl.effectiveStatus])}</td></tr>`,
+            ),
+            '</tbody></table>',
+          );
+        }
+      }
+      parts.push('</section>');
+      return parts.join('\n');
+    }
+
+    case 'risk_register': {
+      const parts: string[] = [
+        '<section data-section="risk_register">',
+        '<h2>Risk Register &amp; Asset Inventory</h2>',
+        '<ul class="kv-list">',
+        `<li><strong>Methodology:</strong> ${htmlCell(section.methodology)}</li>`,
+        `<li><strong>Risk Appetite Threshold:</strong> ${
+          section.riskAppetite !== null
+            ? `${section.riskAppetite} / 25`
+            : '<span class="muted">—</span>'
+        }</li>`,
+        '</ul>',
+      ];
+
+      if (section.assets.length > 0) {
+        parts.push(
+          '<h3>Auditee Asset Inventory</h3>',
+          '<table><thead><tr><th scope="col">Asset</th><th scope="col">Type</th><th scope="col">Owner</th><th scope="col" class="num">C</th><th scope="col" class="num">I</th><th scope="col" class="num">A</th></tr></thead><tbody>',
+          ...section.assets.map(
+            (asset) =>
+              `<tr><td>${htmlCell(asset.name)}</td><td>${htmlCell(asset.type)}</td><td>${htmlCell(asset.owner)}</td><td class="num">${asset.confidentiality}</td><td class="num">${asset.integrity}</td><td class="num">${asset.availability}</td></tr>`,
+          ),
+          '</tbody></table>',
+        );
+      }
+
+      parts.push('<h3>Risk Register Entries</h3>');
+      if (section.entries.length === 0) {
+        parts.push('<p class="empty-note">No risk entries recorded.</p>');
+      } else {
+        parts.push(
+          '<table><thead><tr><th scope="col">Code</th><th scope="col">Risk Title</th><th scope="col">Assets</th><th scope="col">Threat</th><th scope="col">Vulnerability</th><th scope="col">Inherent</th><th scope="col">Residual</th><th scope="col">Above Appetite</th><th scope="col">Treatment</th><th scope="col">Owner</th><th scope="col">Due Date</th><th scope="col">Status</th></tr></thead><tbody>',
+          ...section.entries.map(
+            (entry) =>
+              `<tr><td><code>${escapeHtml(entry.code)}</code></td><td>${htmlCell(entry.title)}</td><td>${htmlCell(entry.assetNames.join(', ') || null)}</td><td>${htmlCell(entry.threat)}</td><td>${htmlCell(entry.vulnerability)}</td><td>${riskBadgeHtml(entry.inherentLevel, String(entry.inherentScore))}</td><td>${riskBadgeHtml(entry.residualLevel, String(entry.residualScore))}</td><td>${entry.aboveAppetite ? '<strong>Yes</strong>' : 'No'}</td><td>${htmlCell(entry.treatment ? RISK_TREATMENT_LABELS[entry.treatment] : null)}</td><td>${htmlCell(entry.ownerName)}</td><td>${htmlCell(entry.dueDate)}</td><td>${escapeHtml(RISK_STATUS_LABELS[entry.status])}</td></tr>`,
+          ),
+          '</tbody></table>',
+        );
+      }
+      parts.push('</section>');
+      return parts.join('\n');
+    }
+
+    case 'inherent_vs_residual_matrix': {
+      return [
+        '<section data-section="inherent_vs_residual_matrix">',
+        '<h2>Inherent vs. Residual Risk Matrices</h2>',
+        '<h3>Inherent Risk Matrix (5×5)</h3>',
+        renderMatrixHtmlTable(section.inherent, 'Inherent Risk Matrix'),
+        '<h3>Residual Risk Matrix (5×5)</h3>',
+        renderMatrixHtmlTable(section.residual, 'Residual Risk Matrix'),
+        '</section>',
+      ].join('\n');
+    }
+
+    case 'treatment_plan': {
+      const parts: string[] = [
+        '<section data-section="treatment_plan">',
+        '<h2>Risk Treatment Plan</h2>',
+      ];
+      if (section.riskAppetite !== null) {
+        parts.push(`<p>Risk Appetite Threshold: <strong>${section.riskAppetite} / 25</strong></p>`);
+      }
+      if (section.entries.length === 0) {
+        parts.push('<p class="empty-note">No risk treatment entries recorded.</p></section>');
+        return parts.join('\n');
+      }
+      parts.push(
+        '<table><thead><tr><th scope="col">Code</th><th scope="col">Risk</th><th scope="col">Residual Risk</th><th scope="col">Above Appetite</th><th scope="col">Treatment</th><th scope="col">Plan / Acceptance</th><th scope="col">Owner</th><th scope="col">Due Date</th><th scope="col">Status</th></tr></thead><tbody>',
+        ...section.entries.map((entry) => {
+          const detailsText =
+            entry.treatmentDetails ??
+            (entry.acceptedBy
+              ? `Accepted by ${entry.acceptedBy}${entry.acceptedAt ? ` (${entry.acceptedAt})` : ''}`
+              : null);
+          return `<tr><td><code>${escapeHtml(entry.code)}</code></td><td>${htmlCell(entry.title)}</td><td>${riskBadgeHtml(entry.residualLevel, String(entry.residualScore))}</td><td>${entry.aboveAppetite ? '<strong>Yes</strong>' : 'No'}</td><td>${htmlCell(entry.treatment ? RISK_TREATMENT_LABELS[entry.treatment] : null)}</td><td>${htmlCell(detailsText)}</td><td>${htmlCell(entry.ownerName)}</td><td>${htmlCell(entry.dueDate)}</td><td>${escapeHtml(RISK_STATUS_LABELS[entry.status])}</td></tr>`;
+        }),
+        '</tbody></table></section>',
+      );
+      return parts.join('\n');
+    }
+
+    case 'attack_narrative': {
+      const parts: string[] = [
+        '<section data-section="attack_narrative">',
+        '<h2>Penetration Test Attack Narrative</h2>',
+      ];
+      if (section.testApproach) {
+        parts.push(`<p><strong>Testing Approach:</strong> ${escapeHtml(section.testApproach)}</p>`);
+      }
+      if (section.steps.length === 0) {
+        parts.push('<p class="empty-note">No attack narrative steps recorded.</p></section>');
+        return parts.join('\n');
+      }
+      parts.push(
+        '<table><thead><tr><th scope="col" class="num">Step</th><th scope="col">Timestamp</th><th scope="col">Narrative Description</th><th scope="col">Linked Findings</th><th scope="col">Evidence IDs</th></tr></thead><tbody>',
+        ...section.steps.map(
+          (step) =>
+            `<tr><td class="num">${step.order}</td><td>${htmlCell(step.at)}</td><td>${htmlCell(step.description)}</td><td>${htmlCell(step.findingCodes.join(', ') || null)}</td><td>${htmlCell(step.evidenceIds.join(', ') || null)}</td></tr>`,
+        ),
+        '</tbody></table></section>',
+      );
+      return parts.join('\n');
+    }
+
+    case 'social_engineering_results': {
+      const parts: string[] = [
+        '<section data-section="social_engineering_results">',
+        '<h2>Social Engineering Campaign Results (Aggregate Only)</h2>',
+      ];
+      if (section.campaigns.length === 0) {
+        parts.push('<p class="empty-note">No social engineering campaigns recorded.</p>');
+      } else {
+        parts.push(
+          '<table><thead><tr><th scope="col">Campaign Type</th><th scope="col">Window</th><th scope="col" class="num">Population</th><th scope="col" class="num">Sent</th><th scope="col" class="num">Delivered</th><th scope="col" class="num">Opened</th><th scope="col" class="num">Clicked</th><th scope="col" class="num">Submitted</th><th scope="col" class="num">Reported</th><th scope="col" class="num">Delivery %</th><th scope="col" class="num">Open %</th><th scope="col" class="num">Click %</th><th scope="col" class="num">Submit %</th><th scope="col" class="num">Report %</th><th scope="col" class="num">First Report (min)</th></tr></thead><tbody>',
+          ...section.campaigns.map((camp) => {
+            const windowLabel =
+              camp.startAt || camp.endAt ? `${camp.startAt ?? '—'} → ${camp.endAt ?? '—'}` : null;
+            return `<tr><td>${escapeHtml(SE_CAMPAIGN_TYPE_LABELS[camp.type])}</td><td>${htmlCell(windowLabel)}</td><td class="num">${camp.populationSize}</td><td class="num">${camp.metrics.sent}</td><td class="num">${camp.metrics.delivered}</td><td class="num">${camp.metrics.opened}</td><td class="num">${camp.metrics.clicked}</td><td class="num">${camp.metrics.submitted}</td><td class="num">${camp.metrics.reported}</td><td class="num">${escapeHtml(formatRatePercent(camp.rates.deliveryRate))}</td><td class="num">${escapeHtml(formatRatePercent(camp.rates.openRate))}</td><td class="num">${escapeHtml(formatRatePercent(camp.rates.clickRate))}</td><td class="num">${escapeHtml(formatRatePercent(camp.rates.submitRate))}</td><td class="num">${escapeHtml(formatRatePercent(camp.rates.reportRate))}</td><td class="num">${htmlCell(camp.metrics.minutesToFirstReport)}</td></tr>`;
+          }),
+          '</tbody></table>',
+        );
+      }
+      parts.push(`<p class="footnote">${escapeHtml(section.footnote)}</p></section>`);
+      return parts.join('\n');
+    }
+
+    case 'area_checklists': {
+      return renderChecklistsHtml({
+        overallProgress: section.overallProgress,
+        templates: section.templates,
+        customItems: section.customItems,
+      });
+    }
+
+    case 'scan_coverage': {
+      return [
+        '<section data-section="scan_coverage">',
+        '<h2>Configuration Baselines &amp; Tool Coverage</h2>',
+        '<ul class="kv-list">',
+        `<li><strong>Configuration Baselines:</strong> ${
+          section.baselines.length > 0
+            ? escapeHtml(section.baselines.join(', '))
+            : '<span class="muted">None specified</span>'
+        }</li>`,
+        `<li><strong>Assessment Tools Used:</strong> ${
+          section.toolsUsed.length > 0
+            ? escapeHtml(section.toolsUsed.join(', '))
+            : '<span class="muted">None specified</span>'
+        }</li>`,
+        ...(section.notes
+          ? [`<li><strong>Coverage Notes:</strong> ${escapeHtml(section.notes)}</li>`]
+          : []),
+        '</ul></section>',
+      ].join('\n');
+    }
+
+    case 'corrective_action_plan': {
+      const parts: string[] = [
+        '<section data-section="corrective_action_plan">',
+        '<h2>Supplier Corrective Action Plans (CAP)</h2>',
+      ];
+      if (section.deadlineDays !== null) {
+        parts.push(
+          `<p>CAP Submission Window: <strong>${section.deadlineDays} days from report publication</strong></p>`,
+        );
+      }
+      if (section.plans.length === 0) {
+        parts.push('<p class="empty-note">No corrective action plans submitted.</p></section>');
+        return parts.join('\n');
+      }
+      parts.push(
+        '<table><thead><tr><th scope="col">Finding</th><th scope="col">Planned Action</th><th scope="col">Responsible Owner</th><th scope="col">Target Date</th><th scope="col">Decision</th><th scope="col">Review Comment</th></tr></thead><tbody>',
+        ...section.plans.map(
+          (plan) =>
+            `<tr><td><code>${escapeHtml(plan.findingCode)}</code> ${htmlCell(plan.findingTitle)}</td><td>${htmlCell(plan.plannedAction)}</td><td>${htmlCell(plan.ownerName)}</td><td>${htmlCell(plan.targetDate)}</td><td><strong>${escapeHtml(CAP_DECISION_LABELS[plan.decision])}</strong></td><td>${htmlCell(plan.decisionComment ?? plan.comment)}</td></tr>`,
+        ),
+        '</tbody></table></section>',
+      );
+      return parts.join('\n');
+    }
+
+    case 'evidence_request_status': {
+      const parts: string[] = [
+        '<section data-section="evidence_request_status">',
+        '<h2>Client Evidence Request Status</h2>',
+        `<p>Summary: <strong>${section.summary.total}</strong> total (<strong>${section.summary.accepted}</strong> accepted, <strong>${section.summary.provided}</strong> provided, <strong>${section.summary.requested}</strong> pending, <strong>${section.summary.rejected}</strong> rejected)</p>`,
+      ];
+      if (section.requests.length === 0) {
+        parts.push('<p class="empty-note">No evidence requests recorded.</p></section>');
+        return parts.join('\n');
+      }
+      parts.push(
+        '<table><thead><tr><th scope="col">Evidence Request</th><th scope="col">Mapped Controls</th><th scope="col">Requested From</th><th scope="col">Due Date</th><th scope="col">Status</th></tr></thead><tbody>',
+        ...section.requests.map(
+          (req) =>
+            `<tr><td>${htmlCell(req.title)}</td><td>${htmlCell(req.controlRefs.join(', ') || null)}</td><td>${htmlCell(req.requestedFrom)}</td><td>${htmlCell(req.dueDate)}</td><td>${escapeHtml(EVIDENCE_REQUEST_STATUS_LABELS[req.status])}</td></tr>`,
+        ),
+        '</tbody></table></section>',
+      );
+      return parts.join('\n');
+    }
+
+    default: {
+      const exhaustive: never = section;
+      throw new RangeError(`Unhandled report section: ${JSON.stringify(exhaustive)}`);
+    }
+  }
+}
+
+/**
+ * Renders an immutable `ReportModel` into a standalone, print-ready HTML document (`SPEC FR-60`,
+ * `FR-61`, `FR-102`, `PLAN 6.2`) with embedded `@media print` / `@page` CSS, zero external assets
+ * or scripts, and strict HTML entity escaping on all dynamic strings.
+ */
+export function toHtml(model: ReportModel, options?: ToHtmlOptions): string {
+  const nonceAttr =
+    options?.cspNonce && options.cspNonce.trim().length > 0
+      ? ` nonce="${escapeHtml(options.cspNonce.trim())}"`
+      : '';
+
+  // Cover fields
+  const coverFields: Array<{ readonly label: string; readonly valueHtml: string }> = [
+    { label: 'Organization', valueHtml: escapeHtml(model.cover.organizationName) },
+    { label: 'Audit ID', valueHtml: `<code>${escapeHtml(model.cover.auditId)}</code>` },
+    {
+      label: 'Audit Party',
+      valueHtml: `${escapeHtml(PARTY_LABELS[model.cover.party])} (<code>${escapeHtml(model.cover.party)}</code>)`,
+    },
+    {
+      label: 'Objectives',
+      valueHtml: model.cover.objectives
+        .map(
+          (obj, idx) =>
+            `${escapeHtml(OBJECTIVE_LABELS[obj])}${idx === 0 ? ' <em>(Primary)</em>' : ''}`,
+        )
+        .join(', '),
+    },
+    { label: 'Auditee', valueHtml: escapeHtml(model.cover.auditee.name) },
+    {
+      label: 'Targets',
+      valueHtml: model.cover.targets
+        .map(
+          (t) =>
+            `${escapeHtml(t.name)} (${escapeHtml(TARGET_TYPE_LABELS[t.type])}${t.environment ? `, ${escapeHtml(t.environment)}` : ''})`,
+        )
+        .join('; '),
+    },
+    { label: 'Report Audience', valueHtml: escapeHtml(model.cover.reportAudience) },
+  ];
+
+  if (model.cover.leadAuditor) {
+    coverFields.push({ label: 'Lead Auditor', valueHtml: escapeHtml(model.cover.leadAuditor) });
+  }
+  if (model.cover.auditors.length > 0) {
+    coverFields.push({
+      label: 'Audit Team',
+      valueHtml: escapeHtml(model.cover.auditors.join(', ')),
+    });
+  }
+  if (model.cover.assessor) {
+    const assessorParts = [
+      model.cover.assessor.firm,
+      ...(model.cover.assessor.accreditation ? [model.cover.assessor.accreditation] : []),
+      ...(model.cover.assessor.engagementType ? [model.cover.assessor.engagementType] : []),
+    ];
+    coverFields.push({
+      label: 'Independent Assessor',
+      valueHtml: escapeHtml(assessorParts.join(' · ')),
+    });
+  }
+  if (model.cover.periodUnderReview) {
+    coverFields.push({
+      label: 'Period Under Review',
+      valueHtml: `${escapeHtml(model.cover.periodUnderReview.start)} to ${escapeHtml(model.cover.periodUnderReview.end)}`,
+    });
+  }
+  if (model.cover.contractReference) {
+    coverFields.push({
+      label: 'Contract / Program Reference',
+      valueHtml: escapeHtml(model.cover.contractReference),
+    });
+  }
+  coverFields.push({
+    label: 'Publication Timestamp',
+    valueHtml: model.cover.publishedAt
+      ? escapeHtml(model.cover.publishedAt)
+      : '<span class="muted">Draft Preview</span>',
+  });
+
+  // Profile sections in canonical FR-102 order, guaranteeing checklists appear once
+  const sectionBlocks: string[] = [];
+  const hasAreaChecklistsSection = model.sections.some((s) => s.key === 'area_checklists');
+  const checklistsRank = REPORT_SECTION_ORDER.indexOf('area_checklists');
+  let checklistsInserted = hasAreaChecklistsSection;
+
+  for (const section of model.sections) {
+    const rank = REPORT_SECTION_ORDER.indexOf(section.key);
+    if (!checklistsInserted && rank > checklistsRank) {
+      sectionBlocks.push(renderChecklistsHtml(model.checklists));
+      checklistsInserted = true;
+    }
+    sectionBlocks.push(renderProfileSectionHtml(section));
+  }
+  if (!checklistsInserted) {
+    sectionBlocks.push(renderChecklistsHtml(model.checklists));
+  }
+
+  // Audit Summary
+  const showClassification =
+    model.cover.findingScheme === 'CONFORMITY' ||
+    model.summary.findings.some((f) => f.classification !== null);
+
+  const summaryHtmlParts: string[] = [
+    '<section id="audit-summary">',
+    '<h2>Audit Summary</h2>',
+    `<p>Total reportable findings: <strong>${model.summary.totalFindings}</strong> (<strong>${model.summary.openFindings}</strong> open) — ${RiskLevelValues.map(
+      (lvl) =>
+        `${riskBadgeHtml(lvl, `${model.summary.countsByRiskLevel[lvl]} total / ${model.summary.openCountsByRiskLevel[lvl]} open`)}`,
+    ).join(' ')}</p>`,
+    '<h3>Most Critical Vulnerabilities</h3>',
+  ];
+
+  if (model.summary.topFindings.length === 0) {
+    summaryHtmlParts.push('<p class="empty-note">No reportable findings recorded.</p>');
+  } else {
+    summaryHtmlParts.push(
+      '<ul>',
+      ...model.summary.topFindings.map((finding) => {
+        const clsText = finding.classification
+          ? ` · ${escapeHtml(CLASSIFICATION_LABELS[finding.classification])}`
+          : '';
+        return `<li><strong>${escapeHtml(finding.code)} — ${escapeHtml(finding.title)}</strong> ${riskBadgeHtml(finding.riskLevel, `${finding.riskScore}: ${finding.likelihood}×${finding.impact}`)}${clsText} <span class="badge badge-neutral">${escapeHtml(FINDING_STATUS_LABELS[finding.status])}</span>: ${escapeHtml(finding.description)}</li>`;
+      }),
+      '</ul>',
+    );
+  }
+
+  summaryHtmlParts.push('<h3>Key Recommendations</h3>');
+  if (model.summary.keyRecommendations.length === 0) {
+    summaryHtmlParts.push('<p class="empty-note">No remediation recommendations recorded.</p>');
+  } else {
+    summaryHtmlParts.push(
+      '<ol>',
+      ...model.summary.keyRecommendations.map((rec) => `<li>${escapeHtml(rec)}</li>`),
+      '</ol>',
+    );
+  }
+
+  summaryHtmlParts.push(
+    '<h3>Risk Assessment Matrix (Open Findings, 5×5)</h3>',
+    renderMatrixHtmlTable(model.summary.riskMatrix, 'Open Findings Risk Assessment Matrix'),
+    '<h3>Findings Register</h3>',
+  );
+
+  if (model.summary.findings.length === 0) {
+    summaryHtmlParts.push('<p class="empty-note">No findings recorded.</p>');
+  } else {
+    summaryHtmlParts.push(
+      `<table><thead><tr><th scope="col">Code</th><th scope="col">Title</th><th scope="col">Area</th><th scope="col">Risk (L×I)</th>${
+        showClassification ? '<th scope="col">Classification</th>' : ''
+      }<th scope="col">CVSS 4.0</th><th scope="col">Status</th><th scope="col">Linked Items</th></tr></thead><tbody>`,
+      ...model.summary.findings.map((f) => {
+        const cvssText =
+          f.cvssScore !== null
+            ? `${f.cvssScore.toFixed(1)}${f.cvssVector ? ` (${f.cvssVector})` : ''}`
+            : f.cvssVector;
+        return `<tr><td><code>${escapeHtml(f.code)}</code></td><td>${htmlCell(f.title)}</td><td><code>${escapeHtml(f.areaKey)}</code></td><td>${riskBadgeHtml(f.riskLevel, `${f.riskScore}: ${f.likelihood}×${f.impact}`)}</td>${
+          showClassification
+            ? `<td>${htmlCell(f.classification ? CLASSIFICATION_LABELS[f.classification] : null)}</td>`
+            : ''
+        }<td>${htmlCell(cvssText)}</td><td>${escapeHtml(FINDING_STATUS_LABELS[f.status])}</td><td>${htmlCell(f.linkedItemKeys.join(', ') || null)}</td></tr>`;
+      }),
+      '</tbody></table>',
+    );
+  }
+  summaryHtmlParts.push('</section>');
+
+  // Next Steps
+  const nextStepsHtmlParts: string[] = [
+    '<section id="next-steps">',
+    '<h2>Next Steps</h2>',
+    '<h3>Remediation Action Plan</h3>',
+  ];
+  if (model.nextSteps.actions.length === 0) {
+    nextStepsHtmlParts.push('<p class="empty-note">No remediation actions recorded.</p>');
+  } else {
+    nextStepsHtmlParts.push(
+      '<table><thead><tr><th scope="col">Action</th><th scope="col">Linked Findings</th><th scope="col">Responsible Party</th><th scope="col">Timeline (Due Date)</th><th scope="col">Required Resources</th><th scope="col">Status</th></tr></thead><tbody>',
+      ...model.nextSteps.actions.map((act) => {
+        const actionHtml = act.description
+          ? `<strong>${escapeHtml(act.title)}</strong> — ${escapeHtml(act.description)}`
+          : `<strong>${escapeHtml(act.title)}</strong>`;
+        return `<tr><td>${actionHtml}</td><td>${htmlCell(act.linkedFindingCodes.join(', ') || null)}</td><td>${htmlCell(act.owner ?? 'Unassigned')}</td><td>${htmlCell(act.dueDate)}</td><td>${htmlCell(act.resources)}</td><td>${escapeHtml(ACTION_STATUS_LABELS[act.status])}</td></tr>`;
+      }),
+      '</tbody></table>',
+    );
+  }
+
+  nextStepsHtmlParts.push('<h3>Follow-Up Audit Schedule</h3>');
+  if (model.nextSteps.followUps.length === 0) {
+    nextStepsHtmlParts.push('<p class="empty-note">No follow-up audits scheduled.</p>');
+  } else {
+    nextStepsHtmlParts.push(
+      '<table><thead><tr><th scope="col">Follow-Up Type</th><th scope="col">Proposed Date</th><th scope="col">Target IDs</th></tr></thead><tbody>',
+      ...model.nextSteps.followUps.map(
+        (fu) =>
+          `<tr><td>${escapeHtml(SCHEDULED_AUDIT_KIND_LABELS[fu.kind])} (<code>${escapeHtml(fu.kind)}</code>)</td><td>${htmlCell(fu.dueDate)}</td><td>${htmlCell(fu.targetIds.join(', ') || null)}</td></tr>`,
+      ),
+      '</tbody></table>',
+    );
+  }
+  nextStepsHtmlParts.push('</section>');
+
+  // Appendix
+  const appendixHtmlParts: string[] = [
+    '<section id="appendix">',
+    '<h2>Appendix</h2>',
+    '<h3>Scope &amp; Testing Window</h3>',
+    '<ul class="kv-list">',
+    `<li><strong>In Scope:</strong> ${
+      model.appendix.scope.inScope.length > 0
+        ? escapeHtml(model.appendix.scope.inScope.join('; '))
+        : '<span class="muted">None recorded</span>'
+    }</li>`,
+    `<li><strong>Out of Scope:</strong> ${
+      model.appendix.scope.outOfScope.length > 0
+        ? escapeHtml(model.appendix.scope.outOfScope.join('; '))
+        : '<span class="muted">None recorded</span>'
+    }</li>`,
+    `<li><strong>Testing Window:</strong> ${
+      model.appendix.scope.windowStart || model.appendix.scope.windowEnd
+        ? `${escapeHtml(model.appendix.scope.windowStart ?? '—')} to ${escapeHtml(model.appendix.scope.windowEnd ?? '—')}`
+        : '<span class="muted">Not specified</span>'
+    }</li>`,
+    '</ul>',
+    '<h3>Engagement Authorization</h3>',
+  ];
+
+  if (!model.appendix.authorization) {
+    appendixHtmlParts.push('<p class="empty-note">No authorization record attached.</p>');
+  } else {
+    const docStatus = model.appendix.authorization.hasSignedDocument
+      ? model.appendix.authorization.documentEvidenceId
+        ? `On file (<code>${escapeHtml(model.appendix.authorization.documentEvidenceId)}</code>)`
+        : 'On file (internal archive)'
+      : '<span class="muted">Not attached</span>';
+    appendixHtmlParts.push(
+      '<ul class="kv-list">',
+      `<li><strong>Authorized By:</strong> ${escapeHtml(model.appendix.authorization.name)} (${escapeHtml(model.appendix.authorization.role)})</li>`,
+      `<li><strong>Authorization Date:</strong> ${escapeHtml(model.appendix.authorization.date)}</li>`,
+      `<li><strong>Signed Authorization Document:</strong> ${docStatus}</li>`,
+      '</ul>',
+    );
+  }
+
+  appendixHtmlParts.push(
+    '<h3>Methodology, Tools &amp; Templates</h3>',
+    '<ul class="kv-list">',
+    `<li><strong>Methodology:</strong> ${
+      model.appendix.methodology
+        ? escapeHtml(model.appendix.methodology)
+        : 'Template-driven structured security assessment'
+    }</li>`,
+    `<li><strong>Tools Used:</strong> ${
+      model.appendix.toolsUsed.length > 0
+        ? escapeHtml(model.appendix.toolsUsed.join(', '))
+        : '<span class="muted">None listed</span>'
+    }</li>`,
+    `<li><strong>Templates Used:</strong> ${
+      model.appendix.templatesUsed.length > 0
+        ? model.appendix.templatesUsed
+            .map((t) => `${escapeHtml(t.name)} (<code>${escapeHtml(t.key)}</code> v${t.version})`)
+            .join(', ')
+        : '<span class="muted">None</span>'
+    }</li>`,
+    '</ul>',
+    '<h3>Evidence Index</h3>',
+  );
+
+  if (model.appendix.evidenceIndex.length === 0) {
+    appendixHtmlParts.push(
+      '<p class="empty-note">No public evidence files indexed in this report.</p>',
+    );
+  } else {
+    appendixHtmlParts.push(
+      '<table><thead><tr><th scope="col">Evidence ID</th><th scope="col">File Name</th><th scope="col">Content Type</th><th scope="col" class="num">Size</th><th scope="col">SHA-256</th><th scope="col">Linked Item / Finding</th><th scope="col">Uploaded</th></tr></thead><tbody>',
+      ...model.appendix.evidenceIndex.map((ev) => {
+        const linkRef =
+          [ev.linkedItemKey, ev.linkedFindingCode]
+            .filter((v): v is string => v !== null)
+            .join(', ') || null;
+        return `<tr><td><code>${escapeHtml(ev.id)}</code></td><td>${htmlCell(ev.fileName)}</td><td><code>${escapeHtml(ev.contentType)}</code></td><td class="num">${escapeHtml(formatByteCount(ev.size))}</td><td><code>${escapeHtml(ev.sha256)}</code></td><td>${htmlCell(linkRef)}</td><td>${htmlCell(ev.uploadedAt)}</td></tr>`;
+      }),
+      '</tbody></table>',
+    );
+  }
+  appendixHtmlParts.push('</section>');
+
+  return [
+    '<!DOCTYPE html>',
+    '<html lang="en">',
+    '<head>',
+    '<meta charset="utf-8" />',
+    '<meta name="viewport" content="width=device-width, initial-scale=1" />',
+    `<title>${escapeHtml(model.title)}</title>`,
+    `<style${nonceAttr}>${EMBEDDED_REPORT_CSS}</style>`,
+    '</head>',
+    '<body>',
+    '<main class="report-container">',
+    '<header class="report-header">',
+    `<h1><span aria-hidden="true">${escapeHtml(model.icon)}</span> ${escapeHtml(model.title)}</h1>`,
+    `<dl class="cover-grid">${coverFields
+      .map(
+        (field) =>
+          `<div class="cover-field"><dt>${escapeHtml(field.label)}</dt><dd>${field.valueHtml}</dd></div>`,
+      )
+      .join('')}</dl>`,
+    '</header>',
+    sectionBlocks.join('\n'),
+    summaryHtmlParts.join('\n'),
+    nextStepsHtmlParts.join('\n'),
+    appendixHtmlParts.join('\n'),
+    '</main>',
+    '</body>',
+    '</html>\n',
+  ].join('\n');
+}

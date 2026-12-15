@@ -38,7 +38,10 @@ import {
   type OrgSettings,
   type OrgSettingsUpdateInput,
   type PresignEvidenceRequestInput,
+  type PublishBlocker,
   type PublishReadiness,
+  type PublishWarning,
+  type ReportModel,
   type ResolveAuditProfileInput,
   type ResolvedProfile,
   type RiskLevel,
@@ -530,6 +533,42 @@ export interface ActionOwnerMemberResponse {
   readonly name: string;
   readonly email: string;
   readonly role: Role;
+}
+
+export interface ReportSnapshotSummaryResponse {
+  readonly id: string;
+  readonly auditId: string;
+  readonly version: number;
+  readonly publishedAt: string;
+  readonly publishedBy: {
+    readonly id: string;
+    readonly name: string;
+  };
+  readonly pdfReady: boolean;
+  readonly markdownDownloadUrl: string;
+  readonly pdfDownloadUrl: string;
+}
+
+export interface AuditReportPreviewResponse {
+  readonly auditId: string;
+  readonly auditStatus: AuditStatus;
+  readonly publishedAt: string | null;
+  readonly model: ReportModel;
+  readonly markdown: string;
+  readonly publishBlockers: readonly PublishBlocker[];
+  readonly publishWarnings: readonly PublishWarning[];
+  readonly canPublish: boolean;
+  readonly snapshots: readonly ReportSnapshotSummaryResponse[];
+}
+
+export interface PublishAuditReportResponse {
+  readonly snapshot: ReportSnapshotSummaryResponse;
+  readonly auditStatus: AuditStatus;
+  readonly previousStatus: AuditStatus;
+  readonly publishedAt: string;
+  readonly model: ReportModel;
+  readonly markdown: string;
+  readonly snapshots: readonly ReportSnapshotSummaryResponse[];
 }
 
 export interface ApiClientOptions {
@@ -1103,6 +1142,39 @@ export function createApiClient(options?: ApiClientOptions) {
             body: {},
           },
         );
+      },
+      previewReport(auditId: string): Promise<AuditReportPreviewResponse> {
+        return request<AuditReportPreviewResponse>(
+          `/audits/${encodeURIComponent(auditId)}/report/preview`,
+        );
+      },
+      publishReport(auditId: string): Promise<PublishAuditReportResponse> {
+        return request<PublishAuditReportResponse>(
+          `/audits/${encodeURIComponent(auditId)}/report/publish`,
+          {
+            method: 'POST',
+            body: {},
+          },
+        );
+      },
+    },
+    reports: {
+      get(reportId: string): Promise<{
+        readonly snapshot: ReportSnapshotSummaryResponse;
+        readonly model: ReportModel;
+        readonly markdown: string;
+      }> {
+        return request<{
+          readonly snapshot: ReportSnapshotSummaryResponse;
+          readonly model: ReportModel;
+          readonly markdown: string;
+        }>(`/reports/${encodeURIComponent(reportId)}`);
+      },
+      getMarkdownDownloadUrl(reportId: string): string {
+        return `${baseUrl}/reports/${encodeURIComponent(reportId)}.md`;
+      },
+      getPdfDownloadUrl(reportId: string): string {
+        return `${baseUrl}/reports/${encodeURIComponent(reportId)}.pdf`;
       },
     },
     actions: {

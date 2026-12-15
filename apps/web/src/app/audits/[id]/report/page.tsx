@@ -1,0 +1,62 @@
+import { notFound } from 'next/navigation';
+
+import { can } from '@auditdeck/core';
+
+import { ReportWorkspacePanel } from '../../../../components/audits/workspace/ReportWorkspacePanel';
+import { WorkspaceHeader } from '../../../../components/workspace/WorkspaceHeader';
+import { env } from '../../../../env';
+import { previewAuditReportOrNullForOrg } from '../../../../server/services/reports';
+import { requirePageSession } from '../../../../server/session';
+
+export interface AuditReportPageProps {
+  readonly params: Promise<{ readonly id: string }>;
+}
+
+export default async function AuditReportPage({ params }: AuditReportPageProps) {
+  const actor = await requirePageSession();
+  const { id } = await params;
+
+  const initialPreview = await previewAuditReportOrNullForOrg({
+    orgId: actor.organization.id,
+    auditId: id,
+    actorRole: actor.membership.role,
+    actorUserId: actor.user.id,
+  });
+
+  if (!initialPreview) {
+    notFound();
+  }
+
+  const canPublishRole = can(actor.membership.role, 'audit.publish');
+
+  return (
+    <div className="min-h-screen bg-slate-50">
+      <WorkspaceHeader
+        appName={env.APP_NAME}
+        organizationName={actor.organization.name}
+        userName={actor.user.name}
+        userEmail={actor.user.email}
+        role={actor.membership.role}
+        mfaEnabled={actor.user.mfaEnabled}
+        activeNav="audits"
+      />
+
+      <main className="mx-auto max-w-7xl space-y-4 px-4 py-8 sm:px-6">
+        <header className="space-y-1">
+          <h1 className="text-2xl font-bold text-slate-900">{initialPreview.model.title}</h1>
+          <p className="text-xs text-slate-700">
+            Standalone report preview, publish readiness, and snapshot export center (FR-60, FR-61).
+          </p>
+        </header>
+
+        <ReportWorkspacePanel
+          auditId={initialPreview.auditId}
+          auditStatus={initialPreview.auditStatus}
+          canPublishRole={canPublishRole}
+          initialPreview={initialPreview}
+          standalonePage
+        />
+      </main>
+    </div>
+  );
+}

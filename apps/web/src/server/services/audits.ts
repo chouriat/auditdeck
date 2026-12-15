@@ -68,6 +68,7 @@ import { getAuditProfiles, getRepositories, NotFoundError } from '@auditdeck/db'
 
 import { recordOrgActivity } from '../activity-log';
 import { ApiError, ForbiddenError } from '../errors';
+import { ensureInitialSnapshotOnStatusPublishForOrg } from './reports';
 import { ensureSystemCatalogSeeded } from './templates';
 
 const StoredGuidanceSchema = z.object({
@@ -1583,6 +1584,14 @@ export async function transitionAuditStatusForOrg(options: {
       },
     },
   );
+
+  if (transitioned.audit.status === 'PUBLISHED') {
+    await ensureInitialSnapshotOnStatusPublishForOrg({
+      orgId: options.orgId,
+      auditId: transitioned.audit.id,
+      actorUserId: options.actorUserId,
+    });
+  }
 
   await recordOrgActivity({
     orgId: options.orgId,

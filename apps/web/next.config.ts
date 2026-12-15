@@ -39,6 +39,7 @@ const nextConfig: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
   agentRules: false,
+  serverExternalPackages: ['@playwright/test', 'playwright', 'playwright-core'],
   transpilePackages: [
     '@auditdeck/core',
     '@auditdeck/db',
