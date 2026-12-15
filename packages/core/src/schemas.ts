@@ -754,6 +754,12 @@ export const AuditFindingListQuerySchema = z.strictObject({
   status: FindingStatusSchema.optional(),
   areaKey: shortString.optional(),
   linkedItemId: shortString.optional(),
+  likelihood: z.coerce.number().int().min(1).max(5).optional(),
+  impact: z.coerce.number().int().min(1).max(5).optional(),
+  openOnly: z
+    .enum(['true', 'false'])
+    .transform((value) => value === 'true')
+    .optional(),
 });
 export type AuditFindingListQuery = z.infer<typeof AuditFindingListQuerySchema>;
 

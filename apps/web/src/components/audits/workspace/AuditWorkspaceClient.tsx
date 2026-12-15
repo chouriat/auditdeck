@@ -43,6 +43,7 @@ import {
   type QueuedItemPatch,
   type ResolvedProfile,
   type RiskLevel,
+  type RiskMatrixCellSelection,
   type Role,
   type WorkspaceItemFilter,
 } from '@auditdeck/core';
@@ -54,6 +55,7 @@ import {
   SEVERITY_BADGE_META,
 } from '../../templates/template-labels';
 import { FindingsWorkspacePanel } from './FindingsWorkspacePanel';
+import { RiskMatrixWorkspacePanel } from './RiskMatrixWorkspacePanel';
 import {
   AUDIT_STATUS_META,
   DEADLINE_STATUS_META,
@@ -203,6 +205,7 @@ export function AuditWorkspaceClient({
     readonly sourceItemKey: string;
   } | null>(null);
   const [focusedFindingId, setFocusedFindingId] = useState<string | null>(null);
+  const [matrixCellFilter, setMatrixCellFilter] = useState<RiskMatrixCellSelection | null>(null);
 
   // Assignees inline management state (FR-31 / PLAN 4.5)
   const [assigneesPanelOpen, setAssigneesPanelOpen] = useState(false);
@@ -746,6 +749,7 @@ export function AuditWorkspaceClient({
       sourceItemKey: item.itemKey,
     });
     setFocusedFindingId(null);
+    setMatrixCellFilter(null);
     setActiveModuleKey(null);
     setActiveTopView('findings');
   }
@@ -753,6 +757,15 @@ export function AuditWorkspaceClient({
   function handleOpenFindingDetail(findingId: string) {
     setPendingFindingDraft(null);
     setFocusedFindingId(findingId);
+    setMatrixCellFilter(null);
+    setActiveModuleKey(null);
+    setActiveTopView('findings');
+  }
+
+  function handleSelectRiskMatrixCell(cell: RiskMatrixCellSelection) {
+    setPendingFindingDraft(null);
+    setFocusedFindingId(null);
+    setMatrixCellFilter(cell);
     setActiveModuleKey(null);
     setActiveTopView('findings');
   }
@@ -1729,6 +1742,9 @@ export function AuditWorkspaceClient({
                   onClick={() => {
                     setActiveTopView(tab.key);
                     setActiveModuleKey(null);
+                    if (tab.key === 'findings') {
+                      setMatrixCellFilter(null);
+                    }
                     if (tab.key === 'activity') {
                       void refreshActivityFeed();
                     }
@@ -1920,8 +1936,11 @@ export function AuditWorkspaceClient({
           canManageEvidence={canManageEvidence}
           pendingDraft={pendingFindingDraft}
           focusedFindingId={focusedFindingId}
+          matrixCellFilter={matrixCellFilter}
           onConsumePendingDraft={handleConsumePendingDraft}
           onConsumeFocusedFinding={handleConsumeFocusedFinding}
+          onClearMatrixCellFilter={() => setMatrixCellFilter(null)}
+          onBackToRiskMatrix={() => setActiveTopView('risk-matrix')}
           onFindingCreated={handleFindingCreated}
           onFindingUpdated={handleFindingUpdated}
           onFindingDeleted={handleFindingDeleted}
@@ -1931,6 +1950,16 @@ export function AuditWorkspaceClient({
           onEvidenceDownloaded={() => void refreshActivityFeed()}
           onReturnToChecklist={() => setActiveTopView('checklist')}
         />
+      ) : activeTopView === 'risk-matrix' ? (
+        <RiskMatrixWorkspacePanel
+          findings={findings}
+          onSelectCell={handleSelectRiskMatrixCell}
+          onOpenAllFindings={() => {
+            setMatrixCellFilter(null);
+            setActiveTopView('findings');
+          }}
+          onReturnToChecklist={() => setActiveTopView('checklist')}
+        />
       ) : activeTopView !== 'checklist' ? (
         <section
           aria-label="Audit workspace section"
@@ -1938,11 +1967,9 @@ export function AuditWorkspaceClient({
           className="rounded-xl border border-slate-200 bg-white p-6 shadow-xs"
         >
           <h2 className="text-lg font-semibold text-slate-900">
-            {activeTopView === 'risk-matrix'
-              ? '5×5 Risk assessment matrix'
-              : activeTopView === 'next-steps'
-                ? `Next steps (${currentAudit.actionCount})`
-                : 'Audit report preview & publication'}
+            {activeTopView === 'next-steps'
+              ? `Next steps (${currentAudit.actionCount})`
+              : 'Audit report preview & publication'}
           </h2>
           <p className="mt-1 text-sm text-slate-700">
             {currentPublishBlockers.length > 0

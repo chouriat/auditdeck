@@ -6,8 +6,10 @@ import {
   FindingStatusSchema,
   formatManualVerificationCommentBody,
   isAuditChecklistEditable,
+  isOpenFindingStatus,
   MAX_LONG_TEXT_LENGTH,
   MAX_SHORT_TEXT_LENGTH,
+  OPEN_FINDING_STATUSES,
   riskLevel,
   riskScore,
   type AuditStatus,
@@ -182,10 +184,22 @@ export function createFindingsRepository(db: PrismaClient) {
         readonly status?: FindingStatus;
         readonly areaKey?: string;
         readonly linkedItemId?: string;
+        readonly likelihood?: number;
+        readonly impact?: number;
+        readonly openOnly?: boolean;
       },
     ) {
       const cleanOrgId = requireOrgId(orgId);
       const audit = await requireAuditInOrg(db, cleanOrgId, auditId);
+
+      const statusWhere =
+        options?.status !== undefined
+          ? options.openOnly && !isOpenFindingStatus(options.status)
+            ? { status: { in: [] as FindingStatus[] } }
+            : { status: options.status }
+          : options?.openOnly
+            ? { status: { in: [...OPEN_FINDING_STATUSES] } }
+            : {};
 
       const rows = await db.finding.findMany({
         where: {
@@ -198,8 +212,10 @@ export function createFindingsRepository(db: PrismaClient) {
               }
             : {}),
           ...(options?.riskLevel !== undefined ? { riskLevel: options.riskLevel } : {}),
-          ...(options?.status !== undefined ? { status: options.status } : {}),
+          ...statusWhere,
           ...(options?.areaKey !== undefined ? { areaKey: options.areaKey.trim() } : {}),
+          ...(options?.likelihood !== undefined ? { likelihood: options.likelihood } : {}),
+          ...(options?.impact !== undefined ? { impact: options.impact } : {}),
           ...(options?.linkedItemId !== undefined
             ? {
                 findingItems: {

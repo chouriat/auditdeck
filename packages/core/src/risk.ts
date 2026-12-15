@@ -139,6 +139,149 @@ export function buildRiskMatrix(findings: readonly RiskMatrixFindingInput[]): Ri
   ]) as RiskMatrix;
 }
 
+export type RiskScaleValue = 1 | 2 | 3 | 4 | 5;
+
+export interface RiskMatrixCellSelection {
+  readonly likelihood: RiskScaleValue;
+  readonly impact: RiskScaleValue;
+}
+
+export interface RiskMatrixCell extends RiskMatrixCellSelection {
+  readonly score: number;
+  readonly level: RiskLevelType;
+  readonly count: number;
+}
+
+export interface RiskMatrixSummaryRow {
+  readonly likelihood: RiskScaleValue;
+  readonly rowTotal: number;
+  readonly cells: readonly [
+    RiskMatrixCell,
+    RiskMatrixCell,
+    RiskMatrixCell,
+    RiskMatrixCell,
+    RiskMatrixCell,
+  ];
+}
+
+export interface RiskMatrixSummary {
+  readonly matrix: RiskMatrix;
+  /** Rows ordered top-to-bottom (`likelihood = 5` down to `1`), columns left-to-right (`impact = 1` to `5`). */
+  readonly rowsDescending: readonly [
+    RiskMatrixSummaryRow,
+    RiskMatrixSummaryRow,
+    RiskMatrixSummaryRow,
+    RiskMatrixSummaryRow,
+    RiskMatrixSummaryRow,
+  ];
+  /** Column totals indexed by `impact - 1` (`impact = 1..5`). */
+  readonly columnTotals: readonly [number, number, number, number, number];
+  readonly totalOpenFindings: number;
+  readonly totalAllFindings: number;
+  readonly openByLevel: Readonly<Record<RiskLevelType, number>>;
+}
+
+const LIKELIHOOD_DESCENDING: readonly [5, 4, 3, 2, 1] = [5, 4, 3, 2, 1];
+const IMPACT_ASCENDING: readonly [1, 2, 3, 4, 5] = [1, 2, 3, 4, 5];
+
+/**
+ * Computes the complete 5×5 open-findings risk matrix summary — including top-to-bottom
+ * `rowsDescending` (`likelihood = 5..1`), left-to-right cells (`impact = 1..5`), row/column totals,
+ * and open counts grouped by `RiskLevel` (SPEC FR-41, FR-42 & PLAN 5.3).
+ */
+export function summarizeFindingsRiskMatrix(
+  findings: readonly RiskMatrixFindingInput[],
+): RiskMatrixSummary {
+  const matrix = buildRiskMatrix(findings);
+  const columnTotals: [number, number, number, number, number] = [0, 0, 0, 0, 0];
+  const openByLevel: Record<RiskLevelType, number> = {
+    CRITICAL: 0,
+    HIGH: 0,
+    MEDIUM: 0,
+    LOW: 0,
+  };
+  let totalOpenFindings = 0;
+
+  const rows = LIKELIHOOD_DESCENDING.map((likelihood) => {
+    let rowTotal = 0;
+    const cells = IMPACT_ASCENDING.map((impact) => {
+      const score = riskScore(likelihood, impact);
+      const level = riskLevel(score);
+      const count = matrix[likelihood - 1]![impact - 1]!;
+      rowTotal += count;
+      columnTotals[impact - 1]! += count;
+      totalOpenFindings += count;
+      openByLevel[level] += count;
+      return Object.freeze({
+        likelihood,
+        impact,
+        score,
+        level,
+        count,
+      });
+    }) as unknown as readonly [
+      RiskMatrixCell,
+      RiskMatrixCell,
+      RiskMatrixCell,
+      RiskMatrixCell,
+      RiskMatrixCell,
+    ];
+
+    return Object.freeze({
+      likelihood,
+      rowTotal,
+      cells: Object.freeze(cells),
+    });
+  }) as unknown as readonly [
+    RiskMatrixSummaryRow,
+    RiskMatrixSummaryRow,
+    RiskMatrixSummaryRow,
+    RiskMatrixSummaryRow,
+    RiskMatrixSummaryRow,
+  ];
+
+  return Object.freeze({
+    matrix,
+    rowsDescending: Object.freeze(rows),
+    columnTotals: Object.freeze(columnTotals) as readonly [number, number, number, number, number],
+    totalOpenFindings,
+    totalAllFindings: findings.length,
+    openByLevel: Object.freeze(openByLevel),
+  });
+}
+
+/**
+ * Filters a findings collection down to a clicked 5×5 risk matrix cell `(likelihood, impact)`.
+ * Defaults `openOnly` to `true` so the filtered list matches the cell's open-finding count (FR-42).
+ */
+export function filterFindingsByMatrixCell<
+  TFinding extends {
+    readonly likelihood: number;
+    readonly impact: number;
+    readonly status?: FindingStatusType;
+  },
+>(
+  findings: readonly TFinding[],
+  cell: RiskMatrixCellSelection,
+  options?: { readonly openOnly?: boolean },
+): readonly TFinding[] {
+  const validLikelihood = assertScale1To5(cell.likelihood, 'likelihood');
+  const validImpact = assertScale1To5(cell.impact, 'impact');
+  const openOnly = options?.openOnly ?? true;
+
+  return Object.freeze(
+    findings.filter((finding) => {
+      if (finding.likelihood !== validLikelihood || finding.impact !== validImpact) {
+        return false;
+      }
+      if (openOnly && finding.status !== undefined && !isOpenFindingStatus(finding.status)) {
+        return false;
+      }
+      return true;
+    }),
+  );
+}
+
 /**
  * Computes the remediation SLA due date in UTC from `from` plus `settings.slaDays[level]` days
  * (SPEC FR-44 & NFR-6). Does not mutate `from`.

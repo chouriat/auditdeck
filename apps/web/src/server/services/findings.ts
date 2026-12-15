@@ -6,6 +6,7 @@ import {
   can,
   canTransitionFinding,
   isAuditChecklistEditable,
+  summarizeFindingsRiskMatrix,
   TemplateContentSchema,
   type AuditFindingListQuery,
   type FindingClassification,
@@ -13,6 +14,7 @@ import {
   type FindingStatus,
   type PermissionContext,
   type RiskLevel,
+  type RiskMatrix,
   type Role,
   type UpdateFindingInput,
   type VerifyFindingInput,
@@ -60,6 +62,14 @@ export interface AuditFindingDto {
   readonly evidenceCount: number;
   readonly commentCount: number;
   readonly createdAt: string;
+}
+
+export interface AuditRiskMatrixDto {
+  readonly auditId: string;
+  readonly matrix: RiskMatrix;
+  readonly totalOpenFindings: number;
+  readonly totalAllFindings: number;
+  readonly openByLevel: Readonly<Record<RiskLevel, number>>;
 }
 
 type FindingScopedPermissionAction =
@@ -261,6 +271,9 @@ export async function listAuditFindingsForOrg(options: {
     ...(options.query?.riskLevel !== undefined ? { riskLevel: options.query.riskLevel } : {}),
     ...(options.query?.status !== undefined ? { status: options.query.status } : {}),
     ...(options.query?.areaKey !== undefined ? { areaKey: options.query.areaKey } : {}),
+    ...(options.query?.likelihood !== undefined ? { likelihood: options.query.likelihood } : {}),
+    ...(options.query?.impact !== undefined ? { impact: options.query.impact } : {}),
+    ...(options.query?.openOnly !== undefined ? { openOnly: options.query.openOnly } : {}),
     ...(options.query?.linkedItemId !== undefined
       ? { linkedItemId: options.query.linkedItemId }
       : {}),
@@ -268,6 +281,31 @@ export async function listAuditFindingsForOrg(options: {
 
   return {
     findings: rows.map(toAuditFindingDto),
+  };
+}
+
+export async function getAuditRiskMatrixForOrg(options: {
+  readonly orgId: string;
+  readonly auditId: string;
+  readonly actorRole: Role;
+  readonly actorUserId: string;
+}): Promise<AuditRiskMatrixDto> {
+  const permCtx = await resolveAuditFindingsListPermissionContextForOrg(options);
+  if (!can(options.actorRole, 'finding.view', permCtx)) {
+    throw new ForbiddenError();
+  }
+
+  const rows = await getRepositories().findings.listByAudit(options.orgId, options.auditId, {
+    responderMode: options.actorRole === 'AUDITEE_RESPONDER',
+  });
+  const summary = summarizeFindingsRiskMatrix(rows);
+
+  return {
+    auditId: options.auditId,
+    matrix: summary.matrix,
+    totalOpenFindings: summary.totalOpenFindings,
+    totalAllFindings: summary.totalAllFindings,
+    openByLevel: summary.openByLevel,
   };
 }
 
