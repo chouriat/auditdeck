@@ -8,18 +8,23 @@ import {
   apiClient,
   type AuditReportPreviewResponse,
   type PublishAuditReportResponse,
+  type ScheduledAuditResponse,
 } from '@auditdeck/api-client';
 import { type AuditStatus } from '@auditdeck/core';
 
+import { FollowUpScheduleSection } from './FollowUpScheduleSection';
 import { ReportModelDocumentView } from './ReportModelDocumentView';
 
 export interface ReportWorkspacePanelProps {
   readonly auditId: string;
   readonly auditStatus: AuditStatus;
   readonly canPublishRole: boolean;
+  readonly canManageFollowUps?: boolean | undefined;
+  readonly canCreateAudit?: boolean | undefined;
   readonly initialPreview?: AuditReportPreviewResponse | undefined;
   readonly standalonePage?: boolean | undefined;
   readonly onAuditPublished?: ((published: PublishAuditReportResponse) => void) | undefined;
+  readonly onFollowUpUpdated?: ((updated: ScheduledAuditResponse) => void) | undefined;
   readonly onReturnToChecklist?: (() => void) | undefined;
 }
 
@@ -27,9 +32,12 @@ export function ReportWorkspacePanel({
   auditId,
   auditStatus,
   canPublishRole,
+  canManageFollowUps = canPublishRole,
+  canCreateAudit = canPublishRole,
   initialPreview,
   standalonePage = false,
   onAuditPublished,
+  onFollowUpUpdated,
   onReturnToChecklist,
 }: ReportWorkspacePanelProps) {
   const [preview, setPreview] = useState<AuditReportPreviewResponse | null>(initialPreview ?? null);
@@ -80,6 +88,11 @@ export function ReportWorkspacePanel({
         publishWarnings: prev?.publishWarnings ?? [],
         canPublish: true,
         snapshots: result.snapshots,
+        ...(result.followUps !== undefined
+          ? { followUps: result.followUps }
+          : prev?.followUps !== undefined
+            ? { followUps: prev.followUps }
+            : {}),
       }));
       setPublishNotice(
         `Published immutable ReportSnapshot v${result.snapshot.version}. Markdown and PDF downloads are ready below.`,
@@ -103,6 +116,7 @@ export function ReportWorkspacePanel({
   const warnings = preview?.publishWarnings ?? [];
   const snapshots = preview?.snapshots ?? [];
   const latestSnapshot = snapshots[0] ?? null;
+  const followUps = preview?.followUps ?? [];
 
   return (
     <section
@@ -340,6 +354,30 @@ export function ReportWorkspacePanel({
             ))}
           </ul>
         </div>
+      ) : null}
+
+      {/* Persisted Follow-Up Schedule on Published Audits (FR-52, PLAN 6.3) */}
+      {followUps.length > 0 ? (
+        <FollowUpScheduleSection
+          auditId={auditId}
+          auditStatus={effectiveStatus}
+          followUps={followUps}
+          canManageFollowUps={canManageFollowUps}
+          canCreateAudit={canCreateAudit}
+          onFollowUpUpdated={(updated) => {
+            setPreview((prev) =>
+              prev
+                ? {
+                    ...prev,
+                    followUps: (prev.followUps ?? []).map((item) =>
+                      item.id === updated.id ? updated : item,
+                    ),
+                  }
+                : prev,
+            );
+            onFollowUpUpdated?.(updated);
+          }}
+        />
       ) : null}
 
       {/* View Mode Tabs + Content */}

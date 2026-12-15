@@ -28,6 +28,8 @@ export default async function AuditReportPage({ params }: AuditReportPageProps) 
   }
 
   const canPublishRole = can(actor.membership.role, 'audit.publish');
+  const canManageFollowUps = can(actor.membership.role, 'followUp.manage');
+  const canCreateAudit = can(actor.membership.role, 'audit.create');
 
   return (
     <div className="min-h-screen bg-slate-50">
@@ -53,6 +55,8 @@ export default async function AuditReportPage({ params }: AuditReportPageProps) 
           auditId={initialPreview.auditId}
           auditStatus={initialPreview.auditStatus}
           canPublishRole={canPublishRole}
+          canManageFollowUps={canManageFollowUps}
+          canCreateAudit={canCreateAudit}
           initialPreview={initialPreview}
           standalonePage
         />

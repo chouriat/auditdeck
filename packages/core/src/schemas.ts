@@ -1000,8 +1000,26 @@ export const CreateAuditInputSchema = z.strictObject({
   authorization: AuthorizationInputSchema.nullable().optional(),
   methodology: longTextString.nullable().optional(),
   toolsUsed: z.array(singleLineString).max(MAX_LIST_ITEMS).default([]),
+  scheduledAuditId: shortString.optional(),
 });
 export type CreateAuditInput = z.infer<typeof CreateAuditInputSchema>;
+
+// ---- Follow-up scheduled audit schemas (Task 6.3 / FR-52) ----
+
+export const UpdateFollowUpInputSchema = z.strictObject({
+  dueDate: isoDateOrDateTime,
+});
+export const UpdateFollowUpInput = UpdateFollowUpInputSchema;
+export type UpdateFollowUpInput = z.infer<typeof UpdateFollowUpInputSchema>;
+
+export const FollowUpListQuerySchema = z.strictObject({
+  pendingOnly: z
+    .enum(['true', 'false'])
+    .transform((value) => value === 'true')
+    .optional(),
+  sourceAuditId: shortString.optional(),
+});
+export type FollowUpListQuery = z.infer<typeof FollowUpListQuerySchema>;
 
 export const AuditListQuerySchema = z.strictObject({
   status: AuditStatusSchema.optional(),

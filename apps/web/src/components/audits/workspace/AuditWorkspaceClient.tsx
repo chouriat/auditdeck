@@ -17,6 +17,7 @@ import {
   type AuditGateSnapshotResponse,
   type AuditItemResponse,
   type PublishAuditReportResponse,
+  type ScheduledAuditResponse,
 } from '@auditdeck/api-client';
 import {
   buildChecklistSections,
@@ -80,12 +81,14 @@ export interface AuditWorkspaceClientProps {
   readonly initialItems: readonly AuditItemResponse[];
   readonly initialFindings: readonly AuditFindingResponse[];
   readonly initialActions: readonly AuditActionResponse[];
+  readonly initialFollowUps?: readonly ScheduledAuditResponse[] | undefined;
   readonly initialComments: readonly AuditCommentResponse[];
   readonly initialEvidence: readonly AuditEvidenceResponse[];
   readonly initialActivity: readonly AuditActivityEntryResponse[];
   readonly assignableMembers: readonly AssignableMemberResponse[];
   readonly actionOwnerMembers: readonly ActionOwnerMemberResponse[];
   readonly slaDays: SlaDays;
+  readonly reauditMonths?: number | undefined;
   readonly currentUser: {
     readonly id: string;
     readonly name: string;
@@ -102,6 +105,8 @@ export interface AuditWorkspaceClientProps {
   readonly canVerifyFindings: boolean;
   readonly canManageActions: boolean;
   readonly canUpdateActionStatus: boolean;
+  readonly canManageFollowUps?: boolean | undefined;
+  readonly canCreateAudit?: boolean | undefined;
   readonly canAssignAuditors: boolean;
   readonly canUpdateAudit: boolean;
   readonly canTransitionAudit: boolean;
@@ -176,12 +181,14 @@ export function AuditWorkspaceClient({
   initialItems,
   initialFindings,
   initialActions,
+  initialFollowUps = [],
   initialComments,
   initialEvidence,
   initialActivity,
   assignableMembers,
   actionOwnerMembers,
   slaDays,
+  reauditMonths,
   currentUser,
   actorRole,
   isAssignedToAudit,
@@ -195,6 +202,8 @@ export function AuditWorkspaceClient({
   canVerifyFindings,
   canManageActions,
   canUpdateActionStatus,
+  canManageFollowUps = false,
+  canCreateAudit = false,
   canAssignAuditors,
   canUpdateAudit,
   canTransitionAudit,
@@ -204,6 +213,7 @@ export function AuditWorkspaceClient({
   const [items, setItems] = useState<readonly AuditItemResponse[]>(initialItems);
   const [findings, setFindings] = useState<readonly AuditFindingResponse[]>(initialFindings);
   const [actions, setActions] = useState<readonly AuditActionResponse[]>(initialActions);
+  const [followUps, setFollowUps] = useState<readonly ScheduledAuditResponse[]>(initialFollowUps);
   const [comments, setComments] = useState<readonly AuditCommentResponse[]>(initialComments);
   const [evidenceList, setEvidenceList] =
     useState<readonly AuditEvidenceResponse[]>(initialEvidence);
@@ -1234,6 +1244,12 @@ export function AuditWorkspaceClient({
         setCustomItemFormOpen(false);
         setAuthFormOpen(false);
       }
+      if (transitioned.audit.status === 'PUBLISHED') {
+        void apiClient.followUps
+          .listByAudit(currentAudit.id)
+          .then((res) => setFollowUps(res.followUps))
+          .catch(() => {});
+      }
       if (transitioned.audit.status === 'CLOSED' || transitioned.audit.status === 'ARCHIVED') {
         setAssigneesPanelOpen(false);
       }
@@ -1388,6 +1404,32 @@ export function AuditWorkspaceClient({
               Lead: <strong className="text-slate-900">{currentAudit.lead.name}</strong> ·{' '}
               <span data-testid="audit-item-count">{items.length} checklist items</span>
             </p>
+
+            {currentAudit.followUpOrigin ? (
+              <div
+                data-testid="workspace-followup-origin-banner"
+                className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-950"
+              >
+                <p className="font-semibold">
+                  <span aria-hidden="true">↻ </span>
+                  {currentAudit.followUpOrigin.kind === 'RETEST'
+                    ? 'Re-test follow-up audit'
+                    : 'Periodic follow-up audit'}
+                  {currentAudit.followUpOrigin.sourceAuditTitle
+                    ? ` from "${currentAudit.followUpOrigin.sourceAuditTitle}"`
+                    : ''}
+                </p>
+                {currentAudit.followUpOrigin.priorFailedItemKeys.length > 0 ? (
+                  <p className="mt-0.5 text-amber-900">
+                    Highlighted prior failed checks (
+                    {currentAudit.followUpOrigin.priorFailedItemKeys.length}):{' '}
+                    <code className="font-mono font-semibold">
+                      {currentAudit.followUpOrigin.priorFailedItemKeys.join(', ')}
+                    </code>
+                  </p>
+                ) : null}
+              </div>
+            ) : null}
 
             {/* Assigned auditors summary & toggle (FR-31 / PLAN 4.5) */}
             <div
@@ -2052,12 +2094,20 @@ export function AuditWorkspaceClient({
           findings={findings}
           ownerMembers={actionOwnerMembers}
           slaDays={slaDays}
+          reauditMonths={reauditMonths}
+          followUps={followUps}
           canManageActions={canManageActions}
           canUpdateActionStatus={canUpdateActionStatus}
+          canManageFollowUps={canManageFollowUps}
+          canCreateAudit={canCreateAudit}
           onActionsReplaced={handleActionsReplaced}
           onActionCreated={handleActionCreated}
           onActionUpdated={handleActionUpdated}
           onActionDeleted={handleActionDeleted}
+          onFollowUpUpdated={(updated) => {
+            setFollowUps((prev) => prev.map((item) => (item.id === updated.id ? updated : item)));
+            void refreshActivityFeed();
+          }}
           onReturnToChecklist={() => setActiveTopView('checklist')}
         />
       ) : activeTopView !== 'checklist' ? (
@@ -2065,14 +2115,23 @@ export function AuditWorkspaceClient({
           auditId={currentAudit.id}
           auditStatus={currentAudit.status}
           canPublishRole={can(actorRole, 'audit.publish')}
+          canManageFollowUps={canManageFollowUps}
+          canCreateAudit={canCreateAudit}
           onAuditPublished={(published: PublishAuditReportResponse) => {
             setCurrentAudit((prev) => ({
               ...prev,
               status: published.auditStatus,
               publishedAt: published.publishedAt,
             }));
+            if (published.followUps) {
+              setFollowUps(published.followUps);
+            }
             setCustomItemFormOpen(false);
             setAuthFormOpen(false);
+            void refreshActivityFeed();
+          }}
+          onFollowUpUpdated={(updated) => {
+            setFollowUps((prev) => prev.map((item) => (item.id === updated.id ? updated : item)));
             void refreshActivityFeed();
           }}
           onReturnToChecklist={() => setActiveTopView('checklist')}
@@ -2497,6 +2556,16 @@ export function AuditWorkspaceClient({
                                   {item.isCustom ? (
                                     <span className="rounded-full border border-indigo-300 bg-indigo-50 px-2 py-0.5 text-xs font-semibold text-indigo-950">
                                       ◆ Custom
+                                    </span>
+                                  ) : null}
+                                  {currentAudit.followUpOrigin?.priorFailedItemKeys.includes(
+                                    item.itemKey,
+                                  ) ? (
+                                    <span
+                                      data-testid={`workspace-prior-failed-badge-${item.itemKey}`}
+                                      className="rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-xs font-semibold text-amber-950"
+                                    >
+                                      ↺ Failed in prior audit
                                     </span>
                                   ) : null}
                                   <span className="text-sm font-semibold text-slate-900">

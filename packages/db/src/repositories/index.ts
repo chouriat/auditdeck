@@ -103,8 +103,11 @@ export type {
   CreateReportSnapshotInput,
   CreateScheduledAuditInput,
   CreateShareLinkInput,
+  ListScheduledAuditsFilter,
   LoadedAuditReportSource,
   ReportSnapshotRecord,
+  ScheduledAuditPrefillRecord,
+  ScheduledAuditSummaryRecord,
 } from './reports.js';
 export type {
   CreateAssetInput,

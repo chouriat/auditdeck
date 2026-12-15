@@ -6,9 +6,13 @@ import {
 import {
   AuditObjectiveValues,
   EventTriggerSchema,
+  ItemResult,
+  ScheduledAuditKind,
   type AuditObjective,
   type AuditParty,
   type EventTrigger,
+  type ItemResult as ItemResultType,
+  type ScheduledAuditKind as ScheduledAuditKindType,
   type TargetType,
 } from './enums.js';
 import { resolveProfile, type ResolvedProfile, type ResolvedProfileField } from './profile.js';
@@ -354,5 +358,234 @@ export function buildAuditWizardPreview(options: {
     totalItems: items.length,
     items,
     templateSummaries: Object.freeze(templateSummaries),
+  });
+}
+
+// ---- Follow-up audit wizard pre-fill & failed-item highlighting (Task 6.3 / FR-52) ----
+
+export interface FollowUpSourceItemInput {
+  readonly itemKey: string;
+  readonly areaKey: string;
+  readonly templateKey?: string | null;
+  readonly title: string;
+  readonly result: ItemResultType;
+  readonly isCustom?: boolean;
+}
+
+export interface FollowUpFailedItemSummary {
+  readonly itemKey: string;
+  readonly areaKey: string;
+  readonly templateKey: string | null;
+  readonly title: string;
+  readonly isCustom: boolean;
+}
+
+export interface FollowUpSourceAuditPrefillInput {
+  readonly id: string;
+  readonly title: string;
+  readonly auditeeId: string;
+  readonly party: AuditParty;
+  readonly objectives: readonly AuditObjective[];
+  readonly targetIds: readonly string[];
+  readonly templateVersionIds: readonly string[];
+  readonly templateKeys: readonly string[];
+  readonly partyDetails?: unknown;
+  readonly objectiveDetails?: unknown;
+  readonly scope?: unknown;
+  readonly authorization?: unknown;
+  readonly items: readonly FollowUpSourceItemInput[];
+}
+
+export interface FollowUpWizardPrefill {
+  readonly followUpId: string;
+  readonly kind: ScheduledAuditKindType;
+  readonly dueDate: string;
+  readonly sourceAuditId: string | null;
+  readonly sourceAuditTitle: string | null;
+  readonly party: AuditParty;
+  readonly objectives: readonly AuditObjective[];
+  readonly auditeeId: string;
+  readonly targetIds: readonly string[];
+  readonly templateVersionIds: readonly string[];
+  readonly templateKeys: readonly string[];
+  readonly partyDetails: Readonly<Record<string, unknown>>;
+  readonly objectiveDetails: Readonly<Record<string, unknown>>;
+  readonly scope: {
+    readonly inScope: readonly string[];
+    readonly outOfScope: readonly string[];
+  };
+  readonly authorization: {
+    readonly name: string;
+    readonly role: string;
+  } | null;
+  readonly suggestedTitle: string | null;
+  readonly failedItems: readonly FollowUpFailedItemSummary[];
+  readonly failedItemKeys: readonly string[];
+}
+
+function extractStringLines(raw: unknown): readonly string[] {
+  if (!Array.isArray(raw)) {
+    return Object.freeze([]);
+  }
+  const seen = new Set<string>();
+  const lines: string[] = [];
+  for (const item of raw) {
+    if (typeof item === 'string') {
+      const trimmed = item.trim();
+      if (trimmed.length > 0 && !seen.has(trimmed)) {
+        seen.add(trimmed);
+        lines.push(trimmed);
+      }
+    }
+  }
+  return Object.freeze(lines);
+}
+
+function buildFollowUpSuggestedTitle(
+  sourceTitle: string | null,
+  kind: ScheduledAuditKindType,
+): string | null {
+  if (!sourceTitle || sourceTitle.trim().length === 0) {
+    return null;
+  }
+  const suffix = kind === ScheduledAuditKind.RETEST ? 'Re-test' : 'Periodic Re-audit';
+  const stripped = sourceTitle
+    .trim()
+    .replace(/\s+—\s+(?:Re-test|Periodic Re-audit)$/i, '')
+    .trim();
+  const candidate = `${stripped} — ${suffix}`;
+  return candidate.length <= 2_000 ? candidate : candidate.slice(0, 2_000);
+}
+
+/**
+ * Builds deterministic New Audit Wizard pre-fill state from a `ScheduledAudit` and its optional
+ * `sourceAudit`, keeping the scheduled target(s), audit type, profile details, templates, and
+ * scope while extracting every `FAIL` checklist item from the source audit for highlighting
+ * (`SPEC FR-52`, `PLAN 6.3`).
+ */
+export function buildFollowUpWizardPrefill(options: {
+  readonly followUpId: string;
+  readonly kind: ScheduledAuditKindType;
+  readonly dueDate: Date | string;
+  readonly scheduledTarget: {
+    readonly id: string;
+    readonly auditeeId: string;
+    readonly auditeeIsSelf: boolean;
+  };
+  readonly sourceAudit?: FollowUpSourceAuditPrefillInput | null;
+}): FollowUpWizardPrefill {
+  const dueIso =
+    options.dueDate instanceof Date ? options.dueDate.toISOString() : options.dueDate.trim();
+  const source = options.sourceAudit ?? null;
+  const auditeeId =
+    source && source.auditeeId === options.scheduledTarget.auditeeId
+      ? source.auditeeId
+      : options.scheduledTarget.auditeeId;
+
+  const targetIds: string[] = [options.scheduledTarget.id.trim()];
+  if (source && source.auditeeId === auditeeId) {
+    for (const rawId of source.targetIds) {
+      const cleanId = rawId.trim();
+      if (cleanId.length > 0 && !targetIds.includes(cleanId)) {
+        targetIds.push(cleanId);
+      }
+    }
+  }
+
+  const party: AuditParty = source
+    ? source.party
+    : options.scheduledTarget.auditeeIsSelf
+      ? 'INTERNAL'
+      : 'SECOND_PARTY';
+  const objectives: readonly AuditObjective[] =
+    source && source.objectives.length > 0
+      ? Object.freeze([...source.objectives])
+      : Object.freeze(['VULNERABILITY_CONFIGURATION'] as const);
+
+  const templateVersionIds = source
+    ? Object.freeze(source.templateVersionIds.map((id) => id.trim()).filter((id) => id.length > 0))
+    : Object.freeze([]);
+  const templateKeys = source
+    ? Object.freeze(source.templateKeys.map((k) => k.trim()).filter((k) => k.length > 0))
+    : Object.freeze([]);
+
+  const partyDetails =
+    source && isPlainRecord(source.partyDetails)
+      ? Object.freeze({ ...source.partyDetails })
+      : Object.freeze({});
+  const objectiveDetails =
+    source && isPlainRecord(source.objectiveDetails)
+      ? Object.freeze({ ...source.objectiveDetails })
+      : Object.freeze({});
+
+  const rawScope = source && isPlainRecord(source.scope) ? source.scope : null;
+  const scope = Object.freeze({
+    inScope: rawScope ? extractStringLines(rawScope['inScope']) : Object.freeze([]),
+    outOfScope: rawScope ? extractStringLines(rawScope['outOfScope']) : Object.freeze([]),
+  });
+
+  let authorization: { readonly name: string; readonly role: string } | null = null;
+  if (source && isPlainRecord(source.authorization)) {
+    const rawName = source.authorization['name'];
+    const rawRole = source.authorization['role'];
+    if (
+      typeof rawName === 'string' &&
+      rawName.trim().length > 0 &&
+      typeof rawRole === 'string' &&
+      rawRole.trim().length > 0
+    ) {
+      authorization = Object.freeze({
+        name: rawName.trim(),
+        role: rawRole.trim(),
+      });
+    }
+  }
+
+  const failedItems: FollowUpFailedItemSummary[] = [];
+  const failedItemKeySet = new Set<string>();
+  for (const item of source?.items ?? []) {
+    if (item.result !== ItemResult.FAIL) {
+      continue;
+    }
+    const cleanKey = item.itemKey.trim();
+    if (cleanKey.length === 0) {
+      continue;
+    }
+    failedItems.push(
+      Object.freeze({
+        itemKey: cleanKey,
+        areaKey: item.areaKey.trim(),
+        templateKey:
+          typeof item.templateKey === 'string' && item.templateKey.trim().length > 0
+            ? item.templateKey.trim()
+            : null,
+        title: item.title.trim(),
+        isCustom: Boolean(item.isCustom),
+      }),
+    );
+    failedItemKeySet.add(cleanKey);
+  }
+
+  const sourceAuditTitle = source ? source.title.trim() : null;
+
+  return Object.freeze({
+    followUpId: options.followUpId.trim(),
+    kind: options.kind,
+    dueDate: dueIso,
+    sourceAuditId: source ? source.id.trim() : null,
+    sourceAuditTitle,
+    party,
+    objectives,
+    auditeeId,
+    targetIds: Object.freeze(targetIds),
+    templateVersionIds,
+    templateKeys,
+    partyDetails,
+    objectiveDetails,
+    scope,
+    authorization,
+    suggestedTitle: buildFollowUpSuggestedTitle(sourceAuditTitle, options.kind),
+    failedItems: Object.freeze(failedItems),
+    failedItemKeys: Object.freeze([...failedItemKeySet]),
   });
 }

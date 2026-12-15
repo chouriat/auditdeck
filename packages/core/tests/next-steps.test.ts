@@ -4,6 +4,7 @@ import {
   ActionInputSchema,
   ActionStatus,
   addUtcMonths,
+  attachActionDueDatesToFindings,
   DEFAULT_SLA_DAYS,
   draftActionsFromFindings,
   MAX_ACTION_TITLE_LENGTH,
@@ -376,5 +377,54 @@ describe('Task 1.6: proposeFollowUps and addUtcMonths (FR-52)', () => {
     expect(() =>
       proposeFollowUps({}, [{ riskLevel: 'HIGH', dueDate: '1' }], DEFAULT_SETTINGS, BASE_NOW),
     ).toThrow(RangeError);
+  });
+
+  it('attaches latest linked remediation action dueDates onto findings for proposeFollowUps (Task 6.3)', () => {
+    const publishDate = new Date('2026-12-15T10:00:00.000Z');
+    const enriched = attachActionDueDatesToFindings(
+      [
+        { id: 'f_crit', riskLevel: 'CRITICAL', status: 'OPEN' },
+        { id: 'f_high', riskLevel: 'HIGH', status: 'IN_REMEDIATION' },
+      ],
+      [
+        {
+          dueDate: '2027-01-20T00:00:00.000Z',
+          linkedFindingIds: ['f_high'],
+        },
+        {
+          dueDate: '2027-02-10T00:00:00.000Z',
+          linkedFindingIds: ['f_high', 'f_other'],
+        },
+      ],
+    );
+
+    // f_crit has no linked action -> undefined dueDate (falls back to 7d SLA = Dec 22)
+    // f_high has two linked actions -> latest dueDate (Feb 10) wins -> RETEST = Feb 17 (+7d)
+    expect(enriched[0]?.dueDate).toBeUndefined();
+    expect(enriched[1]?.dueDate).toEqual(new Date('2027-02-10T00:00:00.000Z'));
+
+    const proposals = proposeFollowUps(
+      { id: 'aud_fu', targetId: 'tgt_web', publishedAt: publishDate },
+      enriched,
+      DEFAULT_SETTINGS,
+      publishDate,
+    );
+
+    expect(proposals).toEqual([
+      {
+        kind: ScheduledAuditKind.RETEST,
+        dueDate: new Date('2027-02-17T00:00:00.000Z'),
+        sourceAuditId: 'aud_fu',
+        targetId: 'tgt_web',
+        targetIds: ['tgt_web'],
+      },
+      {
+        kind: ScheduledAuditKind.PERIODIC,
+        dueDate: new Date('2027-12-15T10:00:00.000Z'),
+        sourceAuditId: 'aud_fu',
+        targetId: 'tgt_web',
+        targetIds: ['tgt_web'],
+      },
+    ]);
   });
 });

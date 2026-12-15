@@ -58,6 +58,7 @@ export const ActivityAction = Object.freeze({
   ACTION_UPDATED: 'action.updated',
   ACTION_DELETED: 'action.deleted',
   ACTION_GENERATED: 'action.generated',
+  FOLLOW_UP_UPDATED: 'follow_up.updated',
 
   // Reports, share links & evidence (Milestones 4 & 6 / SPEC §7.3)
   REPORT_PUBLISHED: 'report.published',
@@ -89,6 +90,7 @@ export const ActivityEntityType = Object.freeze({
   COMMENT: 'Comment',
   FINDING: 'Finding',
   ACTION: 'Action',
+  SCHEDULED_AUDIT: 'ScheduledAudit',
   EVIDENCE: 'Evidence',
   REPORT_SNAPSHOT: 'ReportSnapshot',
   SHARE_LINK: 'ShareLink',

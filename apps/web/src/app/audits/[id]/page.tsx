@@ -18,6 +18,7 @@ import {
 } from '../../../server/services/audits';
 import { listAuditEvidenceForOrg } from '../../../server/services/evidence';
 import { listAuditFindingsForOrg } from '../../../server/services/findings';
+import { listAuditFollowUpsForOrg } from '../../../server/services/follow-ups';
 import { getOrganizationSettings } from '../../../server/services/org';
 import { requirePageSession } from '../../../server/session';
 
@@ -58,6 +59,8 @@ export default async function AuditDetailPage({ params }: AuditDetailPageProps) 
   const canViewActions = can(actor.membership.role, 'action.view', permCtx);
   const canManageActions = can(actor.membership.role, 'action.manage');
   const canUpdateActionStatus = can(actor.membership.role, 'action.updateStatus', permCtx);
+  const canManageFollowUps = can(actor.membership.role, 'followUp.manage');
+  const canCreateAudit = can(actor.membership.role, 'audit.create');
   const canAssignAuditors = can(actor.membership.role, 'audit.assign');
   const canUpdateAudit = can(actor.membership.role, 'audit.update');
   const canTransitionAudit = can(actor.membership.role, 'audit.transition', permCtx);
@@ -66,6 +69,7 @@ export default async function AuditDetailPage({ params }: AuditDetailPageProps) 
     { items },
     { findings },
     { actions },
+    { followUps },
     { comments },
     { evidence },
     { entries: activityEntries },
@@ -93,6 +97,14 @@ export default async function AuditDetailPage({ params }: AuditDetailPageProps) 
           actorUserId: actor.user.id,
         })
       : Promise.resolve({ actions: [] }),
+    canViewActions
+      ? listAuditFollowUpsForOrg({
+          orgId: actor.organization.id,
+          auditId: detail.audit.id,
+          actorRole: actor.membership.role,
+          actorUserId: actor.user.id,
+        })
+      : Promise.resolve({ followUps: [] }),
     listAuditCommentsForOrg({
       orgId: actor.organization.id,
       auditId: detail.audit.id,
@@ -137,12 +149,14 @@ export default async function AuditDetailPage({ params }: AuditDetailPageProps) 
           initialItems={items}
           initialFindings={findings}
           initialActions={actions}
+          initialFollowUps={followUps}
           initialComments={comments}
           initialEvidence={evidence}
           initialActivity={activityEntries}
           assignableMembers={assignableMembers}
           actionOwnerMembers={actionOwnerMembers}
           slaDays={orgSettingsEnvelope.settings.slaDays}
+          reauditMonths={orgSettingsEnvelope.settings.reauditMonths}
           currentUser={{
             id: actor.user.id,
             name: actor.user.name,
@@ -159,6 +173,8 @@ export default async function AuditDetailPage({ params }: AuditDetailPageProps) 
           canVerifyFindings={canVerifyFindings}
           canManageActions={canManageActions}
           canUpdateActionStatus={canUpdateActionStatus}
+          canManageFollowUps={canManageFollowUps}
+          canCreateAudit={canCreateAudit}
           canAssignAuditors={canAssignAuditors}
           canUpdateAudit={canUpdateAudit}
           canTransitionAudit={canTransitionAudit}

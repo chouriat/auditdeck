@@ -8,6 +8,7 @@ import {
   type ActionOwnerMemberResponse,
   type AuditActionResponse,
   type AuditFindingResponse,
+  type ScheduledAuditResponse,
 } from '@auditdeck/api-client';
 import {
   ActionStatusValues,
@@ -20,6 +21,7 @@ import {
 } from '@auditdeck/core';
 
 import { SEVERITY_BADGE_META } from '../../templates/template-labels';
+import { FollowUpScheduleSection } from './FollowUpScheduleSection';
 import { ACTION_STATUS_META } from './workspace-labels';
 
 export interface ActionsWorkspacePanelProps {
@@ -29,12 +31,17 @@ export interface ActionsWorkspacePanelProps {
   readonly findings: readonly AuditFindingResponse[];
   readonly ownerMembers: readonly ActionOwnerMemberResponse[];
   readonly slaDays: SlaDays;
+  readonly reauditMonths?: number | undefined;
+  readonly followUps?: readonly ScheduledAuditResponse[] | undefined;
   readonly canManageActions: boolean;
   readonly canUpdateActionStatus: boolean;
+  readonly canManageFollowUps?: boolean | undefined;
+  readonly canCreateAudit?: boolean | undefined;
   readonly onActionsReplaced: (nextActions: readonly AuditActionResponse[]) => void;
   readonly onActionCreated: (created: AuditActionResponse) => void;
   readonly onActionUpdated: (updated: AuditActionResponse) => void;
   readonly onActionDeleted: (deletedActionId: string) => void;
+  readonly onFollowUpUpdated?: ((updated: ScheduledAuditResponse) => void) | undefined;
   readonly onReturnToChecklist: () => void;
 }
 
@@ -669,12 +676,17 @@ export function ActionsWorkspacePanel({
   findings,
   ownerMembers,
   slaDays,
+  reauditMonths,
+  followUps = [],
   canManageActions,
   canUpdateActionStatus,
+  canManageFollowUps = false,
+  canCreateAudit = false,
   onActionsReplaced,
   onActionCreated,
   onActionUpdated,
   onActionDeleted,
+  onFollowUpUpdated,
   onReturnToChecklist,
 }: ActionsWorkspacePanelProps) {
   const canEditPlan = canManageActions && auditStatus !== 'CLOSED' && auditStatus !== 'ARCHIVED';
@@ -1282,6 +1294,20 @@ export function ActionsWorkspacePanel({
           </table>
         </div>
       )}
+
+      {/* Follow-Up Audit Schedule (SPEC §9.8, FR-52, PLAN 6.3) */}
+      <FollowUpScheduleSection
+        auditId={auditId}
+        auditStatus={auditStatus}
+        followUps={followUps}
+        findings={findings}
+        actions={actions}
+        slaDays={slaDays}
+        reauditMonths={reauditMonths}
+        canManageFollowUps={canManageFollowUps}
+        canCreateAudit={canCreateAudit}
+        onFollowUpUpdated={onFollowUpUpdated}
+      />
     </section>
   );
 }

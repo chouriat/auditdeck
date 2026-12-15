@@ -8,6 +8,7 @@ import {
   ApiClientError,
   apiClient,
   type AuditeeResponse,
+  type FollowUpDetailResponse,
   type FrameworkCatalogSummaryResponse,
   type TargetResponse,
 } from '@auditdeck/api-client';
@@ -20,6 +21,8 @@ import {
   type AuditObjective,
   type AuditParty,
   type AuditProfilesConfig,
+  type FollowUpFailedItemSummary,
+  type FollowUpWizardPrefill,
   type ResolvedProfile,
   type ResolvedProfileField,
   type TemplateContent,
@@ -57,6 +60,7 @@ export interface NewAuditWizardClientProps {
   readonly initialTargets: readonly TargetResponse[];
   readonly templates: readonly WizardTemplateOption[];
   readonly frameworks: readonly FrameworkCatalogSummaryResponse[];
+  readonly followUpDetail?: FollowUpDetailResponse | undefined;
 }
 
 type WizardStepNumber = 1 | 2 | 3 | 4 | 5 | 6;
@@ -244,23 +248,155 @@ function resolveSuggestedTemplateIds(
   return ids;
 }
 
+function hydrateWizardFieldValue(fieldType: ResolvedProfileField['type'], raw: unknown): unknown {
+  if (raw === undefined || raw === null) {
+    return undefined;
+  }
+  if (fieldType === 'list' && Array.isArray(raw)) {
+    return raw.filter((v): v is string => typeof v === 'string').join('\n');
+  }
+  if (fieldType === 'rulesOfEngagement' && typeof raw === 'object' && !Array.isArray(raw)) {
+    const rec = raw as Record<string, unknown>;
+    const toLines = (v: unknown) =>
+      Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string').join('\n') : '';
+    const draft: RulesOfEngagementFormDraft = {
+      allowedTechniquesText: toLines(rec['allowedTechniques']),
+      forbiddenTechniquesText: toLines(rec['forbiddenTechniques']),
+      testingWindows: typeof rec['testingWindows'] === 'string' ? rec['testingWindows'] : '',
+      sourceIpsText: toLines(rec['sourceIps']),
+      emergencyStopContact:
+        typeof rec['emergencyStopContact'] === 'string' ? rec['emergencyStopContact'] : '',
+      dataHandling: typeof rec['dataHandling'] === 'string' ? rec['dataHandling'] : '',
+      signedBy: typeof rec['signedBy'] === 'string' ? rec['signedBy'] : '',
+      signedDate: typeof rec['signedDate'] === 'string' ? rec['signedDate'] : '',
+    };
+    return draft;
+  }
+  return raw;
+}
+
+function hydrateDetailValuesWithFollowUp(
+  profilesConfig: AuditProfilesConfig,
+  prefill: FollowUpWizardPrefill | null,
+): Record<string, unknown> {
+  const values: Record<string, unknown> = {};
+  for (const partyDef of profilesConfig.parties) {
+    for (const field of [...partyDef.requiredFields, ...(partyDef.optionalFields ?? [])]) {
+      if (field.default !== undefined) {
+        values[`partyDetails.${field.key}`] = field.default;
+      }
+      if (prefill && Object.hasOwn(prefill.partyDetails, field.key)) {
+        const hydrated = hydrateWizardFieldValue(field.type, prefill.partyDetails[field.key]);
+        if (hydrated !== undefined) {
+          values[`partyDetails.${field.key}`] = hydrated;
+        }
+      }
+    }
+  }
+  for (const objDef of profilesConfig.objectives) {
+    const objBucket =
+      prefill &&
+      Object.hasOwn(prefill.objectiveDetails, objDef.key) &&
+      typeof prefill.objectiveDetails[objDef.key] === 'object' &&
+      prefill.objectiveDetails[objDef.key] !== null
+        ? (prefill.objectiveDetails[objDef.key] as Record<string, unknown>)
+        : null;
+
+    for (const field of [...(objDef.requiredFields ?? []), ...(objDef.optionalFields ?? [])]) {
+      if (field.default !== undefined) {
+        values[`objectiveDetails.${objDef.key}.${field.key}`] = field.default;
+      }
+      if (objBucket && Object.hasOwn(objBucket, field.key)) {
+        const hydrated = hydrateWizardFieldValue(field.type, objBucket[field.key]);
+        if (hydrated !== undefined) {
+          values[`objectiveDetails.${objDef.key}.${field.key}`] = hydrated;
+        }
+      }
+    }
+  }
+  return values;
+}
+
+function resolvePrefilledTemplateSelection(
+  prefill: FollowUpWizardPrefill | null,
+  templates: readonly WizardTemplateOption[],
+): {
+  readonly customized: boolean;
+  readonly selectedTemplateIds: readonly string[];
+  readonly versionIdByTemplateId: Readonly<Record<string, string>>;
+} {
+  const baseVersionMap = Object.fromEntries(
+    templates
+      .filter((tpl) => tpl.versions[0] !== undefined)
+      .map((tpl) => [tpl.id, tpl.versions[0]!.id] as const),
+  );
+  if (!prefill) {
+    return {
+      customized: false,
+      selectedTemplateIds: [],
+      versionIdByTemplateId: baseVersionMap,
+    };
+  }
+
+  const chosenTemplateIds: string[] = [];
+  const nextVersionMap: Record<string, string> = { ...baseVersionMap };
+
+  for (const verId of prefill.templateVersionIds) {
+    const matchingTpl = templates.find((tpl) => tpl.versions.some((ver) => ver.id === verId));
+    if (matchingTpl) {
+      if (!chosenTemplateIds.includes(matchingTpl.id)) {
+        chosenTemplateIds.push(matchingTpl.id);
+      }
+      nextVersionMap[matchingTpl.id] = verId;
+    }
+  }
+
+  if (chosenTemplateIds.length === 0 && prefill.templateKeys.length > 0) {
+    const byKey = resolveSuggestedTemplateIds(prefill.templateKeys, templates);
+    for (const id of byKey) {
+      if (!chosenTemplateIds.includes(id)) {
+        chosenTemplateIds.push(id);
+      }
+    }
+  }
+
+  return {
+    customized: chosenTemplateIds.length > 0,
+    selectedTemplateIds: chosenTemplateIds,
+    versionIdByTemplateId: nextVersionMap,
+  };
+}
+
 export function NewAuditWizardClient({
   profilesConfig,
   initialAuditees,
   initialTargets,
   templates,
   frameworks,
+  followUpDetail,
 }: NewAuditWizardClientProps) {
   const router = useRouter();
+  const followUpPrefill = followUpDetail?.prefill ?? null;
+  const followUpSummary = followUpDetail?.followUp ?? null;
 
   const defaultParty = profilesConfig.parties[0]?.key ?? 'INTERNAL';
   const defaultObjective =
     profilesConfig.objectives.find((o) => o.key === 'VULNERABILITY_CONFIGURATION')?.key ??
     profilesConfig.objectives[0]!.key;
 
-  const [currentStep, setCurrentStep] = useState<WizardStepNumber>(1);
-  const [party, setParty] = useState<AuditParty>(defaultParty);
-  const [objectives, setObjectives] = useState<readonly AuditObjective[]>([defaultObjective]);
+  const [currentStep, setCurrentStep] = useState<WizardStepNumber>(() =>
+    followUpPrefill &&
+    followUpPrefill.sourceAuditId !== null &&
+    followUpPrefill.authorization !== null
+      ? 6
+      : 1,
+  );
+  const [party, setParty] = useState<AuditParty>(() => followUpPrefill?.party ?? defaultParty);
+  const [objectives, setObjectives] = useState<readonly AuditObjective[]>(() =>
+    followUpPrefill && followUpPrefill.objectives.length > 0
+      ? [...followUpPrefill.objectives]
+      : [defaultObjective],
+  );
 
   const baseProfile = useMemo(
     () => resolveProfile(profilesConfig, party, objectives),
@@ -271,9 +407,15 @@ export function NewAuditWizardClient({
   const selfAuditee = initialAuditees.find((a) => a.isSelf) ?? null;
   const externalAuditees = initialAuditees.filter((a) => !a.isSelf);
 
-  const [selectedExternalAuditeeId, setSelectedExternalAuditeeId] = useState<string>(
-    externalAuditees[0]?.id ?? '',
-  );
+  const [selectedExternalAuditeeId, setSelectedExternalAuditeeId] = useState<string>(() => {
+    if (
+      followUpPrefill &&
+      externalAuditees.some((auditee) => auditee.id === followUpPrefill.auditeeId)
+    ) {
+      return followUpPrefill.auditeeId;
+    }
+    return externalAuditees[0]?.id ?? '';
+  });
   const effectiveAuditee = baseProfile.auditeeIsSelf
     ? selfAuditee
     : (externalAuditees.find((a) => a.id === selectedExternalAuditeeId) ??
@@ -297,6 +439,9 @@ export function NewAuditWizardClient({
       if (matching.length === 1 && matching[0]) {
         initialMap[auditee.id] = [matching[0].id];
       }
+    }
+    if (followUpPrefill && followUpPrefill.targetIds.length > 0) {
+      initialMap[followUpPrefill.auditeeId] = [...followUpPrefill.targetIds];
     }
     return initialMap;
   });
@@ -325,38 +470,23 @@ export function NewAuditWizardClient({
 
   // Step 3: Profile details values keyed by canonical field path
   const [detailValuesByPath, setDetailValuesByPath] = useState<Readonly<Record<string, unknown>>>(
-    () => {
-      const defaults: Record<string, unknown> = {};
-      for (const partyDef of profilesConfig.parties) {
-        for (const field of [...partyDef.requiredFields, ...(partyDef.optionalFields ?? [])]) {
-          if (field.default !== undefined) {
-            defaults[`partyDetails.${field.key}`] = field.default;
-          }
-        }
-      }
-      for (const objDef of profilesConfig.objectives) {
-        for (const field of [...(objDef.requiredFields ?? []), ...(objDef.optionalFields ?? [])]) {
-          if (field.default !== undefined) {
-            defaults[`objectiveDetails.${objDef.key}.${field.key}`] = field.default;
-          }
-        }
-      }
-      return defaults;
-    },
+    () => hydrateDetailValuesWithFollowUp(profilesConfig, followUpPrefill),
   );
 
   // Step 4: Templates (auto-synced with `baseProfile.suggestedTemplates` until customized)
-  const [templatesCustomized, setTemplatesCustomized] = useState(false);
-  const [customSelectedTemplateIds, setCustomSelectedTemplateIds] = useState<readonly string[]>([]);
+  const initialPrefilledTemplates = useMemo(
+    () => resolvePrefilledTemplateSelection(followUpPrefill, templates),
+    [followUpPrefill, templates],
+  );
+  const [templatesCustomized, setTemplatesCustomized] = useState<boolean>(
+    () => initialPrefilledTemplates.customized,
+  );
+  const [customSelectedTemplateIds, setCustomSelectedTemplateIds] = useState<readonly string[]>(
+    () => initialPrefilledTemplates.selectedTemplateIds,
+  );
   const [versionIdByTemplateId, setVersionIdByTemplateId] = useState<
     Readonly<Record<string, string>>
-  >(() =>
-    Object.fromEntries(
-      templates
-        .filter((tpl) => tpl.versions[0] !== undefined)
-        .map((tpl) => [tpl.id, tpl.versions[0]!.id] as const),
-    ),
-  );
+  >(() => initialPrefilledTemplates.versionIdByTemplateId);
 
   const selectedTemplateIds: readonly string[] = useMemo(() => {
     if (templatesCustomized) {
@@ -383,18 +513,42 @@ export function NewAuditWizardClient({
   }, [selectedTemplateIds, templates, versionIdByTemplateId]);
 
   // Step 5: Scope & authorization
-  const [customTitle, setCustomTitle] = useState('');
-  const [inScopeText, setInScopeText] = useState('');
-  const [inScopeTouched, setInScopeTouched] = useState(false);
-  const [outOfScopeText, setOutOfScopeText] = useState('');
+  const [customTitle, setCustomTitle] = useState(() => followUpPrefill?.suggestedTitle ?? '');
+  const [inScopeText, setInScopeText] = useState(() =>
+    followUpPrefill && followUpPrefill.scope.inScope.length > 0
+      ? followUpPrefill.scope.inScope.join('\n')
+      : '',
+  );
+  const [inScopeTouched, setInScopeTouched] = useState(() =>
+    Boolean(followUpPrefill && followUpPrefill.scope.inScope.length > 0),
+  );
+  const [outOfScopeText, setOutOfScopeText] = useState(() =>
+    followUpPrefill && followUpPrefill.scope.outOfScope.length > 0
+      ? followUpPrefill.scope.outOfScope.join('\n')
+      : '',
+  );
   const [windowStart, setWindowStart] = useState('');
   const [windowEnd, setWindowEnd] = useState('');
   const [recordAuthorizationNow, setRecordAuthorizationNow] = useState(true);
-  const [authorizerName, setAuthorizerName] = useState('');
-  const [authorizerRole, setAuthorizerRole] = useState('');
+  const [authorizerName, setAuthorizerName] = useState(
+    () => followUpPrefill?.authorization?.name ?? '',
+  );
+  const [authorizerRole, setAuthorizerRole] = useState(
+    () => followUpPrefill?.authorization?.role ?? '',
+  );
   const [authorizationDate, setAuthorizationDate] = useState(() =>
     new Date().toISOString().slice(0, 10),
   );
+
+  const failedItemsByAreaKey = useMemo(() => {
+    const byArea = new Map<string, FollowUpFailedItemSummary[]>();
+    for (const failed of followUpPrefill?.failedItems ?? []) {
+      const list = byArea.get(failed.areaKey) ?? [];
+      list.push(failed);
+      byArea.set(failed.areaKey, list);
+    }
+    return byArea;
+  }, [followUpPrefill]);
 
   // Submission & validation state
   const [submitting, setSubmitting] = useState(false);
@@ -623,6 +777,7 @@ export function NewAuditWizardClient({
             }
           : null,
         toolsUsed: [],
+        ...(followUpPrefill ? { scheduledAuditId: followUpPrefill.followUpId } : {}),
       });
 
       router.push(`/audits/${created.audit.id}`);
@@ -664,6 +819,95 @@ export function NewAuditWizardClient({
           );
         })}
       </nav>
+
+      {followUpPrefill ? (
+        <section
+          aria-label="Follow-up audit summary and prior failed items"
+          data-testid="wizard-followup-banner"
+          className="space-y-3 rounded-xl border border-amber-300 bg-amber-50 p-4 text-xs text-amber-950 shadow-xs"
+        >
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div>
+              <p className="text-sm font-semibold text-amber-950">
+                <span aria-hidden="true">{followUpPrefill.kind === 'RETEST' ? '↻ ' : '⟳ '}</span>
+                {followUpPrefill.kind === 'RETEST'
+                  ? 'Re-test follow-up audit'
+                  : 'Periodic full re-audit'}{' '}
+                — scheduled for{' '}
+                <span className="font-mono">{followUpPrefill.dueDate.slice(0, 10)}</span>
+              </p>
+              <p className="mt-0.5 text-amber-900">
+                {followUpPrefill.sourceAuditTitle ? (
+                  <>
+                    Source audit: <strong>{followUpPrefill.sourceAuditTitle}</strong> ·{' '}
+                  </>
+                ) : null}
+                Pre-selected target(s):{' '}
+                <strong data-testid="wizard-followup-targets">
+                  {selectedTargets.length > 0
+                    ? selectedTargets.map((t) => `${t.name} (${t.environment})`).join(', ')
+                    : (followUpSummary?.targets.map((t) => t.name).join(', ') ?? 'None')}
+                </strong>
+              </p>
+            </div>
+
+            {followUpSummary?.createdAudit ? (
+              <Link
+                href={`/audits/${encodeURIComponent(followUpSummary.createdAudit.id)}`}
+                data-testid="wizard-existing-followup-audit-link"
+                className="rounded-lg border border-amber-400 bg-white px-3 py-1.5 font-semibold text-amber-950 underline hover:bg-amber-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+              >
+                Follow-up already created — view audit →
+              </Link>
+            ) : null}
+          </div>
+
+          {followUpPrefill.failedItems.length > 0 ? (
+            <div
+              data-testid="wizard-followup-failed-items"
+              className="space-y-2 rounded-lg border border-rose-300 bg-white p-3 text-slate-900"
+            >
+              <p className="font-semibold text-rose-950">
+                <span aria-hidden="true">❌ </span>
+                Failed checklist items from previous audit ({
+                  followUpPrefill.failedItems.length
+                }{' '}
+                highlighted for re-verification):
+              </p>
+              <ul className="space-y-1.5">
+                {followUpPrefill.failedItems.map((failed) => (
+                  <li
+                    key={failed.itemKey}
+                    data-testid={`wizard-failed-item-${failed.itemKey}`}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-rose-200 bg-rose-50 px-2.5 py-1.5"
+                  >
+                    <span className="flex flex-wrap items-center gap-2">
+                      <code className="rounded border border-rose-300 bg-white px-1.5 py-0.5 font-mono text-xs font-bold text-rose-950">
+                        {failed.itemKey}
+                      </code>
+                      <span className="rounded border border-slate-300 bg-white px-1.5 py-0.5 font-mono text-[11px] font-semibold text-slate-800">
+                        Area {failed.areaKey}
+                      </span>
+                      <span className="font-medium text-slate-900">{failed.title}</span>
+                    </span>
+                    <span className="inline-flex items-center gap-1 rounded-full border border-rose-300 bg-white px-2 py-0.5 text-[11px] font-semibold text-rose-950">
+                      <span aria-hidden="true">❌</span>
+                      <span>Failed in prior audit</span>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : (
+            <p
+              data-testid="wizard-followup-no-failed-items"
+              className="rounded-lg border border-amber-200 bg-white px-3 py-2 text-slate-800"
+            >
+              No checklist items were marked Fail in the source audit. Full checklist pre-selected.
+            </p>
+          )}
+        </section>
+      ) : null}
 
       {errorMessage ? (
         <div
@@ -1461,6 +1705,14 @@ export function NewAuditWizardClient({
                     {effectiveAuditee?.name ?? 'None selected'} ({selectedTargets.length}{' '}
                     {selectedTargets.length === 1 ? 'target' : 'targets'})
                   </p>
+                  {selectedTargets.length > 0 ? (
+                    <p
+                      data-testid="wizard-summary-targets"
+                      className="mt-0.5 text-xs text-slate-700"
+                    >
+                      {selectedTargets.map((t) => `${t.name} (${t.type})`).join(', ')}
+                    </p>
+                  ) : null}
                 </div>
                 <div>
                   <p className="text-xs font-medium text-slate-500 uppercase">Audit type</p>
@@ -1503,27 +1755,68 @@ export function NewAuditWizardClient({
                     </div>
 
                     <ul className="mt-3 divide-y divide-slate-100 text-xs">
-                      {tplSummary.areas.map((area) => (
-                        <li
-                          key={area.areaKey}
-                          data-testid={`summary-area-${area.areaKey}`}
-                          className="flex items-center justify-between py-1.5"
-                        >
-                          <span className="text-slate-800">
-                            <strong>
-                              Area {area.number} ({area.areaKey}):
-                            </strong>{' '}
-                            {area.title}
-                          </span>
-                          {area.hasApplicableItems ? (
-                            <span className="font-semibold text-slate-900">
-                              {area.itemCount} {area.itemCount === 1 ? 'item' : 'items'}
-                            </span>
-                          ) : (
-                            <span className="italic text-slate-500">{area.emptyStateLabel}</span>
-                          )}
-                        </li>
-                      ))}
+                      {tplSummary.areas.map((area) => {
+                        const areaFailed = (failedItemsByAreaKey.get(area.areaKey) ?? []).filter(
+                          (fi) =>
+                            fi.templateKey === null || fi.templateKey === tplSummary.templateKey,
+                        );
+                        return (
+                          <li
+                            key={area.areaKey}
+                            data-testid={`summary-area-${area.areaKey}`}
+                            className={
+                              areaFailed.length > 0
+                                ? 'my-1 space-y-1.5 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2'
+                                : 'flex items-center justify-between py-1.5'
+                            }
+                          >
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <span className="text-slate-800">
+                                <strong>
+                                  Area {area.number} ({area.areaKey}):
+                                </strong>{' '}
+                                {area.title}
+                              </span>
+                              <div className="flex flex-wrap items-center gap-2">
+                                {areaFailed.length > 0 ? (
+                                  <span
+                                    data-testid={`summary-area-failed-badge-${area.areaKey}`}
+                                    className="inline-flex items-center gap-1 rounded-full border border-rose-300 bg-rose-50 px-2 py-0.5 text-[11px] font-semibold text-rose-950"
+                                  >
+                                    <span aria-hidden="true">❌</span>
+                                    <span>{areaFailed.length} failed in prior audit</span>
+                                  </span>
+                                ) : null}
+                                {area.hasApplicableItems ? (
+                                  <span className="font-semibold text-slate-900">
+                                    {area.itemCount} {area.itemCount === 1 ? 'item' : 'items'}
+                                  </span>
+                                ) : (
+                                  <span className="italic text-slate-500">
+                                    {area.emptyStateLabel}
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+
+                            {areaFailed.length > 0 ? (
+                              <ul className="space-y-1 pl-2">
+                                {areaFailed.map((fi) => (
+                                  <li
+                                    key={fi.itemKey}
+                                    data-testid={`summary-failed-item-${fi.itemKey}`}
+                                    className="text-[11px] font-medium text-rose-950"
+                                  >
+                                    <span aria-hidden="true">❌ </span>
+                                    <code className="font-mono font-bold">{fi.itemKey}</code>:{' '}
+                                    {fi.title}
+                                  </li>
+                                ))}
+                              </ul>
+                            ) : null}
+                          </li>
+                        );
+                      })}
                     </ul>
                   </div>
                 ))}
@@ -1548,7 +1841,7 @@ export function NewAuditWizardClient({
             </button>
             <button
               type="button"
-              disabled={submitting || !previewResult.ok}
+              disabled={submitting || !previewResult.ok || Boolean(followUpSummary?.createdAudit)}
               onClick={handleCreateAudit}
               className="inline-flex items-center justify-center rounded-lg bg-slate-900 px-5 py-2.5 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
             >

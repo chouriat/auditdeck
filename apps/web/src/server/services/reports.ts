@@ -8,6 +8,7 @@ import { pathToFileURL } from 'node:url';
 import {
   ActivityAction,
   ActivityEntityType,
+  attachActionDueDatesToFindings,
   AuditObjectiveValues,
   AuditOpinionRecordSchema,
   AuthorizationInputSchema,
@@ -55,6 +56,7 @@ import {
   verifyReportRenderToken,
 } from '../report-render-token';
 import { getStoredObjectBounded, putStoredObject } from '../storage/s3';
+import { toScheduledAuditDto, type ScheduledAuditDto } from './follow-ups';
 import { ensureSystemCatalogSeeded } from './templates';
 
 export interface ReportSnapshotSummaryDto {
@@ -81,6 +83,7 @@ export interface AuditReportPreviewDto {
   readonly publishWarnings: readonly PublishWarning[];
   readonly canPublish: boolean;
   readonly snapshots: readonly ReportSnapshotSummaryDto[];
+  readonly followUps: readonly ScheduledAuditDto[];
 }
 
 export interface PublishAuditReportDto {
@@ -91,6 +94,7 @@ export interface PublishAuditReportDto {
   readonly model: ReportModel;
   readonly markdown: string;
   readonly snapshots: readonly ReportSnapshotSummaryDto[];
+  readonly followUps: readonly ScheduledAuditDto[];
 }
 
 const MAX_REPORT_PDF_SIZE_BYTES = 25 * 1024 * 1024;
@@ -303,13 +307,14 @@ function buildReportModelAndReadinessFromSource(
     const reportableFindings = source.findings.filter(
       (f) => !f.internalOnly && f.status !== FindingStatus.FALSE_POSITIVE,
     );
+    const enrichedFindings = attachActionDueDatesToFindings(reportableFindings, source.actions);
     const proposed = proposeFollowUps(
       {
         id: source.audit.id,
         targetIds: source.audit.targets.map((t) => t.id),
         publishedAt: effectivePublishedAt ?? referenceNow,
       },
-      reportableFindings,
+      enrichedFindings,
       orgSettings,
       effectivePublishedAt ?? referenceNow,
     );
@@ -880,6 +885,10 @@ export async function previewAuditReportForOrg(options: {
     : null;
   const canActorPublish = Boolean(transitionCheck?.allowed);
 
+  const scheduledRows = await getRepositories().reports.listScheduledAudits(options.orgId, {
+    sourceAuditId: source.audit.id,
+  });
+
   return {
     auditId: source.audit.id,
     auditStatus: source.audit.status,
@@ -890,6 +899,7 @@ export async function previewAuditReportForOrg(options: {
     publishWarnings: warnings,
     canPublish: canActorPublish,
     snapshots: source.snapshots.map(toSnapshotSummaryDto),
+    followUps: scheduledRows.map(toScheduledAuditDto),
   };
 }
 
@@ -992,6 +1002,7 @@ export async function publishAuditReportForOrg(options: {
     model: published.model,
     markdown: published.snapshot.markdown,
     snapshots: allSnapshots.map(toSnapshotSummaryDto),
+    followUps: published.scheduledAudits.map(toScheduledAuditDto),
   };
 }
 

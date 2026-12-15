@@ -4,12 +4,15 @@ import {
   AuditObjective,
   AuditParty,
   buildAuditWizardPreview,
+  buildFollowUpWizardPrefill,
   EventTrigger,
   extractProfileEventTrigger,
   extractProfileFrameworkKeys,
   extractReferencedEvidenceIdsFromAuditInput,
+  ItemResult,
   normalizeWizardDetailsForProfile,
   resolveProfile,
+  ScheduledAuditKind,
   TargetType,
   validateAuditDetails,
   validateWizardAuditeeSelection,
@@ -164,5 +167,108 @@ describe('Audit wizard pure helpers (FR-30, FR-90..FR-93 / PLAN 4.1)', () => {
     expect(evcSummary?.itemCount).toBe(0);
     expect(evcSummary?.hasApplicableItems).toBe(false);
     expect(evcSummary?.emptyStateLabel).toBe('No applicable items');
+  });
+
+  it('builds follow-up wizard prefill preserving target(s), profile details, templates, and failed items only (PLAN 6.3)', () => {
+    const prefill = buildFollowUpWizardPrefill({
+      followUpId: 'sched_01',
+      kind: ScheduledAuditKind.RETEST,
+      dueDate: new Date('2027-01-22T00:00:00.000Z'),
+      scheduledTarget: {
+        id: 'tgt_portal',
+        auditeeId: 'auditee_self',
+        auditeeIsSelf: true,
+      },
+      sourceAudit: {
+        id: 'audit_src_01',
+        title: '🔒 Website Security Audit Checklist for Portal',
+        auditeeId: 'auditee_self',
+        party: AuditParty.INTERNAL,
+        objectives: [AuditObjective.VULNERABILITY_CONFIGURATION],
+        targetIds: ['tgt_portal', 'tgt_api'],
+        templateVersionIds: ['tpl_ver_web_v1'],
+        templateKeys: ['web-app-security-audit'],
+        partyDetails: {
+          purpose: 'ROUTINE',
+          independenceNote: 'Independent internal security team.',
+        },
+        objectiveDetails: {
+          VULNERABILITY_CONFIGURATION: {
+            baselines: ['OWASP ASVS 5.0 L2'],
+          },
+        },
+        scope: {
+          inScope: ['https://portal.example.test', 'https://api.example.test'],
+          outOfScope: ['https://legacy.example.test'],
+        },
+        authorization: {
+          name: 'Alex Owner',
+          role: 'CISO',
+          date: '2026-12-15',
+        },
+        items: [
+          {
+            itemKey: 'IG-01',
+            areaKey: 'IG',
+            templateKey: 'web-app-security-audit',
+            title: 'Fingerprint server banners',
+            result: ItemResult.PASS,
+          },
+          {
+            itemKey: 'AC-03',
+            areaKey: 'AC',
+            templateKey: 'web-app-security-audit',
+            title: 'Enforce organization-scoped object access',
+            result: ItemResult.FAIL,
+          },
+          {
+            itemKey: 'SM-01',
+            areaKey: 'SM',
+            templateKey: 'web-app-security-audit',
+            title: 'Cookie Secure and HttpOnly attributes',
+            result: ItemResult.PARTIAL,
+          },
+          {
+            itemKey: 'CUST-01',
+            areaKey: 'AC',
+            templateKey: 'web-app-security-audit',
+            title: 'Custom tenant header check',
+            result: ItemResult.FAIL,
+            isCustom: true,
+          },
+        ],
+      },
+    });
+
+    expect(prefill.followUpId).toBe('sched_01');
+    expect(prefill.kind).toBe('RETEST');
+    expect(prefill.auditeeId).toBe('auditee_self');
+    expect(prefill.targetIds).toEqual(['tgt_portal', 'tgt_api']);
+    expect(prefill.party).toBe('INTERNAL');
+    expect(prefill.objectives).toEqual(['VULNERABILITY_CONFIGURATION']);
+    expect(prefill.templateVersionIds).toEqual(['tpl_ver_web_v1']);
+    expect(prefill.suggestedTitle).toBe('🔒 Website Security Audit Checklist for Portal — Re-test');
+    expect(prefill.authorization).toEqual({ name: 'Alex Owner', role: 'CISO' });
+    expect(prefill.scope).toEqual({
+      inScope: ['https://portal.example.test', 'https://api.example.test'],
+      outOfScope: ['https://legacy.example.test'],
+    });
+    expect(prefill.failedItemKeys).toEqual(['AC-03', 'CUST-01']);
+    expect(prefill.failedItems).toEqual([
+      {
+        itemKey: 'AC-03',
+        areaKey: 'AC',
+        templateKey: 'web-app-security-audit',
+        title: 'Enforce organization-scoped object access',
+        isCustom: false,
+      },
+      {
+        itemKey: 'CUST-01',
+        areaKey: 'AC',
+        templateKey: 'web-app-security-audit',
+        title: 'Custom tenant header check',
+        isCustom: true,
+      },
+    ]);
   });
 });

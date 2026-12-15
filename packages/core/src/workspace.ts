@@ -691,6 +691,20 @@ export function describeAuditActivityEntry(entry: AuditActivityDescriptorInput):
     case ActivityAction.REPORT_PUBLISHED:
       return `${actorLabel} published the audit report`;
 
+    case ActivityAction.FOLLOW_UP_UPDATED: {
+      const kind = readMetaString(meta, 'kind');
+      const dueDate = readMetaString(meta, 'dueDate');
+      const kindLabel =
+        kind === 'RETEST'
+          ? 're-test follow-up'
+          : kind === 'PERIODIC'
+            ? 'periodic re-audit'
+            : 'follow-up';
+      return dueDate
+        ? `${actorLabel} updated ${kindLabel} due date to ${dueDate.slice(0, 10)}`
+        : `${actorLabel} updated ${kindLabel} due date`;
+    }
+
     default:
       return `${actorLabel} recorded ${entry.action} on ${entry.entityType}`;
   }
