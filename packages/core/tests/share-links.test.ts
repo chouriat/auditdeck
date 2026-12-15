@@ -8,11 +8,13 @@ import {
   DEFAULT_SHARE_LINK_EXPIRY_DAYS,
   describeAuditActivityEntry,
   evaluateShareLinkStatus,
+  isActionVisibleToExternalViewer,
   MAX_SHARE_LINK_EXPIRY_DAYS,
   resolveShareLinkExpiresAt,
   SHARE_LINK_TOKEN_BYTES,
   SHARE_LINK_TOKEN_HEX_LENGTH,
   ShareLinkTokenSchema,
+  toExternalViewerActions,
   UpdateAuditViewersInputSchema,
 } from '../src/index.js';
 
@@ -161,5 +163,98 @@ describe('share-links & viewer sharing domain helpers (Task 6.4 / FR-62)', () =>
         meta: { viewerCount: 0 },
       }),
     ).toBe('Sofia Bernard removed all Viewer access from the published report');
+  });
+
+  it('filters actions for external Viewers identically to buildReportModel and strips linkedFindingIds & ownerExternal.email', () => {
+    const publicFinding = {
+      id: 'f-pub',
+      code: 'F-001',
+      title: 'Public tenant isolation gap',
+      riskLevel: 'HIGH' as const,
+      riskScore: 16,
+      status: 'OPEN' as const,
+      internalOnly: false,
+    };
+    const internalFinding = {
+      id: 'f-int',
+      code: 'F-002',
+      title: 'Internal red-team lateral movement note',
+      riskLevel: 'HIGH' as const,
+      riskScore: 16,
+      status: 'OPEN' as const,
+      internalOnly: true,
+    };
+    const falsePositiveFinding = {
+      id: 'f-fp',
+      code: 'F-003',
+      title: 'Dismissed scanner alert',
+      riskLevel: 'LOW' as const,
+      riskScore: 4,
+      status: 'FALSE_POSITIVE' as const,
+      internalOnly: false,
+    };
+
+    const hiddenInternalAction = {
+      id: 'act-hidden-internal',
+      title: 'Rotate internal jump-box key',
+      linkedFindingIds: ['f-int'],
+      linkedFindingCodes: ['F-002'],
+      linkedFindings: [internalFinding],
+      ownerExternal: { name: 'Infra Ops', email: 'infra@secret.example' },
+    };
+    const hiddenFalsePositiveAction = {
+      id: 'act-hidden-fp',
+      title: 'Close scanner noise ticket',
+      linkedFindingIds: ['f-fp'],
+      linkedFindingCodes: ['F-003'],
+      linkedFindings: [falsePositiveFinding],
+      ownerExternal: null,
+    };
+    const mixedAction = {
+      id: 'act-mixed',
+      title: 'Enforce tenant filter on export service',
+      linkedFindingIds: ['f-pub', 'f-int', 'f-fp'],
+      linkedFindingCodes: ['F-001', 'F-002', 'F-003'],
+      linkedFindings: [publicFinding, internalFinding, falsePositiveFinding],
+      ownerExternal: { name: 'Partner Billing Team', email: 'billing-ops@partner.example' },
+    };
+    const unlinkedAction = {
+      id: 'act-unlinked',
+      title: 'Schedule annual awareness training',
+      linkedFindingIds: [],
+      linkedFindingCodes: [],
+      linkedFindings: [],
+      ownerExternal: null,
+    };
+
+    expect(isActionVisibleToExternalViewer(hiddenInternalAction)).toBe(false);
+    expect(isActionVisibleToExternalViewer(hiddenFalsePositiveAction)).toBe(false);
+    expect(isActionVisibleToExternalViewer(mixedAction)).toBe(true);
+    expect(isActionVisibleToExternalViewer(unlinkedAction)).toBe(true);
+
+    const filtered = toExternalViewerActions([
+      hiddenInternalAction,
+      hiddenFalsePositiveAction,
+      mixedAction,
+      unlinkedAction,
+    ]);
+
+    expect(filtered.map((a) => a.id)).toEqual(['act-mixed', 'act-unlinked']);
+    expect(Object.hasOwn(filtered[0]!, 'linkedFindingIds')).toBe(false);
+    expect(filtered[0]!.linkedFindingCodes).toEqual(['F-001']);
+    expect(filtered[0]!.linkedFindings).toEqual([
+      {
+        id: 'f-pub',
+        code: 'F-001',
+        title: 'Public tenant isolation gap',
+        riskLevel: 'HIGH',
+        riskScore: 16,
+        status: 'OPEN',
+      },
+    ]);
+    expect(filtered[0]!.ownerExternal).toEqual({ name: 'Partner Billing Team' });
+    expect(Object.hasOwn(filtered[0]!.ownerExternal!, 'email')).toBe(false);
+    expect(JSON.stringify(filtered)).not.toContain('Internal red-team lateral movement note');
+    expect(JSON.stringify(filtered)).not.toContain('billing-ops@partner.example');
   });
 });

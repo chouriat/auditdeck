@@ -33,6 +33,9 @@ interface BucketState {
 export const DEFAULT_AUTH_RATE_LIMIT_CAPACITY = 5;
 export const DEFAULT_AUTH_RATE_LIMIT_WINDOW_MS = 15 * 60 * 1000;
 
+export const DEFAULT_PUBLIC_SHARE_RATE_LIMIT_CAPACITY = 30;
+export const DEFAULT_PUBLIC_SHARE_RATE_LIMIT_WINDOW_MS = 60 * 1000;
+
 /**
  * Memory-backed token-bucket rate limiter implementing `RateLimiter` (FR-5 / PLAN 2.3).
  * Refills continuously at `capacity / refillWindowMs` tokens per millisecond up to `capacity`.
@@ -222,6 +225,11 @@ let signUpRateLimiter: RateLimiter = new MemoryTokenBucketRateLimiter({
   refillWindowMs: DEFAULT_AUTH_RATE_LIMIT_WINDOW_MS,
 });
 
+let publicShareRateLimiter: RateLimiter = new MemoryTokenBucketRateLimiter({
+  capacity: DEFAULT_PUBLIC_SHARE_RATE_LIMIT_CAPACITY,
+  refillWindowMs: DEFAULT_PUBLIC_SHARE_RATE_LIMIT_WINDOW_MS,
+});
+
 export function getLoginRateLimiter(): RateLimiter {
   return loginRateLimiter;
 }
@@ -232,6 +240,10 @@ export function getPasswordResetRateLimiter(): RateLimiter {
 
 export function getSignUpRateLimiter(): RateLimiter {
   return signUpRateLimiter;
+}
+
+export function getPublicShareRateLimiter(): RateLimiter {
+  return publicShareRateLimiter;
 }
 
 export function setLoginRateLimiterForTesting(limiter: RateLimiter): void {
@@ -246,8 +258,13 @@ export function setSignUpRateLimiterForTesting(limiter: RateLimiter): void {
   signUpRateLimiter = limiter;
 }
 
+export function setPublicShareRateLimiterForTesting(limiter: RateLimiter): void {
+  publicShareRateLimiter = limiter;
+}
+
 export async function resetAuthRateLimitersForTesting(): Promise<void> {
   await loginRateLimiter.reset();
   await passwordResetRateLimiter.reset();
   await signUpRateLimiter.reset();
+  await publicShareRateLimiter.reset();
 }

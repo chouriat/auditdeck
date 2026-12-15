@@ -2,6 +2,7 @@ import 'server-only';
 
 import {
   can,
+  toExternalViewerActions,
   type ActionStatus,
   type AuditParty,
   type AuditStatus,
@@ -143,8 +144,10 @@ export async function getViewerPortalOverviewForOrg(options: {
 
     const isSharedWithViewer = audit.sharedWithViewerIds.includes(options.actorUserId);
     const isAssignedToAudit = options.actorRole !== 'VIEWER';
+    const visibleActions =
+      options.actorRole === 'VIEWER' ? toExternalViewerActions(actionRows) : actionRows;
 
-    const mappedActions: ViewerPortalActionDto[] = actionRows.map((action) => {
+    const mappedActions: ViewerPortalActionDto[] = visibleActions.map((action) => {
       const assignedToMe = action.ownerUserId === options.actorUserId;
       const canUpdateStatus =
         audit.status !== 'ARCHIVED' &&
@@ -261,7 +264,9 @@ export async function getViewerPortalAuditDetailForOrg(options: {
   }
 
   const model = extractStoredReportModel(latestRow);
-  const actions: ViewerPortalActionDto[] = actionRows.map((action) => {
+  const visibleActions =
+    options.actorRole === 'VIEWER' ? toExternalViewerActions(actionRows) : actionRows;
+  const actions: ViewerPortalActionDto[] = visibleActions.map((action) => {
     const assignedToMe = action.ownerUserId === options.actorUserId;
     const canUpdateStatus =
       auditRow.status !== 'ARCHIVED' &&

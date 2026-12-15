@@ -531,7 +531,7 @@ export interface AuditActionResponse {
   readonly dueDate: string;
   readonly resources: string | null;
   readonly status: ActionStatus;
-  readonly linkedFindingIds: readonly string[];
+  readonly linkedFindingIds?: readonly string[];
   readonly linkedFindingCodes: readonly string[];
   readonly linkedFindings: readonly AuditActionLinkedFindingResponse[];
   readonly createdAt: string;

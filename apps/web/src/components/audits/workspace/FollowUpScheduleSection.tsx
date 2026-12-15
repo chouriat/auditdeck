@@ -269,7 +269,7 @@ export function FollowUpScheduleSection({
       })),
       (actions ?? []).map((a) => ({
         dueDate: a.dueDate,
-        linkedFindingIds: a.linkedFindingIds,
+        linkedFindingIds: a.linkedFindingIds ?? [],
       })),
     );
     return proposeFollowUps(

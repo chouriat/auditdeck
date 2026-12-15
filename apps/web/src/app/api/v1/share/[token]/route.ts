@@ -1,8 +1,9 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 
-import { ApiError } from '../../../../../server/errors';
+import { ApiError, RateLimitedError } from '../../../../../server/errors';
 import { handler } from '../../../../../server/handler';
+import { extractClientIp, getPublicShareRateLimiter } from '../../../../../server/rate-limit';
 import {
   downloadPublicShareLinkMarkdown,
   downloadPublicShareLinkPdf,
@@ -59,8 +60,19 @@ export const GET = handler<typeof PublicShareFormatQuerySchema, 'none', ShareTok
     auth: 'none',
     input: PublicShareFormatQuerySchema,
   },
-  async ({ params, input }) => {
+  async ({ params, input, request }) => {
     const { token, format } = parseTokenAndFormat(params.token, input.format);
+    const clientIp = extractClientIp(request.headers);
+    const rateDecision = await getPublicShareRateLimiter().consume(
+      `share:${clientIp}`,
+      format === 'pdf' ? 5 : 1,
+    );
+    if (!rateDecision.allowed) {
+      throw new RateLimitedError(
+        rateDecision.retryAfterSeconds,
+        'Too many share link requests. Please wait before trying again.',
+      );
+    }
 
     if (format === 'md') {
       const downloaded = await downloadPublicShareLinkMarkdown(token);

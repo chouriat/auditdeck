@@ -658,14 +658,39 @@ describe.skipIf(!canRun)(
         { params: Promise.resolve({ id: findingId }) },
       );
 
-      // Action 1 assigned to viewerA; Action 2 assigned to ownerA
+      // Internal-only finding F-002 (never shown in published reports or Viewer endpoints)
+      const internalFindingTitle = 'Internal red-team jump-box SSH key exposure';
+      const internalFindingRes = await createAuditFindingRoute(
+        buildRequest(`/api/v1/audits/${pubAuditId}/findings`, {
+          method: 'POST',
+          jar: ownerA.jar,
+          body: {
+            title: internalFindingTitle,
+            description: 'Internal-only lateral movement note reserved for audit team.',
+            areaKey: 'AC',
+            likelihood: 3,
+            impact: 3,
+            internalOnly: true,
+            remediation: 'Rotate internal bastion SSH keys.',
+          },
+        }),
+        { params: Promise.resolve({ id: pubAuditId }) },
+      );
+      expect(internalFindingRes.status).toBe(201);
+      const internalFindingJson = (await internalFindingRes.json()) as {
+        finding: { id: string; code: string };
+      };
+      const internalFindingId = internalFindingJson.finding.id;
+      expect(internalFindingJson.finding.code).toBe('F-002');
+
+      // Action 1 assigned to viewerA (linked to BOTH public F-001 and internal F-002 to verify PATCH response stripping too)
       const viewerActionRes = await createAuditActionRoute(
         buildRequest(`/api/v1/audits/${pubAuditId}/actions`, {
           method: 'POST',
           jar: ownerA.jar,
           body: {
             title: 'Deploy tenant filter on billing export endpoint',
-            linkedFindingIds: [findingId],
+            linkedFindingIds: [findingId, internalFindingId],
             ownerUserId: viewerA.userId,
           },
         }),
@@ -675,6 +700,7 @@ describe.skipIf(!canRun)(
       const viewerActionId = ((await viewerActionRes.json()) as { action: { id: string } }).action
         .id;
 
+      // Action 2 assigned to ownerA (linked to public F-001)
       const ownerActionRes = await createAuditActionRoute(
         buildRequest(`/api/v1/audits/${pubAuditId}/actions`, {
           method: 'POST',
@@ -689,6 +715,45 @@ describe.skipIf(!canRun)(
       );
       expect(ownerActionRes.status).toBe(201);
       const ownerActionId = ((await ownerActionRes.json()) as { action: { id: string } }).action.id;
+
+      // Action 3 linked ONLY to internalOnly finding F-002 (even when assigned to viewerA, must stay hidden & 404 on PATCH)
+      const hiddenActionTitle = 'Rotate internal jump-box SSH key';
+      const internalOnlyActionRes = await createAuditActionRoute(
+        buildRequest(`/api/v1/audits/${pubAuditId}/actions`, {
+          method: 'POST',
+          jar: ownerA.jar,
+          body: {
+            title: hiddenActionTitle,
+            linkedFindingIds: [internalFindingId],
+            ownerUserId: viewerA.userId,
+          },
+        }),
+        { params: Promise.resolve({ id: pubAuditId }) },
+      );
+      expect(internalOnlyActionRes.status).toBe(201);
+      const internalOnlyActionId = (
+        (await internalOnlyActionRes.json()) as { action: { id: string } }
+      ).action.id;
+
+      // Action 4 linked to BOTH public F-001 and internal F-002 with external owner email (email must be omitted for Viewer)
+      const externalOwnerEmail = 'secops-private@partner.example.test';
+      const mixedActionRes = await createAuditActionRoute(
+        buildRequest(`/api/v1/audits/${pubAuditId}/actions`, {
+          method: 'POST',
+          jar: ownerA.jar,
+          body: {
+            title: 'Coordinate partner billing gateway tenant header check',
+            linkedFindingIds: [findingId, internalFindingId],
+            ownerExternal: {
+              name: 'Partner Security Ops',
+              email: externalOwnerEmail,
+            },
+          },
+        }),
+        { params: Promise.resolve({ id: pubAuditId }) },
+      );
+      expect(mixedActionRes.status).toBe(201);
+      const mixedActionId = ((await mixedActionRes.json()) as { action: { id: string } }).action.id;
 
       // Transition DRAFT -> IN_PROGRESS -> IN_REVIEW -> Publish ReportSnapshot v1
       await transitionAuditRoute(
@@ -1045,7 +1110,23 @@ describe.skipIf(!canRun)(
       }
       expect(await resolvePublicShareLinkReportOrNull(shortLivedToken)).toBeNull();
 
-      // ---- 6. Authenticated `VIEWER` Member Share: sees published report + public evidence, 404 on internal evidence, updates assigned action status ONLY ----
+      // Per-IP rate limit on `/api/v1/share/*` returns 429 with Retry-After when PDF render budget is exhausted
+      const burstIp = '198.51.100.250';
+      let saw429 = false;
+      for (let attempt = 0; attempt < 8; attempt += 1) {
+        const burstRes = await getPublicShareRoute(
+          buildRequest(`/api/v1/share/${shortLivedToken}.pdf`, { ip: burstIp }),
+          { params: Promise.resolve({ token: `${shortLivedToken}.pdf` }) },
+        );
+        if (burstRes.status === 429) {
+          saw429 = true;
+          expect(Number(burstRes.headers.get('Retry-After'))).toBeGreaterThanOrEqual(1);
+          break;
+        }
+      }
+      expect(saw429).toBe(true);
+
+      // ---- 6. Authenticated `VIEWER` Member Share: sees published report + public evidence, 404 on internal evidence, hides internal-only findings/actions, updates assigned action status ONLY ----
       const grantViewerRes = await putAuditViewersRoute(
         buildRequest(`/api/v1/audits/${pubAuditId}/viewers`, {
           method: 'PUT',
@@ -1082,22 +1163,52 @@ describe.skipIf(!canRun)(
         buildRequest('/api/v1/portal', { jar: viewerA.jar }),
       );
       expect(portalOverviewRes.status).toBe(200);
-      const portalOverview = (await portalOverviewRes.json()) as {
-        sharedAudits: Array<{ auditId: string; assignedToMeCount: number }>;
-        actions: Array<{ id: string; assignedToMe: boolean; canUpdateStatus: boolean }>;
+      const portalOverviewText = await portalOverviewRes.text();
+      expect(portalOverviewText).not.toContain(internalFindingTitle);
+      expect(portalOverviewText).not.toContain(hiddenActionTitle);
+      expect(portalOverviewText).not.toContain('F-002');
+      expect(portalOverviewText).not.toContain(externalOwnerEmail);
+      const portalOverview = JSON.parse(portalOverviewText) as {
+        sharedAudits: Array<{
+          auditId: string;
+          actionCount: number;
+          assignedToMeCount: number;
+        }>;
+        actions: Array<{
+          id: string;
+          linkedFindingCodes: string[];
+          assignedToMe: boolean;
+          canUpdateStatus: boolean;
+        }>;
       };
       expect(portalOverview.sharedAudits.map((a) => a.auditId)).toEqual([pubAuditId]);
+      expect(portalOverview.sharedAudits[0]!.actionCount).toBe(3);
       expect(portalOverview.sharedAudits[0]!.assignedToMeCount).toBe(1);
-      expect(portalOverview.actions).toHaveLength(2);
+      expect(portalOverview.actions).toHaveLength(3);
+      expect(portalOverview.actions.some((a) => a.id === internalOnlyActionId)).toBe(false);
+      expect(
+        portalOverview.actions.find((a) => a.id === mixedActionId)?.linkedFindingCodes,
+      ).toEqual(['F-001']);
 
       const portalDetailRes = await getPortalAuditDetailRoute(
         buildRequest(`/api/v1/portal/audits/${pubAuditId}`, { jar: viewerA.jar }),
         { params: Promise.resolve({ id: pubAuditId }) },
       );
       expect(portalDetailRes.status).toBe(200);
-      const portalDetail = (await portalDetailRes.json()) as {
+      const portalDetailText = await portalDetailRes.text();
+      expect(portalDetailText).not.toContain(internalFindingTitle);
+      expect(portalDetailText).not.toContain(hiddenActionTitle);
+      expect(portalDetailText).not.toContain('F-002');
+      expect(portalDetailText).not.toContain(externalOwnerEmail);
+      const portalDetail = JSON.parse(portalDetailText) as {
+        actions: Array<{ id: string; linkedFindingCodes: string[] }>;
         publicEvidence: Array<{ id: string; fileName: string }>;
       };
+      expect(portalDetail.actions).toHaveLength(3);
+      expect(portalDetail.actions.some((a) => a.id === internalOnlyActionId)).toBe(false);
+      expect(portalDetail.actions.find((a) => a.id === mixedActionId)?.linkedFindingCodes).toEqual([
+        'F-001',
+      ]);
       // SPEC §11 #6: Viewer sees ONLY external evidence (`publicEvidenceId`), NEVER `internalEvidenceId`
       expect(portalDetail.publicEvidence.map((ev) => ev.id)).toEqual([publicEvidenceId]);
 
@@ -1134,17 +1245,46 @@ describe.skipIf(!canRun)(
         ).status,
       ).toBe(200);
 
-      // Shared `viewerA` can list actions (200) and update status on `viewerActionId` (200),
-      // but gets 403 when trying to update `ownerActionId` or edit management fields (`title`)!
-      expect(
-        (
-          await listAuditActionsRoute(
-            buildRequest(`/api/v1/audits/${pubAuditId}/actions`, { jar: viewerA.jar }),
-            { params: Promise.resolve({ id: pubAuditId }) },
-          )
-        ).status,
-      ).toBe(200);
+      // Shared `viewerA` can list actions (200): internal-only action is absent, mixed action shows ONLY F-001,
+      // `linkedFindingIds` and `ownerExternal.email` are omitted, and internal finding title never leaks
+      const viewerActionsListRes = await listAuditActionsRoute(
+        buildRequest(`/api/v1/audits/${pubAuditId}/actions`, { jar: viewerA.jar }),
+        { params: Promise.resolve({ id: pubAuditId }) },
+      );
+      expect(viewerActionsListRes.status).toBe(200);
+      const viewerActionsListText = await viewerActionsListRes.text();
+      expect(viewerActionsListText).not.toContain(internalFindingTitle);
+      expect(viewerActionsListText).not.toContain(hiddenActionTitle);
+      expect(viewerActionsListText).not.toContain('F-002');
+      expect(viewerActionsListText).not.toContain(externalOwnerEmail);
+      expect(viewerActionsListText).not.toContain('linkedFindingIds');
+      const viewerActionsListJson = JSON.parse(viewerActionsListText) as {
+        actions: Array<{
+          id: string;
+          ownerExternal: { name: string; email?: string } | null;
+          linkedFindingCodes: string[];
+          linkedFindings: Array<{ code: string; title: string }>;
+        }>;
+      };
+      expect(viewerActionsListJson.actions).toHaveLength(3);
+      expect(viewerActionsListJson.actions.some((a) => a.id === internalOnlyActionId)).toBe(false);
+      const mixedInActionsList = viewerActionsListJson.actions.find((a) => a.id === mixedActionId)!;
+      expect(mixedInActionsList.linkedFindingCodes).toEqual(['F-001']);
+      expect(mixedInActionsList.linkedFindings.map((f) => f.code)).toEqual(['F-001']);
+      expect(mixedInActionsList.ownerExternal).toEqual({ name: 'Partner Security Ops' });
 
+      // PATCH status on the hidden internal-only action returns 404 (even though ownerUserId === viewerA.userId!)
+      const hiddenActionPatchRes = await patchActionRoute(
+        buildRequest(`/api/v1/actions/${internalOnlyActionId}`, {
+          method: 'PATCH',
+          jar: viewerA.jar,
+          body: { status: ActionStatus.DONE },
+        }),
+        { params: Promise.resolve({ id: internalOnlyActionId }) },
+      );
+      expect(hiddenActionPatchRes.status).toBe(404);
+
+      // PATCH status on visible assigned `viewerActionId` succeeds (200) and response also strips internal finding F-002 & linkedFindingIds
       const viewerStatusPatchRes = await patchActionRoute(
         buildRequest(`/api/v1/actions/${viewerActionId}`, {
           method: 'PATCH',
@@ -1154,9 +1294,15 @@ describe.skipIf(!canRun)(
         { params: Promise.resolve({ id: viewerActionId }) },
       );
       expect(viewerStatusPatchRes.status).toBe(200);
-      expect(
-        ((await viewerStatusPatchRes.json()) as { action: { status: string } }).action.status,
-      ).toBe(ActionStatus.DONE);
+      const viewerStatusPatchText = await viewerStatusPatchRes.text();
+      expect(viewerStatusPatchText).not.toContain(internalFindingTitle);
+      expect(viewerStatusPatchText).not.toContain('F-002');
+      expect(viewerStatusPatchText).not.toContain('linkedFindingIds');
+      const viewerStatusPatchJson = JSON.parse(viewerStatusPatchText) as {
+        action: { status: string; linkedFindingCodes: string[] };
+      };
+      expect(viewerStatusPatchJson.action.status).toBe(ActionStatus.DONE);
+      expect(viewerStatusPatchJson.action.linkedFindingCodes).toEqual(['F-001']);
 
       const viewerUnassignedPatchRes = await patchActionRoute(
         buildRequest(`/api/v1/actions/${ownerActionId}`, {

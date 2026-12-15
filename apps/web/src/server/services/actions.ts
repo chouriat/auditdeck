@@ -5,8 +5,10 @@ import {
   ActivityEntityType,
   can,
   defaultActionDueDate,
+  isActionVisibleToExternalViewer,
   OrgMemberRoleValues,
   OrgSettingsSchema,
+  toExternalViewerActions,
   type ActionStatus,
   type CreateActionInput,
   type ExternalOwner,
@@ -47,7 +49,7 @@ export interface AuditActionDto {
   readonly dueDate: string;
   readonly resources: string | null;
   readonly status: ActionStatus;
-  readonly linkedFindingIds: readonly string[];
+  readonly linkedFindingIds?: readonly string[];
   readonly linkedFindingCodes: readonly string[];
   readonly linkedFindings: readonly AuditActionLinkedFindingDto[];
   readonly createdAt: string;
@@ -74,9 +76,9 @@ function parseOrgSettingsOrDefault(raw: unknown): OrgSettings {
   return parsed.success ? parsed.data : OrgSettingsSchema.parse({});
 }
 
-function toAuditActionDto(
-  row: Awaited<ReturnType<ReturnType<typeof getRepositories>['actions']['getById']>>,
-): AuditActionDto {
+type ActionRepoRow = Awaited<ReturnType<ReturnType<typeof getRepositories>['actions']['getById']>>;
+
+function toActionCandidate(row: ActionRepoRow) {
   return {
     id: row.id,
     orgId: row.orgId,
@@ -109,8 +111,22 @@ function toAuditActionDto(
       riskLevel: finding.riskLevel,
       riskScore: finding.riskScore,
       status: finding.status,
+      internalOnly: finding.internalOnly,
     })),
     createdAt: row.createdAt.toISOString(),
+  };
+}
+
+function toAuditActionDto(row: ActionRepoRow): AuditActionDto {
+  const candidate = toActionCandidate(row);
+  return {
+    ...candidate,
+    linkedFindings: candidate.linkedFindings.map(
+      ({ internalOnly: _internalOnly, ...publicFields }) => {
+        void _internalOnly;
+        return publicFields;
+      },
+    ),
   };
 }
 
@@ -204,6 +220,17 @@ export async function resolveActionPermissionContextForOrg(options: {
     };
   }
 
+  const isPublished = auditRow.status === 'PUBLISHED' || auditRow.status === 'CLOSED';
+  const isSharedWithViewer = auditRow.sharedWithViewerIds.includes(options.actorUserId);
+  if (
+    options.actorRole === 'VIEWER' &&
+    isPublished &&
+    isSharedWithViewer &&
+    !isActionVisibleToExternalViewer(actionRow)
+  ) {
+    throw new NotFoundError('Action not found');
+  }
+
   const isAssignedToAudit = auditRow.assignees.some(
     (entry) => entry.user.id === options.actorUserId,
   );
@@ -211,7 +238,7 @@ export async function resolveActionPermissionContextForOrg(options: {
     isAssignedToAudit,
     isAssignedToAction: actionRow.ownerUserId === options.actorUserId,
     auditStatus: auditRow.status,
-    isSharedWithViewer: auditRow.sharedWithViewerIds.includes(options.actorUserId),
+    isSharedWithViewer,
   };
 }
 
@@ -227,6 +254,12 @@ export async function listAuditActionsForOrg(options: {
   }
 
   const rows = await getRepositories().actions.listByAudit(options.orgId, options.auditId);
+  if (options.actorRole === 'VIEWER') {
+    return {
+      actions: toExternalViewerActions(rows.map(toActionCandidate)),
+    };
+  }
+
   return {
     actions: rows.map(toAuditActionDto),
   };
@@ -434,6 +467,16 @@ export async function updateActionForOrg(options: {
       updatedFields,
     },
   });
+
+  if (options.actorRole === 'VIEWER') {
+    const [externalAction] = toExternalViewerActions([toActionCandidate(updated)]);
+    if (!externalAction) {
+      throw new NotFoundError('Action not found');
+    }
+    return {
+      action: externalAction,
+    };
+  }
 
   return {
     action: toAuditActionDto(updated),

@@ -95,7 +95,7 @@ function ActionTableRow({
   const [title, setTitle] = useState(action.title);
   const [description, setDescription] = useState(action.description ?? '');
   const [linkedFindingIds, setLinkedFindingIds] = useState<readonly string[]>(
-    action.linkedFindingIds,
+    action.linkedFindingIds ?? [],
   );
   const [ownerKind, setOwnerKind] = useState<ActionOwnerKind>(() =>
     resolveInitialOwnerKind(action),
@@ -130,7 +130,7 @@ function ActionTableRow({
     if (description.trim() !== (action.description ?? '')) {
       return true;
     }
-    if (!areStringSetsEqual(linkedFindingIds, action.linkedFindingIds)) {
+    if (!areStringSetsEqual(linkedFindingIds, action.linkedFindingIds ?? [])) {
       return true;
     }
     if (dueDate !== baselineDueDate) {
@@ -261,7 +261,7 @@ function ActionTableRow({
 
       setTitle(res.action.title);
       setDescription(res.action.description ?? '');
-      setLinkedFindingIds(res.action.linkedFindingIds);
+      setLinkedFindingIds(res.action.linkedFindingIds ?? []);
       setOwnerKind(resolveInitialOwnerKind(res.action));
       setOwnerUserId(res.action.ownerUserId ?? ownerMembers[0]?.userId ?? '');
       setExternalName(res.action.ownerExternal?.name ?? '');
@@ -719,7 +719,7 @@ export function ActionsWorkspacePanel({
   );
 
   const uncoveredOpenFindingsCount = useMemo(() => {
-    const coveredIds = actions.flatMap((act) => act.linkedFindingIds);
+    const coveredIds = actions.flatMap((act) => act.linkedFindingIds ?? []);
     return selectUncoveredFindingsForDrafting(openFindings, coveredIds).length;
   }, [openFindings, actions]);
 

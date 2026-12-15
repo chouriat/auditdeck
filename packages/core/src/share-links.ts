@@ -1,5 +1,11 @@
 import { z } from 'zod';
 
+import {
+  FindingStatus,
+  type FindingStatus as FindingStatusType,
+  type RiskLevel as RiskLevelType,
+} from './enums.js';
+
 /** Maximum allowed lifetime of an expiring report share link in days (SPEC FR-62, PLAN 6.4). */
 export const MAX_SHARE_LINK_EXPIRY_DAYS = 30;
 
@@ -159,4 +165,157 @@ export function evaluateShareLinkStatus(
     return 'EXPIRED';
   }
   return 'ACTIVE';
+}
+
+export interface ExternalViewerFindingCandidate {
+  readonly id: string;
+  readonly code: string;
+  readonly title: string;
+  readonly riskLevel: RiskLevelType;
+  readonly riskScore: number;
+  readonly status: FindingStatusType;
+  readonly internalOnly?: boolean;
+}
+
+export interface ReportableExternalViewerFinding {
+  readonly id: string;
+  readonly code: string;
+  readonly title: string;
+  readonly riskLevel: RiskLevelType;
+  readonly riskScore: number;
+  readonly status: FindingStatusType;
+}
+
+export interface ExternalViewerActionSource {
+  readonly linkedFindingIds?: readonly string[];
+  readonly linkedFindingCodes?: readonly string[];
+  readonly linkedFindings?: readonly ExternalViewerFindingCandidate[];
+  readonly ownerExternal?: {
+    readonly name: string;
+    readonly email?: string | null | undefined;
+  } | null;
+}
+
+export type ExternalViewerFilteredAction<TAction extends ExternalViewerActionSource> = Omit<
+  TAction,
+  'linkedFindingIds' | 'linkedFindingCodes' | 'linkedFindings' | 'ownerExternal'
+> & {
+  readonly ownerExternal: { readonly name: string } | null;
+  readonly linkedFindingCodes: readonly string[];
+  readonly linkedFindings: readonly ReportableExternalViewerFinding[];
+};
+
+/**
+ * Matches `buildReportModel`'s reportable-finding predicate (`packages/core/src/report-model.ts`):
+ * excludes findings marked `internalOnly === true` or `status === 'FALSE_POSITIVE'` (SPEC §2, §11 #6).
+ */
+export function isReportableFindingForExternalViewer(finding: {
+  readonly internalOnly?: boolean;
+  readonly status: FindingStatusType;
+}): boolean {
+  return finding.internalOnly !== true && finding.status !== FindingStatus.FALSE_POSITIVE;
+}
+
+/**
+ * Filters and sanitizes remediation actions for an external `VIEWER` so `VIEWER` endpoints
+ * (`GET /api/v1/audits/:id/actions`, `PATCH /api/v1/actions/:id`, `GET /api/v1/portal`, and
+ * `GET /api/v1/portal/audits/:id`) expose strictly the same reportable finding set as
+ * `buildReportModel` (SPEC §2, FR-62, §11 #6):
+ * 1. Drops any action whose `linkedFindingIds` is non-empty and whose linked findings are all
+ *    `internalOnly` or `FALSE_POSITIVE`.
+ * 2. Keeps only reportable findings in `linkedFindingCodes` and `linkedFindings`, and omits
+ *    `linkedFindingIds`.
+ * 3. Omits `ownerExternal.email`, retaining only `ownerExternal.name`.
+ */
+export function toExternalViewerActions<TAction extends ExternalViewerActionSource>(
+  actions: readonly TAction[],
+  findingsById?: ReadonlyMap<string, ExternalViewerFindingCandidate>,
+): readonly ExternalViewerFilteredAction<TAction>[] {
+  const result: ExternalViewerFilteredAction<TAction>[] = [];
+
+  for (const action of actions) {
+    const embeddedById = new Map<string, ExternalViewerFindingCandidate>();
+    for (const embedded of action.linkedFindings ?? []) {
+      embeddedById.set(embedded.id, embedded);
+    }
+
+    const rawFindingIds =
+      action.linkedFindingIds !== undefined
+        ? action.linkedFindingIds
+        : (action.linkedFindings ?? []).map((finding) => finding.id);
+
+    const candidateFindings: ExternalViewerFindingCandidate[] = [];
+    if (action.linkedFindings !== undefined && findingsById === undefined) {
+      candidateFindings.push(...action.linkedFindings);
+    } else {
+      for (const rawId of rawFindingIds) {
+        const cleanId = rawId.trim();
+        const found = findingsById?.get(cleanId) ?? embeddedById.get(cleanId);
+        if (found) {
+          candidateFindings.push(found);
+        }
+      }
+    }
+
+    const reportableFindings: ReportableExternalViewerFinding[] = [];
+    const seenCodes = new Set<string>();
+    const linkedFindingCodes: string[] = [];
+
+    for (const finding of candidateFindings) {
+      if (!isReportableFindingForExternalViewer(finding)) {
+        continue;
+      }
+      reportableFindings.push({
+        id: finding.id,
+        code: finding.code,
+        title: finding.title,
+        riskLevel: finding.riskLevel,
+        riskScore: finding.riskScore,
+        status: finding.status,
+      });
+      if (!seenCodes.has(finding.code)) {
+        seenCodes.add(finding.code);
+        linkedFindingCodes.push(finding.code);
+      }
+    }
+
+    if (rawFindingIds.length > 0 && reportableFindings.length === 0) {
+      continue;
+    }
+
+    const {
+      linkedFindingIds: _omittedLinkedFindingIds,
+      linkedFindingCodes: _omittedLinkedFindingCodes,
+      linkedFindings: _omittedLinkedFindings,
+      ownerExternal: _omittedOwnerExternal,
+      ...restAction
+    } = action;
+    void _omittedLinkedFindingIds;
+    void _omittedLinkedFindingCodes;
+    void _omittedLinkedFindings;
+    void _omittedOwnerExternal;
+
+    result.push({
+      ...restAction,
+      ownerExternal:
+        action.ownerExternal !== null && action.ownerExternal !== undefined
+          ? { name: action.ownerExternal.name }
+          : null,
+      linkedFindingCodes,
+      linkedFindings: reportableFindings,
+    });
+  }
+
+  return result;
+}
+
+/**
+ * Returns `true` when `action` is visible to an external `VIEWER` under the published report
+ * rules (`toExternalViewerActions`).
+ */
+export function isActionVisibleToExternalViewer(
+  action: ExternalViewerActionSource,
+  findingsById?: ReadonlyMap<string, ExternalViewerFindingCandidate>,
+): boolean {
+  return toExternalViewerActions([action], findingsById).length > 0;
 }

@@ -871,7 +871,7 @@ export function AuditWorkspaceClient({
     );
     setActions((prev) =>
       prev.map((act) => {
-        if (!act.linkedFindingIds.includes(deletedId)) {
+        if (!(act.linkedFindingIds ?? []).includes(deletedId)) {
           return act;
         }
         const remainingFindings = act.linkedFindings.filter((f) => f.id !== deletedId);
