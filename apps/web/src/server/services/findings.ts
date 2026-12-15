@@ -15,11 +15,13 @@ import {
   type RiskLevel,
   type Role,
   type UpdateFindingInput,
+  type VerifyFindingInput,
 } from '@auditdeck/core';
 import { getRepositories, NotFoundError } from '@auditdeck/db';
 
 import { recordOrgActivity } from '../activity-log';
 import { ApiError, ForbiddenError } from '../errors';
+import { type AuditCommentDto } from './audits';
 
 export interface AuditFindingDto {
   readonly id: string;
@@ -60,7 +62,8 @@ export interface AuditFindingDto {
   readonly createdAt: string;
 }
 
-type FindingScopedPermissionAction = 'finding.view' | 'finding.update' | 'finding.delete';
+type FindingScopedPermissionAction =
+  'finding.view' | 'finding.update' | 'finding.delete' | 'finding.verify';
 
 function toAuditFindingDto(
   row: Awaited<ReturnType<ReturnType<typeof getRepositories>['findings']['getById']>>,
@@ -221,6 +224,11 @@ export async function resolveFindingPermissionContextForOrg(options: {
     isAssignedToAudit,
     sharedWithAuditee: findingRow.sharedWithAuditee,
     internalOnly: findingRow.internalOnly,
+    // Pre-input assignment gate for `finding.verify`; `verifyFindingForOrg` re-checks `can()`
+    // with the actual parsed `hasVerificationNote` once Zod validates the JSON body.
+    ...(options.action === 'finding.verify' && options.actorRole === 'AUDITOR'
+      ? { hasVerificationNote: true }
+      : {}),
   };
 }
 
@@ -566,5 +574,123 @@ export async function deleteFindingForOrg(options: {
 
   return {
     deleted: true,
+  };
+}
+
+export async function verifyFindingForOrg(options: {
+  readonly orgId: string;
+  readonly findingId: string;
+  readonly actorRole: Role;
+  readonly actorUserId: string;
+  readonly clientIp: string | null;
+  readonly input: VerifyFindingInput;
+}): Promise<{
+  readonly finding: AuditFindingDto;
+  readonly comment: AuditCommentDto | null;
+}> {
+  const repos = getRepositories();
+  const existing = await repos.findings.getById(options.orgId, options.findingId);
+  const auditRow = await repos.audits.getById(options.orgId, existing.auditId);
+
+  if (options.actorRole === 'AUDITEE_RESPONDER') {
+    const isResponderOnAudit = auditRow.responders.some(
+      (entry) => entry.user.id === options.actorUserId,
+    );
+    const responderViewCtx: PermissionContext = {
+      isResponderOnAudit,
+      sharedWithAuditee: existing.sharedWithAuditee,
+      internalOnly: existing.internalOnly,
+    };
+    if (!can(options.actorRole, 'finding.view', responderViewCtx)) {
+      throw new NotFoundError('Finding not found');
+    }
+    throw new ForbiddenError();
+  }
+
+  const isAssignedToAudit = auditRow.assignees.some(
+    (entry) => entry.user.id === options.actorUserId,
+  );
+  const cleanNote = (options.input.note ?? '').trim();
+  const hasVerificationNote = cleanNote.length > 0;
+
+  if (
+    !can(options.actorRole, 'finding.verify', {
+      isAssignedToAudit,
+      hasVerificationNote,
+    })
+  ) {
+    throw new ForbiddenError(
+      options.actorRole === 'AUDITOR' && isAssignedToAudit
+        ? 'An assigned Auditor must include a verification note to manually verify a finding'
+        : undefined,
+    );
+  }
+
+  if (!isAuditChecklistEditable(auditRow.status)) {
+    throw new ApiError({
+      code: 'CONFLICT',
+      status: 409,
+      message: `Cannot verify findings while audit is ${auditRow.status}`,
+    });
+  }
+
+  const verified = await repos.findings.verify(
+    options.orgId,
+    existing.id,
+    {
+      verifiedById: options.actorUserId,
+      note: hasVerificationNote ? cleanNote : null,
+    },
+    { requireEditableAudit: true },
+  );
+
+  await recordOrgActivity({
+    orgId: options.orgId,
+    actorId: options.actorUserId,
+    action: ActivityAction.FINDING_VERIFIED,
+    entityType: ActivityEntityType.FINDING,
+    entityId: verified.finding.id,
+    clientIp: options.clientIp,
+    meta: {
+      auditId: verified.finding.auditId,
+      code: verified.finding.code,
+      riskLevel: verified.finding.riskLevel,
+      riskScore: verified.finding.riskScore,
+      hasNote: hasVerificationNote,
+      ...(verified.comment ? { commentId: verified.comment.id } : {}),
+    },
+  });
+
+  const commentDto: AuditCommentDto | null = verified.comment
+    ? {
+        id: verified.comment.id,
+        auditId: verified.comment.auditId,
+        auditItemId: verified.comment.auditItemId,
+        auditItem: verified.comment.auditItem
+          ? {
+              id: verified.comment.auditItem.id,
+              itemKey: verified.comment.auditItem.itemKey,
+              areaKey: verified.comment.auditItem.areaKey,
+            }
+          : null,
+        findingId: verified.comment.findingId,
+        finding: verified.comment.finding
+          ? {
+              id: verified.comment.finding.id,
+              code: verified.comment.finding.code,
+            }
+          : null,
+        author: {
+          id: verified.comment.author.id,
+          name: verified.comment.author.name,
+        },
+        body: verified.comment.body,
+        createdAt: verified.comment.createdAt.toISOString(),
+      }
+    : null;
+
+  return {
+    finding: toAuditFindingDto(verified.finding),
+    comment: commentDto,
   };
 }

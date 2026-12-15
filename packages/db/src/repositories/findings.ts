@@ -1,9 +1,12 @@
 import {
   Cvss4VectorRegex,
+  doesFindingEditInvalidateVerification,
   FindingClassificationSchema,
   FindingInputSchema,
   FindingStatusSchema,
+  formatManualVerificationCommentBody,
   isAuditChecklistEditable,
+  MAX_LONG_TEXT_LENGTH,
   MAX_SHORT_TEXT_LENGTH,
   riskLevel,
   riskScore,
@@ -550,14 +553,56 @@ export function createFindingsRepository(db: PrismaClient) {
           );
         }
 
+        const nextAffectedAsset =
+          input.affectedAsset !== undefined
+            ? input.affectedAsset?.trim() || null
+            : existing.affectedAsset;
+        const nextStepsToReproduce =
+          input.stepsToReproduce !== undefined
+            ? input.stepsToReproduce?.trim() || null
+            : existing.stepsToReproduce;
+
+        const invalidatedByClaimChange =
+          existing.manuallyVerified &&
+          input.manuallyVerified === undefined &&
+          input.verifiedById === undefined &&
+          doesFindingEditInvalidateVerification(
+            {
+              title: existing.title,
+              description: existing.description,
+              affectedAsset: existing.affectedAsset,
+              areaKey: existing.areaKey,
+              likelihood: existing.likelihood,
+              impact: existing.impact,
+              stepsToReproduce: existing.stepsToReproduce,
+            },
+            {
+              title: nextTitle,
+              description: nextDescription,
+              affectedAsset: nextAffectedAsset,
+              areaKey: nextAreaKey,
+              likelihood: nextLikelihood,
+              impact: nextImpact,
+              stepsToReproduce: nextStepsToReproduce,
+            },
+          );
+
+        const nextManuallyVerified =
+          input.manuallyVerified !== undefined
+            ? input.manuallyVerified
+            : invalidatedByClaimChange
+              ? false
+              : existing.manuallyVerified;
+        if (invalidatedByClaimChange) {
+          nextVerifiedById = null;
+        }
+
         const updated = await tx.finding.update({
           where: { id: existing.id },
           data: {
             title: nextTitle,
             description: nextDescription,
-            ...(input.affectedAsset !== undefined
-              ? { affectedAsset: input.affectedAsset?.trim() || null }
-              : {}),
+            affectedAsset: nextAffectedAsset,
             areaKey: nextAreaKey,
             likelihood: nextLikelihood,
             impact: nextImpact,
@@ -569,9 +614,7 @@ export function createFindingsRepository(db: PrismaClient) {
             ...(input.sharedWithAuditee !== undefined
               ? { sharedWithAuditee: input.sharedWithAuditee }
               : {}),
-            ...(input.stepsToReproduce !== undefined
-              ? { stepsToReproduce: input.stepsToReproduce?.trim() || null }
-              : {}),
+            stepsToReproduce: nextStepsToReproduce,
             ...(input.remediation !== undefined
               ? { remediation: input.remediation?.trim() || null }
               : {}),
@@ -579,9 +622,7 @@ export function createFindingsRepository(db: PrismaClient) {
               ? { references: input.references.map((r) => r.trim()).filter((r) => r.length > 0) }
               : {}),
             status: nextStatus,
-            ...(input.manuallyVerified !== undefined
-              ? { manuallyVerified: input.manuallyVerified }
-              : {}),
+            manuallyVerified: nextManuallyVerified,
             verifiedById: nextVerifiedById,
             ...(input.internalOnly !== undefined ? { internalOnly: input.internalOnly } : {}),
           },
@@ -589,6 +630,108 @@ export function createFindingsRepository(db: PrismaClient) {
         });
 
         return mapFindingRecord(updated as unknown as FindingWithRelations);
+      });
+    },
+
+    async verify(
+      orgId: string,
+      findingId: string,
+      input: {
+        readonly verifiedById: string;
+        readonly note?: string | null;
+      },
+      options?: { readonly requireEditableAudit?: boolean },
+    ) {
+      const cleanOrgId = requireOrgId(orgId);
+      const cleanFindingId = requireId(findingId, 'findingId');
+      const cleanNote = typeof input.note === 'string' ? input.note.trim() : '';
+      if (cleanNote.length > MAX_LONG_TEXT_LENGTH) {
+        throw new RepositoryValidationError(
+          `Verification note must not exceed ${MAX_LONG_TEXT_LENGTH} characters`,
+          { note: `Verification note must not exceed ${MAX_LONG_TEXT_LENGTH} characters` },
+        );
+      }
+
+      return db.$transaction(async (tx) => {
+        const lockedRows = await tx.$queryRaw<
+          Array<{
+            auditId: string;
+            auditStatus: AuditStatus;
+          }>
+        >(Prisma.sql`
+          SELECT a."id" AS "auditId", a."status" AS "auditStatus"
+          FROM "Audit" a
+          INNER JOIN "Finding" f ON f."auditId" = a."id"
+          WHERE f."id" = ${cleanFindingId}
+            AND f."orgId" = ${cleanOrgId}
+            AND a."orgId" = ${cleanOrgId}
+            AND a."deletedAt" IS NULL
+          FOR SHARE OF a FOR UPDATE OF f
+        `);
+        const locked = lockedRows[0];
+        if (!locked) {
+          throw new NotFoundError('Finding not found');
+        }
+
+        if (options?.requireEditableAudit && !isAuditChecklistEditable(locked.auditStatus)) {
+          throw new ConflictError(`Cannot verify findings while audit is ${locked.auditStatus}`);
+        }
+
+        const verifier = await requireMemberUserInOrg(
+          tx,
+          cleanOrgId,
+          input.verifiedById,
+          'verifiedById',
+        );
+
+        const createdComment =
+          cleanNote.length > 0
+            ? await tx.comment.create({
+                data: {
+                  orgId: cleanOrgId,
+                  auditId: locked.auditId,
+                  auditItemId: null,
+                  findingId: cleanFindingId,
+                  authorId: verifier.userId,
+                  body: formatManualVerificationCommentBody(cleanNote),
+                },
+                include: {
+                  author: {
+                    select: {
+                      id: true,
+                      name: true,
+                    },
+                  },
+                  auditItem: {
+                    select: {
+                      id: true,
+                      itemKey: true,
+                      areaKey: true,
+                    },
+                  },
+                  finding: {
+                    select: {
+                      id: true,
+                      code: true,
+                    },
+                  },
+                },
+              })
+            : null;
+
+        const updated = await tx.finding.update({
+          where: { id: cleanFindingId },
+          data: {
+            manuallyVerified: true,
+            verifiedById: verifier.userId,
+          },
+          include: FINDING_INCLUDE,
+        });
+
+        return {
+          finding: mapFindingRecord(updated as unknown as FindingWithRelations),
+          comment: createdComment,
+        };
       });
     },
 

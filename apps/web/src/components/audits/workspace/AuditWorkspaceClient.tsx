@@ -87,6 +87,7 @@ export interface AuditWorkspaceClientProps {
   readonly canCreateFindings: boolean;
   readonly canUpdateFindings: boolean;
   readonly canDeleteFindings: boolean;
+  readonly canVerifyFindings: boolean;
   readonly canAssignAuditors: boolean;
   readonly canUpdateAudit: boolean;
   readonly canTransitionAudit: boolean;
@@ -174,6 +175,7 @@ export function AuditWorkspaceClient({
   canCreateFindings,
   canUpdateFindings,
   canDeleteFindings,
+  canVerifyFindings,
   canAssignAuditors,
   canUpdateAudit,
   canTransitionAudit,
@@ -843,6 +845,19 @@ export function AuditWorkspaceClient({
 
   function handleFindingEvidenceUpdated(updated: AuditEvidenceResponse) {
     setEvidenceList((prev) => prev.map((ev) => (ev.id === updated.id ? updated : ev)));
+    void refreshActivityFeed();
+  }
+
+  function handleFindingVerified(
+    verifiedFinding: AuditFindingResponse,
+    createdComment: AuditCommentResponse | null,
+  ) {
+    setFindings((prev) =>
+      prev.map((existing) => (existing.id === verifiedFinding.id ? verifiedFinding : existing)),
+    );
+    if (createdComment !== null) {
+      setComments((prev) => [...prev, createdComment]);
+    }
     void refreshActivityFeed();
   }
 
@@ -1894,12 +1909,14 @@ export function AuditWorkspaceClient({
           audit={currentAudit}
           items={items}
           findings={findings}
+          comments={comments}
           evidenceList={evidenceList}
           actorRole={actorRole}
           isEditableAudit={isAuditChecklistEditable(currentAudit.status)}
           canCreateFindings={canCreateFindings}
           canUpdateFindings={canUpdateFindings}
           canDeleteFindings={canDeleteFindings}
+          canVerifyFindings={canVerifyFindings}
           canManageEvidence={canManageEvidence}
           pendingDraft={pendingFindingDraft}
           focusedFindingId={focusedFindingId}
@@ -1908,6 +1925,7 @@ export function AuditWorkspaceClient({
           onFindingCreated={handleFindingCreated}
           onFindingUpdated={handleFindingUpdated}
           onFindingDeleted={handleFindingDeleted}
+          onFindingVerified={handleFindingVerified}
           onEvidenceCreated={handleFindingEvidenceCreated}
           onEvidenceUpdated={handleFindingEvidenceUpdated}
           onEvidenceDownloaded={() => void refreshActivityFeed()}

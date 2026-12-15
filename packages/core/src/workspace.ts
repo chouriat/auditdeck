@@ -598,8 +598,14 @@ export function describeAuditActivityEntry(entry: AuditActivityDescriptorInput):
 
     case ActivityAction.FINDING_VERIFIED: {
       const code = readMetaString(meta, 'code');
-      return code
-        ? `${actorLabel} manually verified finding ${code}`
+      const hasNote = meta !== null && Object.hasOwn(meta, 'hasNote') && meta.hasNote === true;
+      if (code) {
+        return hasNote
+          ? `${actorLabel} manually verified finding ${code} with a verification note`
+          : `${actorLabel} manually verified finding ${code}`;
+      }
+      return hasNote
+        ? `${actorLabel} manually verified a finding with a verification note`
         : `${actorLabel} manually verified a finding`;
     }
 
@@ -708,4 +714,46 @@ export function buildDraftFindingFromItem(item: FindingPrefillSourceItem): Draft
       item.guidance.references.map((ref) => ref.trim()).filter((ref) => ref.length > 0),
     ),
   });
+}
+
+// ---- Manual verification helpers & claim-change invalidation (Task 5.2 / FR-43) ----
+
+export interface FindingVerificationClaimSnapshot {
+  readonly title: string;
+  readonly description: string;
+  readonly affectedAsset: string | null;
+  readonly areaKey: string;
+  readonly likelihood: number;
+  readonly impact: number;
+  readonly stepsToReproduce: string | null;
+}
+
+/**
+ * Returns `true` when an update modifies a verified finding's core technical claim or 5×5 risk
+ * rating (`title`, `description`, `affectedAsset`, `areaKey`, `likelihood`, `impact`, or
+ * `stepsToReproduce`), invalidating prior manual verification so an altered or escalated finding
+ * cannot retain a stale verifier sign-off (SPEC FR-43). Workflow updates (`status`,
+ * `sharedWithAuditee`, `internalOnly`, `classification`, `remediation`, `references`,
+ * `cvssVector`/`cvssScore`, `linkedItemIds`) preserve manual verification.
+ */
+export function doesFindingEditInvalidateVerification(
+  previous: FindingVerificationClaimSnapshot,
+  next: FindingVerificationClaimSnapshot,
+): boolean {
+  return (
+    previous.title !== next.title ||
+    previous.description !== next.description ||
+    previous.affectedAsset !== next.affectedAsset ||
+    previous.areaKey !== next.areaKey ||
+    previous.likelihood !== next.likelihood ||
+    previous.impact !== next.impact ||
+    previous.stepsToReproduce !== next.stepsToReproduce
+  );
+}
+
+/**
+ * Formats an auditor's manual verification note as an internal finding comment body (PLAN 5.2).
+ */
+export function formatManualVerificationCommentBody(note: string): string {
+  return `[Manual verification] ${note.trim()}`;
 }
