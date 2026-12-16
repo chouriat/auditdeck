@@ -24,6 +24,8 @@ import {
   type CreateAuditInput,
   type CreateShareLinkRequestInput,
   type CustomAuditItemCreateInput,
+  type DashboardQuery,
+  type DashboardSummary,
   type ExternalOwner,
   type FindingClassification,
   type FindingCreateRequestInput,
@@ -741,6 +743,8 @@ export interface ViewerPortalAuditDetailResponse {
   readonly publicEvidence: readonly ViewerPortalEvidenceResponse[];
 }
 
+export type DashboardSummaryResponse = DashboardSummary;
+
 export interface ApiClientOptions {
   readonly baseUrl?: string;
   readonly fetchImpl?: typeof fetch;
@@ -1102,6 +1106,9 @@ export function createApiClient(options?: ApiClientOptions) {
         }
         if (query?.auditeeId) {
           params.set('auditeeId', query.auditeeId);
+        }
+        if (query?.q) {
+          params.set('q', query.q);
         }
         const qs = params.toString();
         return request<{ readonly audits: readonly AuditSummaryResponse[] }>(
@@ -1529,9 +1536,28 @@ export function createApiClient(options?: ApiClientOptions) {
         );
       },
     },
+    dashboard: {
+      get(query?: DashboardQuery): Promise<DashboardSummaryResponse> {
+        const params = new URLSearchParams();
+        if (query?.party) {
+          params.set('party', query.party);
+        }
+        if (query?.objective) {
+          params.set('objective', query.objective);
+        }
+        if (query?.status) {
+          params.set('status', query.status);
+        }
+        if (query?.q) {
+          params.set('q', query.q);
+        }
+        const qs = params.toString();
+        return request<DashboardSummaryResponse>(qs.length > 0 ? `/dashboard?${qs}` : '/dashboard');
+      },
+    },
   };
 }
 
-export type { FollowUpListQuery };
+export type { DashboardQuery, FollowUpListQuery };
 
 export const apiClient = createApiClient();

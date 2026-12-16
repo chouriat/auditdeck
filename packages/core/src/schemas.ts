@@ -1021,13 +1021,29 @@ export const FollowUpListQuerySchema = z.strictObject({
 });
 export type FollowUpListQuery = z.infer<typeof FollowUpListQuerySchema>;
 
+const optionalSearchQuery = z
+  .string()
+  .trim()
+  .max(MAX_SHORT_TEXT_LENGTH)
+  .transform((value) => (value.length > 0 ? value : undefined))
+  .optional();
+
 export const AuditListQuerySchema = z.strictObject({
   status: AuditStatusSchema.optional(),
   party: AuditPartySchema.optional(),
   objective: AuditObjectiveSchema.optional(),
   auditeeId: shortString.optional(),
+  q: optionalSearchQuery,
 });
 export type AuditListQuery = z.infer<typeof AuditListQuerySchema>;
+
+export const DashboardQuerySchema = z.strictObject({
+  party: AuditPartySchema.optional(),
+  objective: AuditObjectiveSchema.optional(),
+  status: AuditStatusSchema.optional(),
+  q: optionalSearchQuery,
+});
+export type DashboardQuery = z.infer<typeof DashboardQuerySchema>;
 
 // ---- Audit workspace & checklist item result updates (Task 4.2 / FR-32, FR-33, FR-37) ----
 

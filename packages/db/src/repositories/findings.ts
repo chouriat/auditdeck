@@ -1,4 +1,5 @@
 import {
+  CapDecisionSchema,
   Cvss4VectorRegex,
   doesFindingEditInvalidateVerification,
   FindingClassificationSchema,
@@ -13,6 +14,7 @@ import {
   riskLevel,
   riskScore,
   type AuditStatus,
+  type CapDecision,
   type FindingClassification,
   type FindingStatus,
   type RiskLevel,
@@ -71,6 +73,17 @@ export interface UpdateFindingRepoInput {
   readonly manuallyVerified?: boolean;
   readonly verifiedById?: string | null;
   readonly internalOnly?: boolean;
+}
+
+export interface CreateCapRepoInput {
+  readonly submittedById: string;
+  readonly plannedAction: string;
+  readonly ownerName: string;
+  readonly targetDate: Date | string;
+  readonly comment?: string | null;
+  readonly decision?: CapDecision;
+  readonly decisionComment?: string | null;
+  readonly decidedById?: string | null;
 }
 
 const FINDING_INCLUDE = {
@@ -793,6 +806,113 @@ export function createFindingsRepository(db: PrismaClient) {
           auditId: locked.auditId,
           code: locked.findingCode,
         };
+      });
+    },
+
+    async createCorrectiveActionPlan(orgId: string, findingId: string, input: CreateCapRepoInput) {
+      const cleanOrgId = requireOrgId(orgId);
+      const cleanFindingId = requireId(findingId, 'findingId');
+      const cleanSubmittedById = requireId(input.submittedById, 'submittedById');
+      const plannedAction = input.plannedAction.trim();
+      if (plannedAction.length === 0 || plannedAction.length > MAX_LONG_TEXT_LENGTH) {
+        throw new RepositoryValidationError('plannedAction is required', {
+          plannedAction: 'plannedAction is required',
+        });
+      }
+      const ownerName = input.ownerName.trim();
+      if (ownerName.length === 0 || ownerName.length > MAX_SHORT_TEXT_LENGTH) {
+        throw new RepositoryValidationError('ownerName is required', {
+          ownerName: 'ownerName is required',
+        });
+      }
+      const targetDate =
+        input.targetDate instanceof Date ? input.targetDate : new Date(input.targetDate);
+      if (Number.isNaN(targetDate.getTime())) {
+        throw new RepositoryValidationError('Invalid CAP targetDate', {
+          targetDate: 'Invalid targetDate',
+        });
+      }
+      const decisionParsed =
+        input.decision !== undefined ? CapDecisionSchema.safeParse(input.decision) : null;
+      if (decisionParsed !== null && !decisionParsed.success) {
+        throw new RepositoryValidationError('Invalid CAP decision');
+      }
+      const decision: CapDecision = decisionParsed ? decisionParsed.data : 'PENDING';
+      const comment =
+        input.comment !== undefined && input.comment !== null ? input.comment.trim() || null : null;
+      const decisionComment =
+        input.decisionComment !== undefined && input.decisionComment !== null
+          ? input.decisionComment.trim() || null
+          : null;
+
+      return db.$transaction(async (tx) => {
+        const finding = await tx.finding.findFirst({
+          where: {
+            id: cleanFindingId,
+            orgId: cleanOrgId,
+            audit: {
+              orgId: cleanOrgId,
+              deletedAt: null,
+            },
+          },
+          select: {
+            id: true,
+            auditId: true,
+          },
+        });
+        if (!finding) {
+          throw new NotFoundError('Finding not found');
+        }
+
+        const [submitterMember, submitterResponder] = await Promise.all([
+          tx.membership.findUnique({
+            where: {
+              orgId_userId: {
+                orgId: cleanOrgId,
+                userId: cleanSubmittedById,
+              },
+            },
+            select: { userId: true },
+          }),
+          tx.auditResponder.findUnique({
+            where: {
+              auditId_userId: {
+                auditId: finding.auditId,
+                userId: cleanSubmittedById,
+              },
+            },
+            select: { userId: true },
+          }),
+        ]);
+        if (!submitterMember && !submitterResponder) {
+          throw new NotFoundError('Submitting user not found in organization or audit');
+        }
+
+        let cleanDecidedById: string | null = null;
+        if (input.decidedById !== undefined && input.decidedById !== null) {
+          const decider = await requireMemberUserInOrg(
+            tx,
+            cleanOrgId,
+            input.decidedById,
+            'decidedById',
+          );
+          cleanDecidedById = decider.userId;
+        }
+
+        return tx.correctiveActionPlan.create({
+          data: {
+            orgId: cleanOrgId,
+            findingId: finding.id,
+            submittedById: cleanSubmittedById,
+            plannedAction,
+            ownerName,
+            targetDate,
+            comment,
+            decision,
+            decisionComment,
+            decidedById: cleanDecidedById,
+          },
+        });
       });
     },
   };

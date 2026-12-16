@@ -3,11 +3,8 @@ import 'server-only';
 import {
   ActivityAction,
   ActivityEntityType,
-  can,
   doesMemberRequireMfa,
   OrgSettingsSchema,
-  type AuditParty,
-  type AuditStatus,
   type InviteMemberInput,
   type OrgMemberRole,
   type OrgSettings,
@@ -23,7 +20,6 @@ import { buildOrganizationInviteEmail, getEmailSender } from '../email';
 import { ForbiddenError } from '../errors';
 import { signInvitationToken, verifyInvitationToken } from '../invitation-token';
 import { type AuthenticatedActor } from '../session';
-import { toScheduledAuditDto, type ScheduledAuditDto } from './follow-ups';
 
 export interface OrganizationSettingsDto {
   readonly organization: {
@@ -164,56 +160,6 @@ function toInvitationDto(row: {
       name: row.inviter.name,
     },
   };
-}
-
-export interface DashboardAuditSummaryDto {
-  readonly id: string;
-  readonly title: string;
-  readonly status: AuditStatus;
-  readonly party: AuditParty;
-  readonly auditee: {
-    readonly id: string;
-    readonly name: string;
-    readonly isSelf: boolean;
-  };
-}
-
-export async function listVisibleDashboardAudits(
-  actor: AuthenticatedActor,
-): Promise<readonly DashboardAuditSummaryDto[]> {
-  if (!can(actor.membership.role, 'dashboard.view')) {
-    return [];
-  }
-
-  const rows = await getRepositories().audits.list(
-    actor.organization.id,
-    actor.membership.role === 'AUDITOR' ? { assigneeUserId: actor.user.id } : undefined,
-  );
-  return rows.map((row) => ({
-    id: row.id,
-    title: row.title,
-    status: row.status,
-    party: row.party,
-    auditee: {
-      id: row.auditee.id,
-      name: row.auditee.name,
-      isSelf: row.auditee.isSelf,
-    },
-  }));
-}
-
-export async function listVisibleDashboardFollowUps(
-  actor: AuthenticatedActor,
-): Promise<readonly ScheduledAuditDto[]> {
-  if (!can(actor.membership.role, 'dashboard.view')) {
-    return [];
-  }
-
-  const rows = await getRepositories().reports.listScheduledAudits(actor.organization.id, {
-    pendingOnly: true,
-    ...(actor.membership.role === 'AUDITOR' ? { assigneeUserId: actor.user.id } : {}),
-  });
-  return rows.map(toScheduledAuditDto);
 }
 
 export async function getOrganizationSettings(orgId: string): Promise<OrganizationSettingsDto> {

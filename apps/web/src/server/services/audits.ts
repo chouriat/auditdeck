@@ -717,6 +717,7 @@ export async function listAuditsForOrg(options: {
     ...(options.query?.party !== undefined ? { party: options.query.party } : {}),
     ...(options.query?.objective !== undefined ? { objective: options.query.objective } : {}),
     ...(options.query?.auditeeId !== undefined ? { auditeeId: options.query.auditeeId } : {}),
+    ...(options.query?.q !== undefined ? { q: options.query.q } : {}),
     ...(options.actorRole === 'AUDITOR' ? { assigneeUserId: options.actorUserId } : {}),
   });
 

@@ -15,3 +15,4 @@ export * from './audit-wizard.js';
 export * from './workspace.js';
 export * from './evidence.js';
 export * from './share-links.js';
+export * from './dashboard.js';
