@@ -10,6 +10,7 @@ import {
   AuditStatusSchema,
   ControlStatusSchema,
   EventTriggerSchema,
+  EvidenceRequestStatusSchema,
   FindingClassificationSchema,
   FindingSchemeSchema,
   FindingStatusSchema,
@@ -1108,6 +1109,7 @@ export const PresignEvidenceInputSchema = z.strictObject({
   auditId: shortString,
   auditItemId: shortString.nullable().optional(),
   findingId: shortString.nullable().optional(),
+  evidenceRequestId: shortString.nullable().optional(),
   fileName: z.string().trim().min(1).max(MAX_EVIDENCE_FILENAME_LENGTH),
   contentType: z.string().trim().max(MAX_SHORT_TEXT_LENGTH).optional(),
   size: z.number().int().min(1).max(MAX_EVIDENCE_SIZE_BYTES),
@@ -1191,6 +1193,63 @@ export const OverrideControlStatusInputSchema = z
   });
 export const OverrideControlStatusInput = OverrideControlStatusInputSchema;
 export type OverrideControlStatusInput = z.infer<typeof OverrideControlStatusInputSchema>;
+
+// ---- Evidence requests & audit-scoped responder invitation schemas (Task 5.6 / FR-94, FR-97) ----
+
+export const InviteAuditResponderInputSchema = z.strictObject({
+  email: z.string().trim().toLowerCase().pipe(boundedEmail),
+});
+export const InviteAuditResponderInput = InviteAuditResponderInputSchema;
+export type InviteAuditResponderInput = z.infer<typeof InviteAuditResponderInputSchema>;
+
+export const CreateEvidenceRequestInputSchema = z.strictObject({
+  title: z.string().trim().min(1).max(300),
+  description: longTextString.nullable().optional(),
+  controlRefs: z.array(ControlReferenceSchema).max(MAX_LIST_ITEMS).default([]),
+  auditItemIds: z.array(shortString).max(MAX_LIST_ITEMS).default([]),
+  requestedFromUserId: shortString.nullable().optional(),
+  requestedFromName: shortString.nullable().optional(),
+  dueDate: isoDateOrDateTime.nullable().optional(),
+});
+export const CreateEvidenceRequestInput = CreateEvidenceRequestInputSchema;
+export type CreateEvidenceRequestInput = z.output<typeof CreateEvidenceRequestInputSchema>;
+export type CreateEvidenceRequestRequestInput = z.input<typeof CreateEvidenceRequestInputSchema>;
+
+export const UpdateEvidenceRequestInputBaseSchema = z.strictObject({
+  title: z.string().trim().min(1).max(300).optional(),
+  description: longTextString.nullable().optional(),
+  controlRefs: z.array(ControlReferenceSchema).max(MAX_LIST_ITEMS).optional(),
+  auditItemIds: z.array(shortString).max(MAX_LIST_ITEMS).optional(),
+  requestedFromUserId: shortString.nullable().optional(),
+  requestedFromName: shortString.nullable().optional(),
+  dueDate: isoDateOrDateTime.nullable().optional(),
+  status: EvidenceRequestStatusSchema.optional(),
+  evidenceIds: z.array(shortString).max(MAX_LIST_ITEMS).optional(),
+});
+
+export const UpdateEvidenceRequestInputSchema = UpdateEvidenceRequestInputBaseSchema.superRefine(
+  (val, ctx) => {
+    const hasAnyField =
+      val.title !== undefined ||
+      val.description !== undefined ||
+      val.controlRefs !== undefined ||
+      val.auditItemIds !== undefined ||
+      val.requestedFromUserId !== undefined ||
+      val.requestedFromName !== undefined ||
+      val.dueDate !== undefined ||
+      val.status !== undefined ||
+      val.evidenceIds !== undefined;
+    if (!hasAnyField) {
+      ctx.addIssue({
+        code: 'custom',
+        message: 'At least one evidence request field must be provided',
+      });
+    }
+  },
+);
+export const UpdateEvidenceRequestInput = UpdateEvidenceRequestInputSchema;
+export type UpdateEvidenceRequestInput = z.output<typeof UpdateEvidenceRequestInputSchema>;
+export type UpdateEvidenceRequestRequestInput = z.input<typeof UpdateEvidenceRequestInputSchema>;
 
 export const UpdateAuditInputBaseSchema = z.strictObject({
   title: singleLineString.optional(),

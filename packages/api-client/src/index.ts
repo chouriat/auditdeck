@@ -24,10 +24,13 @@ import {
   type CreateActionRequestInput,
   type CreateAuditCommentInput,
   type CreateAuditInput,
+  type CreateEvidenceRequestRequestInput,
   type CreateShareLinkRequestInput,
   type CustomAuditItemCreateInput,
   type DashboardQuery,
   type DashboardSummary,
+  type EvidenceRequestStatus,
+  type EvidenceRequestSummary,
   type ExternalOwner,
   type FindingClassification,
   type FindingCreateRequestInput,
@@ -41,6 +44,7 @@ import {
   type GateSeCampaignInput,
   type ImportFrameworkInput,
   type ImportTemplateInput,
+  type InviteAuditResponderInput,
   type InviteMemberInput,
   type ItemResult,
   type OrgSettings,
@@ -75,6 +79,7 @@ import {
   type UpdateAuditItemInput,
   type UpdateAuditViewersInput,
   type UpdateEvidenceInput,
+  type UpdateEvidenceRequestRequestInput,
   type UpdateFindingInput,
   type UpdateFollowUpInput,
   type UpdateMemberRoleInput,
@@ -820,6 +825,176 @@ export interface ViewerPortalAuditDetailResponse {
   readonly publicEvidence: readonly ViewerPortalEvidenceResponse[];
 }
 
+export interface AuditResponderResponse {
+  readonly userId: string;
+  readonly name: string;
+  readonly email: string;
+}
+
+export interface AuditResponderInvitationResponse {
+  readonly id: string;
+  readonly email: string;
+  readonly status: string;
+  readonly expiresAt: string;
+  readonly inviter: {
+    readonly id: string;
+    readonly name: string;
+    readonly email: string;
+  };
+}
+
+export interface AuditRespondersListResponse {
+  readonly auditId: string;
+  readonly responders: readonly AuditResponderResponse[];
+  readonly pendingInvitations: readonly AuditResponderInvitationResponse[];
+}
+
+export interface InviteAuditResponderResponse {
+  readonly kind: 'attached_existing_responder' | 'invited';
+  readonly alreadyAttached?: boolean;
+  readonly responder: AuditResponderResponse | null;
+  readonly invitation: AuditResponderInvitationResponse | null;
+}
+
+export interface RemoveAuditResponderResponse {
+  readonly deleted: true;
+  readonly kind: 'removed_responder' | 'canceled_invitation';
+}
+
+export interface EvidenceRequestEvidenceResponse {
+  readonly id: string;
+  readonly fileName: string;
+  readonly contentType: string;
+  readonly size: number;
+  readonly sha256: string;
+  readonly internalOnly: boolean;
+  readonly uploadedBy: {
+    readonly id: string;
+    readonly name: string;
+  };
+  readonly createdAt: string;
+}
+
+export interface EvidenceRequestResponse {
+  readonly id: string;
+  readonly orgId: string;
+  readonly auditId: string;
+  readonly title: string;
+  readonly description: string | null;
+  readonly controlRefs: readonly string[];
+  readonly auditItemIds: readonly string[];
+  readonly requestedFromUserId: string | null;
+  readonly requestedFromUser: {
+    readonly id: string;
+    readonly name: string;
+    readonly email: string;
+  } | null;
+  readonly requestedFromName: string | null;
+  readonly dueDate: string | null;
+  readonly status: EvidenceRequestStatus;
+  readonly evidence: readonly EvidenceRequestEvidenceResponse[];
+  readonly createdAt: string;
+}
+
+export interface AuditEvidenceRequestsListResponse {
+  readonly auditId: string;
+  readonly summary: EvidenceRequestSummary;
+  readonly evidenceRequests: readonly EvidenceRequestResponse[];
+}
+
+export interface ResponderPortalSharedFindingEvidenceResponse {
+  readonly id: string;
+  readonly fileName: string;
+  readonly contentType: string;
+  readonly size: number;
+  readonly createdAt: string;
+}
+
+export interface ResponderPortalSharedFindingResponse {
+  readonly id: string;
+  readonly code: string;
+  readonly title: string;
+  readonly description: string;
+  readonly affectedAsset: string | null;
+  readonly areaKey: string;
+  readonly riskLevel: RiskLevel;
+  readonly riskScore: number;
+  readonly classification: FindingClassification | null;
+  readonly remediation: string | null;
+  readonly status: FindingStatus;
+  readonly evidence: readonly ResponderPortalSharedFindingEvidenceResponse[];
+  readonly createdAt: string;
+}
+
+export interface ResponderPortalAuditSummaryResponse {
+  readonly auditId: string;
+  readonly title: string;
+  readonly status: AuditStatus;
+  readonly party: AuditParty;
+  readonly objectives: readonly AuditObjective[];
+  readonly auditee: {
+    readonly id: string;
+    readonly name: string;
+  };
+  readonly lead: {
+    readonly id: string;
+    readonly name: string;
+  };
+  readonly targets: ReadonlyArray<{
+    readonly id: string;
+    readonly name: string;
+    readonly type: TargetType;
+    readonly environment: string;
+  }>;
+  readonly evidenceRequestSummary: EvidenceRequestSummary;
+  readonly sharedFindingsCount: number;
+  readonly createdAt: string;
+}
+
+export interface ResponderPortalOverviewResponse {
+  readonly organizationName: string;
+  readonly responder: {
+    readonly id: string;
+    readonly name: string;
+    readonly email: string;
+  };
+  readonly audits: readonly ResponderPortalAuditSummaryResponse[];
+}
+
+export interface ResponderPortalAuditDetailResponse {
+  readonly organizationName: string;
+  readonly responder: {
+    readonly id: string;
+    readonly name: string;
+    readonly email: string;
+  };
+  readonly audit: {
+    readonly id: string;
+    readonly title: string;
+    readonly status: AuditStatus;
+    readonly party: AuditParty;
+    readonly objectives: readonly AuditObjective[];
+    readonly auditee: {
+      readonly id: string;
+      readonly name: string;
+    };
+    readonly lead: {
+      readonly id: string;
+      readonly name: string;
+    };
+    readonly targets: ReadonlyArray<{
+      readonly id: string;
+      readonly name: string;
+      readonly type: TargetType;
+      readonly environment: string;
+    }>;
+    readonly canUploadResponses: boolean;
+  };
+  readonly summary: EvidenceRequestSummary;
+  readonly evidenceRequests: readonly EvidenceRequestResponse[];
+  readonly sharedFindings: readonly ResponderPortalSharedFindingResponse[];
+}
+
 export type DashboardSummaryResponse = DashboardSummary;
 
 export interface ApiClientOptions {
@@ -1467,6 +1642,75 @@ export function createApiClient(options?: ApiClientOptions) {
             method: 'PATCH',
             body: input,
           },
+        );
+      },
+      listResponders(auditId: string): Promise<AuditRespondersListResponse> {
+        return request<AuditRespondersListResponse>(
+          `/audits/${encodeURIComponent(auditId)}/responders`,
+        );
+      },
+      inviteResponder(
+        auditId: string,
+        input: InviteAuditResponderInput,
+      ): Promise<InviteAuditResponderResponse> {
+        return request<InviteAuditResponderResponse>(
+          `/audits/${encodeURIComponent(auditId)}/responders`,
+          {
+            method: 'POST',
+            body: input,
+          },
+        );
+      },
+      removeResponder(
+        auditId: string,
+        userOrInvitationId: string,
+      ): Promise<RemoveAuditResponderResponse> {
+        return request<RemoveAuditResponderResponse>(
+          `/audits/${encodeURIComponent(auditId)}/responders/${encodeURIComponent(userOrInvitationId)}`,
+          {
+            method: 'DELETE',
+          },
+        );
+      },
+      listEvidenceRequests(auditId: string): Promise<AuditEvidenceRequestsListResponse> {
+        return request<AuditEvidenceRequestsListResponse>(
+          `/audits/${encodeURIComponent(auditId)}/evidence-requests`,
+        );
+      },
+      createEvidenceRequest(
+        auditId: string,
+        input: CreateEvidenceRequestRequestInput,
+      ): Promise<{ readonly evidenceRequest: EvidenceRequestResponse }> {
+        return request<{ readonly evidenceRequest: EvidenceRequestResponse }>(
+          `/audits/${encodeURIComponent(auditId)}/evidence-requests`,
+          {
+            method: 'POST',
+            body: input,
+          },
+        );
+      },
+    },
+    evidenceRequests: {
+      update(
+        evidenceRequestId: string,
+        input: UpdateEvidenceRequestRequestInput,
+      ): Promise<{ readonly evidenceRequest: EvidenceRequestResponse }> {
+        return request<{ readonly evidenceRequest: EvidenceRequestResponse }>(
+          `/evidence-requests/${encodeURIComponent(evidenceRequestId)}`,
+          {
+            method: 'PATCH',
+            body: input,
+          },
+        );
+      },
+    },
+    responderPortal: {
+      getOverview(): Promise<ResponderPortalOverviewResponse> {
+        return request<ResponderPortalOverviewResponse>('/responder');
+      },
+      getAudit(auditId: string): Promise<ResponderPortalAuditDetailResponse> {
+        return request<ResponderPortalAuditDetailResponse>(
+          `/responder/audits/${encodeURIComponent(auditId)}`,
         );
       },
     },

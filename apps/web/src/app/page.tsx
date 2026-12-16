@@ -11,9 +11,11 @@ import {
 
 import { DashboardOverviewClient } from '../components/dashboard/DashboardOverviewClient';
 import { ViewerPortalOverviewClient } from '../components/portal/ViewerPortalOverviewClient';
+import { ResponderPortalOverviewClient } from '../components/responder/ResponderPortalOverviewClient';
 import { WorkspaceHeader } from '../components/workspace/WorkspaceHeader';
 import { env } from '../env';
 import { getDashboardForOrg } from '../server/services/dashboard';
+import { getResponderPortalOverviewForOrg } from '../server/services/evidence-requests';
 import { getViewerPortalOverviewForOrg } from '../server/services/portal';
 import { getPageSession, isMfaSetupRequired } from '../server/session';
 
@@ -120,6 +122,29 @@ export default async function HomePage({ searchParams }: HomePageProps) {
           role={actor.membership.role}
           initialOverview={overview}
         />
+      </div>
+    );
+  }
+
+  if (actor.membership.role === 'AUDITEE_RESPONDER') {
+    const responderOverview = await getResponderPortalOverviewForOrg({
+      orgId: actor.organization.id,
+      actor,
+    });
+
+    return (
+      <div className="min-h-screen bg-slate-50">
+        <WorkspaceHeader
+          appName={env.APP_NAME}
+          organizationName={actor.organization.name}
+          userName={actor.user.name}
+          userEmail={actor.user.email}
+          role={actor.membership.role}
+          mfaEnabled={actor.user.mfaEnabled}
+          activeNav="portal"
+        />
+
+        <ResponderPortalOverviewClient initialOverview={responderOverview} />
       </div>
     );
   }

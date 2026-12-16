@@ -13,6 +13,7 @@ import { Prisma, type PrismaClient } from '../generated/prisma/client.js';
 import {
   assertOrgExists,
   isPrismaErrorWithCode,
+  requireAuditInOrg,
   requireId,
   requireMemberUserInOrg,
   requireOrgId,
@@ -33,6 +34,12 @@ export type AddMemberInput =
 export interface CreateInvitationRepoInput {
   readonly email: string;
   readonly role: OrgMemberRole;
+  readonly inviterId: string;
+  readonly expiresAt: Date;
+}
+
+export interface InviteAuditResponderRepoInput {
+  readonly email: string;
   readonly inviterId: string;
   readonly expiresAt: Date;
 }
@@ -246,6 +253,12 @@ export function createMembersRepository(db: PrismaClient) {
           throw new NotFoundError('Member not found');
         }
 
+        if (existing.role === 'AUDITEE_RESPONDER') {
+          throw new ConflictError(
+            'Audit-scoped responder accounts cannot be converted to organization-wide roles',
+          );
+        }
+
         if (existing.role === 'OWNER' && parsedRole.data !== 'OWNER') {
           const ownerCount = await tx.membership.count({
             where: { orgId: cleanOrgId, role: 'OWNER' },
@@ -291,6 +304,40 @@ export function createMembersRepository(db: PrismaClient) {
           throw new NotFoundError('Member not found');
         }
 
+        if (existing.role === 'AUDITEE_RESPONDER') {
+          const responderUser = await tx.user.findUnique({
+            where: { id: existing.userId },
+            select: { name: true, email: true },
+          });
+          if (responderUser) {
+            await tx.evidenceRequest.updateMany({
+              where: {
+                orgId: cleanOrgId,
+                requestedFromUserId: existing.userId,
+                requestedFromName: null,
+              },
+              data: {
+                requestedFromName: responderUser.name || responderUser.email,
+              },
+            });
+          }
+          await tx.evidenceRequest.updateMany({
+            where: {
+              orgId: cleanOrgId,
+              requestedFromUserId: existing.userId,
+            },
+            data: {
+              requestedFromUserId: null,
+            },
+          });
+          await tx.auditResponder.deleteMany({
+            where: {
+              userId: existing.userId,
+              audit: { orgId: cleanOrgId },
+            },
+          });
+        }
+
         if (existing.role === 'OWNER') {
           const ownerCount = await tx.membership.count({
             where: { orgId: cleanOrgId, role: 'OWNER' },
@@ -330,6 +377,7 @@ export function createMembersRepository(db: PrismaClient) {
       return db.invitation.findMany({
         where: {
           orgId: cleanOrgId,
+          auditId: null,
           status: 'pending',
           expiresAt: { gt: now },
         },
@@ -359,12 +407,25 @@ export function createMembersRepository(db: PrismaClient) {
               settings: true,
             },
           },
+          audit: {
+            select: {
+              id: true,
+              title: true,
+              deletedAt: true,
+            },
+          },
           inviter: {
             select: INVITER_USER_SELECT,
           },
         },
       });
       if (!invitation) {
+        throw new NotFoundError('Invitation not found');
+      }
+      if (
+        invitation.auditId !== null &&
+        (!invitation.audit || invitation.audit.deletedAt !== null)
+      ) {
         throw new NotFoundError('Invitation not found');
       }
       return invitation;
@@ -408,10 +469,11 @@ export function createMembersRepository(db: PrismaClient) {
           throw new ConflictError('User is already a member of this organization');
         }
 
-        // Supersede any older pending invitation for this email in the same org so stale links expire.
+        // Supersede any older org-wide pending invitation for this email so stale links expire.
         await tx.invitation.updateMany({
           where: {
             orgId: cleanOrgId,
+            auditId: null,
             email: cleanEmail,
             status: 'pending',
           },
@@ -470,6 +532,177 @@ export function createMembersRepository(db: PrismaClient) {
       });
     },
 
+    async inviteAuditResponder(
+      orgId: string,
+      auditId: string,
+      input: InviteAuditResponderRepoInput,
+      options?: { readonly disallowClosedOrArchived?: boolean },
+    ) {
+      const cleanOrgId = requireOrgId(orgId);
+      const cleanAuditId = requireId(auditId, 'auditId');
+      const cleanInviterId = requireId(input.inviterId, 'inviterId');
+      const cleanEmail = input.email.trim().toLowerCase();
+      if (cleanEmail.length === 0) {
+        throw new RepositoryValidationError('Responder email must not be empty', {
+          email: 'Email is required',
+        });
+      }
+      if (Number.isNaN(input.expiresAt.getTime()) || input.expiresAt.getTime() <= Date.now()) {
+        throw new RepositoryValidationError('Invitation expiresAt must be in the future');
+      }
+
+      return db.$transaction(async (tx) => {
+        const lockedAudits = await tx.$queryRaw<
+          Array<{
+            id: string;
+            title: string;
+            status: string;
+          }>
+        >(Prisma.sql`
+          SELECT "id", "title", "status"::text AS "status"
+          FROM "Audit"
+          WHERE "id" = ${cleanAuditId}
+            AND "orgId" = ${cleanOrgId}
+            AND "deletedAt" IS NULL
+          FOR UPDATE
+        `);
+        const lockedAudit = lockedAudits[0];
+        if (!lockedAudit) {
+          throw new NotFoundError('Audit not found');
+        }
+        await requireAuditInOrg(tx, cleanOrgId, lockedAudit.id);
+
+        if (
+          options?.disallowClosedOrArchived !== false &&
+          (lockedAudit.status === 'CLOSED' || lockedAudit.status === 'ARCHIVED')
+        ) {
+          throw new ConflictError(
+            `Cannot invite auditee responders while audit is ${lockedAudit.status}`,
+          );
+        }
+
+        await requireMemberUserInOrg(tx, cleanOrgId, cleanInviterId, 'inviterId');
+        const org = await tx.organization.findUniqueOrThrow({
+          where: { id: cleanOrgId },
+          select: { id: true, name: true, slug: true },
+        });
+
+        const existingMember = await tx.membership.findFirst({
+          where: {
+            orgId: cleanOrgId,
+            user: {
+              email: cleanEmail,
+            },
+          },
+          include: {
+            user: {
+              select: MEMBER_USER_SELECT,
+            },
+          },
+        });
+
+        if (existingMember) {
+          if (existingMember.role !== 'AUDITEE_RESPONDER') {
+            throw new ConflictError(
+              'This email belongs to an existing organization member; auditee responder accounts are external and audit-scoped',
+            );
+          }
+
+          const existingOnAudit = await tx.auditResponder.findUnique({
+            where: {
+              auditId_userId: {
+                auditId: lockedAudit.id,
+                userId: existingMember.userId,
+              },
+            },
+          });
+          if (existingOnAudit) {
+            throw new ConflictError('This auditee responder is already attached to this audit');
+          }
+
+          await tx.auditResponder.create({
+            data: {
+              auditId: lockedAudit.id,
+              userId: existingMember.userId,
+            },
+          });
+          await tx.invitation.updateMany({
+            where: {
+              orgId: cleanOrgId,
+              auditId: lockedAudit.id,
+              email: cleanEmail,
+              status: 'pending',
+            },
+            data: {
+              status: 'canceled',
+            },
+          });
+
+          return {
+            kind: 'attached' as const,
+            responder: {
+              userId: existingMember.user.id,
+              name: existingMember.user.name,
+              email: existingMember.user.email,
+            },
+            audit: {
+              id: lockedAudit.id,
+              title: lockedAudit.title,
+            },
+            org,
+          };
+        }
+
+        // Supersede older pending invitations for this exact (orgId, auditId, email)
+        await tx.invitation.updateMany({
+          where: {
+            orgId: cleanOrgId,
+            auditId: lockedAudit.id,
+            email: cleanEmail,
+            role: 'AUDITEE_RESPONDER',
+            status: 'pending',
+          },
+          data: {
+            status: 'canceled',
+          },
+        });
+
+        const invitation = await tx.invitation.create({
+          data: {
+            orgId: cleanOrgId,
+            auditId: lockedAudit.id,
+            email: cleanEmail,
+            role: 'AUDITEE_RESPONDER',
+            status: 'pending',
+            expiresAt: input.expiresAt,
+            inviterId: cleanInviterId,
+          },
+          include: {
+            org: {
+              select: {
+                id: true,
+                name: true,
+                slug: true,
+              },
+            },
+            inviter: {
+              select: INVITER_USER_SELECT,
+            },
+          },
+        });
+
+        return {
+          kind: 'invited' as const,
+          invitation,
+          audit: {
+            id: lockedAudit.id,
+            title: lockedAudit.title,
+          },
+          org,
+        };
+      });
+    },
+
     async acceptInvitation(orgId: string, input: AcceptInvitationRepoInput) {
       const cleanOrgId = requireOrgId(orgId);
       const cleanInvitationId = requireId(input.invitationId, 'invitationId');
@@ -493,9 +726,21 @@ export function createMembersRepository(db: PrismaClient) {
             },
             include: {
               org: true,
+              audit: {
+                select: {
+                  id: true,
+                  deletedAt: true,
+                },
+              },
             },
           });
           if (!invitation || invitation.status === 'canceled') {
+            throw new NotFoundError('Invitation not found');
+          }
+          if (
+            invitation.auditId !== null &&
+            (!invitation.audit || invitation.audit.deletedAt !== null)
+          ) {
             throw new NotFoundError('Invitation not found');
           }
           if (invitation.status !== 'pending') {
@@ -505,12 +750,14 @@ export function createMembersRepository(db: PrismaClient) {
             throw new ConflictError('Invitation has expired');
           }
 
-          if (user.email.trim().toLowerCase() !== invitation.email.trim().toLowerCase()) {
+          const cleanUserEmail = user.email.trim().toLowerCase();
+          if (cleanUserEmail !== invitation.email.trim().toLowerCase()) {
             throw new RepositoryValidationError(
               'Invitation email does not match authenticated user',
             );
           }
 
+          const assignedRole: Role = invitation.role ?? 'AUDITOR';
           const existingMembership = await tx.membership.findUnique({
             where: {
               orgId_userId: {
@@ -518,10 +765,20 @@ export function createMembersRepository(db: PrismaClient) {
                 userId: cleanUserId,
               },
             },
-            select: { id: true },
+            include: {
+              user: {
+                select: MEMBER_USER_SELECT,
+              },
+            },
           });
+
           if (existingMembership) {
-            throw new ConflictError('User is already a member of this organization');
+            if (
+              assignedRole !== 'AUDITEE_RESPONDER' ||
+              existingMembership.role !== 'AUDITEE_RESPONDER'
+            ) {
+              throw new ConflictError('User is already a member of this organization');
+            }
           }
 
           const claimed = await tx.invitation.updateMany({
@@ -539,19 +796,81 @@ export function createMembersRepository(db: PrismaClient) {
             throw new ConflictError('Invitation has already been accepted');
           }
 
-          const assignedRole: Role = invitation.role ?? 'AUDITOR';
-          const membership = await tx.membership.create({
-            data: {
-              orgId: cleanOrgId,
-              userId: cleanUserId,
-              role: assignedRole,
-            },
-            include: {
-              user: {
-                select: MEMBER_USER_SELECT,
+          const membership =
+            existingMembership ??
+            (await tx.membership.create({
+              data: {
+                orgId: cleanOrgId,
+                userId: cleanUserId,
+                role: assignedRole,
               },
-            },
-          });
+              include: {
+                user: {
+                  select: MEMBER_USER_SELECT,
+                },
+              },
+            }));
+
+          if (assignedRole === 'AUDITEE_RESPONDER') {
+            const targetAuditIds = new Set<string>();
+            if (invitation.auditId !== null) {
+              targetAuditIds.add(invitation.auditId);
+            }
+
+            // Also claim any other pending audit-scoped responder invites for this email in the same org
+            const siblingInvites = await tx.invitation.findMany({
+              where: {
+                orgId: cleanOrgId,
+                email: cleanUserEmail,
+                role: 'AUDITEE_RESPONDER',
+                status: 'pending',
+                expiresAt: { gt: now },
+                auditId: { not: null },
+                audit: {
+                  orgId: cleanOrgId,
+                  deletedAt: null,
+                },
+              },
+              select: {
+                id: true,
+                auditId: true,
+              },
+            });
+
+            if (siblingInvites.length > 0) {
+              await tx.invitation.updateMany({
+                where: {
+                  id: { in: siblingInvites.map((s) => s.id) },
+                  orgId: cleanOrgId,
+                  status: 'pending',
+                },
+                data: {
+                  status: 'accepted',
+                },
+              });
+              for (const sibling of siblingInvites) {
+                if (sibling.auditId) {
+                  targetAuditIds.add(sibling.auditId);
+                }
+              }
+            }
+
+            for (const responderAuditId of targetAuditIds) {
+              await tx.auditResponder.upsert({
+                where: {
+                  auditId_userId: {
+                    auditId: responderAuditId,
+                    userId: cleanUserId,
+                  },
+                },
+                create: {
+                  auditId: responderAuditId,
+                  userId: cleanUserId,
+                },
+                update: {},
+              });
+            }
+          }
 
           const cleanToken = input.sessionToken?.trim();
           if (cleanToken && cleanToken.length > 0) {

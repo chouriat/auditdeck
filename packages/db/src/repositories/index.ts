@@ -7,6 +7,10 @@ import { type PrismaClient } from '../generated/prisma/client.js';
 import { createActionsRepository, type ActionsRepository } from './actions.js';
 import { createActivityRepository, type ActivityRepository } from './activity.js';
 import { createAuditsRepository, type AuditsRepository } from './audits.js';
+import {
+  createEvidenceRequestsRepository,
+  type EvidenceRequestsRepository,
+} from './evidence-requests.js';
 import { createEvidenceRepository, type EvidenceRepository } from './evidence.js';
 import { createFindingsRepository, type FindingsRepository } from './findings.js';
 import { createItemsRepository, type ItemsRepository } from './items.js';
@@ -23,13 +27,14 @@ export interface Repositories {
   readonly findings: FindingsRepository;
   readonly actions: ActionsRepository;
   readonly evidence: EvidenceRepository;
+  readonly evidenceRequests: EvidenceRequestsRepository;
   readonly reports: ReportsRepository;
   readonly members: MembersRepository;
   readonly activity: ActivityRepository;
 }
 
 /**
- * Internal builder binding all 10 `orgId`-first aggregate repositories to a `PrismaClient`.
+ * Internal builder binding all 11 `orgId`-first aggregate repositories to a `PrismaClient`.
  * Not re-exported from `packages/db/src/index.ts` so `PrismaClient` stays private to `@auditdeck/db`.
  */
 export function createRepositories(db: PrismaClient): Repositories {
@@ -41,6 +46,7 @@ export function createRepositories(db: PrismaClient): Repositories {
     findings: createFindingsRepository(db),
     actions: createActionsRepository(db),
     evidence: createEvidenceRepository(db),
+    evidenceRequests: createEvidenceRequestsRepository(db),
     reports: createReportsRepository(db),
     members: createMembersRepository(db),
     activity: createActivityRepository(db),
@@ -99,6 +105,7 @@ export type {
   ActivityRepository,
   AuditsRepository,
   EvidenceRepository,
+  EvidenceRequestsRepository,
   FindingsRepository,
   ItemsRepository,
   MembersRepository,
@@ -123,12 +130,21 @@ export type {
 export type { PersistedAuditControlStatusRecord, SyncedAuditControlsState } from './_controls.js';
 export type { CreateEvidenceRepoInput, UpdateEvidenceRepoInput } from './evidence.js';
 export type {
+  CreateEvidenceRequestRepoInput,
+  EvidenceRequestAttachedEvidenceRecord,
+  EvidenceRequestRecord,
+  EvidenceRequestVisibilityOptions,
+  ExistingEvidenceRequestSnapshot,
+  UpdateEvidenceRequestRepoInput,
+  UpdateEvidenceRequestRepoOptions,
+} from './evidence-requests.js';
+export type {
   CreateCapRepoInput,
   CreateFindingRepoInput,
   UpdateFindingRepoInput,
 } from './findings.js';
 export type { UpdateAuditItemResultInput } from './items.js';
-export type { AddMemberInput } from './members.js';
+export type { AddMemberInput, InviteAuditResponderRepoInput } from './members.js';
 export type {
   CreateReportSnapshotInput,
   CreateScheduledAuditInput,

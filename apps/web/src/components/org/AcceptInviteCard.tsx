@@ -19,6 +19,7 @@ export interface AcceptInviteCardProps {
   readonly inviterName: string;
   readonly mfaRequiredOnJoin: boolean;
   readonly signedInEmail: string | null;
+  readonly auditTitle?: string | null;
 }
 
 type UnauthenticatedMode = 'signup' | 'signin';
@@ -31,6 +32,7 @@ export function AcceptInviteCard({
   inviterName,
   mfaRequiredOnJoin,
   signedInEmail,
+  auditTitle,
 }: AcceptInviteCardProps) {
   const router = useRouter();
   const [mode, setMode] = useState<UnauthenticatedMode>('signup');
@@ -170,6 +172,11 @@ export function AcceptInviteCard({
           <strong>{inviterName}</strong> invited <strong>{email}</strong> to join{' '}
           <strong>{organizationName}</strong> as <strong>{roleLabel}</strong>.
         </p>
+        {auditTitle ? (
+          <p className="mt-1.5 text-xs font-medium text-slate-800">
+            Scoped to audit: <strong>{auditTitle}</strong>
+          </p>
+        ) : null}
       </div>
 
       {errorMessage ? (

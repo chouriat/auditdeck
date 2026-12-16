@@ -72,6 +72,7 @@ export default async function AcceptInvitePage({
         inviterName={inspected.invitation.inviterName}
         mfaRequiredOnJoin={inspected.invitation.mfaRequiredOnJoin}
         signedInEmail={actor?.user.email ?? null}
+        auditTitle={inspected.invitation.auditTitle}
       />
     </AuthShell>
   );

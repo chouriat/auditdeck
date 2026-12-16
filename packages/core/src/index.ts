@@ -15,5 +15,6 @@ export * from './template-library.js';
 export * from './audit-wizard.js';
 export * from './workspace.js';
 export * from './evidence.js';
+export * from './evidence-requests.js';
 export * from './share-links.js';
 export * from './dashboard.js';

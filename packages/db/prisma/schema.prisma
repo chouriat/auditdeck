@@ -332,6 +332,7 @@ model Audit {
   templates                  AuditTemplate[]
   assignees                  AuditAssignee[]
   responders                 AuditResponder[]
+  invitations                Invitation[]
   items                      AuditItem[]
   findings                   Finding[]
   evidence                   Evidence[]
@@ -963,6 +964,7 @@ model TwoFactor {
 model Invitation {
   id        String   @id @default(cuid())
   orgId     String
+  auditId   String?
   email     String
   role      Role?
   status    String   @default("pending")
@@ -971,9 +973,11 @@ model Invitation {
   inviterId String
 
   org     Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  audit   Audit?       @relation(fields: [auditId], references: [id], onDelete: Cascade)
   inviter User         @relation("InvitationInviter", fields: [inviterId], references: [id], onDelete: Cascade)
 
   @@index([orgId])
+  @@index([auditId])
   @@index([inviterId])
   @@index([email])
 }

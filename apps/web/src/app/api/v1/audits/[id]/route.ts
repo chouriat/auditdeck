@@ -37,7 +37,17 @@ export const GET = handler<undefined, 'required', AuditRouteParams>(
 
 export const PATCH = handler<typeof UpdateAuditInputSchema, 'required', AuditRouteParams>(
   {
-    permission: 'audit.update',
+    permission: {
+      action: 'audit.update',
+      getContext: ({ actor, params }) =>
+        resolveAuditPermissionContextForOrg({
+          orgId: actor.organization.id,
+          auditId: params.id,
+          actorRole: actor.membership.role,
+          actorUserId: actor.user.id,
+          action: 'audit.update',
+        }),
+    },
     input: UpdateAuditInputSchema,
   },
   async ({ orgId, userId, params, input, request }) => {

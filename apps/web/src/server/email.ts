@@ -153,6 +153,50 @@ export function buildOrganizationInviteEmail(input: {
   };
 }
 
+export function buildAuditResponderInviteEmail(input: {
+  readonly appName: string;
+  readonly recipientEmail: string;
+  readonly organizationName: string;
+  readonly auditTitle: string;
+  readonly inviterName: string;
+  readonly acceptUrl: string;
+  readonly expiresInDays: number;
+}): TransactionalEmail {
+  const safeAppName = escapeHtml(input.appName);
+  const safeOrgName = escapeHtml(input.organizationName.trim() || 'an organization');
+  const safeAuditTitle = escapeHtml(input.auditTitle.trim() || 'an audit');
+  const safeInviterName = escapeHtml(input.inviterName.trim() || 'An audit lead');
+  const safeAcceptUrl = escapeHtml(input.acceptUrl);
+
+  const subject = `Evidence request invitation for "${input.auditTitle.trim()}" on ${input.appName}`;
+  const text = [
+    'Hello,',
+    '',
+    `${input.inviterName.trim() || 'An audit lead'} from "${input.organizationName.trim()}" invited you as an Auditee Responder for the audit "${input.auditTitle.trim()}" on ${input.appName}.`,
+    `This invitation expires in ${input.expiresInDays} days.`,
+    '',
+    'Open the link below to accept your audit-scoped invitation and access the Responder Portal:',
+    input.acceptUrl,
+    '',
+    'If you were not expecting this invitation, you can safely ignore this email.',
+  ].join('\n');
+
+  const html = [
+    '<p>Hello,</p>',
+    `<p><strong>${safeInviterName}</strong> from <strong>${safeOrgName}</strong> invited you as an <strong>Auditee Responder</strong> for the audit <strong>${safeAuditTitle}</strong> on <strong>${safeAppName}</strong>.</p>`,
+    `<p>This invitation expires in <strong>${input.expiresInDays} days</strong>:</p>`,
+    `<p><a href="${safeAcceptUrl}">Accept responder invitation</a></p>`,
+    '<p>If you were not expecting this invitation, you can safely ignore this email.</p>',
+  ].join('');
+
+  return {
+    to: input.recipientEmail,
+    subject,
+    text,
+    html,
+  };
+}
+
 let activeEmailSender: EmailSender | null = null;
 
 export function getEmailSender(): EmailSender {

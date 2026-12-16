@@ -75,6 +75,8 @@ export type InspectedInvitationResult =
         readonly organizationName: string;
         readonly email: string;
         readonly role: Role;
+        readonly auditId: string | null;
+        readonly auditTitle: string | null;
         readonly expiresAt: string;
         readonly inviterName: string;
         readonly mfaRequiredOnJoin: boolean;
@@ -398,6 +400,8 @@ export async function inspectInvitationByToken(
       organizationName: invitation.org.name,
       email: invitation.email,
       role: assignedRole,
+      auditId: invitation.auditId ?? null,
+      auditTitle: invitation.audit?.title ?? null,
       expiresAt: invitation.expiresAt.toISOString(),
       inviterName: invitation.inviter.name,
       mfaRequiredOnJoin: doesMemberRequireMfa(assignedRole, orgSettings),
