@@ -64,7 +64,7 @@ See docs/PLAN.md for tasks. Mark each task done here when its PR merges.
 - [x] 6.2 Report preview and publish
 - [x] 6.3 Follow-ups
 - [x] 6.4 Viewer portal and share links
-- [ ] 6.5 Dashboard
+- [x] 6.5 Dashboard
 
 ## Milestone 7 — Hardening and release (MVP)
 

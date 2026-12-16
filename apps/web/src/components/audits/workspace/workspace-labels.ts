@@ -1,7 +1,9 @@
 import {
   type ActionStatus,
+  type AuditOpinion,
   type AuditStatus,
   type DeadlineStatus,
+  type FindingClassification,
   type FindingStatus,
   type ItemResult,
   type ModuleKey,
@@ -339,3 +341,77 @@ export const MODULE_KEY_DESCRIPTORS: Readonly<Record<ModuleKey, ModuleTabDescrip
       summary: 'Chronological event and incident timeline entries linked to evidence.',
     },
   });
+
+export const FINDING_CLASSIFICATION_META: Readonly<
+  Record<
+    FindingClassification,
+    {
+      readonly icon: string;
+      readonly label: string;
+      readonly help: string;
+      readonly className: string;
+    }
+  >
+> = Object.freeze({
+  MAJOR_NONCONFORMITY: {
+    icon: '▲',
+    label: 'Major nonconformity',
+    help: 'A requirement is not met at all, or a failure that puts the certification or attestation at risk.',
+    className: 'border-rose-300 bg-rose-50 text-rose-950',
+  },
+  MINOR_NONCONFORMITY: {
+    icon: '◆',
+    label: 'Minor nonconformity',
+    help: 'A single or isolated lapse in meeting a requirement.',
+    className: 'border-amber-300 bg-amber-50 text-amber-950',
+  },
+  OBSERVATION: {
+    icon: '●',
+    label: 'Observation',
+    help: 'Not a nonconformity, but could become one.',
+    className: 'border-indigo-300 bg-indigo-50 text-indigo-950',
+  },
+  OPPORTUNITY_FOR_IMPROVEMENT: {
+    icon: '◇',
+    label: 'Opportunity for improvement',
+    help: 'A suggestion; no requirement is breached.',
+    className: 'border-emerald-300 bg-emerald-50 text-emerald-950',
+  },
+});
+
+export const AUDIT_OPINION_META: Readonly<
+  Record<
+    AuditOpinion,
+    {
+      readonly icon: string;
+      readonly label: string;
+      readonly summary: string;
+      readonly className: string;
+    }
+  >
+> = Object.freeze({
+  CONFORMS: {
+    icon: '✓',
+    label: 'Conforms',
+    summary: 'Controls and requirements conform in all material respects.',
+    className: 'border-emerald-300 bg-emerald-50 text-emerald-950',
+  },
+  CONFORMS_WITH_EXCEPTIONS: {
+    icon: '◐',
+    label: 'Conforms with exceptions',
+    summary: 'Conforms except for the noted nonconformities.',
+    className: 'border-amber-300 bg-amber-50 text-amber-950',
+  },
+  DOES_NOT_CONFORM: {
+    icon: '✕',
+    label: 'Does not conform',
+    summary: 'Material nonconformities prevent expressing an unqualified conformity opinion.',
+    className: 'border-rose-300 bg-rose-50 text-rose-950',
+  },
+  NO_OPINION: {
+    icon: '—',
+    label: 'Disclaimer / No opinion',
+    summary: 'A scope limitation prevents expressing an opinion.',
+    className: 'border-slate-300 bg-slate-100 text-slate-800',
+  },
+});

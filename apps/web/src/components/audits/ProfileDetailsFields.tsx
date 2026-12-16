@@ -43,6 +43,7 @@ export function getProfileFieldPath(field: ResolvedProfileField): string {
 export interface ProfileDetailsFieldsProps {
   readonly fields: readonly ResolvedProfileField[];
   readonly required: boolean;
+  readonly deferrableInDraftKeys?: ReadonlySet<string> | undefined;
   readonly valuesByPath: Readonly<Record<string, unknown>>;
   readonly selectedAuditeeName: string | null;
   readonly availableFrameworks: readonly FrameworkCatalogSummaryResponse[];
@@ -60,6 +61,7 @@ function formatEnumOptionLabel(option: string): string {
 export function ProfileDetailsFields({
   fields,
   required,
+  deferrableInDraftKeys,
   valuesByPath,
   selectedAuditeeName,
   availableFrameworks,
@@ -112,6 +114,12 @@ export function ProfileDetailsFields({
                   {required ? <span className="ml-1 text-rose-700">*</span> : null}
                 </label>
                 {field.help ? <p className="mt-0.5 text-xs text-slate-500">{field.help}</p> : null}
+                {deferrableInDraftKeys?.has(field.key) ? (
+                  <p className="mt-0.5 text-xs text-slate-700">
+                    Required before starting the audit (DRAFT → IN_PROGRESS); may be deferred while
+                    creating the DRAFT engagement (FR-95).
+                  </p>
+                ) : null}
                 <textarea
                   id={inputId}
                   rows={2}
