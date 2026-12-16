@@ -56,17 +56,23 @@ export function WorkspaceHeader({
             <Link
               href="/"
               aria-current={
-                activeNav === 'dashboard' || (role === 'VIEWER' && activeNav === 'portal')
+                activeNav === 'dashboard' ||
+                ((role === 'VIEWER' || role === 'AUDITEE_RESPONDER') && activeNav === 'portal')
                   ? 'page'
                   : undefined
               }
               className={`rounded-lg px-3 py-1.5 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 ${
-                activeNav === 'dashboard' || (role === 'VIEWER' && activeNav === 'portal')
+                activeNav === 'dashboard' ||
+                ((role === 'VIEWER' || role === 'AUDITEE_RESPONDER') && activeNav === 'portal')
                   ? 'bg-slate-900 text-white'
                   : 'text-slate-700 hover:bg-slate-100 hover:text-slate-900'
               }`}
             >
-              {role === 'VIEWER' ? 'Client portal' : 'Dashboard'}
+              {role === 'VIEWER'
+                ? 'Client portal'
+                : role === 'AUDITEE_RESPONDER'
+                  ? 'Responder portal'
+                  : 'Dashboard'}
             </Link>
             {canCreateAudit ? (
               <Link

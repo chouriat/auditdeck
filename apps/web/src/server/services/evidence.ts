@@ -13,6 +13,7 @@ import {
   EVIDENCE_UPLOAD_URL_TTL_SECONDS,
   EvidenceSha256Regex,
   isAuditChecklistEditable,
+  isEvidenceRequestAddressedToResponder,
   MAX_EVIDENCE_FILENAME_LENGTH,
   MAX_EVIDENCE_SIZE_BYTES,
   resolveDeclaredEvidenceKind,
@@ -45,6 +46,7 @@ const UploadTokenPayloadSchema = z.strictObject({
   auditId: z.string().min(1),
   auditItemId: z.string().min(1).nullable(),
   findingId: z.string().min(1).nullable(),
+  evidenceRequestId: z.string().min(1).nullable().optional(),
   storageKey: z.string().min(1),
   fileName: z.string().min(1).max(MAX_EVIDENCE_FILENAME_LENGTH),
   canonicalContentType: z.string().min(1),
@@ -240,8 +242,13 @@ async function authorizeAuditEvidenceUpload(options: {
   readonly actorRole: Role;
   readonly actorUserId: string;
   readonly internalOnly: boolean;
+  readonly auditItemId: string | null | undefined;
+  readonly findingId: string | null | undefined;
+  readonly evidenceRequestId: string | null | undefined;
 }) {
-  const auditRow = await getRepositories().audits.getById(options.orgId, options.auditId);
+  const repos = getRepositories();
+  const auditRow = await repos.audits.getById(options.orgId, options.auditId);
+  let resolvedEvidenceRequestId: string | null = null;
 
   if (options.actorRole === 'AUDITEE_RESPONDER') {
     const isResponderOnAudit = auditRow.responders.some(
@@ -250,9 +257,38 @@ async function authorizeAuditEvidenceUpload(options: {
     if (!isResponderOnAudit) {
       throw new NotFoundError('Audit not found');
     }
+    if (
+      (options.auditItemId !== undefined && options.auditItemId !== null) ||
+      (options.findingId !== undefined && options.findingId !== null)
+    ) {
+      throw new ForbiddenError(
+        'Auditee responders can only upload evidence linked to an addressed evidence request',
+      );
+    }
+    if (!options.evidenceRequestId) {
+      throw new ForbiddenError(
+        'Auditee responders must specify an addressed evidenceRequestId when uploading evidence',
+      );
+    }
+
+    const reqRow = await repos.evidenceRequests.getById(options.orgId, options.evidenceRequestId, {
+      responderUserId: options.actorUserId,
+    });
+    if (reqRow.auditId !== auditRow.id) {
+      throw new NotFoundError('Evidence request not found');
+    }
+    if (reqRow.status === 'ACCEPTED') {
+      throw new ApiError({
+        code: 'CONFLICT',
+        status: 409,
+        message: 'Cannot upload additional evidence to an already accepted evidence request',
+      });
+    }
+    resolvedEvidenceRequestId = reqRow.id;
+
     const responderCtx: PermissionContext = {
       isResponderOnAudit,
-      isAddressedToResponder: false,
+      isAddressedToResponder: true,
       internalOnly: options.internalOnly,
     };
     if (!can(options.actorRole, 'evidence.upload', responderCtx)) {
@@ -270,6 +306,22 @@ async function authorizeAuditEvidenceUpload(options: {
     ) {
       throw new ForbiddenError();
     }
+    if (options.evidenceRequestId !== undefined && options.evidenceRequestId !== null) {
+      if (options.internalOnly) {
+        const msg = 'Evidence linked to an auditee evidence request cannot be marked internal-only';
+        throw new ApiError({
+          code: 'VALIDATION_ERROR',
+          status: 422,
+          message: msg,
+          fields: { internalOnly: msg },
+        });
+      }
+      const reqRow = await repos.evidenceRequests.getById(options.orgId, options.evidenceRequestId);
+      if (reqRow.auditId !== auditRow.id) {
+        throw new NotFoundError('Evidence request not found');
+      }
+      resolvedEvidenceRequestId = reqRow.id;
+    }
   }
 
   if (!isAuditChecklistEditable(auditRow.status)) {
@@ -280,7 +332,7 @@ async function authorizeAuditEvidenceUpload(options: {
     });
   }
 
-  return auditRow;
+  return { auditRow, resolvedEvidenceRequestId };
 }
 
 function buildEvidenceViewPermissionContext(options: {
@@ -295,8 +347,8 @@ function buildEvidenceViewPermissionContext(options: {
     evidenceRow.internalOnly || evidenceRow.finding?.internalOnly === true;
   const isAssignedToAudit = auditRow.assignees.some((entry) => entry.user.id === actorUserId);
   const isResponderOnAudit = auditRow.responders.some((entry) => entry.user.id === actorUserId);
-  const isAddressedToResponder = evidenceRow.evidenceRequestEvidence.some(
-    (entry) => entry.evidenceRequest.requestedFromUserId === actorUserId,
+  const isAddressedToResponder = evidenceRow.evidenceRequestEvidence.some((entry) =>
+    isEvidenceRequestAddressedToResponder(entry.evidenceRequest, actorUserId),
   );
   const isPublished = auditRow.status === 'PUBLISHED' || auditRow.status === 'CLOSED';
 
@@ -319,12 +371,23 @@ export async function listAuditEvidenceForOrg(options: {
   readonly actorUserId: string;
   readonly query?: AuditEvidenceListQuery;
 }): Promise<{ readonly evidence: readonly AuditEvidenceDto[] }> {
+  const repos = getRepositories();
+  const auditRow = await repos.audits.getById(options.orgId, options.auditId);
+
+  if (options.actorRole === 'AUDITEE_RESPONDER') {
+    const isResponderOnAudit = auditRow.responders.some(
+      (entry) => entry.user.id === options.actorUserId,
+    );
+    if (!isResponderOnAudit) {
+      throw new NotFoundError('Audit not found');
+    }
+    throw new ForbiddenError();
+  }
+
   if (!can(options.actorRole, 'audit.view', { isAssignedToAudit: true })) {
     throw new ForbiddenError();
   }
 
-  const repos = getRepositories();
-  const auditRow = await repos.audits.getById(options.orgId, options.auditId);
   const isAssignedToAudit = auditRow.assignees.some(
     (entry) => entry.user.id === options.actorUserId,
   );
@@ -367,12 +430,15 @@ export async function presignEvidenceUploadForOrg(options: {
   readonly actorUserId: string;
   readonly input: PresignEvidenceInput;
 }): Promise<PresignEvidenceDto> {
-  const auditRow = await authorizeAuditEvidenceUpload({
+  const { auditRow, resolvedEvidenceRequestId } = await authorizeAuditEvidenceUpload({
     orgId: options.orgId,
     auditId: options.input.auditId,
     actorRole: options.actorRole,
     actorUserId: options.actorUserId,
     internalOnly: options.input.internalOnly,
+    auditItemId: options.input.auditItemId,
+    findingId: options.input.findingId,
+    evidenceRequestId: options.input.evidenceRequestId,
   });
 
   const repos = getRepositories();
@@ -425,6 +491,7 @@ export async function presignEvidenceUploadForOrg(options: {
     auditId: auditRow.id,
     auditItemId: resolvedItemId,
     findingId: resolvedFindingId,
+    evidenceRequestId: resolvedEvidenceRequestId,
     storageKey: stagingKey,
     fileName: declared.sanitizedFileName,
     canonicalContentType: declared.canonicalContentType,
@@ -513,12 +580,15 @@ export async function confirmEvidenceUploadForOrg(options: {
   });
   const effectiveInternalOnly = options.input.internalOnly ?? token.internalOnly;
 
-  const auditRow = await authorizeAuditEvidenceUpload({
+  const { auditRow, resolvedEvidenceRequestId } = await authorizeAuditEvidenceUpload({
     orgId: options.orgId,
     auditId: token.auditId,
     actorRole: options.actorRole,
     actorUserId: options.actorUserId,
     internalOnly: effectiveInternalOnly,
+    auditItemId: token.auditItemId,
+    findingId: token.findingId,
+    evidenceRequestId: token.evidenceRequestId ?? null,
   });
 
   const repos = getRepositories();
@@ -620,6 +690,7 @@ export async function confirmEvidenceUploadForOrg(options: {
       {
         auditItemId: token.auditItemId,
         findingId: token.findingId,
+        evidenceRequestId: resolvedEvidenceRequestId,
         storageKey: finalStorageKey,
         fileName: contentVerification.sanitizedFileName,
         contentType: contentVerification.canonicalContentType,
@@ -657,6 +728,9 @@ export async function confirmEvidenceUploadForOrg(options: {
       contentType: created.contentType,
       size: created.size,
       internalOnly: created.internalOnly,
+      ...(resolvedEvidenceRequestId !== null
+        ? { evidenceRequestId: resolvedEvidenceRequestId }
+        : {}),
       ...(created.auditItem
         ? {
             auditItemId: created.auditItem.id,

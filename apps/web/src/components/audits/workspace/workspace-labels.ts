@@ -4,6 +4,7 @@ import {
   type AuditStatus,
   type ControlStatus,
   type DeadlineStatus,
+  type EvidenceRequestStatus,
   type FindingClassification,
   type FindingStatus,
   type ItemResult,
@@ -457,5 +458,37 @@ export const CONTROL_STATUS_META: Readonly<
     label: 'Not covered by this audit',
     shortLabel: 'Not covered',
     className: 'border-slate-300 bg-slate-100 text-slate-700',
+  },
+});
+
+export const EVIDENCE_REQUEST_STATUS_META: Readonly<
+  Record<
+    EvidenceRequestStatus,
+    {
+      readonly icon: string;
+      readonly label: string;
+      readonly className: string;
+    }
+  >
+> = Object.freeze({
+  REQUESTED: {
+    icon: '○',
+    label: 'Requested',
+    className: 'border-amber-300 bg-amber-50 text-amber-950',
+  },
+  PROVIDED: {
+    icon: '◉',
+    label: 'Provided',
+    className: 'border-indigo-300 bg-indigo-50 text-indigo-950',
+  },
+  ACCEPTED: {
+    icon: '✓',
+    label: 'Accepted',
+    className: 'border-emerald-300 bg-emerald-50 text-emerald-950',
+  },
+  REJECTED: {
+    icon: '✕',
+    label: 'Rejected',
+    className: 'border-rose-300 bg-rose-50 text-rose-950',
   },
 });

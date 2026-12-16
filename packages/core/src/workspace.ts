@@ -781,6 +781,44 @@ export function describeAuditActivityEntry(entry: AuditActivityDescriptorInput):
         : `${actorLabel} overrode a control status`;
     }
 
+    case ActivityAction.AUDIT_RESPONDER_INVITED:
+      return `${actorLabel} invited an auditee responder to this audit`;
+
+    case ActivityAction.AUDIT_RESPONDER_ADDED: {
+      const responderName = readMetaString(meta, 'responderName');
+      return responderName
+        ? `${actorLabel} added auditee responder ${responderName} to this audit`
+        : `${actorLabel} added an auditee responder to this audit`;
+    }
+
+    case ActivityAction.AUDIT_RESPONDER_REMOVED:
+      return `${actorLabel} removed an auditee responder from this audit`;
+
+    case ActivityAction.EVIDENCE_REQUEST_CREATED: {
+      const title = readMetaString(meta, 'title');
+      return title
+        ? `${actorLabel} created evidence request "${title}"`
+        : `${actorLabel} created an evidence request`;
+    }
+
+    case ActivityAction.EVIDENCE_REQUEST_UPDATED: {
+      const title = readMetaString(meta, 'title');
+      const status = readMetaString(meta, 'status');
+      if (title && status) {
+        return `${actorLabel} updated evidence request "${title}" (${status})`;
+      }
+      return title
+        ? `${actorLabel} updated evidence request "${title}"`
+        : `${actorLabel} updated an evidence request`;
+    }
+
+    case ActivityAction.EVIDENCE_REQUEST_RESPONDED: {
+      const title = readMetaString(meta, 'title');
+      return title
+        ? `${actorLabel} submitted requested evidence for "${title}"`
+        : `${actorLabel} submitted requested evidence`;
+    }
+
     default:
       return `${actorLabel} recorded ${entry.action} on ${entry.entityType}`;
   }

@@ -1714,6 +1714,264 @@ export function createAuditsRepository(db: PrismaClient) {
       });
     },
 
+    async listResponders(orgId: string, auditId: string, now: Date = new Date()) {
+      const cleanOrgId = requireOrgId(orgId);
+      const audit = await requireAuditInOrg(db, cleanOrgId, auditId);
+
+      const [responderRows, pendingInvitations] = await Promise.all([
+        db.auditResponder.findMany({
+          where: {
+            auditId: audit.id,
+            audit: {
+              orgId: cleanOrgId,
+              deletedAt: null,
+            },
+          },
+          include: {
+            user: {
+              select: {
+                id: true,
+                name: true,
+                email: true,
+              },
+            },
+          },
+          orderBy: [{ user: { name: 'asc' } }, { userId: 'asc' }],
+        }),
+        db.invitation.findMany({
+          where: {
+            orgId: cleanOrgId,
+            auditId: audit.id,
+            role: 'AUDITEE_RESPONDER',
+            status: 'pending',
+            expiresAt: { gt: now },
+          },
+          include: {
+            inviter: {
+              select: {
+                id: true,
+                name: true,
+                email: true,
+              },
+            },
+          },
+          orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        }),
+      ]);
+
+      return {
+        responders: responderRows.map((entry) => ({
+          userId: entry.user.id,
+          name: entry.user.name,
+          email: entry.user.email,
+        })),
+        pendingInvitations,
+      };
+    },
+
+    async revokeResponderOrInvitation(
+      orgId: string,
+      auditId: string,
+      userOrInvitationId: string,
+      options?: { readonly disallowClosedOrArchived?: boolean },
+    ) {
+      const cleanOrgId = requireOrgId(orgId);
+      const cleanAuditId = requireId(auditId, 'auditId');
+      const cleanTargetId = requireId(userOrInvitationId, 'responderId');
+
+      return db.$transaction(async (tx) => {
+        const lockedAudits = await tx.$queryRaw<
+          Array<{
+            id: string;
+            status: AuditStatus;
+          }>
+        >(Prisma.sql`
+          SELECT "id", "status"
+          FROM "Audit"
+          WHERE "id" = ${cleanAuditId}
+            AND "orgId" = ${cleanOrgId}
+            AND "deletedAt" IS NULL
+          FOR UPDATE
+        `);
+        const lockedAudit = lockedAudits[0];
+        if (!lockedAudit) {
+          throw new NotFoundError('Audit not found');
+        }
+
+        const existingResponder = await tx.auditResponder.findUnique({
+          where: {
+            auditId_userId: {
+              auditId: lockedAudit.id,
+              userId: cleanTargetId,
+            },
+          },
+          include: {
+            user: {
+              select: {
+                id: true,
+                name: true,
+                email: true,
+              },
+            },
+          },
+        });
+
+        const existingInvite = existingResponder
+          ? null
+          : await tx.invitation.findFirst({
+              where: {
+                id: cleanTargetId,
+                orgId: cleanOrgId,
+                auditId: lockedAudit.id,
+                role: 'AUDITEE_RESPONDER',
+                status: 'pending',
+              },
+            });
+
+        if (!existingResponder && !existingInvite) {
+          throw new NotFoundError('Auditee responder not found on this audit');
+        }
+
+        if (
+          options?.disallowClosedOrArchived !== false &&
+          (lockedAudit.status === 'CLOSED' || lockedAudit.status === 'ARCHIVED')
+        ) {
+          throw new ConflictError(
+            `Cannot modify auditee responders while audit is ${lockedAudit.status}`,
+          );
+        }
+
+        if (existingResponder) {
+          // Preserve `requestedFromUserId` so requests privately addressed to the revoked
+          // responder (and any evidence uploaded to them) never become open (`NULL`) to
+          // other responders on the same audit; backfill `requestedFromName` for auditor display.
+          await tx.evidenceRequest.updateMany({
+            where: {
+              orgId: cleanOrgId,
+              auditId: lockedAudit.id,
+              requestedFromUserId: existingResponder.userId,
+              requestedFromName: null,
+            },
+            data: {
+              requestedFromName: existingResponder.user.name,
+            },
+          });
+
+          await tx.auditResponder.delete({
+            where: {
+              auditId_userId: {
+                auditId: lockedAudit.id,
+                userId: existingResponder.userId,
+              },
+            },
+          });
+
+          await tx.invitation.updateMany({
+            where: {
+              orgId: cleanOrgId,
+              auditId: lockedAudit.id,
+              email: existingResponder.user.email.trim().toLowerCase(),
+              role: 'AUDITEE_RESPONDER',
+              status: 'pending',
+            },
+            data: {
+              status: 'canceled',
+            },
+          });
+
+          return {
+            kind: 'removed_responder' as const,
+            userId: existingResponder.userId,
+            responderName: existingResponder.user.name,
+          };
+        }
+
+        await tx.invitation.update({
+          where: { id: existingInvite!.id },
+          data: { status: 'canceled' },
+        });
+
+        return {
+          kind: 'canceled_invitation' as const,
+          invitationId: existingInvite!.id,
+        };
+      });
+    },
+
+    async listForResponder(orgId: string, responderUserId: string) {
+      const cleanOrgId = requireOrgId(orgId);
+      const cleanResponderId = requireId(responderUserId, 'responderUserId');
+
+      return db.audit.findMany({
+        where: {
+          orgId: cleanOrgId,
+          deletedAt: null,
+          responders: {
+            some: {
+              userId: cleanResponderId,
+            },
+          },
+        },
+        select: {
+          id: true,
+          title: true,
+          status: true,
+          party: true,
+          objectives: true,
+          createdAt: true,
+          auditee: {
+            select: {
+              id: true,
+              name: true,
+            },
+          },
+          lead: {
+            select: {
+              id: true,
+              name: true,
+            },
+          },
+          targets: {
+            select: {
+              target: {
+                select: {
+                  id: true,
+                  name: true,
+                  type: true,
+                  environment: true,
+                },
+              },
+            },
+            orderBy: {
+              targetId: 'asc',
+            },
+          },
+          evidenceRequests: {
+            where: {
+              orgId: cleanOrgId,
+              OR: [{ requestedFromUserId: null }, { requestedFromUserId: cleanResponderId }],
+            },
+            select: {
+              id: true,
+              status: true,
+              dueDate: true,
+            },
+          },
+          findings: {
+            where: {
+              orgId: cleanOrgId,
+              sharedWithAuditee: true,
+              internalOnly: false,
+            },
+            select: {
+              id: true,
+            },
+          },
+        },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      });
+    },
+
     async listComments(
       orgId: string,
       auditId: string,

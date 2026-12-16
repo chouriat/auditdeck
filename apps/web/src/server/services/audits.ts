@@ -272,6 +272,7 @@ export interface AuditActivityEntryDto {
 
 type AuditScopedPermissionAction =
   | 'audit.view'
+  | 'audit.update'
   | 'audit.transition'
   | 'item.view'
   | 'item.update'
@@ -549,6 +550,12 @@ function toAuditDetailDto(
       };
     })(),
   };
+}
+
+export function resolveProfileForAuditRow(
+  row: Awaited<ReturnType<ReturnType<typeof getRepositories>['audits']['getById']>>,
+): ResolvedProfile {
+  return resolveProfileForAuditDto(toAuditDetailDto(row));
 }
 
 export async function buildAuditDetailEnvelope(
@@ -829,6 +836,17 @@ export async function resolveAuditPermissionContextForOrg(options: {
     };
   }
 
+  if (options.actorRole === 'AUDITEE_RESPONDER') {
+    const auditRow = await getRepositories().audits.getById(options.orgId, options.auditId);
+    const isResponderOnAudit = auditRow.responders.some(
+      (entry) => entry.user.id === options.actorUserId,
+    );
+    if (!isResponderOnAudit) {
+      throw new NotFoundError('Audit not found');
+    }
+    return { isResponderOnAudit: true };
+  }
+
   if (!can(options.actorRole, options.action, { isAssignedToAudit: true })) {
     return {};
   }
@@ -853,6 +871,17 @@ async function loadAuthorizedAuditRow(options: {
     const isPublished = auditRow.status === 'PUBLISHED' || auditRow.status === 'CLOSED';
     const isSharedWithViewer = auditRow.sharedWithViewerIds.includes(options.actorUserId);
     if (!isPublished || !isSharedWithViewer) {
+      throw new NotFoundError('Audit not found');
+    }
+    throw new ForbiddenError();
+  }
+
+  if (options.actorRole === 'AUDITEE_RESPONDER') {
+    const auditRow = await getRepositories().audits.getById(options.orgId, options.auditId);
+    const isResponderOnAudit = auditRow.responders.some(
+      (entry) => entry.user.id === options.actorUserId,
+    );
+    if (!isResponderOnAudit) {
       throw new NotFoundError('Audit not found');
     }
     throw new ForbiddenError();

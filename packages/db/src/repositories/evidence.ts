@@ -18,6 +18,7 @@ import {
 export interface CreateEvidenceRepoInput {
   readonly auditItemId?: string | null;
   readonly findingId?: string | null;
+  readonly evidenceRequestId?: string | null;
   readonly storageKey: string;
   readonly fileName: string;
   readonly contentType: string;
@@ -234,6 +235,24 @@ export function createEvidenceRepository(db: PrismaClient) {
           findingId = validFindingId!;
         }
 
+        // 6. Cross-audit/cross-tenant guard: evidenceRequestId (if set) MUST belong to (cleanOrgId, audit.id)
+        let evidenceRequestId: string | null = null;
+        if (input.evidenceRequestId !== undefined && input.evidenceRequestId !== null) {
+          const cleanReqId = requireId(input.evidenceRequestId, 'evidenceRequestId');
+          const reqRow = await tx.evidenceRequest.findFirst({
+            where: {
+              id: cleanReqId,
+              orgId: cleanOrgId,
+              auditId: lockedAudit.id,
+            },
+            select: { id: true },
+          });
+          if (!reqRow) {
+            throw new NotFoundError('Evidence request not found');
+          }
+          evidenceRequestId = reqRow.id;
+        }
+
         return tx.evidence.create({
           data: {
             orgId: cleanOrgId,
@@ -247,6 +266,15 @@ export function createEvidenceRepository(db: PrismaClient) {
             sha256,
             internalOnly: input.internalOnly === true,
             uploadedById: uploader.userId,
+            ...(evidenceRequestId !== null
+              ? {
+                  evidenceRequestEvidence: {
+                    create: {
+                      evidenceRequestId,
+                    },
+                  },
+                }
+              : {}),
           },
           include: EVIDENCE_INCLUDE,
         });

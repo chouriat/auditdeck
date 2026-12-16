@@ -1,6 +1,10 @@
 import { notFound, redirect } from 'next/navigation';
 
-import { can } from '@auditdeck/core';
+import {
+  can,
+  doesProfileIncludeEvidenceRequests,
+  doesProfileSupportAuditResponders,
+} from '@auditdeck/core';
 
 import { AuditWorkspaceClient } from '../../../components/audits/workspace/AuditWorkspaceClient';
 import { WorkspaceHeader } from '../../../components/workspace/WorkspaceHeader';
@@ -18,6 +22,11 @@ import {
 } from '../../../server/services/audits';
 import { listAuditControlsForOrg } from '../../../server/services/controls';
 import { listAuditEvidenceForOrg } from '../../../server/services/evidence';
+import {
+  getResponderPortalAuditDetailOrNullForOrg,
+  listAuditEvidenceRequestsForOrg,
+  listAuditRespondersForOrg,
+} from '../../../server/services/evidence-requests';
 import { listAuditFindingsForOrg } from '../../../server/services/findings';
 import { listAuditFollowUpsForOrg } from '../../../server/services/follow-ups';
 import { getOrganizationSettings } from '../../../server/services/org';
@@ -43,6 +52,18 @@ export default async function AuditDetailPage({ params }: AuditDetailPageProps) 
       notFound();
     }
     redirect(`/portal/audits/${encodeURIComponent(sharedDetail.audit.id)}`);
+  }
+
+  if (actor.membership.role === 'AUDITEE_RESPONDER') {
+    const responderDetail = await getResponderPortalAuditDetailOrNullForOrg({
+      orgId: actor.organization.id,
+      auditId: id,
+      actor,
+    });
+    if (!responderDetail) {
+      notFound();
+    }
+    redirect(`/responder/audits/${encodeURIComponent(responderDetail.audit.id)}`);
   }
 
   const detail = await getAuditDetailOrNullForOrg({
@@ -82,6 +103,10 @@ export default async function AuditDetailPage({ params }: AuditDetailPageProps) 
   const canViewControls = can(actor.membership.role, 'control.view', permCtx);
   const canOverrideControls = can(actor.membership.role, 'control.override', permCtx);
   const hasControlMappingModule = detail.profile.modules.includes('control_mapping');
+  const hasEvidenceRequestsModule = doesProfileIncludeEvidenceRequests(detail.profile);
+  const hasRespondersSupport = doesProfileSupportAuditResponders(detail.profile);
+  const canViewEvidenceRequests = can(actor.membership.role, 'evidenceRequest.view', permCtx);
+  const canManageEvidenceRequests = can(actor.membership.role, 'evidenceRequest.manage', permCtx);
   const canTransitionAudit = can(actor.membership.role, 'audit.transition', permCtx);
 
   const [
@@ -93,6 +118,8 @@ export default async function AuditDetailPage({ params }: AuditDetailPageProps) 
     { evidence },
     { entries: activityEntries },
     controlsEnvelope,
+    evidenceRequestsEnvelope,
+    respondersEnvelope,
     assignableMembers,
     actionOwnerMembers,
     orgSettingsEnvelope,
@@ -152,6 +179,22 @@ export default async function AuditDetailPage({ params }: AuditDetailPageProps) 
           actorUserId: actor.user.id,
         })
       : Promise.resolve(null),
+    hasEvidenceRequestsModule && canViewEvidenceRequests
+      ? listAuditEvidenceRequestsForOrg({
+          orgId: actor.organization.id,
+          auditId: detail.audit.id,
+          actorRole: actor.membership.role,
+          actorUserId: actor.user.id,
+        })
+      : Promise.resolve(null),
+    hasRespondersSupport
+      ? listAuditRespondersForOrg({
+          orgId: actor.organization.id,
+          auditId: detail.audit.id,
+          actorRole: actor.membership.role,
+          actorUserId: actor.user.id,
+        })
+      : Promise.resolve(null),
     canAssignAuditors ? listAssignableMembersForOrg(actor.organization.id) : Promise.resolve([]),
     canManageActions ? listActionOwnerMembersForOrg(actor.organization.id) : Promise.resolve([]),
     getOrganizationSettings(actor.organization.id),
@@ -182,6 +225,9 @@ export default async function AuditDetailPage({ params }: AuditDetailPageProps) 
           initialEvidence={evidence}
           initialActivity={activityEntries}
           initialControlsEnvelope={controlsEnvelope}
+          initialEvidenceRequests={evidenceRequestsEnvelope?.evidenceRequests ?? []}
+          initialResponders={respondersEnvelope?.responders ?? []}
+          initialPendingResponderInvitations={respondersEnvelope?.pendingInvitations ?? []}
           assignableMembers={assignableMembers}
           actionOwnerMembers={actionOwnerMembers}
           slaDays={orgSettingsEnvelope.settings.slaDays}
@@ -208,6 +254,7 @@ export default async function AuditDetailPage({ params }: AuditDetailPageProps) 
           canUpdateAudit={canUpdateAudit}
           canRecordOpinion={canRecordOpinion}
           canOverrideControls={canOverrideControls}
+          canManageEvidenceRequests={canManageEvidenceRequests}
           canTransitionAudit={canTransitionAudit}
         />
       </main>

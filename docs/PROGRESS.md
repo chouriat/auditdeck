@@ -50,7 +50,7 @@ See docs/PLAN.md for tasks. Mark each task done here when its PR merges.
 ## Milestone 5B — Audit-type modules
 
 - [x] 5.4 External audit: classification and opinion
-- [ ] 5.5 Compliance: control mapping and coverage
+- [x] 5.5 Compliance: control mapping and coverage
 - [ ] 5.6 Evidence requests and auditee responders
 - [ ] 5.7 Second-party corrective action plans
 - [ ] 5.8 Rules of engagement and attack narrative

@@ -19,6 +19,9 @@ import {
   type AuditFrameworkControlsResponse,
   type AuditGateSnapshotResponse,
   type AuditItemResponse,
+  type AuditResponderInvitationResponse,
+  type AuditResponderResponse,
+  type EvidenceRequestResponse,
   type OverrideAuditControlResponse,
   type PublishAuditReportResponse,
   type ScheduledAuditResponse,
@@ -31,8 +34,10 @@ import {
   countWorkspaceFilterMatches,
   coverage,
   describeAuditActivityEntry,
+  doesProfileIncludeEvidenceRequests,
   doesProfileIncludeOpinion,
   doesProfileRequireIndependenceDeclaration,
+  doesProfileSupportAuditResponders,
   enqueueItemPatch,
   evaluatePublishGate,
   EVIDENCE_FILE_INPUT_ACCEPT,
@@ -72,7 +77,9 @@ import {
   SEVERITY_BADGE_META,
 } from '../../templates/template-labels';
 import { ActionsWorkspacePanel } from './ActionsWorkspacePanel';
+import { AuditRespondersManagerPanel } from './AuditRespondersManagerPanel';
 import { ControlsWorkspacePanel } from './ControlsWorkspacePanel';
+import { EvidenceRequestsWorkspacePanel } from './EvidenceRequestsWorkspacePanel';
 import { ExternalAuditOpinionWorkspacePanel } from './ExternalAuditOpinionWorkspacePanel';
 import { FindingsWorkspacePanel } from './FindingsWorkspacePanel';
 import { ReportWorkspacePanel } from './ReportWorkspacePanel';
@@ -99,6 +106,10 @@ export interface AuditWorkspaceClientProps {
   readonly initialEvidence: readonly AuditEvidenceResponse[];
   readonly initialActivity: readonly AuditActivityEntryResponse[];
   readonly initialControlsEnvelope?: AuditControlsEnvelopeResponse | null | undefined;
+  readonly initialEvidenceRequests?: readonly EvidenceRequestResponse[] | undefined;
+  readonly initialResponders?: readonly AuditResponderResponse[] | undefined;
+  readonly initialPendingResponderInvitations?:
+    readonly AuditResponderInvitationResponse[] | undefined;
   readonly assignableMembers: readonly AssignableMemberResponse[];
   readonly actionOwnerMembers: readonly ActionOwnerMemberResponse[];
   readonly slaDays: SlaDays;
@@ -125,6 +136,7 @@ export interface AuditWorkspaceClientProps {
   readonly canUpdateAudit: boolean;
   readonly canRecordOpinion?: boolean | undefined;
   readonly canOverrideControls?: boolean | undefined;
+  readonly canManageEvidenceRequests?: boolean | undefined;
   readonly canTransitionAudit: boolean;
 }
 
@@ -237,6 +249,9 @@ export function AuditWorkspaceClient({
   initialEvidence,
   initialActivity,
   initialControlsEnvelope = null,
+  initialEvidenceRequests = [],
+  initialResponders = [],
+  initialPendingResponderInvitations = [],
   assignableMembers,
   actionOwnerMembers,
   slaDays,
@@ -260,6 +275,7 @@ export function AuditWorkspaceClient({
   canUpdateAudit,
   canRecordOpinion,
   canOverrideControls,
+  canManageEvidenceRequests,
   canTransitionAudit,
 }: AuditWorkspaceClientProps) {
   const [currentAudit, setCurrentAudit] = useState<AuditDetailResponse>(audit);
@@ -293,6 +309,15 @@ export function AuditWorkspaceClient({
   );
   const [loadingControls, setLoadingControls] = useState(false);
   const [controlsLoadError, setControlsLoadError] = useState<string | null>(null);
+
+  const [evidenceRequests, setEvidenceRequests] =
+    useState<readonly EvidenceRequestResponse[]>(initialEvidenceRequests);
+  const [auditResponders, setAuditResponders] =
+    useState<readonly AuditResponderResponse[]>(initialResponders);
+  const [pendingResponderInvitations, setPendingResponderInvitations] = useState<
+    readonly AuditResponderInvitationResponse[]
+  >(initialPendingResponderInvitations);
+  const [respondersPanelOpen, setRespondersPanelOpen] = useState(false);
 
   const [activeTopView, setActiveTopView] = useState<WorkspaceTopView>('checklist');
   const [activeModuleKey, setActiveModuleKey] = useState<ModuleKey | null>(null);
@@ -1348,8 +1373,32 @@ export function AuditWorkspaceClient({
     () => profile.modules.includes('control_mapping'),
     [profile.modules],
   );
+  const showEvidenceRequestsWorkspaceModule = useMemo(
+    () => doesProfileIncludeEvidenceRequests(profile),
+    [profile],
+  );
+  const showAuditRespondersSupport = useMemo(
+    () => doesProfileSupportAuditResponders(profile),
+    [profile],
+  );
   const effectiveCanOverrideControls =
     canOverrideControls ?? can(actorRole, 'control.override', { isAssignedToAudit });
+  const effectiveCanManageEvidenceRequests =
+    canManageEvidenceRequests ?? can(actorRole, 'evidenceRequest.manage', { isAssignedToAudit });
+  const availableControlRefsForRequests = useMemo(() => {
+    const refs = new Set<string>();
+    for (const fw of complianceFrameworkSources) {
+      for (const ctrl of fw.controls) {
+        refs.add(`${fw.key}/${ctrl.controlId}`);
+      }
+    }
+    for (const item of items) {
+      for (const ctrlRef of item.guidance.controls ?? []) {
+        refs.add(ctrlRef);
+      }
+    }
+    return [...refs].sort((a, b) => a.localeCompare(b));
+  }, [complianceFrameworkSources, items]);
 
   const liveComplianceControls = useMemo(() => {
     if (complianceFrameworkSources.length === 0) {
@@ -1514,6 +1563,36 @@ export function AuditWorkspaceClient({
     setMobilePane('detail');
   }
 
+  function handleJumpToChecklistItemById(itemId: string) {
+    const targetItem = items.find((entry) => entry.id === itemId);
+    if (!targetItem) {
+      return;
+    }
+    const matchingArea =
+      allAreasFlat.find(
+        (entry) =>
+          entry.area.areaKey === targetItem.areaKey &&
+          (targetItem.templateKey === null || entry.templateKey === targetItem.templateKey),
+      ) ?? allAreasFlat.find((entry) => entry.area.areaKey === targetItem.areaKey);
+    setActiveFilter('ALL');
+    if (matchingArea) {
+      setSelectedAreaCompositeId(matchingArea.compositeId);
+    }
+    setExplicitSelectedItemId(targetItem.id);
+    setActiveModuleKey(null);
+    setActiveTopView('checklist');
+    setMobilePane('detail');
+  }
+
+  function handleRespondersStateChange(next: {
+    readonly responders: readonly AuditResponderResponse[];
+    readonly pendingInvitations: readonly AuditResponderInvitationResponse[];
+  }) {
+    setAuditResponders(next.responders);
+    setPendingResponderInvitations(next.pendingInvitations);
+    void refreshActivityFeed();
+  }
+
   const isOfflineState = browserOffline || syncFailedOffline;
   const isSavingState =
     !isOfflineState && (isFlushing || pendingNotesItemIds.length > 0 || patchQueue.length > 0);
@@ -1655,6 +1734,47 @@ export function AuditWorkspaceClient({
                 </button>
               ) : null}
             </div>
+
+            {showAuditRespondersSupport ? (
+              <div
+                data-testid="audit-responders-summary"
+                className="flex flex-wrap items-center gap-1.5 text-xs text-slate-700"
+              >
+                <span className="font-semibold text-slate-800">Auditee responders:</span>
+                {auditResponders.length === 0 && pendingResponderInvitations.length === 0 ? (
+                  <span className="text-slate-700">None invited</span>
+                ) : (
+                  <>
+                    {auditResponders.map((responder) => (
+                      <span
+                        key={responder.userId}
+                        data-testid={`audit-responder-chip-${responder.userId}`}
+                        className="rounded-full border border-emerald-300 bg-emerald-50 px-2.5 py-0.5 font-medium text-emerald-950"
+                      >
+                        {responder.name}
+                      </span>
+                    ))}
+                    {pendingResponderInvitations.length > 0 ? (
+                      <span className="rounded-full border border-amber-300 bg-amber-50 px-2.5 py-0.5 font-medium text-amber-950">
+                        {pendingResponderInvitations.length} pending invite
+                        {pendingResponderInvitations.length === 1 ? '' : 's'}
+                      </span>
+                    ) : null}
+                  </>
+                )}
+                {canAssignAuditors ? (
+                  <button
+                    type="button"
+                    data-testid="toggle-responders-panel-btn"
+                    aria-expanded={respondersPanelOpen}
+                    onClick={() => setRespondersPanelOpen((prev) => !prev)}
+                    className="rounded-md border border-slate-300 bg-white px-2.5 py-0.5 text-xs font-semibold text-slate-900 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+                  >
+                    {respondersPanelOpen ? 'Close responders' : 'Manage responders'}
+                  </button>
+                ) : null}
+              </div>
+            ) : null}
 
             <div className="flex flex-wrap items-center gap-1.5">
               {currentAudit.targets.map((target) => (
@@ -1915,6 +2035,18 @@ export function AuditWorkspaceClient({
           </form>
         ) : null}
 
+        {respondersPanelOpen && showAuditRespondersSupport ? (
+          <AuditRespondersManagerPanel
+            auditId={currentAudit.id}
+            auditStatus={currentAudit.status}
+            responders={auditResponders}
+            pendingInvitations={pendingResponderInvitations}
+            canManageResponders={canAssignAuditors}
+            idPrefix="header-audit-responders"
+            onRespondersChange={handleRespondersStateChange}
+          />
+        ) : null}
+
         {/* Inline Record Engagement Authorization form (FR-11 / PLAN 4.5) */}
         {authFormOpen && canRecordAuthorization ? (
           <form
@@ -2130,6 +2262,23 @@ export function AuditWorkspaceClient({
                   : 'Controls'}
               </button>
             ) : null}
+            {showEvidenceRequestsWorkspaceModule ? (
+              <button
+                type="button"
+                data-testid="workspace-tab-evidence-requests"
+                aria-current={activeModuleKey === 'evidence_requests' ? 'true' : undefined}
+                onClick={() => {
+                  setActiveModuleKey('evidence_requests');
+                }}
+                className={`rounded-lg px-3 py-1.5 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 ${
+                  activeModuleKey === 'evidence_requests'
+                    ? 'bg-slate-900 text-white'
+                    : 'border border-slate-300 bg-slate-50 text-slate-800 hover:bg-slate-100'
+                }`}
+              >
+                {`Evidence requests (${evidenceRequests.length})`}
+              </button>
+            ) : null}
           </nav>
 
           <div
@@ -2208,6 +2357,25 @@ export function AuditWorkspaceClient({
           canOverrideControls={effectiveCanOverrideControls}
           onOverrideSaved={handleControlOverrideSaved}
           onJumpToChecklistItem={handleJumpToChecklistItemFromControls}
+          onReturnToChecklist={() => setActiveModuleKey(null)}
+        />
+      ) : activeModuleKey === 'evidence_requests' ? (
+        <EvidenceRequestsWorkspacePanel
+          auditId={currentAudit.id}
+          auditStatus={currentAudit.status}
+          requests={evidenceRequests}
+          responders={auditResponders}
+          pendingInvitations={pendingResponderInvitations}
+          items={items}
+          availableControlRefs={availableControlRefsForRequests}
+          canManageEvidenceRequests={effectiveCanManageEvidenceRequests}
+          canManageResponders={canAssignAuditors}
+          onRequestsChange={(next) => {
+            setEvidenceRequests(next);
+            void refreshActivityFeed();
+          }}
+          onRespondersChange={handleRespondersStateChange}
+          onJumpToChecklistItem={handleJumpToChecklistItemById}
           onReturnToChecklist={() => setActiveModuleKey(null)}
         />
       ) : activeModuleKey !== null ? (
