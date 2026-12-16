@@ -752,6 +752,35 @@ export function describeAuditActivityEntry(entry: AuditActivityDescriptorInput):
         : `${actorLabel} updated ${kindLabel} due date`;
     }
 
+    case ActivityAction.FRAMEWORK_IMPORTED: {
+      const key = readMetaString(meta, 'key');
+      return key
+        ? `${actorLabel} imported compliance framework ${key}`
+        : `${actorLabel} imported a compliance framework`;
+    }
+
+    case ActivityAction.CONTROL_STATUS_OVERRIDDEN: {
+      const controlRef = readMetaString(meta, 'controlRef');
+      const overrideStatus = readMetaString(meta, 'overrideStatus');
+      const derivedStatus = readMetaString(meta, 'derivedStatus');
+      const overrideCleared =
+        meta !== null && Object.hasOwn(meta, 'overrideCleared') && meta.overrideCleared === true;
+      if (overrideCleared) {
+        if (controlRef && derivedStatus) {
+          return `${actorLabel} cleared manual override on control ${controlRef} (reverted to ${derivedStatus})`;
+        }
+        return controlRef
+          ? `${actorLabel} cleared manual override on control ${controlRef}`
+          : `${actorLabel} cleared a control status override`;
+      }
+      if (controlRef && overrideStatus) {
+        return `${actorLabel} overrode control ${controlRef} status to ${overrideStatus}`;
+      }
+      return controlRef
+        ? `${actorLabel} overrode control ${controlRef} status`
+        : `${actorLabel} overrode a control status`;
+    }
+
     default:
       return `${actorLabel} recorded ${entry.action} on ${entry.entityType}`;
   }

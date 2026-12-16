@@ -16,6 +16,7 @@ import {
   listAuditCommentsForOrg,
   listAuditItemsForOrg,
 } from '../../../server/services/audits';
+import { listAuditControlsForOrg } from '../../../server/services/controls';
 import { listAuditEvidenceForOrg } from '../../../server/services/evidence';
 import { listAuditFindingsForOrg } from '../../../server/services/findings';
 import { listAuditFollowUpsForOrg } from '../../../server/services/follow-ups';
@@ -78,6 +79,9 @@ export default async function AuditDetailPage({ params }: AuditDetailPageProps) 
   const canAssignAuditors = can(actor.membership.role, 'audit.assign');
   const canUpdateAudit = can(actor.membership.role, 'audit.update');
   const canRecordOpinion = can(actor.membership.role, 'audit.opinion');
+  const canViewControls = can(actor.membership.role, 'control.view', permCtx);
+  const canOverrideControls = can(actor.membership.role, 'control.override', permCtx);
+  const hasControlMappingModule = detail.profile.modules.includes('control_mapping');
   const canTransitionAudit = can(actor.membership.role, 'audit.transition', permCtx);
 
   const [
@@ -88,6 +92,7 @@ export default async function AuditDetailPage({ params }: AuditDetailPageProps) 
     { comments },
     { evidence },
     { entries: activityEntries },
+    controlsEnvelope,
     assignableMembers,
     actionOwnerMembers,
     orgSettingsEnvelope,
@@ -139,6 +144,14 @@ export default async function AuditDetailPage({ params }: AuditDetailPageProps) 
       actorUserId: actor.user.id,
       query: { limit: 100 },
     }),
+    hasControlMappingModule && canViewControls
+      ? listAuditControlsForOrg({
+          orgId: actor.organization.id,
+          auditId: detail.audit.id,
+          actorRole: actor.membership.role,
+          actorUserId: actor.user.id,
+        })
+      : Promise.resolve(null),
     canAssignAuditors ? listAssignableMembersForOrg(actor.organization.id) : Promise.resolve([]),
     canManageActions ? listActionOwnerMembersForOrg(actor.organization.id) : Promise.resolve([]),
     getOrganizationSettings(actor.organization.id),
@@ -168,6 +181,7 @@ export default async function AuditDetailPage({ params }: AuditDetailPageProps) 
           initialComments={comments}
           initialEvidence={evidence}
           initialActivity={activityEntries}
+          initialControlsEnvelope={controlsEnvelope}
           assignableMembers={assignableMembers}
           actionOwnerMembers={actionOwnerMembers}
           slaDays={orgSettingsEnvelope.settings.slaDays}
@@ -193,6 +207,7 @@ export default async function AuditDetailPage({ params }: AuditDetailPageProps) 
           canAssignAuditors={canAssignAuditors}
           canUpdateAudit={canUpdateAudit}
           canRecordOpinion={canRecordOpinion}
+          canOverrideControls={canOverrideControls}
           canTransitionAudit={canTransitionAudit}
         />
       </main>

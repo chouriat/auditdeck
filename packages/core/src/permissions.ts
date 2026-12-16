@@ -340,7 +340,7 @@ export const PERMISSION_TABLE: Readonly<Record<PermissionAction, RolePermissionR
 
     // Audit-type modules (Milestone 5B)
     'control.view': ASSIGNED_AUDITOR_ROW,
-    'control.override': ASSIGNED_AUDITOR_ROW,
+    'control.override': LEAD_ONLY_ROW,
     'evidenceRequest.view': Object.freeze({
       OWNER: true,
       LEAD_AUDITOR: true,

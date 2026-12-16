@@ -10,6 +10,7 @@ import {
 
 import { ConflictError, NotFoundError, RepositoryValidationError } from '../errors.js';
 import { Prisma, type PrismaClient } from '../generated/prisma/client.js';
+import { syncAuditControlStatusesTx } from './_controls.js';
 import {
   isPrismaErrorWithCode,
   requireAuditInOrg,
@@ -112,6 +113,7 @@ export function createItemsRepository(db: PrismaClient) {
                 sortOrder: item.sortOrder,
               })),
             });
+            await syncAuditControlStatusesTx(tx, cleanOrgId, audit.id);
           }
 
           return tx.auditItem.findMany({
@@ -191,7 +193,7 @@ export function createItemsRepository(db: PrismaClient) {
             );
           }
 
-          return tx.auditItem.create({
+          const createdItem = await tx.auditItem.create({
             data: {
               auditId: lockedAudit.id,
               templateKey: generated.templateKey,
@@ -205,6 +207,10 @@ export function createItemsRepository(db: PrismaClient) {
             },
             include: ITEM_INCLUDE,
           });
+          if (generated.guidance.controls.length > 0) {
+            await syncAuditControlStatusesTx(tx, cleanOrgId, lockedAudit.id);
+          }
+          return createdItem;
         });
       } catch (err) {
         if (isPrismaErrorWithCode(err, 'P2002')) {
@@ -323,7 +329,7 @@ export function createItemsRepository(db: PrismaClient) {
                 : new Date()
               : existing.testedAt;
 
-        return tx.auditItem.update({
+        const updatedItem = await tx.auditItem.update({
           where: { id: existing.id },
           data: {
             result: validatedResult,
@@ -333,6 +339,12 @@ export function createItemsRepository(db: PrismaClient) {
           },
           include: ITEM_INCLUDE,
         });
+
+        if (input.result !== undefined && validatedResult !== existing.result) {
+          await syncAuditControlStatusesTx(tx, cleanOrgId, lockedAudit.id);
+        }
+
+        return updatedItem;
       });
     },
   };

@@ -117,8 +117,10 @@ export type {
   CreateCommentInput,
   ListAuditsFilter,
   LoadDashboardRepoOptions,
+  OverrideAuditControlRepoInput,
   UpdateAuditRepoInput,
 } from './audits.js';
+export type { PersistedAuditControlStatusRecord, SyncedAuditControlsState } from './_controls.js';
 export type { CreateEvidenceRepoInput, UpdateEvidenceRepoInput } from './evidence.js';
 export type {
   CreateCapRepoInput,

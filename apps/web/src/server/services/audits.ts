@@ -551,7 +551,7 @@ function toAuditDetailDto(
   };
 }
 
-async function buildAuditDetailEnvelope(
+export async function buildAuditDetailEnvelope(
   orgId: string,
   row: Awaited<ReturnType<ReturnType<typeof getRepositories>['audits']['getById']>>,
   preloadedGateData?: PublishGateData,
@@ -1600,6 +1600,11 @@ export async function updateAuditForOrg(options: {
             lockedExisting.partyDetails,
             lockedExisting.objectiveDetails,
           );
+          const nextFrameworkKeys = extractProfileFrameworkKeys(
+            baseProfile,
+            txDetails.partyDetails,
+            txDetails.objectiveDetails,
+          );
           return {
             ...(options.input.partyDetails !== undefined
               ? { partyDetails: txDetails.partyDetails }
@@ -1607,6 +1612,7 @@ export async function updateAuditForOrg(options: {
             ...(options.input.objectiveDetails !== undefined
               ? { objectiveDetails: txDetails.objectiveDetails }
               : {}),
+            frameworkKeys: nextFrameworkKeys,
           };
         }
       },

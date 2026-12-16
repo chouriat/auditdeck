@@ -4,6 +4,7 @@ import {
   validateTemplateCrossReferences,
   type FrameworkDef,
   type TemplateContent,
+  type ValidatedFrameworkImportEntry,
 } from '@auditdeck/core';
 
 import { ConflictError, NotFoundError, RepositoryValidationError } from '../errors.js';
@@ -638,6 +639,105 @@ export function createTemplatesRepository(db: PrismaClient) {
         if (isPrismaErrorWithCode(err, 'P2002')) {
           throw new ConflictError(
             `Framework "${parsed.data.key}" version ${version} already exists in organization`,
+          );
+        }
+        throw err;
+      }
+    },
+
+    async importOrgFrameworks(orgId: string, rawEntries: readonly ValidatedFrameworkImportEntry[]) {
+      const cleanOrgId = requireOrgId(orgId);
+      if (rawEntries.length === 0) {
+        throw new RepositoryValidationError('At least one framework is required for import');
+      }
+
+      const validatedEntries = rawEntries.map((entry) => {
+        const parsed = FrameworkDefSchema.safeParse({
+          key: entry.key,
+          name: entry.name,
+          kind: entry.kind,
+          version: entry.version,
+          controls: [...entry.controls],
+        });
+        if (!parsed.success) {
+          throw new RepositoryValidationError(
+            parsed.error.issues[0]?.message ?? 'Invalid framework catalog',
+          );
+        }
+        if (!Number.isInteger(entry.version) || entry.version < 1) {
+          throw new RepositoryValidationError('Framework version must be a positive integer');
+        }
+        return {
+          key: parsed.data.key,
+          name: parsed.data.name,
+          kind: parsed.data.kind,
+          version: entry.version,
+          controls: parsed.data.controls,
+        };
+      });
+
+      const seenInBatch = new Set<string>();
+      for (const entry of validatedEntries) {
+        const compositeKey = `${entry.key}@${entry.version}`;
+        if (seenInBatch.has(compositeKey)) {
+          throw new RepositoryValidationError(
+            `Duplicate framework "${entry.key}" version ${entry.version} in import payload`,
+          );
+        }
+        seenInBatch.add(compositeKey);
+      }
+
+      try {
+        return await db.$transaction(async (tx) => {
+          await assertOrgExists(tx, cleanOrgId);
+
+          for (const entry of validatedEntries) {
+            const existing = await tx.framework.findFirst({
+              where: {
+                orgId: cleanOrgId,
+                key: entry.key,
+                version: entry.version,
+              },
+              select: { id: true },
+            });
+            if (existing) {
+              throw new ConflictError(
+                `Framework "${entry.key}" version ${entry.version} already exists in organization`,
+              );
+            }
+          }
+
+          const created = [];
+          for (const entry of validatedEntries) {
+            const fw = await tx.framework.create({
+              data: {
+                orgId: cleanOrgId,
+                key: entry.key,
+                name: entry.name,
+                kind: entry.kind,
+                version: entry.version,
+                controls: {
+                  create: entry.controls.map((c) => ({
+                    controlId: c.id,
+                    title: c.title,
+                  })),
+                },
+              },
+              include: {
+                controls: {
+                  orderBy: { controlId: 'asc' },
+                },
+              },
+            });
+            created.push(fw);
+          }
+
+          return created;
+        });
+      } catch (err) {
+        if (isPrismaErrorWithCode(err, 'P2002')) {
+          throw new ConflictError(
+            'One or more imported frameworks already exist in this organization at the same version',
           );
         }
         throw err;

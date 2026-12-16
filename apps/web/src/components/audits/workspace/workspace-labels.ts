@@ -2,6 +2,7 @@ import {
   type ActionStatus,
   type AuditOpinion,
   type AuditStatus,
+  type ControlStatus,
   type DeadlineStatus,
   type FindingClassification,
   type FindingStatus,
@@ -413,5 +414,48 @@ export const AUDIT_OPINION_META: Readonly<
     label: 'Disclaimer / No opinion',
     summary: 'A scope limitation prevents expressing an opinion.',
     className: 'border-slate-300 bg-slate-100 text-slate-800',
+  },
+});
+
+export const CONTROL_STATUS_META: Readonly<
+  Record<
+    ControlStatus,
+    {
+      readonly icon: string;
+      readonly label: string;
+      readonly shortLabel: string;
+      readonly className: string;
+    }
+  >
+> = Object.freeze({
+  MET: {
+    icon: '✓',
+    label: 'Met',
+    shortLabel: 'Met',
+    className: 'border-emerald-300 bg-emerald-50 text-emerald-950',
+  },
+  PARTIALLY_MET: {
+    icon: '◐',
+    label: 'Partially met',
+    shortLabel: 'Partially met',
+    className: 'border-amber-300 bg-amber-50 text-amber-950',
+  },
+  NOT_MET: {
+    icon: '✕',
+    label: 'Not met',
+    shortLabel: 'Not met',
+    className: 'border-rose-300 bg-rose-50 text-rose-950',
+  },
+  NOT_ASSESSED: {
+    icon: '○',
+    label: 'Not assessed',
+    shortLabel: 'Not assessed',
+    className: 'border-slate-300 bg-white text-slate-800',
+  },
+  NOT_COVERED: {
+    icon: '—',
+    label: 'Not covered by this audit',
+    shortLabel: 'Not covered',
+    className: 'border-slate-300 bg-slate-100 text-slate-700',
   },
 });
