@@ -1842,27 +1842,20 @@ export function createAuditsRepository(db: PrismaClient) {
         }
 
         if (existingResponder) {
-          const addressedRequests = await tx.evidenceRequest.findMany({
+          // Preserve `requestedFromUserId` so requests privately addressed to the revoked
+          // responder (and any evidence uploaded to them) never become open (`NULL`) to
+          // other responders on the same audit; backfill `requestedFromName` for auditor display.
+          await tx.evidenceRequest.updateMany({
             where: {
               orgId: cleanOrgId,
               auditId: lockedAudit.id,
               requestedFromUserId: existingResponder.userId,
+              requestedFromName: null,
             },
-            select: {
-              id: true,
-              requestedFromName: true,
+            data: {
+              requestedFromName: existingResponder.user.name,
             },
           });
-
-          for (const req of addressedRequests) {
-            await tx.evidenceRequest.update({
-              where: { id: req.id },
-              data: {
-                requestedFromUserId: null,
-                requestedFromName: req.requestedFromName ?? existingResponder.user.name,
-              },
-            });
-          }
 
           await tx.auditResponder.delete({
             where: {

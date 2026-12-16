@@ -261,7 +261,27 @@ describe('Evidence requests & auditee responders SSR markup (Task 5.6 / FR-94, F
     expect(html).toContain('Accept evidence');
     expect(html).toContain('Reject');
     expect(html).toContain('ops@northwind.example');
+    expect(html).toContain('data-testid="ev-req-assignee-select-evreq_01"');
     expect(html).not.toContain('style=');
+
+    const revokedAddresseeHtml = renderToStaticMarkup(
+      <EvidenceRequestsWorkspacePanel
+        auditId="aud_t56_01"
+        auditStatus={AuditStatus.IN_PROGRESS}
+        requests={sampleRequests}
+        responders={[]}
+        pendingInvitations={[]}
+        items={[]}
+        availableControlRefs={[]}
+        canManageEvidenceRequests={true}
+        canManageResponders={true}
+        onRequestsChange={() => undefined}
+        onRespondersChange={() => undefined}
+        onJumpToChecklistItem={() => undefined}
+        onReturnToChecklist={() => undefined}
+      />,
+    );
+    expect(revokedAddresseeHtml).toContain('Access revoked — hidden until re-addressed');
   });
 
   it('renders ResponderPortalOverviewClient and ResponderAuditDetailClient with shared findings and zero inline styles', () => {

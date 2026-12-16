@@ -214,6 +214,27 @@ export function EvidenceRequestsWorkspacePanel({
     }
   }
 
+  async function handleReassignResponder(requestId: string, nextUserId: string) {
+    setErrorMessage(null);
+    setUpdatingId(requestId);
+    try {
+      const { evidenceRequest } = await apiClient.evidenceRequests.update(requestId, {
+        requestedFromUserId: nextUserId.length > 0 ? nextUserId : null,
+      });
+      onRequestsChange(
+        requests.map((entry) => (entry.id === evidenceRequest.id ? evidenceRequest : entry)),
+      );
+    } catch (err) {
+      setErrorMessage(
+        err instanceof ApiClientError
+          ? err.message
+          : 'Unable to update evidence request addressee.',
+      );
+    } finally {
+      setUpdatingId(null);
+    }
+  }
+
   async function handleUploadFileToRequest(
     req: EvidenceRequestResponse,
     event: ChangeEvent<HTMLInputElement>,
@@ -446,13 +467,19 @@ export function EvidenceRequestsWorkspacePanel({
                 onChange={(event) => setRequestedFromUserId(event.target.value)}
                 className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
               >
-                <option value="">Any responder invited to this audit</option>
+                <option value="">
+                  All responders invited to this audit (visible to every responder on this audit)
+                </option>
                 {responders.map((responder) => (
                   <option key={responder.userId} value={responder.userId}>
                     {responder.name} ({responder.email})
                   </option>
                 ))}
               </select>
+              <p className="mt-1 text-xs text-slate-700">
+                Requests without a specific responder selected (including requests addressed only by
+                contact or team label) are visible to all responders invited to this audit.
+              </p>
             </div>
 
             <div>
@@ -700,9 +727,54 @@ export function EvidenceRequestsWorkspacePanel({
                       <span className="font-semibold text-slate-800">Requested from:</span>{' '}
                       {req.requestedFromUser
                         ? `${req.requestedFromUser.name} (${req.requestedFromUser.email})`
-                        : 'Any invited responder on this audit'}
+                        : 'All responders invited to this audit'}
+                      {req.requestedFromUserId !== null &&
+                      !responders.some((r) => r.userId === req.requestedFromUserId) ? (
+                        <span className="ml-1.5 inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-xs font-semibold text-amber-950">
+                          <span aria-hidden="true">⚠</span>
+                          <span>Access revoked — hidden until re-addressed</span>
+                        </span>
+                      ) : null}
                       {req.requestedFromName ? ` · ${req.requestedFromName}` : ''}
                     </p>
+
+                    {canEditRequests ? (
+                      <div className="flex flex-wrap items-center gap-2 pt-1">
+                        <label
+                          htmlFor={`ev-req-assignee-${req.id}`}
+                          className="text-xs font-semibold text-slate-800"
+                        >
+                          Re-address to:
+                        </label>
+                        <select
+                          id={`ev-req-assignee-${req.id}`}
+                          disabled={isBusy}
+                          value={req.requestedFromUserId ?? ''}
+                          data-testid={`ev-req-assignee-select-${req.id}`}
+                          onChange={(event) =>
+                            void handleReassignResponder(req.id, event.target.value)
+                          }
+                          className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+                        >
+                          <option value="">
+                            All responders invited to this audit (shared across audit responders)
+                          </option>
+                          {req.requestedFromUserId !== null &&
+                          !responders.some((r) => r.userId === req.requestedFromUserId) ? (
+                            <option value={req.requestedFromUserId} disabled>
+                              {req.requestedFromUser
+                                ? `${req.requestedFromUser.name} (${req.requestedFromUser.email}) — access revoked`
+                                : 'Revoked responder'}
+                            </option>
+                          ) : null}
+                          {responders.map((responder) => (
+                            <option key={responder.userId} value={responder.userId}>
+                              {responder.name} ({responder.email})
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    ) : null}
                   </div>
 
                   {canEditRequests ? (

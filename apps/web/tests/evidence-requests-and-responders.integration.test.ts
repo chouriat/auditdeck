@@ -38,6 +38,7 @@ import { POST as confirmEvidenceRoute } from '../src/app/api/v1/evidence/confirm
 import { POST as presignEvidenceRoute } from '../src/app/api/v1/evidence/presign/route';
 import { PATCH as patchEvidenceRequestRoute } from '../src/app/api/v1/evidence-requests/[id]/route';
 import { GET as getMe } from '../src/app/api/v1/me/route';
+import { DELETE as removeOrgMemberRoute } from '../src/app/api/v1/org/members/[id]/route';
 import { GET as listOrgMembersRoute } from '../src/app/api/v1/org/members/route';
 import { GET as getResponderAuditRoute } from '../src/app/api/v1/responder/audits/[id]/route';
 import { GET as getResponderOverviewRoute } from '../src/app/api/v1/responder/route';
@@ -995,6 +996,224 @@ describe.skipIf(!canRun)(
       expect(activityText).toContain(ActivityAction.EVIDENCE_REQUEST_UPDATED);
       expect(activityText).not.toContain(resp1Email);
       expect(activityText).not.toContain(resp2Email);
+
+      // 6b. Revoking Responder 2 MUST NOT expose Responder 2's private request (Req 2) or
+      // uploaded evidence to Responder 1, while preserving the Lead's re-address flow
+      const r2UploadedEvId = await uploadPngEvidence({
+        jar: responder2.jar,
+        auditId: auditA.auditId,
+        evidenceRequestId: req2Id,
+        fileName: 'hr-background-screening-sop.png',
+        internalOnly: false,
+      });
+
+      const removeResp2Res = await removeResponderRoute(
+        buildRequest(`/api/v1/audits/${auditA.auditId}/responders/${responder2.userId}`, {
+          method: 'DELETE',
+          jar: org1.jar,
+          ip: nextTestIp(),
+        }),
+        {
+          params: Promise.resolve({
+            id: auditA.auditId,
+            userId: responder2.userId,
+          }),
+        },
+      );
+      expect(removeResp2Res.status).toBe(200);
+
+      // Responder 1 still sees ONLY Req 1 (never Req 2)
+      const r1ReqsAfterR2RevokeRes = await listEvidenceRequestsRoute(
+        buildRequest(`/api/v1/audits/${auditA.auditId}/evidence-requests`, {
+          jar: responder1.jar,
+          ip: nextTestIp(),
+        }),
+        { params: Promise.resolve({ id: auditA.auditId }) },
+      );
+      expect(r1ReqsAfterR2RevokeRes.status).toBe(200);
+      const r1ReqsAfterR2RevokeJson = (await r1ReqsAfterR2RevokeRes.json()) as {
+        evidenceRequests: Array<{ id: string }>;
+      };
+      expect(r1ReqsAfterR2RevokeJson.evidenceRequests.map((r) => r.id)).toEqual([req1Id]);
+
+      const r1PatchR2ReqAfterRevoke = await patchEvidenceRequestRoute(
+        buildRequest(`/api/v1/evidence-requests/${req2Id}`, {
+          method: 'PATCH',
+          jar: responder1.jar,
+          ip: nextTestIp(),
+          body: { status: EvidenceRequestStatus.PROVIDED },
+        }),
+        { params: Promise.resolve({ id: req2Id }) },
+      );
+      expect(r1PatchR2ReqAfterRevoke.status).toBe(404);
+
+      const r1PresignR2ReqAfterRevoke = await presignEvidenceRoute(
+        buildRequest('/api/v1/evidence/presign', {
+          method: 'POST',
+          jar: responder1.jar,
+          ip: nextTestIp(),
+          body: {
+            auditId: auditA.auditId,
+            evidenceRequestId: req2Id,
+            fileName: 'unauthorized-followup.png',
+            contentType: 'image/png',
+            size: VALID_PNG_BYTES.byteLength,
+            sha256: sha256Hex(VALID_PNG_BYTES),
+            internalOnly: false,
+          },
+        }),
+      );
+      expect(r1PresignR2ReqAfterRevoke.status).toBe(404);
+
+      const r1DownloadR2EvAfterRevoke = await downloadEvidenceRoute(
+        buildRequest(`/api/v1/evidence/${r2UploadedEvId}/download`, {
+          jar: responder1.jar,
+          ip: nextTestIp(),
+        }),
+        { params: Promise.resolve({ id: r2UploadedEvId }) },
+      );
+      expect(r1DownloadR2EvAfterRevoke.status).toBe(404);
+
+      // Lead can update Req 2 while its current addressee is revoked, and can re-address Req 2 to R1
+      const leadUpdateOrphanedReqRes = await patchEvidenceRequestRoute(
+        buildRequest(`/api/v1/evidence-requests/${req2Id}`, {
+          method: 'PATCH',
+          jar: org1.jar,
+          ip: nextTestIp(),
+          body: { description: 'Re-assigning after HR contact offboarded.' },
+        }),
+        { params: Promise.resolve({ id: req2Id }) },
+      );
+      expect(leadUpdateOrphanedReqRes.status).toBe(200);
+
+      const leadReaddressReq2Res = await patchEvidenceRequestRoute(
+        buildRequest(`/api/v1/evidence-requests/${req2Id}`, {
+          method: 'PATCH',
+          jar: org1.jar,
+          ip: nextTestIp(),
+          body: { requestedFromUserId: responder1.userId },
+        }),
+        { params: Promise.resolve({ id: req2Id }) },
+      );
+      expect(leadReaddressReq2Res.status).toBe(200);
+
+      const r1ReqsAfterReaddressRes = await listEvidenceRequestsRoute(
+        buildRequest(`/api/v1/audits/${auditA.auditId}/evidence-requests`, {
+          jar: responder1.jar,
+          ip: nextTestIp(),
+        }),
+        { params: Promise.resolve({ id: auditA.auditId }) },
+      );
+      expect(r1ReqsAfterReaddressRes.status).toBe(200);
+      const r1ReqsAfterReaddressJson = (await r1ReqsAfterReaddressRes.json()) as {
+        evidenceRequests: Array<{ id: string }>;
+      };
+      expect(r1ReqsAfterReaddressJson.evidenceRequests.map((r) => r.id)).toEqual([req1Id, req2Id]);
+
+      const r1DownloadAfterReaddressRes = await downloadEvidenceRoute(
+        buildRequest(`/api/v1/evidence/${r2UploadedEvId}/download`, {
+          jar: responder1.jar,
+          ip: nextTestIp(),
+        }),
+        { params: Promise.resolve({ id: r2UploadedEvId }) },
+      );
+      expect(r1DownloadAfterReaddressRes.status).toBe(200);
+
+      // Removing an AUDITEE_RESPONDER membership at the org level (`DELETE /api/v1/org/members/:id`)
+      // also preserves `requestedFromUserId` so their private requests never leak to other responders
+      const resp3Email = `resp3-${randomUUID().slice(0, 8)}@supplier.example`;
+      const invite3Res = await inviteResponderRoute(
+        buildRequest(`/api/v1/audits/${auditA.auditId}/responders`, {
+          method: 'POST',
+          jar: org1.jar,
+          ip: nextTestIp(),
+          body: { email: resp3Email },
+        }),
+        { params: Promise.resolve({ id: auditA.auditId }) },
+      );
+      expect(invite3Res.status).toBe(201);
+      const invite3Email = sentEmails.find((m) => m.to === resp3Email)!;
+      const responder3 = await signUpResponderViaInvite({
+        email: resp3Email,
+        name: 'Priya Responder',
+        inviteToken: extractInviteTokenFromEmail(invite3Email.text),
+      });
+
+      const createReq3Res = await createEvidenceRequestRoute(
+        buildRequest(`/api/v1/audits/${auditA.auditId}/evidence-requests`, {
+          method: 'POST',
+          jar: org1.jar,
+          ip: nextTestIp(),
+          body: {
+            title: 'Legal Subprocessor Roster',
+            requestedFromUserId: responder3.userId,
+          },
+        }),
+        { params: Promise.resolve({ id: auditA.auditId }) },
+      );
+      expect(createReq3Res.status).toBe(201);
+      const req3Id = ((await createReq3Res.json()) as { evidenceRequest: { id: string } })
+        .evidenceRequest.id;
+
+      const r3UploadedEvId = await uploadPngEvidence({
+        jar: responder3.jar,
+        auditId: auditA.auditId,
+        evidenceRequestId: req3Id,
+        fileName: 'legal-subprocessor-roster.png',
+        internalOnly: false,
+      });
+
+      const membersWithR3Res = await listOrgMembersRoute(
+        buildRequest('/api/v1/org/members', { jar: org1.jar, ip: nextTestIp() }),
+      );
+      const membersWithR3Json = (await membersWithR3Res.json()) as {
+        members: Array<{ id: string; userId: string }>;
+      };
+      const r3MembershipId = membersWithR3Json.members.find(
+        (m) => m.userId === responder3.userId,
+      )!.id;
+
+      const removeR3MemberRes = await removeOrgMemberRoute(
+        buildRequest(`/api/v1/org/members/${r3MembershipId}`, {
+          method: 'DELETE',
+          jar: org1.jar,
+          ip: nextTestIp(),
+        }),
+        { params: Promise.resolve({ id: r3MembershipId }) },
+      );
+      expect(removeR3MemberRes.status).toBe(200);
+
+      const r1ReqsAfterR3MemberRemoval = await listEvidenceRequestsRoute(
+        buildRequest(`/api/v1/audits/${auditA.auditId}/evidence-requests`, {
+          jar: responder1.jar,
+          ip: nextTestIp(),
+        }),
+        { params: Promise.resolve({ id: auditA.auditId }) },
+      );
+      const r1ReqsAfterR3Json = (await r1ReqsAfterR3MemberRemoval.json()) as {
+        evidenceRequests: Array<{ id: string }>;
+      };
+      expect(r1ReqsAfterR3Json.evidenceRequests.some((r) => r.id === req3Id)).toBe(false);
+
+      const r1PatchR3ReqAfterRemoval = await patchEvidenceRequestRoute(
+        buildRequest(`/api/v1/evidence-requests/${req3Id}`, {
+          method: 'PATCH',
+          jar: responder1.jar,
+          ip: nextTestIp(),
+          body: { status: EvidenceRequestStatus.PROVIDED },
+        }),
+        { params: Promise.resolve({ id: req3Id }) },
+      );
+      expect(r1PatchR3ReqAfterRemoval.status).toBe(404);
+
+      const r1DownloadR3EvAfterRemoval = await downloadEvidenceRoute(
+        buildRequest(`/api/v1/evidence/${r3UploadedEvId}/download`, {
+          jar: responder1.jar,
+          ip: nextTestIp(),
+        }),
+        { params: Promise.resolve({ id: r3UploadedEvId }) },
+      );
+      expect(r1DownloadR3EvAfterRemoval.status).toBe(404);
 
       // 7. Revoking Responder 1 immediately removes Audit A access (404)
       const removeResp1Res = await removeResponderRoute(

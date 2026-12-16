@@ -305,6 +305,8 @@ export function createMembersRepository(db: PrismaClient) {
         }
 
         if (existing.role === 'AUDITEE_RESPONDER') {
+          // Preserve `requestedFromUserId` (the `User` row still exists) so requests privately
+          // addressed to this responder never become open (`NULL`) to other responders.
           const responderUser = await tx.user.findUnique({
             where: { id: existing.userId },
             select: { name: true, email: true },
@@ -321,15 +323,6 @@ export function createMembersRepository(db: PrismaClient) {
               },
             });
           }
-          await tx.evidenceRequest.updateMany({
-            where: {
-              orgId: cleanOrgId,
-              requestedFromUserId: existing.userId,
-            },
-            data: {
-              requestedFromUserId: null,
-            },
-          });
           await tx.auditResponder.deleteMany({
             where: {
               userId: existing.userId,
