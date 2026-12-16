@@ -1103,6 +1103,9 @@ export function createAuditsRepository(db: PrismaClient) {
         readonly disallowClosedOrArchived?: boolean;
         readonly requireLeadRoleForLeadId?: boolean;
         readonly verifyEvidenceIds?: readonly string[];
+        readonly validateInTx?: (
+          existing: Awaited<ReturnType<typeof requireAuditInOrg>>,
+        ) => Partial<UpdateAuditRepoInput> | void;
       },
     ) {
       const cleanOrgId = requireOrgId(orgId);
@@ -1141,8 +1144,13 @@ export function createAuditsRepository(db: PrismaClient) {
           );
         }
 
+        const txOverrides = options?.validateInTx?.(existing);
+        const effectiveInput: UpdateAuditRepoInput = txOverrides
+          ? { ...input, ...txOverrides }
+          : input;
+
         if (
-          (input.party !== undefined || input.objectives !== undefined) &&
+          (effectiveInput.party !== undefined || effectiveInput.objectives !== undefined) &&
           existing.status !== 'DRAFT'
         ) {
           throw new ConflictError(
@@ -1151,8 +1159,13 @@ export function createAuditsRepository(db: PrismaClient) {
         }
 
         let nextLeadId = existing.leadId;
-        if (input.leadId !== undefined && input.leadId !== existing.leadId) {
-          const leadMember = await requireMemberUserInOrg(tx, cleanOrgId, input.leadId, 'leadId');
+        if (effectiveInput.leadId !== undefined && effectiveInput.leadId !== existing.leadId) {
+          const leadMember = await requireMemberUserInOrg(
+            tx,
+            cleanOrgId,
+            effectiveInput.leadId,
+            'leadId',
+          );
           if (options?.requireLeadRoleForLeadId && !LEAD_ONLY_ROLES.includes(leadMember.role)) {
             const msg = 'Audit lead must have the Owner or Lead Auditor role';
             throw new RepositoryValidationError(msg, { leadId: msg });
@@ -1174,20 +1187,26 @@ export function createAuditsRepository(db: PrismaClient) {
           }
         }
 
-        if (input.assigneeIds !== undefined) {
-          await validateAndReplaceAssigneesTx(tx, cleanOrgId, existing.id, input.assigneeIds);
+        if (effectiveInput.assigneeIds !== undefined) {
+          await validateAndReplaceAssigneesTx(
+            tx,
+            cleanOrgId,
+            existing.id,
+            effectiveInput.assigneeIds,
+          );
         }
 
         let nextStatus = existing.status;
-        if (input.status !== undefined) {
-          const parsedStatus = AuditStatusSchema.safeParse(input.status);
+        if (effectiveInput.status !== undefined) {
+          const parsedStatus = AuditStatusSchema.safeParse(effectiveInput.status);
           if (!parsedStatus.success) {
             throw new RepositoryValidationError('Invalid audit status');
           }
           nextStatus = parsedStatus.data;
         }
 
-        const nextTitle = input.title !== undefined ? input.title.trim() : existing.title;
+        const nextTitle =
+          effectiveInput.title !== undefined ? effectiveInput.title.trim() : existing.title;
         if (nextTitle.length === 0) {
           throw new RepositoryValidationError('Audit title must not be empty');
         }
@@ -1198,41 +1217,56 @@ export function createAuditsRepository(db: PrismaClient) {
             title: nextTitle,
             status: nextStatus,
             leadId: nextLeadId,
-            ...(input.party !== undefined ? { party: AuditPartySchema.parse(input.party) } : {}),
-            ...(input.objectives !== undefined
+            ...(effectiveInput.party !== undefined
+              ? { party: AuditPartySchema.parse(effectiveInput.party) }
+              : {}),
+            ...(effectiveInput.objectives !== undefined
               ? {
-                  objectives: input.objectives.map((o) => AuditObjectiveSchema.parse(o)),
+                  objectives: effectiveInput.objectives.map((o) => AuditObjectiveSchema.parse(o)),
                 }
               : {}),
-            ...(input.partyDetails !== undefined
-              ? { partyDetails: toInputJson(input.partyDetails) }
+            ...(effectiveInput.partyDetails !== undefined
+              ? { partyDetails: toInputJson(effectiveInput.partyDetails) }
               : {}),
-            ...(input.objectiveDetails !== undefined
-              ? { objectiveDetails: toInputJson(input.objectiveDetails) }
+            ...(effectiveInput.objectiveDetails !== undefined
+              ? { objectiveDetails: toInputJson(effectiveInput.objectiveDetails) }
               : {}),
-            ...(input.opinion !== undefined
+            ...(effectiveInput.opinion !== undefined
               ? {
-                  opinion: input.opinion === null ? Prisma.DbNull : toInputJson(input.opinion),
+                  opinion:
+                    effectiveInput.opinion === null
+                      ? Prisma.DbNull
+                      : toInputJson(effectiveInput.opinion),
                 }
               : {}),
-            ...(input.scope !== undefined ? { scope: toInputJson(input.scope) } : {}),
-            ...(input.authorization !== undefined
+            ...(effectiveInput.scope !== undefined
+              ? { scope: toInputJson(effectiveInput.scope) }
+              : {}),
+            ...(effectiveInput.authorization !== undefined
               ? {
                   authorization:
-                    input.authorization === null ? Prisma.DbNull : toInputJson(input.authorization),
+                    effectiveInput.authorization === null
+                      ? Prisma.DbNull
+                      : toInputJson(effectiveInput.authorization),
                 }
               : {}),
-            ...(input.methodology !== undefined
-              ? { methodology: input.methodology?.trim() || null }
+            ...(effectiveInput.methodology !== undefined
+              ? { methodology: effectiveInput.methodology?.trim() || null }
               : {}),
-            ...(input.toolsUsed !== undefined
+            ...(effectiveInput.toolsUsed !== undefined
               ? {
-                  toolsUsed: input.toolsUsed.map((t) => t.trim()).filter((t) => t.length > 0),
+                  toolsUsed: effectiveInput.toolsUsed
+                    .map((t) => t.trim())
+                    .filter((t) => t.length > 0),
                 }
               : {}),
-            ...(input.startedAt !== undefined ? { startedAt: input.startedAt } : {}),
-            ...(input.publishedAt !== undefined ? { publishedAt: input.publishedAt } : {}),
-            ...(input.closedAt !== undefined ? { closedAt: input.closedAt } : {}),
+            ...(effectiveInput.startedAt !== undefined
+              ? { startedAt: effectiveInput.startedAt }
+              : {}),
+            ...(effectiveInput.publishedAt !== undefined
+              ? { publishedAt: effectiveInput.publishedAt }
+              : {}),
+            ...(effectiveInput.closedAt !== undefined ? { closedAt: effectiveInput.closedAt } : {}),
           },
           include: AUDIT_DETAIL_INCLUDE,
         });

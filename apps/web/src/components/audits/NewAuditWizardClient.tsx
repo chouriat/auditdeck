@@ -14,6 +14,7 @@ import {
 } from '@auditdeck/api-client';
 import {
   buildAuditWizardPreview,
+  doesProfileRequireIndependenceDeclaration,
   extractProfileEventTrigger,
   moveListItem,
   normalizeWizardDetailsForProfile,
@@ -1270,6 +1271,11 @@ export function NewAuditWizardClient({
             <ProfileDetailsFields
               fields={baseProfile.requiredFields}
               required={true}
+              deferrableInDraftKeys={
+                doesProfileRequireIndependenceDeclaration(baseProfile)
+                  ? new Set(['independenceDeclaration'])
+                  : undefined
+              }
               valuesByPath={detailValuesByPath}
               selectedAuditeeName={effectiveAuditee?.name ?? null}
               availableFrameworks={frameworks}

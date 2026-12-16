@@ -1154,6 +1154,15 @@ export const TransitionAuditInputSchema = z.strictObject({
 export const TransitionAuditInput = TransitionAuditInputSchema;
 export type TransitionAuditInput = z.infer<typeof TransitionAuditInputSchema>;
 
+// ---- External audit opinion schema (Task 5.4 / FR-95) ----
+
+export const RecordAuditOpinionInputSchema = z.strictObject({
+  value: AuditOpinionSchema,
+  statement: longTextString,
+});
+export const RecordAuditOpinionInput = RecordAuditOpinionInputSchema;
+export type RecordAuditOpinionInput = z.infer<typeof RecordAuditOpinionInputSchema>;
+
 export const UpdateAuditInputBaseSchema = z.strictObject({
   title: singleLineString.optional(),
   leadId: shortString.optional(),

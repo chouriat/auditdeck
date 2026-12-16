@@ -46,6 +46,7 @@ import {
   type PublishBlocker,
   type PublishReadiness,
   type PublishWarning,
+  type RecordAuditOpinionInput,
   type ReportModel,
   type ResolveAuditProfileInput,
   type ResolvedProfile,
@@ -303,6 +304,10 @@ export interface AuditDetailResponse extends AuditSummaryResponse {
   readonly partyDetails: Readonly<Record<string, unknown>>;
   readonly objectiveDetails: Readonly<Record<string, unknown>>;
   readonly opinion: AuditOpinionRecord | null;
+  readonly opinionDecidedBy?: {
+    readonly id: string;
+    readonly name: string;
+  } | null;
   readonly scope: ScopeInput;
   readonly authorization: AuthorizationInput | null;
   readonly methodology: string | null;
@@ -1133,6 +1138,18 @@ export function createApiClient(options?: ApiClientOptions) {
       setAssignees(auditId: string, input: AssignAuditInput): Promise<AuditDetailEnvelopeResponse> {
         return request<AuditDetailEnvelopeResponse>(
           `/audits/${encodeURIComponent(auditId)}/assignees`,
+          {
+            method: 'PUT',
+            body: input,
+          },
+        );
+      },
+      recordOpinion(
+        auditId: string,
+        input: RecordAuditOpinionInput,
+      ): Promise<AuditDetailEnvelopeResponse> {
+        return request<AuditDetailEnvelopeResponse>(
+          `/audits/${encodeURIComponent(auditId)}/opinion`,
           {
             method: 'PUT',
             body: input,

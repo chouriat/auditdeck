@@ -5,7 +5,9 @@ import {
   ActivityEntityType,
   can,
   canTransitionFinding,
+  doesProfileUseConformityScheme,
   isAuditChecklistEditable,
+  resolveProfile,
   summarizeFindingsRiskMatrix,
   TemplateContentSchema,
   type AuditFindingListQuery,
@@ -19,11 +21,12 @@ import {
   type UpdateFindingInput,
   type VerifyFindingInput,
 } from '@auditdeck/core';
-import { getRepositories, NotFoundError } from '@auditdeck/db';
+import { getAuditProfiles, getRepositories, NotFoundError } from '@auditdeck/db';
 
 import { recordOrgActivity } from '../activity-log';
 import { ApiError, ForbiddenError } from '../errors';
 import { type AuditCommentDto } from './audits';
+import { ensureSystemCatalogSeeded } from './templates';
 
 export interface AuditFindingDto {
   readonly id: string;
@@ -143,6 +146,29 @@ function assertAreaExistsInAttachedTemplates(
   }
 
   return cleanAreaKey;
+}
+
+async function assertClassificationPermittedForAudit(
+  auditRow: Awaited<ReturnType<ReturnType<typeof getRepositories>['audits']['getById']>>,
+  classification: FindingClassification | null | undefined,
+): Promise<void> {
+  if (classification === undefined || classification === null) {
+    return;
+  }
+  await ensureSystemCatalogSeeded();
+  const baseProfile = resolveProfile(getAuditProfiles(), auditRow.party, auditRow.objectives);
+  if (!doesProfileUseConformityScheme(baseProfile)) {
+    const message =
+      'Conformity classification is only supported when the audit profile uses the CONFORMITY finding scheme';
+    throw new ApiError({
+      code: 'VALIDATION_ERROR',
+      status: 422,
+      message,
+      fields: {
+        classification: message,
+      },
+    });
+  }
 }
 
 export async function resolveAuditFindingsListPermissionContextForOrg(options: {
@@ -348,6 +374,7 @@ export async function createAuditFindingForOrg(options: {
   }
 
   const validAreaKey = assertAreaExistsInAttachedTemplates(auditRow, options.input.areaKey);
+  await assertClassificationPermittedForAudit(auditRow, options.input.classification);
 
   const created = await repos.findings.create(
     options.orgId,
@@ -393,6 +420,7 @@ export async function createAuditFindingForOrg(options: {
       riskLevel: created.riskLevel,
       riskScore: created.riskScore,
       areaKey: created.areaKey,
+      ...(created.classification !== null ? { classification: created.classification } : {}),
     },
   });
 
@@ -469,6 +497,7 @@ export async function updateFindingForOrg(options: {
     options.input.areaKey !== undefined
       ? assertAreaExistsInAttachedTemplates(auditRow, options.input.areaKey)
       : undefined;
+  await assertClassificationPermittedForAudit(auditRow, options.input.classification);
 
   const updated = await repos.findings.update(
     options.orgId,
@@ -569,6 +598,7 @@ export async function updateFindingForOrg(options: {
       riskLevel: updated.riskLevel,
       riskScore: updated.riskScore,
       status: updated.status,
+      ...(updated.classification !== null ? { classification: updated.classification } : {}),
       updatedFields,
     },
   });

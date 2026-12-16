@@ -11,6 +11,7 @@ import {
   can,
   canTransition,
   ControlReferenceSchema,
+  doesProfileIncludeOpinion,
   evaluatePublishGate,
   EventTriggerSchema,
   extractProfileEventTrigger,
@@ -29,6 +30,7 @@ import {
   stripActivityMetaForensicDigests,
   TargetTypeSchema,
   TemplateContentSchema,
+  toDraftValidationProfile,
   validateAuditDetails,
   validateWizardAuditeeSelection,
   type AssignAuditInput,
@@ -54,6 +56,7 @@ import {
   type PermissionContext,
   type PublishGateData,
   type PublishReadiness,
+  type RecordAuditOpinionInput,
   type ResolveAuditProfileInput,
   type ResolvedProfile,
   type Role,
@@ -152,6 +155,10 @@ export interface AuditDetailDto extends AuditSummaryDto {
   readonly partyDetails: Readonly<Record<string, unknown>>;
   readonly objectiveDetails: Readonly<Record<string, unknown>>;
   readonly opinion: AuditOpinionRecord | null;
+  readonly opinionDecidedBy: {
+    readonly id: string;
+    readonly name: string;
+  } | null;
   readonly scope: ScopeInput;
   readonly authorization: AuthorizationInput | null;
   readonly methodology: string | null;
@@ -277,6 +284,43 @@ function toPlainObject(raw: unknown): Readonly<Record<string, unknown>> {
     return raw as Readonly<Record<string, unknown>>;
   }
   return {};
+}
+
+function stripNullEntries(raw: Readonly<Record<string, unknown>>): Record<string, unknown> {
+  const cleaned: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(raw)) {
+    if (value !== null && value !== undefined) {
+      cleaned[key] = value;
+    }
+  }
+  return cleaned;
+}
+
+function mergeDetailPatch(
+  existing: Readonly<Record<string, unknown>>,
+  patch: Readonly<Record<string, unknown>>,
+): Record<string, unknown> {
+  const merged: Record<string, unknown> = { ...existing };
+  for (const [key, value] of Object.entries(patch)) {
+    if (value === null || value === undefined) {
+      delete merged[key];
+    } else if (
+      typeof value === 'object' &&
+      !Array.isArray(value) &&
+      Object.hasOwn(existing, key) &&
+      typeof existing[key] === 'object' &&
+      existing[key] !== null &&
+      !Array.isArray(existing[key])
+    ) {
+      merged[key] = mergeDetailPatch(
+        existing[key] as Readonly<Record<string, unknown>>,
+        value as Readonly<Record<string, unknown>>,
+      );
+    } else {
+      merged[key] = value;
+    }
+  }
+  return merged;
 }
 
 function parseScopeOrFallback(raw: unknown): ScopeInput {
@@ -421,14 +465,39 @@ function resolveProfileForAuditDto(dto: {
 
 function toAuditDetailDto(
   row: Awaited<ReturnType<ReturnType<typeof getRepositories>['audits']['getById']>>,
+  opinionDecidedByOverride?: { readonly id: string; readonly name: string } | null,
 ): AuditDetailDto {
   const summary = toAuditSummaryDto(row);
+  const parsedOpinion = parseOpinionOrNull(row.opinion);
+  const decidedById = parsedOpinion?.decidedById ?? null;
+  const resolvedDecidedBy = (() => {
+    if (opinionDecidedByOverride !== undefined) {
+      return opinionDecidedByOverride;
+    }
+    if (!decidedById) {
+      return null;
+    }
+    if (row.lead.id === decidedById) {
+      return { id: row.lead.id, name: row.lead.name };
+    }
+    const assignee = row.assignees.find((entry) => entry.user.id === decidedById);
+    if (assignee) {
+      return { id: assignee.user.id, name: assignee.user.name };
+    }
+    const responder = row.responders.find((entry) => entry.user.id === decidedById);
+    if (responder) {
+      return { id: responder.user.id, name: responder.user.name };
+    }
+    return null;
+  })();
+
   return {
     ...summary,
     leadEmail: row.lead.email,
     partyDetails: toPlainObject(row.partyDetails),
     objectiveDetails: toPlainObject(row.objectiveDetails),
-    opinion: parseOpinionOrNull(row.opinion),
+    opinion: parsedOpinion,
+    opinionDecidedBy: resolvedDecidedBy,
     scope: parseScopeOrFallback(row.scope),
     authorization: parseAuthorizationOrNull(row.authorization),
     methodology: row.methodology,
@@ -487,7 +556,14 @@ async function buildAuditDetailEnvelope(
   row: Awaited<ReturnType<ReturnType<typeof getRepositories>['audits']['getById']>>,
   preloadedGateData?: PublishGateData,
 ): Promise<AuditDetailEnvelopeDto> {
-  const dto = toAuditDetailDto(row);
+  let dto = toAuditDetailDto(row);
+  if (dto.opinion?.decidedById && dto.opinionDecidedBy === null) {
+    const members = await getRepositories().members.list(orgId);
+    const match = members.find((m) => m.user.id === dto.opinion?.decidedById);
+    if (match) {
+      dto = toAuditDetailDto(row, { id: match.user.id, name: match.user.name });
+    }
+  }
   const profile = resolveProfileForAuditDto(dto);
   const gateData =
     preloadedGateData ?? (await getRepositories().audits.loadPublishGateData(orgId, row.id));
@@ -1178,15 +1254,17 @@ export async function createAuditForOrg(options: {
     });
   }
 
-  // 2. Normalize and validate partyDetails & objectiveDetails against the resolved profile
+  // 2. Normalize and validate partyDetails & objectiveDetails against the resolved DRAFT profile
+  // (`independenceDeclaration` may be deferred until `DRAFT -> IN_PROGRESS` when the profile uses
+  // `independence_declaration_present`; SPEC FR-95 & PLAN 5.4).
   const normalizedDetails = normalizeWizardDetailsForProfile(
     baseProfile,
     auditeeRow.id,
-    options.input.partyDetails,
-    options.input.objectiveDetails,
+    stripNullEntries(options.input.partyDetails),
+    stripNullEntries(options.input.objectiveDetails),
   );
   const detailsValidation = validateAuditDetails(
-    baseProfile,
+    toDraftValidationProfile(baseProfile),
     normalizedDetails.partyDetails,
     normalizedDetails.objectiveDetails,
   );
@@ -1398,27 +1476,33 @@ export async function updateAuditForOrg(options: {
   const config = getAuditProfiles();
   const baseProfile = resolveProfile(config, existing.party, existing.objectives);
 
-  let nextPartyDetails: Readonly<Record<string, unknown>> | undefined;
-  let nextObjectiveDetails: Readonly<Record<string, unknown>> | undefined;
-
-  if (options.input.partyDetails !== undefined || options.input.objectiveDetails !== undefined) {
-    const rawPartyDetails =
+  function computeValidatedDetails(
+    currentStatus: AuditStatus,
+    currentPartyDetails: unknown,
+    currentObjectiveDetails: unknown,
+  ): {
+    readonly partyDetails: Readonly<Record<string, unknown>>;
+    readonly objectiveDetails: Readonly<Record<string, unknown>>;
+  } {
+    const mergedParty =
       options.input.partyDetails !== undefined
-        ? options.input.partyDetails
-        : toPlainObject(existing.partyDetails);
-    const rawObjectiveDetails =
+        ? mergeDetailPatch(toPlainObject(currentPartyDetails), options.input.partyDetails)
+        : toPlainObject(currentPartyDetails);
+    const mergedObjective =
       options.input.objectiveDetails !== undefined
-        ? options.input.objectiveDetails
-        : toPlainObject(existing.objectiveDetails);
+        ? mergeDetailPatch(toPlainObject(currentObjectiveDetails), options.input.objectiveDetails)
+        : toPlainObject(currentObjectiveDetails);
 
     const normalized = normalizeWizardDetailsForProfile(
       baseProfile,
       existing.auditeeId,
-      rawPartyDetails,
-      rawObjectiveDetails,
+      mergedParty,
+      mergedObjective,
     );
+    const effectiveValidationProfile =
+      currentStatus === 'DRAFT' ? toDraftValidationProfile(baseProfile) : baseProfile;
     const detailsValidation = validateAuditDetails(
-      baseProfile,
+      effectiveValidationProfile,
       normalized.partyDetails,
       normalized.objectiveDetails,
     );
@@ -1438,18 +1522,30 @@ export async function updateAuditForOrg(options: {
       });
     }
 
-    nextPartyDetails = normalized.partyDetails;
-    nextObjectiveDetails = normalized.objectiveDetails;
+    return {
+      partyDetails: normalized.partyDetails,
+      objectiveDetails: normalized.objectiveDetails,
+    };
   }
 
+  const hasDetailInputs =
+    options.input.partyDetails !== undefined || options.input.objectiveDetails !== undefined;
+  const prevalidatedDetails = hasDetailInputs
+    ? computeValidatedDetails(existing.status, existing.partyDetails, existing.objectiveDetails)
+    : null;
+
+  const hadIndependenceBefore = (() => {
+    const prev = toPlainObject(existing.partyDetails)['independenceDeclaration'];
+    return typeof prev === 'string' && prev.trim().length > 0;
+  })();
+
   const verifyEvidenceIds =
-    options.input.authorization !== undefined ||
-    nextPartyDetails !== undefined ||
-    nextObjectiveDetails !== undefined
+    options.input.authorization !== undefined || prevalidatedDetails !== null
       ? extractReferencedEvidenceIdsFromAuditInput({
           profile: baseProfile,
-          partyDetails: nextPartyDetails ?? toPlainObject(existing.partyDetails),
-          objectiveDetails: nextObjectiveDetails ?? toPlainObject(existing.objectiveDetails),
+          partyDetails: prevalidatedDetails?.partyDetails ?? toPlainObject(existing.partyDetails),
+          objectiveDetails:
+            prevalidatedDetails?.objectiveDetails ?? toPlainObject(existing.objectiveDetails),
           authorization:
             options.input.authorization !== undefined
               ? options.input.authorization
@@ -1463,8 +1559,12 @@ export async function updateAuditForOrg(options: {
     {
       ...(options.input.title !== undefined ? { title: options.input.title } : {}),
       ...(options.input.leadId !== undefined ? { leadId: options.input.leadId } : {}),
-      ...(nextPartyDetails !== undefined ? { partyDetails: nextPartyDetails } : {}),
-      ...(nextObjectiveDetails !== undefined ? { objectiveDetails: nextObjectiveDetails } : {}),
+      ...(prevalidatedDetails !== null
+        ? {
+            partyDetails: prevalidatedDetails.partyDetails,
+            objectiveDetails: prevalidatedDetails.objectiveDetails,
+          }
+        : {}),
       ...(options.input.scope !== undefined ? { scope: options.input.scope } : {}),
       ...(options.input.authorization !== undefined
         ? { authorization: options.input.authorization }
@@ -1482,8 +1582,47 @@ export async function updateAuditForOrg(options: {
       disallowClosedOrArchived: true,
       requireLeadRoleForLeadId: true,
       verifyEvidenceIds,
+      validateInTx: (lockedExisting) => {
+        if (options.input.authorization === null && lockedExisting.status !== 'DRAFT') {
+          const msg = 'Engagement authorization cannot be cleared once an audit has left DRAFT';
+          throw new ApiError({
+            code: 'VALIDATION_ERROR',
+            status: 422,
+            message: msg,
+            fields: {
+              authorization: msg,
+            },
+          });
+        }
+        if (hasDetailInputs) {
+          const txDetails = computeValidatedDetails(
+            lockedExisting.status,
+            lockedExisting.partyDetails,
+            lockedExisting.objectiveDetails,
+          );
+          return {
+            ...(options.input.partyDetails !== undefined
+              ? { partyDetails: txDetails.partyDetails }
+              : {}),
+            ...(options.input.objectiveDetails !== undefined
+              ? { objectiveDetails: txDetails.objectiveDetails }
+              : {}),
+          };
+        }
+      },
     },
   );
+
+  const hasIndependenceAfter = (() => {
+    const next = toPlainObject(updated.partyDetails)['independenceDeclaration'];
+    return typeof next === 'string' && next.trim().length > 0;
+  })();
+  const recordedIndependenceDeclaration =
+    !hadIndependenceBefore &&
+    hasIndependenceAfter &&
+    options.input.partyDetails !== undefined &&
+    Object.keys(options.input.partyDetails).length === 1 &&
+    Object.hasOwn(options.input.partyDetails, 'independenceDeclaration');
 
   const updatedFields: string[] = [];
   if (options.input.title !== undefined) {
@@ -1522,6 +1661,7 @@ export async function updateAuditForOrg(options: {
       meta: {
         auditId: updated.id,
         updatedFields,
+        ...(recordedIndependenceDeclaration ? { recordedIndependenceDeclaration: true } : {}),
       },
     });
   }
@@ -1541,6 +1681,87 @@ export async function updateAuditForOrg(options: {
       },
     });
   }
+
+  return buildAuditDetailEnvelope(options.orgId, updated);
+}
+
+export async function recordAuditOpinionForOrg(options: {
+  readonly orgId: string;
+  readonly auditId: string;
+  readonly actorUserId: string;
+  readonly clientIp: string | null;
+  readonly input: RecordAuditOpinionInput;
+}): Promise<AuditDetailEnvelopeDto> {
+  await ensureSystemCatalogSeeded();
+  const repos = getRepositories();
+  const existing = await repos.audits.getById(options.orgId, options.auditId);
+
+  const baseProfile = resolveProfile(getAuditProfiles(), existing.party, existing.objectives);
+  if (!doesProfileIncludeOpinion(baseProfile)) {
+    const msg = 'This audit profile does not use an external audit opinion';
+    throw new ApiError({
+      code: 'VALIDATION_ERROR',
+      status: 422,
+      message: msg,
+      fields: {
+        opinion: msg,
+      },
+    });
+  }
+
+  if (
+    baseProfile.findingSchemeDef.opinions !== undefined &&
+    !baseProfile.findingSchemeDef.opinions.includes(options.input.value)
+  ) {
+    const msg = `Opinion value "${options.input.value}" is not permitted by this audit profile`;
+    throw new ApiError({
+      code: 'VALIDATION_ERROR',
+      status: 422,
+      message: msg,
+      fields: {
+        value: msg,
+      },
+    });
+  }
+
+  if (!isAuditChecklistEditable(existing.status)) {
+    throw new ApiError({
+      code: 'CONFLICT',
+      status: 409,
+      message: `Cannot record or modify audit opinion while audit is ${existing.status}`,
+    });
+  }
+
+  const opinionRecord: AuditOpinionRecord = {
+    value: options.input.value,
+    statement: options.input.statement,
+    decidedById: options.actorUserId,
+    decidedAt: new Date().toISOString(),
+  };
+
+  const updated = await repos.audits.update(
+    options.orgId,
+    existing.id,
+    {
+      opinion: opinionRecord,
+    },
+    {
+      requireEditableAudit: true,
+    },
+  );
+
+  await recordOrgActivity({
+    orgId: options.orgId,
+    actorId: options.actorUserId,
+    action: ActivityAction.AUDIT_OPINION_RECORDED,
+    entityType: ActivityEntityType.AUDIT,
+    entityId: updated.id,
+    clientIp: options.clientIp,
+    meta: {
+      auditId: updated.id,
+      opinion: opinionRecord.value,
+    },
+  });
 
   return buildAuditDetailEnvelope(options.orgId, updated);
 }

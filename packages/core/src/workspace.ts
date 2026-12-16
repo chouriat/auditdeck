@@ -3,9 +3,13 @@ import { z } from 'zod';
 import { ActivityAction } from './activity.js';
 import {
   AuditStatus,
+  FindingClassificationValues,
+  FindingStatus,
   ItemResult,
   type AuditStatus as AuditStatusType,
   type DeadlineStatus,
+  type FindingClassification,
+  type FindingStatus as FindingStatusType,
   type ItemResult as ItemResultType,
   type RiskLevel as RiskLevelType,
   type Role as RoleType,
@@ -517,7 +521,21 @@ export function describeAuditActivityEntry(entry: AuditActivityDescriptorInput):
       if (updatedFields.includes('authorization') && updatedFields.length === 1) {
         return `${actorLabel} recorded engagement authorization`;
       }
+      if (
+        meta !== null &&
+        Object.hasOwn(meta, 'recordedIndependenceDeclaration') &&
+        meta.recordedIndependenceDeclaration === true
+      ) {
+        return `${actorLabel} recorded independence declaration`;
+      }
       return `${actorLabel} updated audit settings`;
+    }
+
+    case ActivityAction.AUDIT_OPINION_RECORDED: {
+      const opinionValue = readMetaString(meta, 'opinion');
+      return opinionValue
+        ? `${actorLabel} recorded external audit opinion ${opinionValue}`
+        : `${actorLabel} recorded external audit opinion`;
     }
 
     case ActivityAction.AUDIT_STATUS_CHANGED: {
@@ -843,4 +861,67 @@ export function doesFindingEditInvalidateVerification(
  */
 export function formatManualVerificationCommentBody(note: string): string {
   return `[Manual verification] ${note.trim()}`;
+}
+
+// ---- External audit conformity classification summary (Task 5.4 / FR-95) ----
+
+export interface ClassifiableFindingInput {
+  readonly id?: string;
+  readonly code?: string;
+  readonly status: FindingStatusType;
+  readonly classification: FindingClassification | null;
+}
+
+export interface FindingClassificationSummary {
+  readonly reportableCount: number;
+  readonly classifiedCount: number;
+  readonly unclassifiedCount: number;
+  readonly unclassifiedCodes: readonly string[];
+  readonly countsByClassification: Readonly<Record<FindingClassification, number>>;
+}
+
+/**
+ * Summarizes conformity classification readiness across an audit's findings (`FR-95`, `PLAN 5.4`),
+ * ignoring `FALSE_POSITIVE` findings identically to `gates.all_findings_classified`.
+ */
+export function summarizeFindingClassifications(
+  findings: readonly ClassifiableFindingInput[],
+): FindingClassificationSummary {
+  const counts: Record<FindingClassification, number> = {
+    MAJOR_NONCONFORMITY: 0,
+    MINOR_NONCONFORMITY: 0,
+    OBSERVATION: 0,
+    OPPORTUNITY_FOR_IMPROVEMENT: 0,
+  };
+  let reportableCount = 0;
+  let classifiedCount = 0;
+  const unclassifiedCodes: string[] = [];
+
+  for (const [idx, finding] of findings.entries()) {
+    if (finding.status === FindingStatus.FALSE_POSITIVE) {
+      continue;
+    }
+    reportableCount += 1;
+    if (
+      finding.classification !== null &&
+      (FindingClassificationValues as readonly string[]).includes(finding.classification)
+    ) {
+      counts[finding.classification] += 1;
+      classifiedCount += 1;
+    } else {
+      const code =
+        typeof finding.code === 'string' && finding.code.trim().length > 0
+          ? finding.code.trim()
+          : `#${idx + 1}`;
+      unclassifiedCodes.push(code);
+    }
+  }
+
+  return Object.freeze({
+    reportableCount,
+    classifiedCount,
+    unclassifiedCount: reportableCount - classifiedCount,
+    unclassifiedCodes: Object.freeze(unclassifiedCodes),
+    countsByClassification: Object.freeze(counts),
+  });
 }

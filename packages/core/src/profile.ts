@@ -932,3 +932,78 @@ export function validateAuditDetails(
     fieldErrors: Object.freeze(Object.fromEntries(fieldErrorPairs)),
   });
 }
+
+// ---- Profile capability & draft-validation helpers (Task 5.4 / FR-95) ----
+
+/**
+ * Returns `true` when the resolved profile uses the `CONFORMITY` finding scheme, requiring a
+ * conformity classification on every reportable finding (`FR-95`, `PLAN 5.4`).
+ */
+export function doesProfileUseConformityScheme(
+  profile: Pick<ResolvedProfile, 'findingScheme'>,
+): boolean {
+  return profile.findingScheme === FindingScheme.CONFORMITY;
+}
+
+/**
+ * Returns `true` when the resolved profile includes an external audit opinion section or gate
+ * (`FR-95`, `PLAN 5.4`), driving the Opinion & attestation workspace module without hardcoded
+ * party/objective checks.
+ */
+export function doesProfileIncludeOpinion(
+  profile: Pick<ResolvedProfile, 'reportSections' | 'publishGates'>,
+): boolean {
+  return (
+    profile.reportSections.includes('opinion') || profile.publishGates.includes('opinion_recorded')
+  );
+}
+
+/**
+ * Returns `true` when the resolved profile enforces an independence declaration before leaving
+ * `DRAFT` (`FR-95`, `PLAN 5.4`).
+ */
+export function doesProfileRequireIndependenceDeclaration(
+  profile: Pick<ResolvedProfile, 'publishGates'>,
+): boolean {
+  return profile.publishGates.includes('independence_declaration_present');
+}
+
+/**
+ * Derives a `DRAFT`-stage detail validation profile from `profile` (`FR-95`, `PLAN 5.4`):
+ * when `profile.publishGates` includes `independence_declaration_present`, `independenceDeclaration`
+ * may be deferred while the audit remains in `DRAFT` (and is strictly enforced on `DRAFT -> IN_PROGRESS`
+ * via `canTransition` and `GateKey.independence_declaration_present`). Whenever provided in `DRAFT`,
+ * it is still validated as a non-empty bounded string.
+ */
+export function toDraftValidationProfile(
+  profile: Pick<ResolvedProfile, 'requiredFields' | 'optionalFields' | 'publishGates'>,
+): Pick<ResolvedProfile, 'requiredFields' | 'optionalFields'> {
+  if (!doesProfileRequireIndependenceDeclaration(profile)) {
+    return {
+      requiredFields: profile.requiredFields,
+      optionalFields: profile.optionalFields,
+    };
+  }
+
+  const deferredFields: ResolvedProfileField[] = [];
+  const remainingRequired: ResolvedProfileField[] = [];
+  for (const field of profile.requiredFields) {
+    if (field.key === 'independenceDeclaration') {
+      deferredFields.push(field);
+    } else {
+      remainingRequired.push(field);
+    }
+  }
+
+  if (deferredFields.length === 0) {
+    return {
+      requiredFields: profile.requiredFields,
+      optionalFields: profile.optionalFields,
+    };
+  }
+
+  return Object.freeze({
+    requiredFields: Object.freeze(remainingRequired),
+    optionalFields: Object.freeze([...profile.optionalFields, ...deferredFields]),
+  });
+}

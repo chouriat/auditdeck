@@ -77,6 +77,7 @@ export default async function AuditDetailPage({ params }: AuditDetailPageProps) 
   const canCreateAudit = can(actor.membership.role, 'audit.create');
   const canAssignAuditors = can(actor.membership.role, 'audit.assign');
   const canUpdateAudit = can(actor.membership.role, 'audit.update');
+  const canRecordOpinion = can(actor.membership.role, 'audit.opinion');
   const canTransitionAudit = can(actor.membership.role, 'audit.transition', permCtx);
 
   const [
@@ -191,6 +192,7 @@ export default async function AuditDetailPage({ params }: AuditDetailPageProps) 
           canCreateAudit={canCreateAudit}
           canAssignAuditors={canAssignAuditors}
           canUpdateAudit={canUpdateAudit}
+          canRecordOpinion={canRecordOpinion}
           canTransitionAudit={canTransitionAudit}
         />
       </main>

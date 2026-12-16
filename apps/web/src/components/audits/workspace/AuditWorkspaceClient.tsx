@@ -11,6 +11,7 @@ import {
   type AuditActionResponse,
   type AuditActivityEntryResponse,
   type AuditCommentResponse,
+  type AuditDetailEnvelopeResponse,
   type AuditDetailResponse,
   type AuditEvidenceResponse,
   type AuditFindingResponse,
@@ -25,6 +26,8 @@ import {
   can,
   countWorkspaceFilterMatches,
   describeAuditActivityEntry,
+  doesProfileIncludeOpinion,
+  doesProfileRequireIndependenceDeclaration,
   enqueueItemPatch,
   evaluatePublishGate,
   EVIDENCE_FILE_INPUT_ACCEPT,
@@ -61,6 +64,7 @@ import {
   SEVERITY_BADGE_META,
 } from '../../templates/template-labels';
 import { ActionsWorkspacePanel } from './ActionsWorkspacePanel';
+import { ExternalAuditOpinionWorkspacePanel } from './ExternalAuditOpinionWorkspacePanel';
 import { FindingsWorkspacePanel } from './FindingsWorkspacePanel';
 import { ReportWorkspacePanel } from './ReportWorkspacePanel';
 import { RiskMatrixWorkspacePanel } from './RiskMatrixWorkspacePanel';
@@ -109,11 +113,12 @@ export interface AuditWorkspaceClientProps {
   readonly canCreateAudit?: boolean | undefined;
   readonly canAssignAuditors: boolean;
   readonly canUpdateAudit: boolean;
+  readonly canRecordOpinion?: boolean | undefined;
   readonly canTransitionAudit: boolean;
 }
 
 type WorkspaceTopView =
-  'checklist' | 'findings' | 'risk-matrix' | 'next-steps' | 'report' | 'activity';
+  'checklist' | 'findings' | 'risk-matrix' | 'next-steps' | 'opinion' | 'report' | 'activity';
 type MobilePaneKey = 'areas' | 'items' | 'detail';
 
 const NOTES_AUTOSAVE_DEBOUNCE_MS = 500;
@@ -206,6 +211,7 @@ export function AuditWorkspaceClient({
   canCreateAudit = false,
   canAssignAuditors,
   canUpdateAudit,
+  canRecordOpinion,
   canTransitionAudit,
 }: AuditWorkspaceClientProps) {
   const [currentAudit, setCurrentAudit] = useState<AuditDetailResponse>(audit);
@@ -1320,6 +1326,22 @@ export function AuditWorkspaceClient({
     () => profile.modules.map((modKey) => MODULE_KEY_DESCRIPTORS[modKey]),
     [profile.modules],
   );
+  const showOpinionWorkspaceModule = useMemo(
+    () => doesProfileIncludeOpinion(profile) || doesProfileRequireIndependenceDeclaration(profile),
+    [profile],
+  );
+  const effectiveCanRecordOpinion = canRecordOpinion ?? can(actorRole, 'audit.opinion');
+  const hasIndependenceDeclaration = useMemo(() => {
+    const raw = currentAudit.partyDetails['independenceDeclaration'];
+    return typeof raw === 'string' && raw.trim().length > 0;
+  }, [currentAudit.partyDetails]);
+
+  function handleAuditEnvelopeUpdated(envelope: AuditDetailEnvelopeResponse) {
+    setCurrentAudit(envelope.audit);
+    setGateSnapshot(envelope.gateSnapshot);
+    setTransitionError(null);
+    void refreshActivityFeed();
+  }
 
   const isOfflineState = browserOffline || syncFailedOffline;
   const isSavingState =
@@ -1608,6 +1630,31 @@ export function AuditWorkspaceClient({
                 ) : null}
               </div>
             ) : null}
+
+            {doesProfileRequireIndependenceDeclaration(profile) && !hasIndependenceDeclaration ? (
+              <div
+                data-testid="missing-independence-declaration-banner"
+                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs text-amber-950"
+              >
+                <span>
+                  <span aria-hidden="true">⚠ </span>
+                  Independence declaration pending — required before moving past DRAFT (FR-95).
+                </span>
+                <button
+                  type="button"
+                  data-testid="open-independence-declaration-btn"
+                  onClick={() => {
+                    setActiveModuleKey(null);
+                    setActiveTopView('opinion');
+                  }}
+                  className="rounded-md border border-amber-400 bg-white px-2.5 py-1 text-xs font-semibold text-amber-950 hover:bg-amber-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+                >
+                  {canUpdateAudit && isAuditChecklistEditable(currentAudit.status)
+                    ? 'Record independence declaration'
+                    : 'View attestation'}
+                </button>
+              </div>
+            ) : null}
           </div>
         </div>
 
@@ -1850,13 +1897,21 @@ export function AuditWorkspaceClient({
           <nav aria-label="Audit workspace views" className="flex flex-wrap items-center gap-2">
             {(
               [
-                { key: 'checklist', label: 'Checklist' },
-                { key: 'findings', label: `Findings (${findings.length})` },
-                { key: 'risk-matrix', label: 'Risk matrix' },
-                { key: 'next-steps', label: `Next steps (${actions.length})` },
-                { key: 'report', label: 'Report' },
-                { key: 'activity', label: `Activity (${activityEntries.length})` },
-              ] as const
+                { key: 'checklist' as const, label: 'Checklist' },
+                { key: 'findings' as const, label: `Findings (${findings.length})` },
+                { key: 'risk-matrix' as const, label: 'Risk matrix' },
+                { key: 'next-steps' as const, label: `Next steps (${actions.length})` },
+                ...(showOpinionWorkspaceModule
+                  ? [
+                      {
+                        key: 'opinion' as const,
+                        label: currentAudit.opinion ? 'Opinion ✓' : 'Opinion',
+                      },
+                    ]
+                  : []),
+                { key: 'report' as const, label: 'Report' },
+                { key: 'activity' as const, label: `Activity (${activityEntries.length})` },
+              ] satisfies ReadonlyArray<{ readonly key: WorkspaceTopView; readonly label: string }>
             ).map((tab) => {
               const isActive = activeTopView === tab.key && activeModuleKey === null;
               return (
@@ -2049,6 +2104,7 @@ export function AuditWorkspaceClient({
       ) : activeTopView === 'findings' ? (
         <FindingsWorkspacePanel
           audit={currentAudit}
+          profile={profile}
           items={items}
           findings={findings}
           comments={comments}
@@ -2107,6 +2163,22 @@ export function AuditWorkspaceClient({
           onFollowUpUpdated={(updated) => {
             setFollowUps((prev) => prev.map((item) => (item.id === updated.id ? updated : item)));
             void refreshActivityFeed();
+          }}
+          onReturnToChecklist={() => setActiveTopView('checklist')}
+        />
+      ) : activeTopView === 'opinion' && showOpinionWorkspaceModule ? (
+        <ExternalAuditOpinionWorkspacePanel
+          audit={currentAudit}
+          profile={profile}
+          findings={findings}
+          isEditableAudit={isAuditChecklistEditable(currentAudit.status)}
+          canRecordOpinion={effectiveCanRecordOpinion}
+          canUpdateAudit={canUpdateAudit}
+          onAuditEnvelopeUpdated={handleAuditEnvelopeUpdated}
+          onOpenFinding={handleOpenFindingDetail}
+          onOpenAllFindings={() => {
+            setMatrixCellFilter(null);
+            setActiveTopView('findings');
           }}
           onReturnToChecklist={() => setActiveTopView('checklist')}
         />
@@ -2274,13 +2346,29 @@ export function AuditWorkspaceClient({
                 })}
               </div>
 
-              {enabledModuleTabs.length > 0 ? (
+              {enabledModuleTabs.length > 0 || showOpinionWorkspaceModule ? (
                 <div
                   data-testid="workspace-profile-modules"
                   className="space-y-2 border-t border-slate-200 pt-4"
                 >
                   <h2 className="text-sm font-semibold text-slate-900">Audit modules</h2>
                   <ul className="space-y-1.5">
+                    {showOpinionWorkspaceModule ? (
+                      <li>
+                        <button
+                          type="button"
+                          data-testid="workspace-module-tab-opinion"
+                          onClick={() => {
+                            setActiveModuleKey(null);
+                            setActiveTopView('opinion');
+                          }}
+                          className="flex w-full items-center justify-between rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-left text-xs font-semibold text-slate-800 hover:border-slate-300 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+                        >
+                          <span>Opinion &amp; attestation{currentAudit.opinion ? ' (✓)' : ''}</span>
+                          <span aria-hidden="true">→</span>
+                        </button>
+                      </li>
+                    ) : null}
                     {enabledModuleTabs.map((mod) => (
                       <li key={mod.key}>
                         <button

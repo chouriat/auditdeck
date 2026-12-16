@@ -16,8 +16,10 @@ import {
   can,
   canTransitionFinding,
   Cvss4VectorRegex,
+  doesProfileUseConformityScheme,
   EVIDENCE_FILE_INPUT_ACCEPT,
   filterFindingsByMatrixCell,
+  FindingClassificationValues,
   FindingStatusValues,
   formatEvidenceByteSize,
   MAX_EVIDENCE_SIZE_BYTES,
@@ -25,7 +27,9 @@ import {
   riskScore,
   RiskLevelValues,
   type DraftFindingPrefill,
+  type FindingClassification,
   type FindingStatus,
+  type ResolvedProfile,
   type RiskLevel,
   type RiskMatrixCellSelection,
   type Role,
@@ -33,6 +37,7 @@ import {
 
 import { SEVERITY_BADGE_META } from '../../templates/template-labels';
 import {
+  FINDING_CLASSIFICATION_META,
   FINDING_STATUS_META,
   IMPACT_SCALE_OPTIONS,
   LIKELIHOOD_SCALE_OPTIONS,
@@ -40,6 +45,7 @@ import {
 
 export interface FindingsWorkspacePanelProps {
   readonly audit: AuditDetailResponse;
+  readonly profile?: Pick<ResolvedProfile, 'findingScheme' | 'findingSchemeDef'> | undefined;
   readonly items: readonly AuditItemResponse[];
   readonly findings: readonly AuditFindingResponse[];
   readonly comments: readonly AuditCommentResponse[];
@@ -91,6 +97,7 @@ async function computeBrowserSha256Hex(buffer: ArrayBuffer): Promise<string> {
 
 export function FindingsWorkspacePanel({
   audit,
+  profile,
   items,
   findings,
   comments,
@@ -182,6 +189,9 @@ export function FindingsWorkspacePanel({
   const [cvssScoreText, setCvssScoreText] = useState(() =>
     initialFinding && initialFinding.cvssScore !== null ? String(initialFinding.cvssScore) : '',
   );
+  const [classification, setClassification] = useState<FindingClassification | ''>(
+    () => initialFinding?.classification ?? '',
+  );
   const [referencesText, setReferencesText] = useState(() =>
     pendingDraft
       ? pendingDraft.prefill.references.join('\n')
@@ -215,6 +225,27 @@ export function FindingsWorkspacePanel({
   const [downloadingEvidenceId, setDownloadingEvidenceId] = useState<string | null>(null);
   const evidenceInputRef = useRef<HTMLInputElement | null>(null);
 
+  const isConformityScheme = useMemo(
+    () => (profile ? doesProfileUseConformityScheme(profile) : false),
+    [profile],
+  );
+
+  const classificationOptions = useMemo(() => {
+    const profileClassifications = profile?.findingSchemeDef.classifications;
+    if (profileClassifications && profileClassifications.length > 0) {
+      return profileClassifications.map((c) => ({
+        key: c.key,
+        label: c.label,
+        help: c.help,
+      }));
+    }
+    return FindingClassificationValues.map((key) => ({
+      key,
+      label: FINDING_CLASSIFICATION_META[key].label,
+      help: FINDING_CLASSIFICATION_META[key].help,
+    }));
+  }, [profile]);
+
   const selectedFinding = useMemo(
     () => (selectedFindingId ? (findings.find((f) => f.id === selectedFindingId) ?? null) : null),
     [findings, selectedFindingId],
@@ -232,6 +263,7 @@ export function FindingsWorkspacePanel({
     setRemediation(finding.remediation ?? '');
     setCvssVector(finding.cvssVector ?? '');
     setCvssScoreText(finding.cvssScore !== null ? String(finding.cvssScore) : '');
+    setClassification(finding.classification ?? '');
     setReferencesText(finding.references.join('\n'));
     setLinkedItemIds([...finding.linkedItemIds]);
     setInternalOnly(finding.internalOnly);
@@ -257,6 +289,7 @@ export function FindingsWorkspacePanel({
     setRemediation('');
     setCvssVector('');
     setCvssScoreText('');
+    setClassification('');
     setReferencesText('');
     setLinkedItemIds([]);
     setInternalOnly(false);
@@ -287,6 +320,7 @@ export function FindingsWorkspacePanel({
     setRemediation(prefill.remediation);
     setCvssVector('');
     setCvssScoreText('');
+    setClassification('');
     setReferencesText(prefill.references.join('\n'));
     setLinkedItemIds([...prefill.linkedItemIds]);
     setInternalOnly(false);
@@ -518,6 +552,7 @@ export function FindingsWorkspacePanel({
           impact,
           ...(cleanCvssVector.length > 0 ? { cvssVector: cleanCvssVector } : {}),
           ...(parsedCvssScore !== undefined ? { cvssScore: parsedCvssScore } : {}),
+          ...(isConformityScheme && classification !== '' ? { classification } : {}),
           ...(cleanSteps.length > 0 ? { stepsToReproduce: cleanSteps } : {}),
           ...(cleanRemediation.length > 0 ? { remediation: cleanRemediation } : {}),
           references: cleanReferences,
@@ -542,6 +577,9 @@ export function FindingsWorkspacePanel({
           impact,
           cvssVector: cleanCvssVector.length > 0 ? cleanCvssVector : null,
           cvssScore: parsedCvssScore !== undefined ? parsedCvssScore : null,
+          ...(isConformityScheme
+            ? { classification: classification !== '' ? classification : null }
+            : {}),
           stepsToReproduce: cleanSteps.length > 0 ? cleanSteps : null,
           remediation: cleanRemediation.length > 0 ? cleanRemediation : null,
           references: cleanReferences,
@@ -934,6 +972,29 @@ export function FindingsWorkspacePanel({
                             <span>Needs verification</span>
                           </span>
                         ) : null}
+                        {isConformityScheme ? (
+                          finding.classification !== null ? (
+                            <span
+                              data-testid={`finding-row-classification-${finding.code}`}
+                              className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-semibold ${FINDING_CLASSIFICATION_META[finding.classification].className}`}
+                            >
+                              <span aria-hidden="true">
+                                {FINDING_CLASSIFICATION_META[finding.classification].icon}
+                              </span>
+                              <span>
+                                {FINDING_CLASSIFICATION_META[finding.classification].label}
+                              </span>
+                            </span>
+                          ) : finding.status !== 'FALSE_POSITIVE' ? (
+                            <span
+                              data-testid={`finding-row-unclassified-${finding.code}`}
+                              className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 font-semibold text-amber-950"
+                            >
+                              <span aria-hidden="true">⚠</span>
+                              <span>Unclassified</span>
+                            </span>
+                          ) : null
+                        ) : null}
                       </div>
                     </button>
                   </li>
@@ -1323,6 +1384,48 @@ export function FindingsWorkspacePanel({
                       placeholder="e.g. https://portal.example/admin"
                       className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-900 placeholder:text-slate-600 disabled:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
                     />
+                  </div>
+                ) : null}
+
+                {isConformityScheme ? (
+                  <div
+                    data-testid="finding-classification-field"
+                    className="rounded-lg border border-slate-200 bg-slate-50 p-3"
+                  >
+                    <label
+                      htmlFor="finding-classification-select"
+                      className="block text-xs font-semibold text-slate-800"
+                    >
+                      Conformity classification (FR-95)
+                    </label>
+                    <select
+                      id="finding-classification-select"
+                      disabled={!canSaveInCurrentMode}
+                      value={classification}
+                      data-testid="finding-classification-select"
+                      onChange={(event) =>
+                        setClassification(event.target.value as FindingClassification | '')
+                      }
+                      className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-900 disabled:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+                    >
+                      <option value="">Unclassified (blocks publish)</option>
+                      {classificationOptions.map((opt) => (
+                        <option key={opt.key} value={opt.key}>
+                          {opt.label} ({opt.key})
+                        </option>
+                      ))}
+                    </select>
+                    <p
+                      data-testid="finding-classification-help"
+                      className={`mt-1.5 text-xs ${
+                        classification === '' ? 'font-medium text-amber-950' : 'text-slate-700'
+                      }`}
+                    >
+                      {classification === ''
+                        ? '⚠ Every reportable finding requires a conformity classification before publishing (FR-95).'
+                        : (classificationOptions.find((opt) => opt.key === classification)?.help ??
+                          FINDING_CLASSIFICATION_META[classification].help)}
+                    </p>
                   </div>
                 ) : null}
 
