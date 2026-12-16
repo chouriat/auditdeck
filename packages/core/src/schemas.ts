@@ -8,6 +8,7 @@ import {
   AuditPartySchema,
   AuditPartyValues,
   AuditStatusSchema,
+  ControlStatusSchema,
   EventTriggerSchema,
   FindingClassificationSchema,
   FindingSchemeSchema,
@@ -1162,6 +1163,34 @@ export const RecordAuditOpinionInputSchema = z.strictObject({
 });
 export const RecordAuditOpinionInput = RecordAuditOpinionInputSchema;
 export type RecordAuditOpinionInput = z.infer<typeof RecordAuditOpinionInputSchema>;
+
+// ---- Compliance framework import & control status override schemas (Task 5.5 / FR-97) ----
+
+export const ImportFrameworkInputSchema = z.strictObject({
+  yaml: z.string().min(1).max(MAX_TEMPLATE_YAML_LENGTH),
+});
+export const ImportFrameworkInput = ImportFrameworkInputSchema;
+export type ImportFrameworkInput = z.infer<typeof ImportFrameworkInputSchema>;
+
+export const OverrideControlStatusInputSchema = z
+  .strictObject({
+    overrideStatus: ControlStatusSchema.nullable(),
+    overrideJustification: z.string().trim().max(MAX_LONG_TEXT_LENGTH).nullable().optional(),
+  })
+  .superRefine((val, ctx) => {
+    if (val.overrideStatus !== null) {
+      const justification = val.overrideJustification?.trim() ?? '';
+      if (justification.length === 0) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['overrideJustification'],
+          message: 'A written justification is required when overriding a control status.',
+        });
+      }
+    }
+  });
+export const OverrideControlStatusInput = OverrideControlStatusInputSchema;
+export type OverrideControlStatusInput = z.infer<typeof OverrideControlStatusInputSchema>;
 
 export const UpdateAuditInputBaseSchema = z.strictObject({
   title: singleLineString.optional(),

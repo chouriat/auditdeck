@@ -2,9 +2,11 @@ import { redirect } from 'next/navigation';
 
 import { can } from '@auditdeck/core';
 
+import { FrameworkCatalogPanel } from '../../components/templates/FrameworkCatalogPanel';
 import { TemplateLibraryClient } from '../../components/templates/TemplateLibraryClient';
 import { WorkspaceHeader } from '../../components/workspace/WorkspaceHeader';
 import { env } from '../../env';
+import { listVisibleFrameworksForOrg } from '../../server/services/audits';
 import { listTemplatesForOrg } from '../../server/services/templates';
 import { requirePageSession } from '../../server/session';
 
@@ -14,8 +16,12 @@ export default async function TemplatesPage() {
     redirect('/');
   }
 
-  const { templates } = await listTemplatesForOrg(actor.organization.id);
+  const [{ templates }, { frameworks }] = await Promise.all([
+    listTemplatesForOrg(actor.organization.id),
+    listVisibleFrameworksForOrg(actor.organization.id),
+  ]);
   const canEditTemplates = can(actor.membership.role, 'template.edit');
+  const canImportFrameworks = can(actor.membership.role, 'framework.import');
 
   return (
     <div className="min-h-screen bg-slate-50">
@@ -39,6 +45,11 @@ export default async function TemplatesPage() {
         </div>
 
         <TemplateLibraryClient initialTemplates={templates} canEditTemplates={canEditTemplates} />
+
+        <FrameworkCatalogPanel
+          initialFrameworks={frameworks}
+          canImportFrameworks={canImportFrameworks}
+        />
       </main>
     </div>
   );

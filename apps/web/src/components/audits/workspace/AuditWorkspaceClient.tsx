@@ -11,12 +11,15 @@ import {
   type AuditActionResponse,
   type AuditActivityEntryResponse,
   type AuditCommentResponse,
+  type AuditControlsEnvelopeResponse,
   type AuditDetailEnvelopeResponse,
   type AuditDetailResponse,
   type AuditEvidenceResponse,
   type AuditFindingResponse,
+  type AuditFrameworkControlsResponse,
   type AuditGateSnapshotResponse,
   type AuditItemResponse,
+  type OverrideAuditControlResponse,
   type PublishAuditReportResponse,
   type ScheduledAuditResponse,
 } from '@auditdeck/api-client';
@@ -24,7 +27,9 @@ import {
   buildChecklistSections,
   buildDraftFindingFromItem,
   can,
+  computeAuditComplianceControls,
   countWorkspaceFilterMatches,
+  coverage,
   describeAuditActivityEntry,
   doesProfileIncludeOpinion,
   doesProfileRequireIndependenceDeclaration,
@@ -43,6 +48,9 @@ import {
   RiskLevelValues,
   selectAdjacentItemId,
   type AuditStatus,
+  type ComplianceControlOverrideSource,
+  type ComplianceFrameworkSource,
+  type ComputedAuditControlMappedItem,
   type DraftFindingPrefill,
   type ItemPatchQueueEntry,
   type ItemResult,
@@ -64,6 +72,7 @@ import {
   SEVERITY_BADGE_META,
 } from '../../templates/template-labels';
 import { ActionsWorkspacePanel } from './ActionsWorkspacePanel';
+import { ControlsWorkspacePanel } from './ControlsWorkspacePanel';
 import { ExternalAuditOpinionWorkspacePanel } from './ExternalAuditOpinionWorkspacePanel';
 import { FindingsWorkspacePanel } from './FindingsWorkspacePanel';
 import { ReportWorkspacePanel } from './ReportWorkspacePanel';
@@ -89,6 +98,7 @@ export interface AuditWorkspaceClientProps {
   readonly initialComments: readonly AuditCommentResponse[];
   readonly initialEvidence: readonly AuditEvidenceResponse[];
   readonly initialActivity: readonly AuditActivityEntryResponse[];
+  readonly initialControlsEnvelope?: AuditControlsEnvelopeResponse | null | undefined;
   readonly assignableMembers: readonly AssignableMemberResponse[];
   readonly actionOwnerMembers: readonly ActionOwnerMemberResponse[];
   readonly slaDays: SlaDays;
@@ -114,6 +124,7 @@ export interface AuditWorkspaceClientProps {
   readonly canAssignAuditors: boolean;
   readonly canUpdateAudit: boolean;
   readonly canRecordOpinion?: boolean | undefined;
+  readonly canOverrideControls?: boolean | undefined;
   readonly canTransitionAudit: boolean;
 }
 
@@ -175,6 +186,41 @@ function formatTestedTimestamp(isoTimestamp: string | null): string | null {
   });
 }
 
+function extractComplianceSourcesFromFrameworks(
+  frameworks: readonly AuditFrameworkControlsResponse[],
+): {
+  readonly frameworkSources: readonly ComplianceFrameworkSource[];
+  readonly overrides: readonly ComplianceControlOverrideSource[];
+} {
+  const frameworkSources: ComplianceFrameworkSource[] = frameworks.map((fw) => ({
+    id: fw.id,
+    key: fw.key,
+    name: fw.name,
+    kind: fw.kind,
+    version: fw.version,
+    controls: fw.controls.map((c) => ({
+      id: c.frameworkControlId,
+      controlId: c.controlId,
+      title: c.title,
+    })),
+  }));
+
+  const overrides: ComplianceControlOverrideSource[] = frameworks.flatMap((fw) =>
+    fw.controls.map((c) => ({
+      id: c.controlStatusId,
+      frameworkControlId: c.frameworkControlId,
+      overrideStatus: c.overrideStatus,
+      overrideJustification: c.overrideJustification,
+      overriddenBy: c.overriddenBy,
+    })),
+  );
+
+  return {
+    frameworkSources,
+    overrides,
+  };
+}
+
 function compositeAreaId(templateKey: string, areaKey: string): string {
   return `${templateKey}::${areaKey}`;
 }
@@ -190,6 +236,7 @@ export function AuditWorkspaceClient({
   initialComments,
   initialEvidence,
   initialActivity,
+  initialControlsEnvelope = null,
   assignableMembers,
   actionOwnerMembers,
   slaDays,
@@ -212,6 +259,7 @@ export function AuditWorkspaceClient({
   canAssignAuditors,
   canUpdateAudit,
   canRecordOpinion,
+  canOverrideControls,
   canTransitionAudit,
 }: AuditWorkspaceClientProps) {
   const [currentAudit, setCurrentAudit] = useState<AuditDetailResponse>(audit);
@@ -226,6 +274,25 @@ export function AuditWorkspaceClient({
   const [activityEntries, setActivityEntries] =
     useState<readonly AuditActivityEntryResponse[]>(initialActivity);
   const [refreshingActivity, setRefreshingActivity] = useState(false);
+
+  const initialComplianceState = useMemo(
+    () =>
+      initialControlsEnvelope
+        ? extractComplianceSourcesFromFrameworks(initialControlsEnvelope.frameworks)
+        : null,
+    [initialControlsEnvelope],
+  );
+  const [complianceFrameworkSources, setComplianceFrameworkSources] = useState<
+    readonly ComplianceFrameworkSource[]
+  >(() => initialComplianceState?.frameworkSources ?? []);
+  const [controlOverrides, setControlOverrides] = useState<
+    readonly ComplianceControlOverrideSource[]
+  >(() => initialComplianceState?.overrides ?? []);
+  const [hasLoadedControlsOnce, setHasLoadedControlsOnce] = useState<boolean>(
+    () => initialControlsEnvelope !== null,
+  );
+  const [loadingControls, setLoadingControls] = useState(false);
+  const [controlsLoadError, setControlsLoadError] = useState<string | null>(null);
 
   const [activeTopView, setActiveTopView] = useState<WorkspaceTopView>('checklist');
   const [activeModuleKey, setActiveModuleKey] = useState<ModuleKey | null>(null);
@@ -1277,6 +1344,82 @@ export function AuditWorkspaceClient({
     [profile, currentAudit.partyDetails, currentAudit.objectiveDetails],
   );
 
+  const showControlsWorkspaceModule = useMemo(
+    () => profile.modules.includes('control_mapping'),
+    [profile.modules],
+  );
+  const effectiveCanOverrideControls =
+    canOverrideControls ?? can(actorRole, 'control.override', { isAssignedToAudit });
+
+  const liveComplianceControls = useMemo(() => {
+    if (complianceFrameworkSources.length === 0) {
+      return null;
+    }
+    return computeAuditComplianceControls(
+      complianceFrameworkSources,
+      items.map((item) => ({
+        id: item.id,
+        itemKey: item.itemKey,
+        areaKey: item.areaKey,
+        templateKey: item.templateKey,
+        title: item.title,
+        result: item.result,
+        controls: item.guidance.controls ?? [],
+      })),
+      controlOverrides,
+    );
+  }, [complianceFrameworkSources, items, controlOverrides]);
+
+  useEffect(() => {
+    if (
+      activeModuleKey !== 'control_mapping' ||
+      hasLoadedControlsOnce ||
+      loadingControls ||
+      !showControlsWorkspaceModule
+    ) {
+      return;
+    }
+    let cancelled = false;
+    setLoadingControls(true);
+    setControlsLoadError(null);
+    void apiClient.audits
+      .listControls(currentAudit.id)
+      .then((res) => {
+        if (cancelled) {
+          return;
+        }
+        const extracted = extractComplianceSourcesFromFrameworks(res.frameworks);
+        setComplianceFrameworkSources(extracted.frameworkSources);
+        setControlOverrides(extracted.overrides);
+        setGateSnapshot(res.gateSnapshot);
+        setHasLoadedControlsOnce(true);
+      })
+      .catch((err: unknown) => {
+        if (cancelled) {
+          return;
+        }
+        setControlsLoadError(
+          err instanceof ApiClientError
+            ? err.message
+            : 'Unable to load compliance controls right now.',
+        );
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setLoadingControls(false);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    activeModuleKey,
+    currentAudit.id,
+    hasLoadedControlsOnce,
+    loadingControls,
+    showControlsWorkspaceModule,
+  ]);
+
   const publishReadiness = useMemo(
     () =>
       evaluatePublishGate(
@@ -1307,12 +1450,14 @@ export function AuditWorkspaceClient({
                   classification: f.classification,
                   remediation: f.remediation,
                 })),
-          controlStatuses: gateSnapshot.controlStatuses,
+          controlStatuses: liveComplianceControls
+            ? liveComplianceControls.gateControlStatuses
+            : gateSnapshot.controlStatuses,
           riskEntries: gateSnapshot.riskEntries,
           seCampaigns: gateSnapshot.seCampaigns,
         },
       ),
-    [currentAudit, profile, items, actorRole, findings, gateSnapshot],
+    [currentAudit, profile, items, actorRole, findings, gateSnapshot, liveComplianceControls],
   );
   const currentPublishBlockers = publishReadiness.blockers;
   const currentPublishWarnings = publishReadiness.warnings;
@@ -1341,6 +1486,32 @@ export function AuditWorkspaceClient({
     setGateSnapshot(envelope.gateSnapshot);
     setTransitionError(null);
     void refreshActivityFeed();
+  }
+
+  function handleControlOverrideSaved(response: OverrideAuditControlResponse) {
+    const extracted = extractComplianceSourcesFromFrameworks(response.frameworks);
+    setComplianceFrameworkSources(extracted.frameworkSources);
+    setControlOverrides(extracted.overrides);
+    setGateSnapshot(response.gateSnapshot);
+    setTransitionError(null);
+    void refreshActivityFeed();
+  }
+
+  function handleJumpToChecklistItemFromControls(mappedItem: ComputedAuditControlMappedItem) {
+    const matchingArea =
+      allAreasFlat.find(
+        (entry) =>
+          entry.area.areaKey === mappedItem.areaKey &&
+          (mappedItem.templateKey === null || entry.templateKey === mappedItem.templateKey),
+      ) ?? allAreasFlat.find((entry) => entry.area.areaKey === mappedItem.areaKey);
+    setActiveFilter('ALL');
+    if (matchingArea) {
+      setSelectedAreaCompositeId(matchingArea.compositeId);
+    }
+    setExplicitSelectedItemId(mappedItem.id);
+    setActiveModuleKey(null);
+    setActiveTopView('checklist');
+    setMobilePane('detail');
   }
 
   const isOfflineState = browserOffline || syncFailedOffline;
@@ -1940,6 +2111,25 @@ export function AuditWorkspaceClient({
                 </button>
               );
             })}
+            {showControlsWorkspaceModule ? (
+              <button
+                type="button"
+                data-testid="workspace-tab-controls"
+                aria-current={activeModuleKey === 'control_mapping' ? 'true' : undefined}
+                onClick={() => {
+                  setActiveModuleKey('control_mapping');
+                }}
+                className={`rounded-lg px-3 py-1.5 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 ${
+                  activeModuleKey === 'control_mapping'
+                    ? 'bg-slate-900 text-white'
+                    : 'border border-slate-300 bg-slate-50 text-slate-800 hover:bg-slate-100'
+                }`}
+              >
+                {liveComplianceControls
+                  ? `Controls (${liveComplianceControls.overallCoverage.percent}%)`
+                  : 'Controls'}
+              </button>
+            ) : null}
           </nav>
 
           <div
@@ -2006,8 +2196,21 @@ export function AuditWorkspaceClient({
         ) : null}
       </section>
 
-      {/* Secondary workspace view placeholder (Findings / Risk matrix / Next steps / Report / Modules) */}
-      {activeModuleKey !== null ? (
+      {/* Secondary workspace view (Findings / Risk matrix / Next steps / Report / Modules) */}
+      {activeModuleKey === 'control_mapping' ? (
+        <ControlsWorkspacePanel
+          auditId={currentAudit.id}
+          auditStatus={currentAudit.status}
+          frameworks={liveComplianceControls?.frameworks ?? []}
+          overallCoverage={liveComplianceControls?.overallCoverage ?? coverage([])}
+          loading={loadingControls}
+          loadError={controlsLoadError}
+          canOverrideControls={effectiveCanOverrideControls}
+          onOverrideSaved={handleControlOverrideSaved}
+          onJumpToChecklistItem={handleJumpToChecklistItemFromControls}
+          onReturnToChecklist={() => setActiveModuleKey(null)}
+        />
+      ) : activeModuleKey !== null ? (
         <section
           aria-label="Audit profile module"
           data-testid={`workspace-module-panel-${activeModuleKey}`}

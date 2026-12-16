@@ -3,6 +3,7 @@ import {
   AuditPartySchema,
   AuditStatusSchema,
   AUDITOR_EXECUTION_ROLES,
+  ControlStatusSchema,
   deriveControlStatus,
   generateAuditItems,
   isAuditChecklistEditable,
@@ -11,6 +12,7 @@ import {
   type AuditObjective,
   type AuditParty,
   type AuditStatus,
+  type ControlStatus,
   type EventTrigger,
   type GeneratedAuditItem,
   type PublishGateData,
@@ -19,6 +21,11 @@ import {
 
 import { ConflictError, NotFoundError, RepositoryValidationError } from '../errors.js';
 import { Prisma, type PrismaClient } from '../generated/prisma/client.js';
+import {
+  syncAuditControlStatusesTx,
+  type PersistedAuditControlStatusRecord,
+  type SyncedAuditControlsState,
+} from './_controls.js';
 import {
   assertOrgExists,
   dedupeTrimmedIds,
@@ -74,9 +81,16 @@ export interface UpdateAuditRepoInput {
   readonly methodology?: string | null;
   readonly toolsUsed?: readonly string[];
   readonly assigneeIds?: readonly string[];
+  readonly frameworkKeys?: readonly string[];
   readonly startedAt?: Date | null;
   readonly publishedAt?: Date | null;
   readonly closedAt?: Date | null;
+}
+
+export interface OverrideAuditControlRepoInput {
+  readonly overrideStatus: ControlStatus | null;
+  readonly overrideJustification?: string | null;
+  readonly overriddenById: string;
 }
 
 export interface ListAuditsFilter {
@@ -223,6 +237,48 @@ async function validateAndReplaceAssigneesTx(
       data: validUserIds.map((userId) => ({ auditId, userId })),
     });
   }
+}
+
+async function resolveFrameworkIdsByKeysTx(
+  tx: PrismaClientOrTx,
+  cleanOrgId: string,
+  rawFrameworkKeys: readonly string[],
+): Promise<readonly string[]> {
+  const uniqueFrameworkKeys = [
+    ...new Set(rawFrameworkKeys.map((k) => k.trim()).filter((k) => k.length > 0)),
+  ];
+  if (uniqueFrameworkKeys.length === 0) {
+    return [];
+  }
+
+  const visibleFrameworks = await tx.framework.findMany({
+    where: {
+      key: { in: uniqueFrameworkKeys },
+      OR: [{ orgId: null }, { orgId: cleanOrgId }],
+    },
+    select: {
+      id: true,
+      key: true,
+      orgId: true,
+      version: true,
+    },
+    orderBy: [{ version: 'desc' }],
+  });
+
+  const resolvedIds: string[] = [];
+  for (const fwKey of uniqueFrameworkKeys) {
+    const candidates = visibleFrameworks.filter((fw) => fw.key === fwKey);
+    const chosen =
+      candidates.find((fw) => fw.orgId === cleanOrgId) ??
+      candidates.find((fw) => fw.orgId === null);
+    if (!chosen) {
+      throw new RepositoryValidationError(`Unknown compliance framework "${fwKey}"`, {
+        frameworks: `Unknown compliance framework "${fwKey}"`,
+      });
+    }
+    resolvedIds.push(chosen.id);
+  }
+  return resolvedIds;
 }
 
 function extractGuidanceControlRefs(guidance: unknown): readonly string[] {
@@ -915,40 +971,12 @@ export function createAuditsRepository(db: PrismaClient) {
           cleanOrgId,
           input.frameworkIds ?? [],
         );
-        const resolvedFrameworkIdsSet = new Set<string>(explicitFrameworkIds);
-
-        const uniqueFrameworkKeys = [
-          ...new Set((input.frameworkKeys ?? []).map((k) => k.trim()).filter((k) => k.length > 0)),
-        ];
-        if (uniqueFrameworkKeys.length > 0) {
-          const visibleFrameworks = await tx.framework.findMany({
-            where: {
-              key: { in: uniqueFrameworkKeys },
-              OR: [{ orgId: null }, { orgId: cleanOrgId }],
-            },
-            select: {
-              id: true,
-              key: true,
-              orgId: true,
-              version: true,
-            },
-            orderBy: [{ version: 'desc' }],
-          });
-
-          for (const fwKey of uniqueFrameworkKeys) {
-            const candidates = visibleFrameworks.filter((fw) => fw.key === fwKey);
-            const chosen =
-              candidates.find((fw) => fw.orgId === cleanOrgId) ??
-              candidates.find((fw) => fw.orgId === null);
-            if (!chosen) {
-              throw new RepositoryValidationError(`Unknown compliance framework "${fwKey}"`, {
-                frameworks: `Unknown compliance framework "${fwKey}"`,
-              });
-            }
-            resolvedFrameworkIdsSet.add(chosen.id);
-          }
-        }
-        const frameworkIds = [...resolvedFrameworkIdsSet];
+        const keyFrameworkIds = await resolveFrameworkIdsByKeysTx(
+          tx,
+          cleanOrgId,
+          input.frameworkKeys ?? [],
+        );
+        const frameworkIds = [...new Set([...explicitFrameworkIds, ...keyFrameworkIds])];
 
         const verifyEvidenceIds = dedupeTrimmedIds(input.verifyEvidenceIds ?? [], 'evidenceId');
         if (verifyEvidenceIds.length > 0) {
@@ -1090,6 +1118,10 @@ export function createAuditsRepository(db: PrismaClient) {
           include: AUDIT_DETAIL_INCLUDE,
         });
 
+        if (frameworkIds.length > 0) {
+          await syncAuditControlStatusesTx(tx, cleanOrgId, created.id);
+        }
+
         return created;
       });
     },
@@ -1194,6 +1226,26 @@ export function createAuditsRepository(db: PrismaClient) {
             existing.id,
             effectiveInput.assigneeIds,
           );
+        }
+
+        if (effectiveInput.frameworkKeys !== undefined) {
+          const nextFrameworkIds = await resolveFrameworkIdsByKeysTx(
+            tx,
+            cleanOrgId,
+            effectiveInput.frameworkKeys,
+          );
+          await tx.auditFramework.deleteMany({
+            where: { auditId: existing.id },
+          });
+          if (nextFrameworkIds.length > 0) {
+            await tx.auditFramework.createMany({
+              data: nextFrameworkIds.map((frameworkId) => ({
+                auditId: existing.id,
+                frameworkId,
+              })),
+            });
+          }
+          await syncAuditControlStatusesTx(tx, cleanOrgId, existing.id);
         }
 
         let nextStatus = existing.status;
@@ -1398,6 +1450,157 @@ export function createAuditsRepository(db: PrismaClient) {
       const cleanOrgId = requireOrgId(orgId);
       const audit = await requireAuditInOrg(db, cleanOrgId, auditId);
       return loadPublishGateDataTx(db, cleanOrgId, audit.id);
+    },
+
+    async listControls(
+      orgId: string,
+      auditId: string,
+    ): Promise<
+      SyncedAuditControlsState & {
+        readonly audit: Awaited<ReturnType<PrismaClient['audit']['findUniqueOrThrow']>> &
+          Prisma.AuditGetPayload<{ include: typeof AUDIT_DETAIL_INCLUDE }>;
+        readonly gateData: PublishGateData;
+      }
+    > {
+      const cleanOrgId = requireOrgId(orgId);
+      const cleanAuditId = requireId(auditId, 'auditId');
+
+      return db.$transaction(async (tx) => {
+        await requireAuditInOrg(tx, cleanOrgId, cleanAuditId);
+        const audit = await tx.audit.findUniqueOrThrow({
+          where: { id: cleanAuditId },
+          include: AUDIT_DETAIL_INCLUDE,
+        });
+        const synced = await syncAuditControlStatusesTx(tx, cleanOrgId, audit.id);
+        const gateData = await loadPublishGateDataTx(tx, cleanOrgId, audit.id);
+        return {
+          audit,
+          ...synced,
+          gateData,
+        };
+      });
+    },
+
+    async overrideControlStatus(
+      orgId: string,
+      auditId: string,
+      controlStatusOrFrameworkControlId: string,
+      input: OverrideAuditControlRepoInput,
+      options?: { readonly requireEditableAudit?: boolean },
+    ): Promise<
+      SyncedAuditControlsState & {
+        readonly audit: Awaited<ReturnType<PrismaClient['audit']['findUniqueOrThrow']>> &
+          Prisma.AuditGetPayload<{ include: typeof AUDIT_DETAIL_INCLUDE }>;
+        readonly updatedControlStatus: PersistedAuditControlStatusRecord;
+        readonly gateData: PublishGateData;
+      }
+    > {
+      const cleanOrgId = requireOrgId(orgId);
+      const cleanAuditId = requireId(auditId, 'auditId');
+      const cleanTargetId = requireId(controlStatusOrFrameworkControlId, 'controlStatusId');
+
+      let validatedOverrideStatus: ControlStatus | null = null;
+      let cleanJustification: string | null = null;
+      if (input.overrideStatus !== null) {
+        const parsedStatus = ControlStatusSchema.safeParse(input.overrideStatus);
+        if (!parsedStatus.success) {
+          throw new RepositoryValidationError('Invalid control override status', {
+            overrideStatus: 'Invalid control override status',
+          });
+        }
+        validatedOverrideStatus = parsedStatus.data;
+        const trimmedJustification = input.overrideJustification?.trim() ?? '';
+        if (trimmedJustification.length === 0) {
+          const msg = 'A written justification is required when overriding a control status.';
+          throw new RepositoryValidationError(msg, {
+            overrideJustification: msg,
+          });
+        }
+        cleanJustification = trimmedJustification;
+      }
+
+      return db.$transaction(async (tx) => {
+        const lockedRows = await tx.$queryRaw<
+          Array<{
+            id: string;
+            status: AuditStatus;
+          }>
+        >(Prisma.sql`
+          SELECT "id", "status"
+          FROM "Audit"
+          WHERE "id" = ${cleanAuditId}
+            AND "orgId" = ${cleanOrgId}
+            AND "deletedAt" IS NULL
+          FOR UPDATE
+        `);
+        const lockedAudit = lockedRows[0];
+        if (!lockedAudit) {
+          throw new NotFoundError('Audit not found');
+        }
+
+        const initialSynced = await syncAuditControlStatusesTx(tx, cleanOrgId, lockedAudit.id);
+        const targetRow = initialSynced.controlStatuses.find(
+          (row) => row.id === cleanTargetId || row.frameworkControlId === cleanTargetId,
+        );
+        if (!targetRow) {
+          throw new NotFoundError('Audit control status not found');
+        }
+
+        if (
+          options?.requireEditableAudit !== false &&
+          !isAuditChecklistEditable(lockedAudit.status)
+        ) {
+          throw new ConflictError(
+            `Cannot override control statuses while audit is ${lockedAudit.status}`,
+          );
+        }
+
+        let overriddenById: string | null = null;
+        if (validatedOverrideStatus !== null) {
+          const member = await requireMemberUserInOrg(
+            tx,
+            cleanOrgId,
+            input.overriddenById,
+            'overriddenById',
+          );
+          overriddenById = member.userId;
+        }
+
+        const updatedRow = await tx.auditControlStatus.update({
+          where: { id: targetRow.id },
+          data: {
+            overrideStatus: validatedOverrideStatus,
+            overrideJustification: cleanJustification,
+            overriddenById,
+          },
+          include: {
+            overriddenBy: {
+              select: {
+                id: true,
+                name: true,
+              },
+            },
+          },
+        });
+
+        const updatedControlStatuses = initialSynced.controlStatuses.map((row) =>
+          row.id === updatedRow.id ? updatedRow : row,
+        );
+        const audit = await tx.audit.findUniqueOrThrow({
+          where: { id: lockedAudit.id },
+          include: AUDIT_DETAIL_INCLUDE,
+        });
+        const gateData = await loadPublishGateDataTx(tx, cleanOrgId, lockedAudit.id);
+
+        return {
+          audit,
+          frameworks: initialSynced.frameworks,
+          items: initialSynced.items,
+          controlStatuses: updatedControlStatuses,
+          updatedControlStatus: updatedRow,
+          gateData,
+        };
+      });
     },
 
     async transitionStatus<TDecision>(

@@ -35,13 +35,14 @@ export const ActivityAction = Object.freeze({
   TARGET_UPDATED: 'target.updated',
   TARGET_DELETED: 'target.deleted',
 
-  // Templates (Task 3.2)
+  // Templates & frameworks (Tasks 3.2 & 5.5)
   TEMPLATE_CLONED: 'template.cloned',
   TEMPLATE_IMPORTED: 'template.imported',
   TEMPLATE_VERSION_CREATED: 'template.version_created',
   TEMPLATE_VERSION_UPDATED: 'template.version_updated',
+  FRAMEWORK_IMPORTED: 'framework.imported',
 
-  // Audits, items, findings & actions (Milestones 4–6)
+  // Audits, items, findings, controls & actions (Milestones 4–6)
   AUDIT_CREATED: 'audit.created',
   AUDIT_UPDATED: 'audit.updated',
   AUDIT_STATUS_CHANGED: 'audit.status_changed',
@@ -51,6 +52,7 @@ export const ActivityAction = Object.freeze({
   AUDIT_DELETED: 'audit.deleted',
   ITEM_RESULT_UPDATED: 'item.result_updated',
   ITEM_CUSTOM_CREATED: 'item.custom_created',
+  CONTROL_STATUS_OVERRIDDEN: 'control.overridden',
   COMMENT_CREATED: 'comment.created',
   FINDING_CREATED: 'finding.created',
   FINDING_UPDATED: 'finding.updated',
@@ -87,8 +89,10 @@ export const ActivityEntityType = Object.freeze({
   AUDITEE: 'Auditee',
   TARGET: 'Target',
   TEMPLATE: 'Template',
+  FRAMEWORK: 'Framework',
   AUDIT: 'Audit',
   AUDIT_ITEM: 'AuditItem',
+  AUDIT_CONTROL_STATUS: 'AuditControlStatus',
   COMMENT: 'Comment',
   FINDING: 'Finding',
   ACTION: 'Action',

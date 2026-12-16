@@ -19,6 +19,8 @@ import {
   type CloneTemplateInput,
   type ConfirmEvidenceInput,
   type ContactPerson,
+  type ControlCoverageSummary,
+  type ControlStatus,
   type CreateActionRequestInput,
   type CreateAuditCommentInput,
   type CreateAuditInput,
@@ -37,11 +39,13 @@ import {
   type GateFindingInput,
   type GateRiskEntryInput,
   type GateSeCampaignInput,
+  type ImportFrameworkInput,
   type ImportTemplateInput,
   type InviteMemberInput,
   type ItemResult,
   type OrgSettings,
   type OrgSettingsUpdateInput,
+  type OverrideControlStatusInput,
   type PresignEvidenceRequestInput,
   type PublishBlocker,
   type PublishReadiness,
@@ -262,6 +266,74 @@ export interface FrameworkCatalogSummaryResponse {
   readonly kind: FrameworkKind;
   readonly version: number;
   readonly controlCount: number;
+}
+
+export interface FrameworkControlResponse {
+  readonly id: string;
+  readonly frameworkId: string;
+  readonly controlId: string;
+  readonly controlRef: string;
+  readonly title: string;
+}
+
+export interface FrameworkCatalogDetailResponse {
+  readonly framework: FrameworkCatalogSummaryResponse;
+  readonly controls: readonly FrameworkControlResponse[];
+}
+
+export interface ImportedFrameworksResponse {
+  readonly frameworks: readonly FrameworkCatalogDetailResponse[];
+}
+
+export interface AuditControlMappedItemResponse {
+  readonly id: string;
+  readonly itemKey: string;
+  readonly areaKey: string;
+  readonly templateKey: string | null;
+  readonly title: string;
+  readonly result: ItemResult;
+}
+
+export interface AuditControlStatusResponse {
+  readonly id: string;
+  readonly controlStatusId: string;
+  readonly frameworkControlId: string;
+  readonly frameworkId: string;
+  readonly frameworkKey: string;
+  readonly controlId: string;
+  readonly controlRef: string;
+  readonly title: string;
+  readonly mappedItems: readonly AuditControlMappedItemResponse[];
+  readonly derivedStatus: ControlStatus;
+  readonly overrideStatus: ControlStatus | null;
+  readonly overrideJustification: string | null;
+  readonly overriddenBy: {
+    readonly id: string;
+    readonly name: string;
+  } | null;
+  readonly effectiveStatus: ControlStatus;
+}
+
+export interface AuditFrameworkControlsResponse {
+  readonly id: string;
+  readonly key: string;
+  readonly name: string;
+  readonly kind: FrameworkKind;
+  readonly version: number;
+  readonly coverage: ControlCoverageSummary;
+  readonly controls: readonly AuditControlStatusResponse[];
+}
+
+export interface AuditControlsEnvelopeResponse {
+  readonly auditId: string;
+  readonly frameworks: readonly AuditFrameworkControlsResponse[];
+  readonly overallCoverage: ControlCoverageSummary;
+  readonly gateSnapshot: AuditGateSnapshotResponse;
+  readonly readiness: PublishReadiness;
+}
+
+export interface OverrideAuditControlResponse extends AuditControlsEnvelopeResponse {
+  readonly control: AuditControlStatusResponse;
 }
 
 export interface AuditSummaryResponse {
@@ -1096,6 +1168,17 @@ export function createApiClient(options?: ApiClientOptions) {
           '/frameworks',
         );
       },
+      getControls(frameworkId: string): Promise<FrameworkCatalogDetailResponse> {
+        return request<FrameworkCatalogDetailResponse>(
+          `/frameworks/${encodeURIComponent(frameworkId)}/controls`,
+        );
+      },
+      importYaml(input: ImportFrameworkInput): Promise<ImportedFrameworksResponse> {
+        return request<ImportedFrameworksResponse>('/frameworks/import', {
+          method: 'POST',
+          body: input,
+        });
+      },
     },
     audits: {
       list(query?: AuditListQuery): Promise<{ readonly audits: readonly AuditSummaryResponse[] }> {
@@ -1364,6 +1447,24 @@ export function createApiClient(options?: ApiClientOptions) {
           `/audits/${encodeURIComponent(auditId)}/viewers`,
           {
             method: 'PUT',
+            body: input,
+          },
+        );
+      },
+      listControls(auditId: string): Promise<AuditControlsEnvelopeResponse> {
+        return request<AuditControlsEnvelopeResponse>(
+          `/audits/${encodeURIComponent(auditId)}/controls`,
+        );
+      },
+      overrideControl(
+        auditId: string,
+        controlStatusId: string,
+        input: OverrideControlStatusInput,
+      ): Promise<OverrideAuditControlResponse> {
+        return request<OverrideAuditControlResponse>(
+          `/audits/${encodeURIComponent(auditId)}/controls/${encodeURIComponent(controlStatusId)}`,
+          {
+            method: 'PATCH',
             body: input,
           },
         );

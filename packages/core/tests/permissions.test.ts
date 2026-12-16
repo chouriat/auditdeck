@@ -69,7 +69,6 @@ const AUDITOR_ASSIGNED_ACTIONS: ReadonlySet<PermissionAction> = new Set([
   'report.preview',
   'report.view',
   'control.view',
-  'control.override',
   'evidenceRequest.view',
   'evidenceRequest.manage',
   'cap.view',
@@ -227,12 +226,14 @@ describe('Task 1.5: context boundaries and fail-closed security rules', () => {
     expect(can('LEAD_AUDITOR', 'finding.verify', {})).toBe(true);
     expect(can('OWNER', 'finding.verify', {})).toBe(true);
 
-    // Assigned auditor still cannot publish, close, edit templates, manage members, or accept risk
+    // Assigned auditor still cannot publish, close, edit templates, manage members, override controls, or accept risk
     for (const forbidden of [
       'audit.create',
       'audit.publish',
       'audit.close',
       'template.edit',
+      'framework.import',
+      'control.override',
       'member.manage',
       'risk.accept',
       'finding.shareWithAuditee',
