@@ -24,6 +24,7 @@ function buildConfigStaticSecurityHeaders(): Array<{ key: string; value: string 
 
   const headers: Array<{ key: string; value: string }> = [
     { key: 'X-Content-Type-Options', value: 'nosniff' },
+    { key: 'X-Frame-Options', value: 'DENY' },
     { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
     { key: 'Permissions-Policy', value: STATIC_PERMISSIONS_POLICY },
   ];

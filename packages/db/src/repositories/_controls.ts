@@ -63,6 +63,11 @@ export async function syncAuditControlStatusesTx(
   cleanOrgId: string,
   auditId: string,
 ): Promise<SyncedAuditControlsState> {
+  // Item writes hold the Audit row only `FOR SHARE`, so two of them can sync at once and the
+  // last committer would write a status computed from its own, older snapshot. A per-audit
+  // transaction-scoped advisory lock serializes syncs; under READ COMMITTED the reads below
+  // then see every item write committed before the lock was granted (PR 47 review, PLAN 7.1).
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`audit-controls:${auditId}`}, 0))`;
   const [auditFrameworks, itemRows, existingStatuses] = await Promise.all([
     tx.auditFramework.findMany({
       where: {
