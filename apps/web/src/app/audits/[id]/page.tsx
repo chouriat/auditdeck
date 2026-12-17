@@ -8,6 +8,7 @@ import {
   doesProfileIncludeEvidenceRequests,
   doesProfileIncludeRiskRegister,
   doesProfileIncludeSeCampaigns,
+  doesProfileIncludeTimeline,
   doesProfileSupportAuditResponders,
 } from '@auditdeck/core';
 
@@ -40,6 +41,7 @@ import { getOrganizationSettings } from '../../../server/services/org';
 import { getViewerPortalAuditDetailOrNullForOrg } from '../../../server/services/portal';
 import { listAuditeeAssetsForOrg, listAuditRisksForOrg } from '../../../server/services/risks';
 import { listAuditSeCampaignsForOrg } from '../../../server/services/se-campaigns';
+import { listAuditTimelineForOrg } from '../../../server/services/timeline';
 import { requirePageSession } from '../../../server/session';
 
 export interface AuditDetailPageProps {
@@ -131,6 +133,8 @@ export default async function AuditDetailPage({ params }: AuditDetailPageProps) 
   const canViewRisks = can(actor.membership.role, 'risk.view', permCtx);
   const canManageRisks = can(actor.membership.role, 'risk.manage', permCtx);
   const canAcceptRisks = can(actor.membership.role, 'risk.accept');
+  const hasTimelineModule = doesProfileIncludeTimeline(detail.profile);
+  const canManageTimeline = can(actor.membership.role, 'timeline.manage', permCtx);
   const canTransitionAudit = can(actor.membership.role, 'audit.transition', permCtx);
 
   const [
@@ -148,6 +152,7 @@ export default async function AuditDetailPage({ params }: AuditDetailPageProps) 
     seCampaignsEnvelope,
     assetsEnvelope,
     risksEnvelope,
+    timelineEnvelope,
     respondersEnvelope,
     assignableMembers,
     actionOwnerMembers,
@@ -256,6 +261,14 @@ export default async function AuditDetailPage({ params }: AuditDetailPageProps) 
           actorUserId: actor.user.id,
         })
       : Promise.resolve(null),
+    hasTimelineModule
+      ? listAuditTimelineForOrg({
+          orgId: actor.organization.id,
+          auditId: detail.audit.id,
+          actorRole: actor.membership.role,
+          actorUserId: actor.user.id,
+        })
+      : Promise.resolve(null),
     hasRespondersSupport
       ? listAuditRespondersForOrg({
           orgId: actor.organization.id,
@@ -300,6 +313,7 @@ export default async function AuditDetailPage({ params }: AuditDetailPageProps) 
           initialSeCampaigns={seCampaignsEnvelope?.campaigns ?? []}
           initialAssets={assetsEnvelope?.assets ?? []}
           initialRisks={risksEnvelope?.risks ?? []}
+          initialTimeline={timelineEnvelope?.entries ?? []}
           initialResponders={respondersEnvelope?.responders ?? []}
           initialPendingResponderInvitations={respondersEnvelope?.pendingInvitations ?? []}
           assignableMembers={assignableMembers}
@@ -336,6 +350,7 @@ export default async function AuditDetailPage({ params }: AuditDetailPageProps) 
           canManageAssets={canManageAssets}
           canManageRisks={canManageRisks}
           canAcceptRisks={canAcceptRisks}
+          canManageTimeline={canManageTimeline}
           canTransitionAudit={canTransitionAudit}
         />
       </main>

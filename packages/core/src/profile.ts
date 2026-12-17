@@ -911,6 +911,51 @@ export function validateAuditDetails(
     }
   }
 
+  // Validate optional EVENT_DRIVEN workspace narrative fields (`rootCause`, `lessonsLearned`) when supplied.
+  const hasEventDrivenFields = allProfileFields.some(
+    ({ field }) => field.source.kind === 'objective' && field.source.objective === 'EVENT_DRIVEN',
+  );
+  if (hasEventDrivenFields) {
+    const eventBucket =
+      Object.hasOwn(objRecord, 'EVENT_DRIVEN') && isPlainRecord(objRecord.EVENT_DRIVEN)
+        ? objRecord.EVENT_DRIVEN
+        : !hasNestedObjectiveKeys
+          ? objRecord
+          : null;
+    if (eventBucket !== null) {
+      for (const extraKey of ['rootCause', 'lessonsLearned'] as const) {
+        if (!Object.hasOwn(eventBucket, extraKey)) {
+          continue;
+        }
+        const rawExtra = eventBucket[extraKey];
+        if (rawExtra === undefined || rawExtra === null) {
+          continue;
+        }
+        if (typeof rawExtra !== 'string') {
+          errors.push(
+            Object.freeze({
+              field: extraKey,
+              path: `objectiveDetails.EVENT_DRIVEN.${extraKey}`,
+              source: Object.freeze({ kind: 'objective', objective: 'EVENT_DRIVEN' }),
+              code: 'INVALID_TYPE',
+              message: `${extraKey} must be a string`,
+            }),
+          );
+        } else if (rawExtra.trim().length > MAX_LONG_TEXT_LENGTH) {
+          errors.push(
+            Object.freeze({
+              field: extraKey,
+              path: `objectiveDetails.EVENT_DRIVEN.${extraKey}`,
+              source: Object.freeze({ kind: 'objective', objective: 'EVENT_DRIVEN' }),
+              code: 'INVALID_VALUE',
+              message: `${extraKey} must be at most ${MAX_LONG_TEXT_LENGTH} characters`,
+            }),
+          );
+        }
+      }
+    }
+  }
+
   const keyCounts = new Map<string, number>();
   for (const { field } of allProfileFields) {
     keyCounts.set(field.key, (keyCounts.get(field.key) ?? 0) + 1);

@@ -1,6 +1,6 @@
 import { notFound, redirect } from 'next/navigation';
 
-import { can } from '@auditdeck/core';
+import { AuditObjectiveSchema, can, type AuditObjective } from '@auditdeck/core';
 
 import { NewAuditWizardClient } from '../../../components/audits/NewAuditWizardClient';
 import { WorkspaceHeader } from '../../../components/workspace/WorkspaceHeader';
@@ -17,6 +17,7 @@ import { requirePageSession } from '../../../server/session';
 export interface NewAuditPageProps {
   readonly searchParams?: Promise<{
     readonly followUpId?: string | readonly string[] | undefined;
+    readonly objective?: string | readonly string[] | undefined;
   }>;
 }
 
@@ -32,6 +33,12 @@ export default async function NewAuditPage({ searchParams }: NewAuditPageProps) 
     typeof rawFollowUpId === 'string' && rawFollowUpId.trim().length > 0
       ? rawFollowUpId.trim()
       : null;
+
+  const rawObjective = resolvedSearchParams?.objective;
+  const parsedObjective =
+    typeof rawObjective === 'string' ? AuditObjectiveSchema.safeParse(rawObjective.trim()) : null;
+  const initialObjective: AuditObjective | undefined =
+    parsedObjective && parsedObjective.success ? parsedObjective.data : undefined;
 
   const [{ config }, { auditees }, { targets }, templates, { frameworks }, followUpDetail] =
     await Promise.all([
@@ -85,6 +92,7 @@ export default async function NewAuditPage({ searchParams }: NewAuditPageProps) 
           templates={templates}
           frameworks={frameworks}
           followUpDetail={followUpDetail ?? undefined}
+          initialObjective={initialObjective}
         />
       </main>
     </div>

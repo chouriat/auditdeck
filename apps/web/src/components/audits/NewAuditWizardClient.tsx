@@ -63,6 +63,7 @@ export interface NewAuditWizardClientProps {
   readonly templates: readonly WizardTemplateOption[];
   readonly frameworks: readonly FrameworkCatalogSummaryResponse[];
   readonly followUpDetail?: FollowUpDetailResponse | undefined;
+  readonly initialObjective?: AuditObjective | undefined;
 }
 
 type WizardStepNumber = 1 | 2 | 3 | 4 | 5 | 6;
@@ -376,6 +377,7 @@ export function NewAuditWizardClient({
   templates,
   frameworks,
   followUpDetail,
+  initialObjective,
 }: NewAuditWizardClientProps) {
   const router = useRouter();
   const followUpPrefill = followUpDetail?.prefill ?? null;
@@ -383,6 +385,7 @@ export function NewAuditWizardClient({
 
   const defaultParty = profilesConfig.parties[0]?.key ?? 'INTERNAL';
   const defaultObjective =
+    (initialObjective && profilesConfig.objectives.find((o) => o.key === initialObjective)?.key) ??
     profilesConfig.objectives.find((o) => o.key === 'VULNERABILITY_CONFIGURATION')?.key ??
     profilesConfig.objectives[0]!.key;
 

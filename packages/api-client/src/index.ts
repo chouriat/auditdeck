@@ -35,6 +35,7 @@ import {
   type CreateRiskEntryRequestInput,
   type CreateSeCampaignRequestInput,
   type CreateShareLinkRequestInput,
+  type CreateTimelineEntryRequestInput,
   type CustomAuditItemCreateInput,
   type DashboardQuery,
   type DashboardSummary,
@@ -104,6 +105,7 @@ import {
   type UpdateMemberRoleInput,
   type UpdateRiskEntryRequestInput,
   type UpdateSeCampaignRequestInput,
+  type UpdateTimelineEntryRequestInput,
   type VerifyFindingRequestInput,
 } from '@auditdeck/core';
 
@@ -705,6 +707,37 @@ export interface CreateActionsFromRisksResponse {
   readonly actions: readonly AuditActionResponse[];
   readonly createdCount: number;
   readonly skippedCoveredRiskCount: number;
+}
+
+export interface TimelineEntryEvidenceResponse {
+  readonly id: string;
+  readonly fileName: string;
+  readonly contentType: string;
+  readonly size: number;
+  readonly sha256: string;
+  readonly internalOnly: boolean;
+  readonly createdAt: string;
+}
+
+export interface TimelineEntryResponse {
+  readonly id: string;
+  readonly orgId: string;
+  readonly auditId: string;
+  readonly at: string;
+  readonly description: string;
+  readonly source: string | null;
+  readonly evidenceIds: readonly string[];
+  readonly evidence: readonly TimelineEntryEvidenceResponse[];
+}
+
+export interface TimelineEntryMutationResponse {
+  readonly entry: TimelineEntryResponse;
+  readonly entries: readonly TimelineEntryResponse[];
+}
+
+export interface DeleteTimelineEntryResponse {
+  readonly deleted: true;
+  readonly entries: readonly TimelineEntryResponse[];
 }
 
 export interface AuditActionLinkedFindingResponse {
@@ -1881,6 +1914,26 @@ export function createApiClient(options?: ApiClientOptions) {
           },
         );
       },
+      listTimeline(
+        auditId: string,
+      ): Promise<{ readonly auditId: string; readonly entries: readonly TimelineEntryResponse[] }> {
+        return request<{
+          readonly auditId: string;
+          readonly entries: readonly TimelineEntryResponse[];
+        }>(`/audits/${encodeURIComponent(auditId)}/timeline`);
+      },
+      createTimelineEntry(
+        auditId: string,
+        input: CreateTimelineEntryRequestInput,
+      ): Promise<TimelineEntryMutationResponse> {
+        return request<TimelineEntryMutationResponse>(
+          `/audits/${encodeURIComponent(auditId)}/timeline`,
+          {
+            method: 'POST',
+            body: input,
+          },
+        );
+      },
       createFinding(
         auditId: string,
         input: FindingCreateRequestInput,
@@ -2350,6 +2403,25 @@ export function createApiClient(options?: ApiClientOptions) {
       },
       delete(riskId: string): Promise<DeleteRiskEntryResponse> {
         return request<DeleteRiskEntryResponse>(`/risks/${encodeURIComponent(riskId)}`, {
+          method: 'DELETE',
+        });
+      },
+    },
+    timeline: {
+      update(
+        timelineId: string,
+        input: UpdateTimelineEntryRequestInput,
+      ): Promise<TimelineEntryMutationResponse> {
+        return request<TimelineEntryMutationResponse>(
+          `/timeline/${encodeURIComponent(timelineId)}`,
+          {
+            method: 'PATCH',
+            body: input,
+          },
+        );
+      },
+      delete(timelineId: string): Promise<DeleteTimelineEntryResponse> {
+        return request<DeleteTimelineEntryResponse>(`/timeline/${encodeURIComponent(timelineId)}`, {
           method: 'DELETE',
         });
       },

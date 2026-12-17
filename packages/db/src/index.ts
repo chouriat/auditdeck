@@ -46,6 +46,7 @@ export {
   type CreateSeCampaignRepoInput,
   type CreateShareLinkInput,
   type CreateTargetRepoInput,
+  type CreateTimelineEntryRepoInput,
   type DecideCapGuardOptions,
   type DecideCapRepoInput,
   type EvidenceRepository,
@@ -85,6 +86,9 @@ export {
   type SyncedAuditControlsState,
   type TargetsRepository,
   type TemplatesRepository,
+  type TimelineEntryAttachedEvidenceRecord,
+  type TimelineEntryRecord,
+  type TimelineRepository,
   type UpdateActionRepoInput,
   type UpdateAssetInput,
   type UpdateAttackStepRepoInput,
@@ -99,4 +103,5 @@ export {
   type UpdateSeCampaignRepoInput,
   type UpdateSeCampaignRepoOptions,
   type UpdateTargetRepoInput,
+  type UpdateTimelineEntryRepoInput,
 } from './repositories/index.js';
