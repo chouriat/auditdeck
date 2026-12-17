@@ -25,6 +25,7 @@ import {
   type ControlStatus,
   type CorrectiveActionPlanSummary,
   type CreateActionRequestInput,
+  type CreateAttackStepRequestInput,
   type CreateAuditCommentInput,
   type CreateAuditInput,
   type CreateCorrectiveActionPlanRequestInput,
@@ -80,6 +81,7 @@ import {
   type TemplateVersionInput,
   type TransitionAuditInput,
   type UpdateActionRequestInput,
+  type UpdateAttackStepRequestInput,
   type UpdateAuditInput,
   type UpdateAuditItemInput,
   type UpdateAuditViewersInput,
@@ -952,6 +954,49 @@ export interface DecideCorrectiveActionPlanResponse {
   readonly createdAction: AuditActionResponse | null;
 }
 
+export interface AttackStepLinkedFindingResponse {
+  readonly id: string;
+  readonly code: string;
+  readonly title: string;
+  readonly riskLevel: RiskLevel;
+}
+
+export interface AttackStepLinkedEvidenceResponse {
+  readonly id: string;
+  readonly fileName: string;
+  readonly contentType: string;
+  readonly size: number;
+  readonly internalOnly: boolean;
+}
+
+export interface AttackStepResponse {
+  readonly id: string;
+  readonly orgId: string;
+  readonly auditId: string;
+  readonly order: number;
+  readonly at: string | null;
+  readonly description: string;
+  readonly findingIds: readonly string[];
+  readonly evidenceIds: readonly string[];
+  readonly findings: readonly AttackStepLinkedFindingResponse[];
+  readonly evidence: readonly AttackStepLinkedEvidenceResponse[];
+}
+
+export interface AuditAttackStepsListResponse {
+  readonly auditId: string;
+  readonly steps: readonly AttackStepResponse[];
+}
+
+export interface AttackStepMutationResponse {
+  readonly step: AttackStepResponse;
+  readonly steps: readonly AttackStepResponse[];
+}
+
+export interface DeleteAttackStepResponse {
+  readonly deleted: true;
+  readonly steps: readonly AttackStepResponse[];
+}
+
 export interface ResponderPortalSharedFindingEvidenceResponse {
   readonly id: string;
   readonly fileName: string;
@@ -1745,6 +1790,45 @@ export function createApiClient(options?: ApiClientOptions) {
       listCorrectiveActionPlans(auditId: string): Promise<AuditCorrectiveActionPlansListResponse> {
         return request<AuditCorrectiveActionPlansListResponse>(
           `/audits/${encodeURIComponent(auditId)}/corrective-action-plans`,
+        );
+      },
+      listAttackSteps(auditId: string): Promise<AuditAttackStepsListResponse> {
+        return request<AuditAttackStepsListResponse>(
+          `/audits/${encodeURIComponent(auditId)}/attack-steps`,
+        );
+      },
+      createAttackStep(
+        auditId: string,
+        input: CreateAttackStepRequestInput,
+      ): Promise<AttackStepMutationResponse> {
+        return request<AttackStepMutationResponse>(
+          `/audits/${encodeURIComponent(auditId)}/attack-steps`,
+          {
+            method: 'POST',
+            body: input,
+          },
+        );
+      },
+    },
+    attackSteps: {
+      update(
+        attackStepId: string,
+        input: UpdateAttackStepRequestInput,
+      ): Promise<AttackStepMutationResponse> {
+        return request<AttackStepMutationResponse>(
+          `/attack-steps/${encodeURIComponent(attackStepId)}`,
+          {
+            method: 'PATCH',
+            body: input,
+          },
+        );
+      },
+      delete(attackStepId: string): Promise<DeleteAttackStepResponse> {
+        return request<DeleteAttackStepResponse>(
+          `/attack-steps/${encodeURIComponent(attackStepId)}`,
+          {
+            method: 'DELETE',
+          },
         );
       },
     },

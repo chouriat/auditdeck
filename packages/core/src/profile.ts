@@ -969,16 +969,30 @@ export function doesProfileRequireIndependenceDeclaration(
 }
 
 /**
- * Derives a `DRAFT`-stage detail validation profile from `profile` (`FR-95`, `PLAN 5.4`):
- * when `profile.publishGates` includes `independence_declaration_present`, `independenceDeclaration`
- * may be deferred while the audit remains in `DRAFT` (and is strictly enforced on `DRAFT -> IN_PROGRESS`
- * via `canTransition` and `GateKey.independence_declaration_present`). Whenever provided in `DRAFT`,
- * it is still validated as a non-empty bounded string.
+ * Returns `true` when the resolved profile enforces signed Rules of Engagement before leaving
+ * `DRAFT` (`FR-99`, `PLAN 5.8`).
+ */
+export function doesProfileRequireSignedRulesOfEngagement(
+  profile: Pick<ResolvedProfile, 'publishGates'>,
+): boolean {
+  return profile.publishGates.includes('rules_of_engagement_signed');
+}
+
+/**
+ * Derives a `DRAFT`-stage detail validation profile from `profile` (`FR-95`, `FR-99`, `PLAN 5.4`, `PLAN 5.8`):
+ * - When `profile.publishGates` includes `independence_declaration_present`, `independenceDeclaration`
+ *   may be deferred while the audit remains in `DRAFT`.
+ * - When `profile.publishGates` includes `rules_of_engagement_signed`, `rulesOfEngagement`
+ *   may be deferred while the audit remains in `DRAFT` (so the signed RoE document can be uploaded
+ *   as audit evidence before transitioning `DRAFT -> IN_PROGRESS`).
+ * Whenever provided in `DRAFT`, deferred fields are still validated against their profile schemas.
  */
 export function toDraftValidationProfile(
   profile: Pick<ResolvedProfile, 'requiredFields' | 'optionalFields' | 'publishGates'>,
 ): Pick<ResolvedProfile, 'requiredFields' | 'optionalFields'> {
-  if (!doesProfileRequireIndependenceDeclaration(profile)) {
+  const deferIndependence = doesProfileRequireIndependenceDeclaration(profile);
+  const deferRoe = doesProfileRequireSignedRulesOfEngagement(profile);
+  if (!deferIndependence && !deferRoe) {
     return {
       requiredFields: profile.requiredFields,
       optionalFields: profile.optionalFields,
@@ -988,7 +1002,10 @@ export function toDraftValidationProfile(
   const deferredFields: ResolvedProfileField[] = [];
   const remainingRequired: ResolvedProfileField[] = [];
   for (const field of profile.requiredFields) {
-    if (field.key === 'independenceDeclaration') {
+    if (
+      (deferIndependence && field.key === 'independenceDeclaration') ||
+      (deferRoe && field.key === 'rulesOfEngagement')
+    ) {
       deferredFields.push(field);
     } else {
       remainingRequired.push(field);

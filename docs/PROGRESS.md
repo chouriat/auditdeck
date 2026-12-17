@@ -52,8 +52,8 @@ See docs/PLAN.md for tasks. Mark each task done here when its PR merges.
 - [x] 5.4 External audit: classification and opinion
 - [x] 5.5 Compliance: control mapping and coverage
 - [x] 5.6 Evidence requests and auditee responders
-- [ ] 5.7 Second-party corrective action plans
-- [ ] 5.8 Rules of engagement and attack narrative
+- [x] 5.7 Second-party corrective action plans
+- [x] 5.8 Rules of engagement and attack narrative
 - [ ] 5.9 Social engineering campaigns
 - [ ] 5.10 Risk register
 - [ ] 5.11 Event-driven: trigger and timeline

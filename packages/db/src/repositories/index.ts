@@ -6,6 +6,7 @@ import {
 import { type PrismaClient } from '../generated/prisma/client.js';
 import { createActionsRepository, type ActionsRepository } from './actions.js';
 import { createActivityRepository, type ActivityRepository } from './activity.js';
+import { createAttackStepsRepository, type AttackStepsRepository } from './attack-steps.js';
 import { createAuditsRepository, type AuditsRepository } from './audits.js';
 import {
   createEvidenceRequestsRepository,
@@ -28,6 +29,7 @@ export interface Repositories {
   readonly actions: ActionsRepository;
   readonly evidence: EvidenceRepository;
   readonly evidenceRequests: EvidenceRequestsRepository;
+  readonly attackSteps: AttackStepsRepository;
   readonly reports: ReportsRepository;
   readonly members: MembersRepository;
   readonly activity: ActivityRepository;
@@ -47,6 +49,7 @@ export function createRepositories(db: PrismaClient): Repositories {
     actions: createActionsRepository(db),
     evidence: createEvidenceRepository(db),
     evidenceRequests: createEvidenceRequestsRepository(db),
+    attackSteps: createAttackStepsRepository(db),
     reports: createReportsRepository(db),
     members: createMembersRepository(db),
     activity: createActivityRepository(db),
@@ -103,6 +106,7 @@ export async function expireShareLinkForTesting(orgId: string, tokenHash: string
 export type {
   ActionsRepository,
   ActivityRepository,
+  AttackStepsRepository,
   AuditsRepository,
   EvidenceRepository,
   EvidenceRequestsRepository,
@@ -118,6 +122,14 @@ export type {
   ExternalActionOwner,
   UpdateActionRepoInput,
 } from './actions.js';
+export type {
+  AttackStepLinkedEvidenceRecord,
+  AttackStepLinkedFindingRecord,
+  AttackStepMutationOptions,
+  AttackStepRecord,
+  CreateAttackStepRepoInput,
+  UpdateAttackStepRepoInput,
+} from './attack-steps.js';
 export type { ListActivityFilter, RecordActivityInput } from './activity.js';
 export type {
   CreateAuditRepoInput,
