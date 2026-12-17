@@ -243,7 +243,7 @@ export function ExternalAuditOpinionWorkspacePanel({
           </h2>
           <p className="mt-0.5 text-xs text-slate-700">
             External engagement independence declaration (required before leaving DRAFT), conformity
-            classification readiness, and formal assessor opinion (FR-95).
+            classification readiness, and formal assessor opinion.
           </p>
         </div>
 
@@ -270,7 +270,7 @@ export function ExternalAuditOpinionWorkspacePanel({
               </h3>
               <p className="mt-0.5 text-xs text-slate-700">
                 Required before moving the audit from DRAFT to IN_PROGRESS and rendered on the
-                report cover and assessor statement section (FR-95).
+                report cover and assessor statement section.
               </p>
             </div>
 
@@ -422,7 +422,7 @@ export function ExternalAuditOpinionWorkspacePanel({
               </h3>
               <p className="mt-0.5 text-xs text-slate-700">
                 Every reportable (non-false-positive) finding must carry a conformity classification
-                before publishing (FR-95).
+                before publishing.
               </p>
             </div>
 
@@ -528,7 +528,7 @@ export function ExternalAuditOpinionWorkspacePanel({
               </h3>
               <p className="mt-0.5 text-xs text-slate-700">
                 Before publishing, the Lead Auditor or Organization Owner records the engagement
-                opinion and opinion statement (FR-95).
+                opinion and opinion statement.
               </p>
             </div>
 

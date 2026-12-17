@@ -423,7 +423,7 @@ export function SeCampaignsWorkspacePanel({
           </h2>
           <p className="mt-0.5 text-xs text-slate-700">
             Simulated phishing, vishing, smishing, physical, and pretexting campaigns with separate
-            written approval and aggregate-only funnel metrics (FR-99).
+            written approval and aggregate-only funnel metrics.
           </p>
         </div>
 
@@ -441,7 +441,7 @@ export function SeCampaignsWorkspacePanel({
         className="rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-3 text-xs text-indigo-950"
       >
         <p className="font-semibold">
-          <span aria-hidden="true">🛡 </span>Aggregate-only storage &amp; reporting (FR-99)
+          <span aria-hidden="true">🛡 </span>Aggregate-only storage &amp; reporting
         </p>
         <p className="mt-0.5 text-indigo-900">
           AuditDeck stores and reports population counts and funnel percentages only. Individual

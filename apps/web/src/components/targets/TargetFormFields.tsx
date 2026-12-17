@@ -384,7 +384,7 @@ export function TargetFormFields({
       </div>
 
       <fieldset className="rounded-lg border border-slate-200 bg-slate-50/70 p-4">
-        <legend className="px-1.5 text-xs font-semibold tracking-wide text-slate-700 uppercase">
+        <legend className="px-1.5 text-xs font-semibold text-slate-700">
           Target identifiers ({TARGET_TYPE_LABELS[draft.type]})
         </legend>
 
@@ -465,7 +465,7 @@ export function TargetFormFields({
       </div>
 
       <fieldset className="rounded-lg border border-slate-200 bg-white p-4">
-        <legend className="px-1.5 text-xs font-semibold tracking-wide text-slate-700 uppercase">
+        <legend className="px-1.5 text-xs font-semibold text-slate-700">
           Target owner contact (optional)
         </legend>
 

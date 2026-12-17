@@ -878,7 +878,7 @@ export function ActionsWorkspacePanel({
           <p className="mt-0.5 text-xs text-slate-700">
             Generate draft remediation actions from open findings (grouped when findings share
             identical remediation text) and edit owners, SLA due dates, resources, and statuses
-            inline (FR-50, FR-51).
+            inline.
           </p>
         </div>
 

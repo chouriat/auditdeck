@@ -290,7 +290,7 @@ export function FollowUpScheduleSection({
     >
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
-          <h3 className="text-sm font-semibold text-slate-900">Follow-up audit schedule (FR-52)</h3>
+          <h3 className="text-sm font-semibold text-slate-900">Follow-up audit schedule</h3>
           <p className="mt-0.5 text-xs text-slate-700">
             {followUps.length > 0
               ? 'Proposed re-test and periodic re-audit rows created on report publish. Lead Auditors and Owners can adjust dates or start a follow-up audit pre-filled with the same target and highlighted failed items.'

@@ -236,7 +236,7 @@ export function OrgMembersPanel({
 
       {invitations.length > 0 ? (
         <div className="mb-6">
-          <h3 className="text-xs font-semibold tracking-wide text-slate-500 uppercase">
+          <h3 className="text-xs font-semibold text-slate-500">
             Pending invitations ({invitations.length})
           </h3>
           <ul className="mt-2 divide-y divide-slate-200 rounded-lg border border-slate-200">
@@ -271,9 +271,7 @@ export function OrgMembersPanel({
       ) : null}
 
       <div>
-        <h3 className="text-xs font-semibold tracking-wide text-slate-500 uppercase">
-          Active members ({members.length})
-        </h3>
+        <h3 className="text-xs font-semibold text-slate-500">Active members ({members.length})</h3>
         <ul className="mt-2 divide-y divide-slate-200 rounded-lg border border-slate-200">
           {members.map((member) => {
             const isLastOwner = member.role === 'OWNER' && ownerCount <= 1;

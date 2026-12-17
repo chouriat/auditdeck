@@ -44,7 +44,7 @@ export default async function AuditeeDetailPage({ params }: AuditeeDetailPagePro
         activeNav="auditees"
       />
 
-      <main className="mx-auto max-w-5xl px-6 py-10">
+      <main className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
         <AuditeeDetailClient
           initialAuditee={detail.auditee}
           initialTargets={detail.targets}

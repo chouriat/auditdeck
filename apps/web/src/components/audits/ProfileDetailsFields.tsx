@@ -117,7 +117,7 @@ export function ProfileDetailsFields({
                 {deferrableInDraftKeys?.has(field.key) ? (
                   <p className="mt-0.5 text-xs text-slate-700">
                     Required before starting the audit (DRAFT → IN_PROGRESS); may be deferred while
-                    creating the DRAFT engagement (FR-95).
+                    creating the DRAFT engagement.
                   </p>
                 ) : null}
                 <textarea
@@ -366,8 +366,8 @@ export function ProfileDetailsFields({
                 </legend>
                 <p className="text-xs text-slate-600">
                   {deferrableInDraftKeys?.has(field.key)
-                    ? 'Required before starting the audit (DRAFT → IN_PROGRESS); may be deferred while creating the DRAFT engagement so the signed RoE document can be uploaded in the Rules of engagement tab (FR-99).'
-                    : 'Signed Rules of Engagement document attachment can be added via Evidence before moving the audit past DRAFT (FR-99).'}
+                    ? 'Required before starting the audit (DRAFT → IN_PROGRESS); may be deferred while creating the DRAFT engagement so the signed RoE document can be uploaded in the Rules of engagement tab.'
+                    : 'Signed Rules of Engagement document attachment can be added via Evidence before moving the audit past DRAFT.'}
                 </p>
                 {(() => {
                   const roe =

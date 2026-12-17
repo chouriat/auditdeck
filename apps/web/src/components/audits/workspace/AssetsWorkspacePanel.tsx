@@ -164,7 +164,7 @@ export function AssetsWorkspacePanel({
           <p className="mt-0.5 text-xs text-slate-700">
             Inventory of information assets scoped to <strong>{auditeeName}</strong> with
             Confidentiality, Integrity, and Availability (1–5) ratings linked to risk register
-            entries (FR-100).
+            entries.
           </p>
         </div>
 

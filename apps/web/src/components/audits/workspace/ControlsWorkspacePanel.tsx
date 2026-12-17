@@ -202,7 +202,7 @@ export function ControlsWorkspacePanel({
           </h2>
           <p className="mt-0.5 text-xs text-slate-700">
             Control statuses derive automatically from mapped checklist item results. Lead Auditors
-            and Owners can record justified manual overrides (FR-97).
+            and Owners can record justified manual overrides.
           </p>
         </div>
 
@@ -267,7 +267,7 @@ export function ControlsWorkspacePanel({
         <>
           {/* Per-framework tabs */}
           <div className="space-y-2">
-            <p className="text-xs font-semibold tracking-wide text-slate-700 uppercase">
+            <p className="text-xs font-semibold text-slate-700">
               In-scope frameworks ({frameworks.length})
             </p>
             <div

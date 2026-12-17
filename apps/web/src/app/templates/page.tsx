@@ -35,9 +35,9 @@ export default async function TemplatesPage() {
         activeNav="templates"
       />
 
-      <main className="mx-auto max-w-5xl space-y-8 px-6 py-10">
+      <main className="mx-auto max-w-7xl space-y-8 px-4 py-10 sm:px-6 lg:px-8">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-slate-900">Template library</h1>
+          <h1 className="text-3xl text-slate-900 sm:text-4xl">Template library</h1>
           <p className="mt-1 text-sm text-slate-600">
             Browse built-in security checklists, clone and customize organization versions, or
             import and export YAML templates.

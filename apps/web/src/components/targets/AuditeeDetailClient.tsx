@@ -308,7 +308,7 @@ export function AuditeeDetailClient({
         </Link>
 
         <div className="mt-3 flex flex-wrap items-center gap-3">
-          <h1 className="text-2xl font-semibold tracking-tight text-slate-900">{auditee.name}</h1>
+          <h1 className="text-3xl text-slate-900 sm:text-4xl">{auditee.name}</h1>
 
           {auditee.isSelf ? (
             <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-300 bg-emerald-50 px-3 py-1 text-xs font-medium text-emerald-950">

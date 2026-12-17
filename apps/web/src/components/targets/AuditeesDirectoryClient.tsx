@@ -122,20 +122,22 @@ export function AuditeesDirectoryClient({
     <div className="space-y-8">
       <section aria-label="Auditee summary metrics" className="grid gap-4 sm:grid-cols-3">
         <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs">
-          <p className="text-xs font-medium tracking-wide text-slate-500 uppercase">Auditees</p>
-          <p className="mt-2 text-2xl font-semibold text-slate-900">{auditees.length}</p>
+          <p className="text-xs font-medium text-slate-500">Auditees</p>
+          <p className="font-display tabular mt-2 text-4xl leading-none font-bold text-slate-900">
+            {auditees.length}
+          </p>
         </div>
         <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs">
-          <p className="text-xs font-medium tracking-wide text-slate-500 uppercase">
-            Suppliers &amp; clients
+          <p className="text-xs font-medium text-slate-500">Suppliers &amp; clients</p>
+          <p className="font-display tabular mt-2 text-4xl leading-none font-bold text-slate-900">
+            {externalCount}
           </p>
-          <p className="mt-2 text-2xl font-semibold text-slate-900">{externalCount}</p>
         </div>
         <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs">
-          <p className="text-xs font-medium tracking-wide text-slate-500 uppercase">
-            Registered targets
+          <p className="text-xs font-medium text-slate-500">Registered targets</p>
+          <p className="font-display tabular mt-2 text-4xl leading-none font-bold text-slate-900">
+            {initialTargets.length}
           </p>
-          <p className="mt-2 text-2xl font-semibold text-slate-900">{initialTargets.length}</p>
         </div>
       </section>
 

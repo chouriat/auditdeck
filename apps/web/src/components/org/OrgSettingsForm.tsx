@@ -308,8 +308,8 @@ export function OrgSettingsForm({ initialSettings, canEdit }: OrgSettingsFormPro
                   Require multi-factor authentication (TOTP) for all members
                 </label>
                 <p className="mt-0.5 text-xs text-slate-600">
-                  Owner and Lead Auditor accounts always require TOTP MFA (FR-2). Enable this policy
-                  to enforce MFA for Auditors and Viewers as well.
+                  Owner and Lead Auditor accounts always require TOTP MFA. Enable this policy to
+                  enforce MFA for Auditors and Viewers as well.
                 </p>
               </div>
             </div>

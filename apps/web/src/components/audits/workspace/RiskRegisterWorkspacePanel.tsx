@@ -527,7 +527,7 @@ export function RiskRegisterWorkspacePanel({
           <p className="mt-0.5 text-xs text-slate-700">
             Inherent and residual 5×5 risk scoring against organizational risk appetite (
             <strong>{riskAppetite} / 25</strong>), treatment planning, Lead/Owner risk acceptance,
-            and one-click Next steps action generation (FR-100).
+            and one-click Next steps action generation.
           </p>
         </div>
 

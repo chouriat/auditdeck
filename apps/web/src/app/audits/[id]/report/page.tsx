@@ -46,9 +46,9 @@ export default async function AuditReportPage({ params }: AuditReportPageProps) 
 
       <main className="mx-auto max-w-7xl space-y-4 px-4 py-8 sm:px-6">
         <header className="space-y-1">
-          <h1 className="text-2xl font-bold text-slate-900">{initialPreview.model.title}</h1>
+          <h1 className="text-3xl text-slate-900 sm:text-4xl">{initialPreview.model.title}</h1>
           <p className="text-xs text-slate-700">
-            Standalone report preview, publish readiness, and snapshot export center (FR-60, FR-61).
+            Standalone report preview, publish readiness, and snapshot export center.
           </p>
         </header>
 

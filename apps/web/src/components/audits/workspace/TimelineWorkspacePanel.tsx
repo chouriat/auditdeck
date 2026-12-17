@@ -271,7 +271,7 @@ export function TimelineWorkspacePanel({
           </h2>
           <p className="mt-0.5 text-xs text-slate-700">
             Chronological sequence of detections, actions, and observations linked to supporting
-            audit evidence (FR-101).
+            audit evidence.
           </p>
         </div>
 

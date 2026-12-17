@@ -7,7 +7,7 @@ import { authClient } from '../../lib/auth-client';
 
 export interface SignOutButtonProps {
   readonly redirectTo?: string;
-  readonly variant?: 'default' | 'subtle';
+  readonly variant?: 'default' | 'subtle' | 'inverse';
 }
 
 export function SignOutButton({
@@ -29,9 +29,11 @@ export function SignOutButton({
   }
 
   const className =
-    variant === 'subtle'
-      ? 'rounded-md px-2.5 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 disabled:opacity-60'
-      : 'inline-flex items-center justify-center rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-800 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 disabled:opacity-60';
+    variant === 'inverse'
+      ? 'rounded-md px-2.5 py-1.5 text-sm font-medium text-slate-300 hover:bg-white/10 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-highlight disabled:opacity-60'
+      : variant === 'subtle'
+        ? 'rounded-md px-2.5 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 disabled:opacity-60'
+        : 'inline-flex items-center justify-center rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-800 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 disabled:opacity-60';
 
   return (
     <button type="button" onClick={handleSignOut} disabled={pending} className={className}>
