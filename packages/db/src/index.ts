@@ -38,6 +38,7 @@ export {
   type CreateScheduledAuditInput,
   type CreateShareLinkInput,
   type CreateTargetRepoInput,
+  type CreateTimelineEntryRepoInput,
   type DecideCapGuardOptions,
   type DecideCapRepoInput,
   type EvidenceRepository,
@@ -70,6 +71,9 @@ export {
   type SyncedAuditControlsState,
   type TargetsRepository,
   type TemplatesRepository,
+  type TimelineEntryAttachedEvidenceRecord,
+  type TimelineEntryRecord,
+  type TimelineRepository,
   type UpdateActionRepoInput,
   type UpdateAssetInput,
   type UpdateAuditeeInput,
@@ -80,4 +84,5 @@ export {
   type UpdateEvidenceRequestRepoOptions,
   type UpdateFindingRepoInput,
   type UpdateTargetRepoInput,
+  type UpdateTimelineEntryRepoInput,
 } from './repositories/index.js';

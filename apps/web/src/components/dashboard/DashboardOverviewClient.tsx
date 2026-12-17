@@ -147,12 +147,21 @@ export function DashboardOverviewClient({
 
         <div className="flex flex-wrap items-center gap-2.5">
           {canCreateAudit ? (
-            <Link
-              href="/audits/new"
-              className="inline-flex items-center justify-center rounded-lg bg-slate-900 px-3.5 py-2 text-sm font-semibold text-white hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
-            >
-              New audit
-            </Link>
+            <>
+              <Link
+                href="/audits/new"
+                className="inline-flex items-center justify-center rounded-lg bg-slate-900 px-3.5 py-2 text-sm font-semibold text-white hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+              >
+                New audit
+              </Link>
+              <Link
+                href="/audits/new?objective=EVENT_DRIVEN"
+                data-testid="dashboard-start-event-driven-btn"
+                className="inline-flex items-center justify-center rounded-lg border border-amber-400 bg-amber-50 px-3.5 py-2 text-sm font-semibold text-amber-950 hover:bg-amber-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+              >
+                Start event-driven audit
+              </Link>
+            </>
           ) : null}
           {canViewAuditees ? (
             <Link

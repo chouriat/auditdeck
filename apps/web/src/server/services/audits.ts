@@ -305,18 +305,15 @@ function mergeDetailPatch(
   for (const [key, value] of Object.entries(patch)) {
     if (value === null || value === undefined) {
       delete merged[key];
-    } else if (
-      typeof value === 'object' &&
-      !Array.isArray(value) &&
-      Object.hasOwn(existing, key) &&
-      typeof existing[key] === 'object' &&
-      existing[key] !== null &&
-      !Array.isArray(existing[key])
-    ) {
-      merged[key] = mergeDetailPatch(
-        existing[key] as Readonly<Record<string, unknown>>,
-        value as Readonly<Record<string, unknown>>,
-      );
+    } else if (typeof value === 'object' && !Array.isArray(value)) {
+      const existingChild =
+        Object.hasOwn(existing, key) &&
+        typeof existing[key] === 'object' &&
+        existing[key] !== null &&
+        !Array.isArray(existing[key])
+          ? (existing[key] as Readonly<Record<string, unknown>>)
+          : {};
+      merged[key] = mergeDetailPatch(existingChild, value as Readonly<Record<string, unknown>>);
     } else {
       merged[key] = value;
     }

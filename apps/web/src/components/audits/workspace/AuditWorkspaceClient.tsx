@@ -26,6 +26,7 @@ import {
   type OverrideAuditControlResponse,
   type PublishAuditReportResponse,
   type ScheduledAuditResponse,
+  type TimelineEntryResponse,
 } from '@auditdeck/api-client';
 import {
   buildChecklistSections,
@@ -38,6 +39,8 @@ import {
   doesProfileIncludeAuditeeResponses,
   doesProfileIncludeEvidenceRequests,
   doesProfileIncludeOpinion,
+  doesProfileIncludeTimeline,
+  doesProfileIncludeTriggerEvent,
   doesProfileRequireIndependenceDeclaration,
   doesProfileSupportAuditResponders,
   enqueueItemPatch,
@@ -82,11 +85,13 @@ import { ActionsWorkspacePanel } from './ActionsWorkspacePanel';
 import { AuditRespondersManagerPanel } from './AuditRespondersManagerPanel';
 import { ControlsWorkspacePanel } from './ControlsWorkspacePanel';
 import { CorrectiveActionPlansWorkspacePanel } from './CorrectiveActionPlansWorkspacePanel';
+import { EventTriggerWorkspacePanel } from './EventTriggerWorkspacePanel';
 import { EvidenceRequestsWorkspacePanel } from './EvidenceRequestsWorkspacePanel';
 import { ExternalAuditOpinionWorkspacePanel } from './ExternalAuditOpinionWorkspacePanel';
 import { FindingsWorkspacePanel } from './FindingsWorkspacePanel';
 import { ReportWorkspacePanel } from './ReportWorkspacePanel';
 import { RiskMatrixWorkspacePanel } from './RiskMatrixWorkspacePanel';
+import { TimelineWorkspacePanel } from './TimelineWorkspacePanel';
 import {
   AUDIT_STATUS_META,
   DEADLINE_STATUS_META,
@@ -111,6 +116,7 @@ export interface AuditWorkspaceClientProps {
   readonly initialControlsEnvelope?: AuditControlsEnvelopeResponse | null | undefined;
   readonly initialEvidenceRequests?: readonly EvidenceRequestResponse[] | undefined;
   readonly initialCorrectiveActionPlans?: readonly CorrectiveActionPlanResponse[] | undefined;
+  readonly initialTimeline?: readonly TimelineEntryResponse[] | undefined;
   readonly initialResponders?: readonly AuditResponderResponse[] | undefined;
   readonly initialPendingResponderInvitations?:
     readonly AuditResponderInvitationResponse[] | undefined;
@@ -143,6 +149,7 @@ export interface AuditWorkspaceClientProps {
   readonly canManageEvidenceRequests?: boolean | undefined;
   readonly canShareFindingsWithAuditee?: boolean | undefined;
   readonly canDecideCaps?: boolean | undefined;
+  readonly canManageTimeline?: boolean | undefined;
   readonly canTransitionAudit: boolean;
 }
 
@@ -257,6 +264,7 @@ export function AuditWorkspaceClient({
   initialControlsEnvelope = null,
   initialEvidenceRequests = [],
   initialCorrectiveActionPlans = [],
+  initialTimeline = [],
   initialResponders = [],
   initialPendingResponderInvitations = [],
   assignableMembers,
@@ -285,6 +293,7 @@ export function AuditWorkspaceClient({
   canManageEvidenceRequests,
   canShareFindingsWithAuditee,
   canDecideCaps,
+  canManageTimeline,
   canTransitionAudit,
 }: AuditWorkspaceClientProps) {
   const [currentAudit, setCurrentAudit] = useState<AuditDetailResponse>(audit);
@@ -324,6 +333,8 @@ export function AuditWorkspaceClient({
   const [correctiveActionPlans, setCorrectiveActionPlans] = useState<
     readonly CorrectiveActionPlanResponse[]
   >(initialCorrectiveActionPlans);
+  const [timelineEntries, setTimelineEntries] =
+    useState<readonly TimelineEntryResponse[]>(initialTimeline);
   const [auditResponders, setAuditResponders] =
     useState<readonly AuditResponderResponse[]>(initialResponders);
   const [pendingResponderInvitations, setPendingResponderInvitations] = useState<
@@ -1393,6 +1404,11 @@ export function AuditWorkspaceClient({
     () => doesProfileIncludeAuditeeResponses(profile),
     [profile],
   );
+  const showTriggerEventWorkspaceModule = useMemo(
+    () => doesProfileIncludeTriggerEvent(profile),
+    [profile],
+  );
+  const showTimelineWorkspaceModule = useMemo(() => doesProfileIncludeTimeline(profile), [profile]);
   const showAuditRespondersSupport = useMemo(
     () => doesProfileSupportAuditResponders(profile),
     [profile],
@@ -1404,6 +1420,8 @@ export function AuditWorkspaceClient({
   const effectiveCanShareFindingsWithAuditee =
     canShareFindingsWithAuditee ?? can(actorRole, 'finding.shareWithAuditee');
   const effectiveCanDecideCaps = canDecideCaps ?? can(actorRole, 'cap.decide');
+  const effectiveCanManageTimeline =
+    canManageTimeline ?? can(actorRole, 'timeline.manage', { isAssignedToAudit });
   const availableControlRefsForRequests = useMemo(() => {
     const refs = new Set<string>();
     for (const fw of complianceFrameworkSources) {
@@ -2315,6 +2333,40 @@ export function AuditWorkspaceClient({
                 {`Corrective action plans (${correctiveActionPlans.length})`}
               </button>
             ) : null}
+            {showTriggerEventWorkspaceModule ? (
+              <button
+                type="button"
+                data-testid="workspace-tab-trigger-event"
+                aria-current={activeModuleKey === 'trigger_event' ? 'true' : undefined}
+                onClick={() => {
+                  setActiveModuleKey('trigger_event');
+                }}
+                className={`rounded-lg px-3 py-1.5 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 ${
+                  activeModuleKey === 'trigger_event'
+                    ? 'bg-slate-900 text-white'
+                    : 'border border-slate-300 bg-slate-50 text-slate-800 hover:bg-slate-100'
+                }`}
+              >
+                Trigger &amp; root cause
+              </button>
+            ) : null}
+            {showTimelineWorkspaceModule ? (
+              <button
+                type="button"
+                data-testid="workspace-tab-timeline"
+                aria-current={activeModuleKey === 'timeline' ? 'true' : undefined}
+                onClick={() => {
+                  setActiveModuleKey('timeline');
+                }}
+                className={`rounded-lg px-3 py-1.5 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 ${
+                  activeModuleKey === 'timeline'
+                    ? 'bg-slate-900 text-white'
+                    : 'border border-slate-300 bg-slate-50 text-slate-800 hover:bg-slate-100'
+                }`}
+              >
+                {`Timeline (${timelineEntries.length})`}
+              </button>
+            ) : null}
           </nav>
 
           <div
@@ -2451,6 +2503,38 @@ export function AuditWorkspaceClient({
             setActiveModuleKey(null);
             setActiveTopView('next-steps');
           }}
+          onReturnToChecklist={() => setActiveModuleKey(null)}
+        />
+      ) : activeModuleKey === 'trigger_event' ? (
+        <EventTriggerWorkspacePanel
+          audit={currentAudit}
+          profile={profile}
+          canUpdateAudit={canUpdateAudit}
+          onAuditEnvelopeUpdated={handleAuditEnvelopeUpdated}
+          onOpenTimeline={
+            showTimelineWorkspaceModule ? () => setActiveModuleKey('timeline') : undefined
+          }
+          onReturnToChecklist={() => setActiveModuleKey(null)}
+        />
+      ) : activeModuleKey === 'timeline' ? (
+        <TimelineWorkspacePanel
+          auditId={currentAudit.id}
+          auditStatus={currentAudit.status}
+          entries={timelineEntries}
+          evidenceList={evidenceList}
+          canManageTimeline={effectiveCanManageTimeline}
+          canUploadEvidence={canUploadEvidence}
+          onEntriesChange={(nextEntries) => {
+            setTimelineEntries(nextEntries);
+            void refreshActivityFeed();
+          }}
+          onEvidenceCreated={(confirmed) => {
+            setEvidenceList((prev) => [...prev, confirmed]);
+            void refreshActivityFeed();
+          }}
+          onOpenTriggerPanel={
+            showTriggerEventWorkspaceModule ? () => setActiveModuleKey('trigger_event') : undefined
+          }
           onReturnToChecklist={() => setActiveModuleKey(null)}
         />
       ) : activeModuleKey !== null ? (

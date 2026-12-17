@@ -18,6 +18,7 @@ import { createMembersRepository, type MembersRepository } from './members.js';
 import { createReportsRepository, type ReportsRepository } from './reports.js';
 import { createTargetsRepository, type TargetsRepository } from './targets.js';
 import { createTemplatesRepository, type TemplatesRepository } from './templates.js';
+import { createTimelineRepository, type TimelineRepository } from './timeline.js';
 
 export interface Repositories {
   readonly targets: TargetsRepository;
@@ -28,13 +29,14 @@ export interface Repositories {
   readonly actions: ActionsRepository;
   readonly evidence: EvidenceRepository;
   readonly evidenceRequests: EvidenceRequestsRepository;
+  readonly timeline: TimelineRepository;
   readonly reports: ReportsRepository;
   readonly members: MembersRepository;
   readonly activity: ActivityRepository;
 }
 
 /**
- * Internal builder binding all 11 `orgId`-first aggregate repositories to a `PrismaClient`.
+ * Internal builder binding all 12 `orgId`-first aggregate repositories to a `PrismaClient`.
  * Not re-exported from `packages/db/src/index.ts` so `PrismaClient` stays private to `@auditdeck/db`.
  */
 export function createRepositories(db: PrismaClient): Repositories {
@@ -47,6 +49,7 @@ export function createRepositories(db: PrismaClient): Repositories {
     actions: createActionsRepository(db),
     evidence: createEvidenceRepository(db),
     evidenceRequests: createEvidenceRequestsRepository(db),
+    timeline: createTimelineRepository(db),
     reports: createReportsRepository(db),
     members: createMembersRepository(db),
     activity: createActivityRepository(db),
@@ -112,6 +115,7 @@ export type {
   ReportsRepository,
   TargetsRepository,
   TemplatesRepository,
+  TimelineRepository,
 };
 export type {
   CreateActionRepoInput,
@@ -161,6 +165,12 @@ export type {
   ShareLinkSummaryRecord,
   ShareLinkWithReportRecord,
 } from './reports.js';
+export type {
+  CreateTimelineEntryRepoInput,
+  TimelineEntryAttachedEvidenceRecord,
+  TimelineEntryRecord,
+  UpdateTimelineEntryRepoInput,
+} from './timeline.js';
 export type {
   CreateAssetInput,
   CreateAuditeeInput,

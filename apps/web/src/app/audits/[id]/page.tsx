@@ -4,6 +4,7 @@ import {
   can,
   doesProfileIncludeAuditeeResponses,
   doesProfileIncludeEvidenceRequests,
+  doesProfileIncludeTimeline,
   doesProfileSupportAuditResponders,
 } from '@auditdeck/core';
 
@@ -33,6 +34,7 @@ import { listAuditFindingsForOrg } from '../../../server/services/findings';
 import { listAuditFollowUpsForOrg } from '../../../server/services/follow-ups';
 import { getOrganizationSettings } from '../../../server/services/org';
 import { getViewerPortalAuditDetailOrNullForOrg } from '../../../server/services/portal';
+import { listAuditTimelineForOrg } from '../../../server/services/timeline';
 import { requirePageSession } from '../../../server/session';
 
 export interface AuditDetailPageProps {
@@ -113,6 +115,8 @@ export default async function AuditDetailPage({ params }: AuditDetailPageProps) 
   const canViewCaps = can(actor.membership.role, 'cap.view', permCtx);
   const canShareFindingsWithAuditee = can(actor.membership.role, 'finding.shareWithAuditee');
   const canDecideCaps = can(actor.membership.role, 'cap.decide');
+  const hasTimelineModule = doesProfileIncludeTimeline(detail.profile);
+  const canManageTimeline = can(actor.membership.role, 'timeline.manage', permCtx);
   const canTransitionAudit = can(actor.membership.role, 'audit.transition', permCtx);
 
   const [
@@ -126,6 +130,7 @@ export default async function AuditDetailPage({ params }: AuditDetailPageProps) 
     controlsEnvelope,
     evidenceRequestsEnvelope,
     capsEnvelope,
+    timelineEnvelope,
     respondersEnvelope,
     assignableMembers,
     actionOwnerMembers,
@@ -202,6 +207,14 @@ export default async function AuditDetailPage({ params }: AuditDetailPageProps) 
           actorUserId: actor.user.id,
         })
       : Promise.resolve(null),
+    hasTimelineModule
+      ? listAuditTimelineForOrg({
+          orgId: actor.organization.id,
+          auditId: detail.audit.id,
+          actorRole: actor.membership.role,
+          actorUserId: actor.user.id,
+        })
+      : Promise.resolve(null),
     hasRespondersSupport
       ? listAuditRespondersForOrg({
           orgId: actor.organization.id,
@@ -242,6 +255,7 @@ export default async function AuditDetailPage({ params }: AuditDetailPageProps) 
           initialControlsEnvelope={controlsEnvelope}
           initialEvidenceRequests={evidenceRequestsEnvelope?.evidenceRequests ?? []}
           initialCorrectiveActionPlans={capsEnvelope?.correctiveActionPlans ?? []}
+          initialTimeline={timelineEnvelope?.entries ?? []}
           initialResponders={respondersEnvelope?.responders ?? []}
           initialPendingResponderInvitations={respondersEnvelope?.pendingInvitations ?? []}
           assignableMembers={assignableMembers}
@@ -273,6 +287,7 @@ export default async function AuditDetailPage({ params }: AuditDetailPageProps) 
           canManageEvidenceRequests={canManageEvidenceRequests}
           canShareFindingsWithAuditee={canShareFindingsWithAuditee}
           canDecideCaps={canDecideCaps}
+          canManageTimeline={canManageTimeline}
           canTransitionAudit={canTransitionAudit}
         />
       </main>

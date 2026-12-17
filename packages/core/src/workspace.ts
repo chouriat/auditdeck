@@ -836,6 +836,19 @@ export function describeAuditActivityEntry(entry: AuditActivityDescriptorInput):
         : `${actorLabel} ${verb} a corrective action plan`;
     }
 
+    case ActivityAction.TIMELINE_ENTRY_CREATED: {
+      const source = readMetaString(meta, 'source');
+      return source
+        ? `${actorLabel} added a timeline entry (${source})`
+        : `${actorLabel} added a timeline entry`;
+    }
+
+    case ActivityAction.TIMELINE_ENTRY_UPDATED:
+      return `${actorLabel} updated a timeline entry`;
+
+    case ActivityAction.TIMELINE_ENTRY_DELETED:
+      return `${actorLabel} deleted a timeline entry`;
+
     default:
       return `${actorLabel} recorded ${entry.action} on ${entry.entityType}`;
   }
