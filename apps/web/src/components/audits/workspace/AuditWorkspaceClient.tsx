@@ -21,6 +21,7 @@ import {
   type AuditItemResponse,
   type AuditResponderInvitationResponse,
   type AuditResponderResponse,
+  type CorrectiveActionPlanResponse,
   type EvidenceRequestResponse,
   type OverrideAuditControlResponse,
   type PublishAuditReportResponse,
@@ -34,6 +35,7 @@ import {
   countWorkspaceFilterMatches,
   coverage,
   describeAuditActivityEntry,
+  doesProfileIncludeAuditeeResponses,
   doesProfileIncludeEvidenceRequests,
   doesProfileIncludeOpinion,
   doesProfileRequireIndependenceDeclaration,
@@ -79,6 +81,7 @@ import {
 import { ActionsWorkspacePanel } from './ActionsWorkspacePanel';
 import { AuditRespondersManagerPanel } from './AuditRespondersManagerPanel';
 import { ControlsWorkspacePanel } from './ControlsWorkspacePanel';
+import { CorrectiveActionPlansWorkspacePanel } from './CorrectiveActionPlansWorkspacePanel';
 import { EvidenceRequestsWorkspacePanel } from './EvidenceRequestsWorkspacePanel';
 import { ExternalAuditOpinionWorkspacePanel } from './ExternalAuditOpinionWorkspacePanel';
 import { FindingsWorkspacePanel } from './FindingsWorkspacePanel';
@@ -107,6 +110,7 @@ export interface AuditWorkspaceClientProps {
   readonly initialActivity: readonly AuditActivityEntryResponse[];
   readonly initialControlsEnvelope?: AuditControlsEnvelopeResponse | null | undefined;
   readonly initialEvidenceRequests?: readonly EvidenceRequestResponse[] | undefined;
+  readonly initialCorrectiveActionPlans?: readonly CorrectiveActionPlanResponse[] | undefined;
   readonly initialResponders?: readonly AuditResponderResponse[] | undefined;
   readonly initialPendingResponderInvitations?:
     readonly AuditResponderInvitationResponse[] | undefined;
@@ -137,6 +141,8 @@ export interface AuditWorkspaceClientProps {
   readonly canRecordOpinion?: boolean | undefined;
   readonly canOverrideControls?: boolean | undefined;
   readonly canManageEvidenceRequests?: boolean | undefined;
+  readonly canShareFindingsWithAuditee?: boolean | undefined;
+  readonly canDecideCaps?: boolean | undefined;
   readonly canTransitionAudit: boolean;
 }
 
@@ -250,6 +256,7 @@ export function AuditWorkspaceClient({
   initialActivity,
   initialControlsEnvelope = null,
   initialEvidenceRequests = [],
+  initialCorrectiveActionPlans = [],
   initialResponders = [],
   initialPendingResponderInvitations = [],
   assignableMembers,
@@ -276,6 +283,8 @@ export function AuditWorkspaceClient({
   canRecordOpinion,
   canOverrideControls,
   canManageEvidenceRequests,
+  canShareFindingsWithAuditee,
+  canDecideCaps,
   canTransitionAudit,
 }: AuditWorkspaceClientProps) {
   const [currentAudit, setCurrentAudit] = useState<AuditDetailResponse>(audit);
@@ -312,6 +321,9 @@ export function AuditWorkspaceClient({
 
   const [evidenceRequests, setEvidenceRequests] =
     useState<readonly EvidenceRequestResponse[]>(initialEvidenceRequests);
+  const [correctiveActionPlans, setCorrectiveActionPlans] = useState<
+    readonly CorrectiveActionPlanResponse[]
+  >(initialCorrectiveActionPlans);
   const [auditResponders, setAuditResponders] =
     useState<readonly AuditResponderResponse[]>(initialResponders);
   const [pendingResponderInvitations, setPendingResponderInvitations] = useState<
@@ -1377,6 +1389,10 @@ export function AuditWorkspaceClient({
     () => doesProfileIncludeEvidenceRequests(profile),
     [profile],
   );
+  const showAuditeeResponsesWorkspaceModule = useMemo(
+    () => doesProfileIncludeAuditeeResponses(profile),
+    [profile],
+  );
   const showAuditRespondersSupport = useMemo(
     () => doesProfileSupportAuditResponders(profile),
     [profile],
@@ -1385,6 +1401,9 @@ export function AuditWorkspaceClient({
     canOverrideControls ?? can(actorRole, 'control.override', { isAssignedToAudit });
   const effectiveCanManageEvidenceRequests =
     canManageEvidenceRequests ?? can(actorRole, 'evidenceRequest.manage', { isAssignedToAudit });
+  const effectiveCanShareFindingsWithAuditee =
+    canShareFindingsWithAuditee ?? can(actorRole, 'finding.shareWithAuditee');
+  const effectiveCanDecideCaps = canDecideCaps ?? can(actorRole, 'cap.decide');
   const availableControlRefsForRequests = useMemo(() => {
     const refs = new Set<string>();
     for (const fw of complianceFrameworkSources) {
@@ -2279,6 +2298,23 @@ export function AuditWorkspaceClient({
                 {`Evidence requests (${evidenceRequests.length})`}
               </button>
             ) : null}
+            {showAuditeeResponsesWorkspaceModule ? (
+              <button
+                type="button"
+                data-testid="workspace-tab-auditee-responses"
+                aria-current={activeModuleKey === 'auditee_responses' ? 'true' : undefined}
+                onClick={() => {
+                  setActiveModuleKey('auditee_responses');
+                }}
+                className={`rounded-lg px-3 py-1.5 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 ${
+                  activeModuleKey === 'auditee_responses'
+                    ? 'bg-slate-900 text-white'
+                    : 'border border-slate-300 bg-slate-50 text-slate-800 hover:bg-slate-100'
+                }`}
+              >
+                {`Corrective action plans (${correctiveActionPlans.length})`}
+              </button>
+            ) : null}
           </nav>
 
           <div
@@ -2376,6 +2412,45 @@ export function AuditWorkspaceClient({
           }}
           onRespondersChange={handleRespondersStateChange}
           onJumpToChecklistItem={handleJumpToChecklistItemById}
+          onReturnToChecklist={() => setActiveModuleKey(null)}
+        />
+      ) : activeModuleKey === 'auditee_responses' ? (
+        <CorrectiveActionPlansWorkspacePanel
+          auditId={currentAudit.id}
+          auditStatus={currentAudit.status}
+          auditeeName={currentAudit.auditee.name}
+          publishedAt={currentAudit.publishedAt}
+          partyDetails={currentAudit.partyDetails}
+          findings={findings}
+          correctiveActionPlans={correctiveActionPlans}
+          responders={auditResponders}
+          pendingInvitations={pendingResponderInvitations}
+          canShareFindingsWithAuditee={effectiveCanShareFindingsWithAuditee}
+          canDecideCaps={effectiveCanDecideCaps}
+          canManageResponders={canAssignAuditors}
+          onCapsChange={(nextCaps) => {
+            setCorrectiveActionPlans(nextCaps);
+            void refreshActivityFeed();
+          }}
+          onFindingUpdated={(updatedFinding) => {
+            setFindings((prev) =>
+              prev.map((existing) =>
+                existing.id === updatedFinding.id ? updatedFinding : existing,
+              ),
+            );
+            void refreshActivityFeed();
+          }}
+          onActionCreatedFromCap={handleActionCreated}
+          onRespondersChange={handleRespondersStateChange}
+          onJumpToFinding={(findingId) => {
+            setFocusedFindingId(findingId);
+            setActiveModuleKey(null);
+            setActiveTopView('findings');
+          }}
+          onJumpToNextSteps={() => {
+            setActiveModuleKey(null);
+            setActiveTopView('next-steps');
+          }}
           onReturnToChecklist={() => setActiveModuleKey(null)}
         />
       ) : activeModuleKey !== null ? (

@@ -819,6 +819,23 @@ export function describeAuditActivityEntry(entry: AuditActivityDescriptorInput):
         : `${actorLabel} submitted requested evidence`;
     }
 
+    case ActivityAction.CAP_SUBMITTED: {
+      const findingCode = readMetaString(meta, 'findingCode');
+      return findingCode
+        ? `${actorLabel} submitted a corrective action plan for ${findingCode}`
+        : `${actorLabel} submitted a corrective action plan`;
+    }
+
+    case ActivityAction.CAP_DECIDED: {
+      const findingCode = readMetaString(meta, 'findingCode');
+      const decision = readMetaString(meta, 'decision');
+      const verb =
+        decision === 'ACCEPTED' ? 'accepted' : decision === 'REJECTED' ? 'rejected' : 'decided on';
+      return findingCode
+        ? `${actorLabel} ${verb} corrective action plan for ${findingCode}`
+        : `${actorLabel} ${verb} a corrective action plan`;
+    }
+
     default:
       return `${actorLabel} recorded ${entry.action} on ${entry.entityType}`;
   }

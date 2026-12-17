@@ -1,4 +1,6 @@
 import {
+  buildActionFromAcceptedCap,
+  CapDecisionOutcomeSchema,
   CapDecisionSchema,
   Cvss4VectorRegex,
   doesFindingEditInvalidateVerification,
@@ -6,6 +8,7 @@ import {
   FindingInputSchema,
   FindingStatusSchema,
   formatManualVerificationCommentBody,
+  isAuditAcceptingCaps,
   isAuditChecklistEditable,
   isOpenFindingStatus,
   MAX_LONG_TEXT_LENGTH,
@@ -15,6 +18,7 @@ import {
   riskScore,
   type AuditStatus,
   type CapDecision,
+  type CapDecisionOutcome,
   type FindingClassification,
   type FindingStatus,
   type RiskLevel,
@@ -29,6 +33,7 @@ import {
   requireItemsInAudit,
   requireMemberUserInOrg,
   requireOrgId,
+  toInputJson,
 } from './_guards.js';
 
 /**
@@ -85,6 +90,85 @@ export interface CreateCapRepoInput {
   readonly decisionComment?: string | null;
   readonly decidedById?: string | null;
 }
+
+export interface ListCapGuardOptions {
+  readonly responderUserId?: string;
+}
+
+export interface CreateCapGuardOptions {
+  readonly responderUserId?: string;
+  readonly requireSharedPublicFinding?: boolean;
+  readonly disallowClosedOrArchived?: boolean;
+  readonly disallowDuplicateActiveCap?: boolean;
+}
+
+export interface DecideCapRepoInput {
+  readonly decidedById: string;
+  readonly decision: CapDecisionOutcome;
+  readonly decisionComment?: string | null;
+}
+
+export interface DecideCapGuardOptions {
+  readonly disallowClosedOrArchived?: boolean;
+}
+
+const CAP_INCLUDE = {
+  finding: {
+    select: {
+      id: true,
+      auditId: true,
+      code: true,
+      title: true,
+      riskLevel: true,
+      riskScore: true,
+      classification: true,
+      status: true,
+      sharedWithAuditee: true,
+      internalOnly: true,
+    },
+  },
+  submittedBy: {
+    select: {
+      id: true,
+      name: true,
+    },
+  },
+  decidedBy: {
+    select: {
+      id: true,
+      name: true,
+    },
+  },
+} as const;
+
+const CAP_CREATED_ACTION_INCLUDE = {
+  ownerUser: {
+    select: {
+      id: true,
+      name: true,
+    },
+  },
+  actionFindings: {
+    orderBy: {
+      finding: {
+        code: 'asc',
+      },
+    },
+    include: {
+      finding: {
+        select: {
+          id: true,
+          code: true,
+          title: true,
+          riskLevel: true,
+          riskScore: true,
+          status: true,
+          internalOnly: true,
+        },
+      },
+    },
+  },
+} as const;
 
 const FINDING_INCLUDE = {
   verifiedBy: {
@@ -809,10 +893,159 @@ export function createFindingsRepository(db: PrismaClient) {
       });
     },
 
-    async createCorrectiveActionPlan(orgId: string, findingId: string, input: CreateCapRepoInput) {
+    async listCorrectiveActionPlansByFinding(
+      orgId: string,
+      findingId: string,
+      options?: ListCapGuardOptions,
+    ) {
+      const cleanOrgId = requireOrgId(orgId);
+      const cleanFindingId = requireId(findingId, 'findingId');
+      const cleanResponderId =
+        options?.responderUserId !== undefined
+          ? requireId(options.responderUserId, 'responderUserId')
+          : undefined;
+
+      const finding = await db.finding.findFirst({
+        where: {
+          id: cleanFindingId,
+          orgId: cleanOrgId,
+          audit: {
+            orgId: cleanOrgId,
+            deletedAt: null,
+            ...(cleanResponderId !== undefined
+              ? {
+                  responders: {
+                    some: { userId: cleanResponderId },
+                  },
+                }
+              : {}),
+          },
+          ...(cleanResponderId !== undefined
+            ? {
+                sharedWithAuditee: true,
+                internalOnly: false,
+              }
+            : {}),
+        },
+        select: {
+          id: true,
+        },
+      });
+      if (!finding) {
+        throw new NotFoundError('Finding not found');
+      }
+
+      return db.correctiveActionPlan.findMany({
+        where: {
+          orgId: cleanOrgId,
+          findingId: finding.id,
+        },
+        include: CAP_INCLUDE,
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      });
+    },
+
+    async listCorrectiveActionPlansByAudit(
+      orgId: string,
+      auditId: string,
+      options?: ListCapGuardOptions,
+    ) {
+      const cleanOrgId = requireOrgId(orgId);
+      const audit = await requireAuditInOrg(db, cleanOrgId, auditId);
+      const cleanResponderId =
+        options?.responderUserId !== undefined
+          ? requireId(options.responderUserId, 'responderUserId')
+          : undefined;
+
+      if (cleanResponderId !== undefined) {
+        const responder = await db.auditResponder.findUnique({
+          where: {
+            auditId_userId: {
+              auditId: audit.id,
+              userId: cleanResponderId,
+            },
+          },
+          select: { userId: true },
+        });
+        if (!responder) {
+          throw new NotFoundError('Audit not found');
+        }
+      }
+
+      return db.correctiveActionPlan.findMany({
+        where: {
+          orgId: cleanOrgId,
+          finding: {
+            orgId: cleanOrgId,
+            auditId: audit.id,
+            ...(cleanResponderId !== undefined
+              ? {
+                  sharedWithAuditee: true,
+                  internalOnly: false,
+                }
+              : {}),
+          },
+        },
+        include: CAP_INCLUDE,
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      });
+    },
+
+    async getCorrectiveActionPlanById(orgId: string, capId: string, options?: ListCapGuardOptions) {
+      const cleanOrgId = requireOrgId(orgId);
+      const cleanCapId = requireId(capId, 'capId');
+      const cleanResponderId =
+        options?.responderUserId !== undefined
+          ? requireId(options.responderUserId, 'responderUserId')
+          : undefined;
+
+      const row = await db.correctiveActionPlan.findFirst({
+        where: {
+          id: cleanCapId,
+          orgId: cleanOrgId,
+          finding: {
+            orgId: cleanOrgId,
+            ...(cleanResponderId !== undefined
+              ? {
+                  sharedWithAuditee: true,
+                  internalOnly: false,
+                }
+              : {}),
+            audit: {
+              orgId: cleanOrgId,
+              deletedAt: null,
+              ...(cleanResponderId !== undefined
+                ? {
+                    responders: {
+                      some: { userId: cleanResponderId },
+                    },
+                  }
+                : {}),
+            },
+          },
+        },
+        include: CAP_INCLUDE,
+      });
+
+      if (!row) {
+        throw new NotFoundError('Corrective action plan not found');
+      }
+      return row;
+    },
+
+    async createCorrectiveActionPlan(
+      orgId: string,
+      findingId: string,
+      input: CreateCapRepoInput,
+      options?: CreateCapGuardOptions,
+    ) {
       const cleanOrgId = requireOrgId(orgId);
       const cleanFindingId = requireId(findingId, 'findingId');
       const cleanSubmittedById = requireId(input.submittedById, 'submittedById');
+      const cleanResponderId =
+        options?.responderUserId !== undefined
+          ? requireId(options.responderUserId, 'responderUserId')
+          : undefined;
       const plannedAction = input.plannedAction.trim();
       if (plannedAction.length === 0 || plannedAction.length > MAX_LONG_TEXT_LENGTH) {
         throw new RepositoryValidationError('plannedAction is required', {
@@ -846,22 +1079,84 @@ export function createFindingsRepository(db: PrismaClient) {
           : null;
 
       return db.$transaction(async (tx) => {
-        const finding = await tx.finding.findFirst({
-          where: {
-            id: cleanFindingId,
-            orgId: cleanOrgId,
-            audit: {
-              orgId: cleanOrgId,
-              deletedAt: null,
-            },
-          },
-          select: {
-            id: true,
-            auditId: true,
-          },
-        });
-        if (!finding) {
+        const lockedRows = await tx.$queryRaw<
+          Array<{
+            auditId: string;
+            auditStatus: AuditStatus;
+            findingId: string;
+            sharedWithAuditee: boolean;
+            internalOnly: boolean;
+          }>
+        >(Prisma.sql`
+          SELECT
+            a."id" AS "auditId",
+            a."status" AS "auditStatus",
+            f."id" AS "findingId",
+            f."sharedWithAuditee" AS "sharedWithAuditee",
+            f."internalOnly" AS "internalOnly"
+          FROM "Audit" a
+          INNER JOIN "Finding" f ON f."auditId" = a."id"
+          WHERE f."id" = ${cleanFindingId}
+            AND f."orgId" = ${cleanOrgId}
+            AND a."orgId" = ${cleanOrgId}
+            AND a."deletedAt" IS NULL
+          FOR SHARE OF a FOR UPDATE OF f
+        `);
+        const locked = lockedRows[0];
+        if (!locked) {
           throw new NotFoundError('Finding not found');
+        }
+
+        if (cleanResponderId !== undefined) {
+          const responder = await tx.auditResponder.findUnique({
+            where: {
+              auditId_userId: {
+                auditId: locked.auditId,
+                userId: cleanResponderId,
+              },
+            },
+            select: { userId: true },
+          });
+          if (!responder || !locked.sharedWithAuditee || locked.internalOnly) {
+            throw new NotFoundError('Finding not found');
+          }
+        }
+
+        if (
+          options?.requireSharedPublicFinding &&
+          (!locked.sharedWithAuditee || locked.internalOnly)
+        ) {
+          throw new ConflictError(
+            'Corrective action plans can only be submitted on findings shared with the auditee',
+          );
+        }
+
+        if (options?.disallowClosedOrArchived && !isAuditAcceptingCaps(locked.auditStatus)) {
+          throw new ConflictError(
+            `Cannot submit corrective action plans while audit is ${locked.auditStatus}`,
+          );
+        }
+
+        if (options?.disallowDuplicateActiveCap) {
+          const existingCaps = await tx.correctiveActionPlan.findMany({
+            where: {
+              orgId: cleanOrgId,
+              findingId: locked.findingId,
+            },
+            select: {
+              decision: true,
+            },
+          });
+          if (existingCaps.some((entry) => entry.decision === 'ACCEPTED')) {
+            throw new ConflictError(
+              'An accepted corrective action plan already exists for this finding',
+            );
+          }
+          if (existingCaps.some((entry) => entry.decision === 'PENDING')) {
+            throw new ConflictError(
+              'A corrective action plan is already pending review for this finding',
+            );
+          }
         }
 
         const [submitterMember, submitterResponder] = await Promise.all([
@@ -877,7 +1172,7 @@ export function createFindingsRepository(db: PrismaClient) {
           tx.auditResponder.findUnique({
             where: {
               auditId_userId: {
-                auditId: finding.auditId,
+                auditId: locked.auditId,
                 userId: cleanSubmittedById,
               },
             },
@@ -902,7 +1197,7 @@ export function createFindingsRepository(db: PrismaClient) {
         return tx.correctiveActionPlan.create({
           data: {
             orgId: cleanOrgId,
-            findingId: finding.id,
+            findingId: locked.findingId,
             submittedById: cleanSubmittedById,
             plannedAction,
             ownerName,
@@ -912,7 +1207,208 @@ export function createFindingsRepository(db: PrismaClient) {
             decisionComment,
             decidedById: cleanDecidedById,
           },
+          include: CAP_INCLUDE,
         });
+      });
+    },
+
+    async decideCorrectiveActionPlan(
+      orgId: string,
+      capId: string,
+      input: DecideCapRepoInput,
+      options?: DecideCapGuardOptions,
+    ) {
+      const cleanOrgId = requireOrgId(orgId);
+      const cleanCapId = requireId(capId, 'capId');
+      const cleanDecidedById = requireId(input.decidedById, 'decidedById');
+      const decisionParsed = CapDecisionOutcomeSchema.safeParse(input.decision);
+      if (!decisionParsed.success) {
+        throw new RepositoryValidationError('CAP decision must be ACCEPTED or REJECTED', {
+          decision: 'CAP decision must be ACCEPTED or REJECTED',
+        });
+      }
+      const decision = decisionParsed.data;
+      const decisionComment =
+        input.decisionComment !== undefined && input.decisionComment !== null
+          ? input.decisionComment.trim() || null
+          : null;
+      if (decisionComment !== null && decisionComment.length > MAX_LONG_TEXT_LENGTH) {
+        throw new RepositoryValidationError('decisionComment exceeds maximum length', {
+          decisionComment: 'decisionComment exceeds maximum length',
+        });
+      }
+
+      return db.$transaction(async (tx) => {
+        const decider = await requireMemberUserInOrg(
+          tx,
+          cleanOrgId,
+          cleanDecidedById,
+          'decidedById',
+        );
+
+        const lockedRows = await tx.$queryRaw<
+          Array<{
+            capId: string;
+            currentDecision: CapDecision;
+            plannedAction: string;
+            ownerName: string;
+            targetDate: Date;
+            comment: string | null;
+            findingId: string;
+            findingCode: string;
+            findingTitle: string;
+            auditId: string;
+            auditStatus: AuditStatus;
+            auditeeName: string;
+          }>
+        >(Prisma.sql`
+          SELECT
+            cap."id" AS "capId",
+            cap."decision" AS "currentDecision",
+            cap."plannedAction" AS "plannedAction",
+            cap."ownerName" AS "ownerName",
+            cap."targetDate" AS "targetDate",
+            cap."comment" AS "comment",
+            f."id" AS "findingId",
+            f."code" AS "findingCode",
+            f."title" AS "findingTitle",
+            a."id" AS "auditId",
+            a."status" AS "auditStatus",
+            au."name" AS "auditeeName"
+          FROM "CorrectiveActionPlan" cap
+          INNER JOIN "Finding" f ON f."id" = cap."findingId"
+          INNER JOIN "Audit" a ON a."id" = f."auditId"
+          INNER JOIN "Auditee" au ON au."id" = a."auditeeId"
+          WHERE cap."id" = ${cleanCapId}
+            AND cap."orgId" = ${cleanOrgId}
+            AND f."orgId" = ${cleanOrgId}
+            AND a."orgId" = ${cleanOrgId}
+            AND a."deletedAt" IS NULL
+          FOR SHARE OF a FOR UPDATE OF f, cap
+        `);
+        const locked = lockedRows[0];
+        if (!locked) {
+          throw new NotFoundError('Corrective action plan not found');
+        }
+
+        if (options?.disallowClosedOrArchived && !isAuditAcceptingCaps(locked.auditStatus)) {
+          throw new ConflictError(
+            `Cannot decide corrective action plans while audit is ${locked.auditStatus}`,
+          );
+        }
+
+        if (locked.currentDecision !== 'PENDING') {
+          throw new ConflictError(
+            `Corrective action plan has already been ${locked.currentDecision.toLowerCase()}`,
+          );
+        }
+
+        if (decision === 'ACCEPTED') {
+          const otherAccepted = await tx.correctiveActionPlan.findFirst({
+            where: {
+              orgId: cleanOrgId,
+              findingId: locked.findingId,
+              decision: 'ACCEPTED',
+              id: { not: locked.capId },
+            },
+            select: { id: true },
+          });
+          if (otherAccepted) {
+            throw new ConflictError(
+              'Another corrective action plan has already been accepted for this finding',
+            );
+          }
+        }
+
+        const updatedCap = await tx.correctiveActionPlan.update({
+          where: { id: locked.capId },
+          data: {
+            decision,
+            decisionComment,
+            decidedById: decider.userId,
+          },
+          include: CAP_INCLUDE,
+        });
+
+        let createdAction: {
+          readonly id: string;
+          readonly orgId: string;
+          readonly auditId: string;
+          readonly title: string;
+          readonly description: string | null;
+          readonly ownerUserId: string | null;
+          readonly ownerUser: { readonly id: string; readonly name: string } | null;
+          readonly ownerExternal: { readonly name: string; readonly email?: string } | null;
+          readonly ownerName: string | null;
+          readonly dueDate: Date;
+          readonly resources: string | null;
+          readonly status: 'TODO' | 'IN_PROGRESS' | 'DONE' | 'BLOCKED';
+          readonly linkedFindingIds: readonly string[];
+          readonly linkedFindingCodes: readonly string[];
+          readonly linkedFindings: readonly {
+            readonly id: string;
+            readonly code: string;
+            readonly title: string;
+            readonly riskLevel: RiskLevel;
+            readonly riskScore: number;
+            readonly status: FindingStatus;
+            readonly internalOnly: boolean;
+          }[];
+          readonly createdAt: Date;
+        } | null = null;
+
+        if (decision === 'ACCEPTED') {
+          const actionDraft = buildActionFromAcceptedCap({
+            findingId: locked.findingId,
+            findingCode: locked.findingCode,
+            findingTitle: locked.findingTitle,
+            plannedAction: locked.plannedAction,
+            ownerName: locked.ownerName,
+            auditeeName: locked.auditeeName,
+            targetDate: locked.targetDate,
+            comment: locked.comment,
+          });
+
+          const rawAction = await tx.action.create({
+            data: {
+              orgId: cleanOrgId,
+              auditId: locked.auditId,
+              title: actionDraft.title,
+              description: actionDraft.description,
+              ownerUserId: null,
+              ownerExternal: toInputJson(actionDraft.ownerExternal),
+              dueDate: actionDraft.dueDate,
+              resources: null,
+              status: 'TODO',
+              actionFindings: {
+                create: [{ findingId: locked.findingId }],
+              },
+            },
+            include: CAP_CREATED_ACTION_INCLUDE,
+          });
+
+          createdAction = {
+            ...rawAction,
+            ownerExternal: { name: actionDraft.ownerExternal.name },
+            ownerName: actionDraft.ownerExternal.name,
+            linkedFindingIds: rawAction.actionFindings.map((af) => af.findingId),
+            linkedFindingCodes: rawAction.actionFindings.map((af) => af.finding.code),
+            linkedFindings: rawAction.actionFindings.map((af) => ({
+              id: af.finding.id,
+              code: af.finding.code,
+              title: af.finding.title,
+              riskLevel: af.finding.riskLevel,
+              riskScore: af.finding.riskScore,
+              status: af.finding.status,
+              internalOnly: af.finding.internalOnly,
+            })),
+          };
+        }
+
+        return {
+          correctiveActionPlan: updatedCap,
+          createdAction,
+        };
       });
     },
   };

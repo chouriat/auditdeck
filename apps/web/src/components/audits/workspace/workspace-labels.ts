@@ -2,6 +2,7 @@ import {
   type ActionStatus,
   type AuditOpinion,
   type AuditStatus,
+  type CapDecision,
   type ControlStatus,
   type DeadlineStatus,
   type EvidenceRequestStatus,
@@ -480,6 +481,33 @@ export const EVIDENCE_REQUEST_STATUS_META: Readonly<
     icon: '◉',
     label: 'Provided',
     className: 'border-indigo-300 bg-indigo-50 text-indigo-950',
+  },
+  ACCEPTED: {
+    icon: '✓',
+    label: 'Accepted',
+    className: 'border-emerald-300 bg-emerald-50 text-emerald-950',
+  },
+  REJECTED: {
+    icon: '✕',
+    label: 'Rejected',
+    className: 'border-rose-300 bg-rose-50 text-rose-950',
+  },
+});
+
+export const CAP_DECISION_META: Readonly<
+  Record<
+    CapDecision,
+    {
+      readonly icon: string;
+      readonly label: string;
+      readonly className: string;
+    }
+  >
+> = Object.freeze({
+  PENDING: {
+    icon: '⏳',
+    label: 'Pending review',
+    className: 'border-amber-300 bg-amber-50 text-amber-950',
   },
   ACCEPTED: {
     icon: '✓',

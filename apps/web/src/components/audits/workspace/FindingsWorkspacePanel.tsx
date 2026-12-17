@@ -16,12 +16,14 @@ import {
   can,
   canTransitionFinding,
   Cvss4VectorRegex,
+  doesProfileSupportAuditResponders,
   doesProfileUseConformityScheme,
   EVIDENCE_FILE_INPUT_ACCEPT,
   filterFindingsByMatrixCell,
   FindingClassificationValues,
   FindingStatusValues,
   formatEvidenceByteSize,
+  isFindingSharedWithAuditee,
   MAX_EVIDENCE_SIZE_BYTES,
   riskLevel,
   riskScore,
@@ -45,7 +47,10 @@ import {
 
 export interface FindingsWorkspacePanelProps {
   readonly audit: AuditDetailResponse;
-  readonly profile?: Pick<ResolvedProfile, 'findingScheme' | 'findingSchemeDef'> | undefined;
+  readonly profile?:
+    | (Pick<ResolvedProfile, 'findingScheme' | 'findingSchemeDef'> &
+        Partial<Pick<ResolvedProfile, 'modules'>>)
+    | undefined;
   readonly items: readonly AuditItemResponse[];
   readonly findings: readonly AuditFindingResponse[];
   readonly comments: readonly AuditCommentResponse[];
@@ -205,6 +210,10 @@ export function FindingsWorkspacePanel({
         : [],
   );
   const [internalOnly, setInternalOnly] = useState(() => initialFinding?.internalOnly ?? false);
+  const [sharedWithAuditee, setSharedWithAuditee] = useState(
+    () => (initialFinding?.sharedWithAuditee ?? false) && !(initialFinding?.internalOnly ?? false),
+  );
+  const [togglingShareFinding, setTogglingShareFinding] = useState(false);
 
   const [savingFinding, setSavingFinding] = useState(false);
   const [deletingFinding, setDeletingFinding] = useState(false);
@@ -228,6 +237,17 @@ export function FindingsWorkspacePanel({
   const isConformityScheme = useMemo(
     () => (profile ? doesProfileUseConformityScheme(profile) : false),
     [profile],
+  );
+
+  const supportsAuditeeSharing = useMemo(
+    () =>
+      Boolean(profile?.modules && doesProfileSupportAuditResponders({ modules: profile.modules })),
+    [profile],
+  );
+
+  const canShareFindingsWithAuditee = useMemo(
+    () => can(actorRole, 'finding.shareWithAuditee'),
+    [actorRole],
   );
 
   const classificationOptions = useMemo(() => {
@@ -267,6 +287,7 @@ export function FindingsWorkspacePanel({
     setReferencesText(finding.references.join('\n'));
     setLinkedItemIds([...finding.linkedItemIds]);
     setInternalOnly(finding.internalOnly);
+    setSharedWithAuditee(finding.sharedWithAuditee && !finding.internalOnly);
     setConfirmingDelete(false);
     setFormError(null);
     setEvidenceError(null);
@@ -293,6 +314,7 @@ export function FindingsWorkspacePanel({
     setReferencesText('');
     setLinkedItemIds([]);
     setInternalOnly(false);
+    setSharedWithAuditee(false);
     setConfirmingDelete(false);
     setFormError(null);
     setFormNotice(null);
@@ -324,6 +346,7 @@ export function FindingsWorkspacePanel({
     setReferencesText(prefill.references.join('\n'));
     setLinkedItemIds([...prefill.linkedItemIds]);
     setInternalOnly(false);
+    setSharedWithAuditee(false);
     setConfirmingDelete(false);
     setFormError(null);
     setFormNotice(null);
@@ -553,6 +576,9 @@ export function FindingsWorkspacePanel({
           ...(cleanCvssVector.length > 0 ? { cvssVector: cleanCvssVector } : {}),
           ...(parsedCvssScore !== undefined ? { cvssScore: parsedCvssScore } : {}),
           ...(isConformityScheme && classification !== '' ? { classification } : {}),
+          ...(supportsAuditeeSharing && canShareFindingsWithAuditee
+            ? { sharedWithAuditee: sharedWithAuditee && !internalOnly }
+            : {}),
           ...(cleanSteps.length > 0 ? { stepsToReproduce: cleanSteps } : {}),
           ...(cleanRemediation.length > 0 ? { remediation: cleanRemediation } : {}),
           references: cleanReferences,
@@ -580,6 +606,9 @@ export function FindingsWorkspacePanel({
           ...(isConformityScheme
             ? { classification: classification !== '' ? classification : null }
             : {}),
+          ...(supportsAuditeeSharing && canShareFindingsWithAuditee
+            ? { sharedWithAuditee: sharedWithAuditee && !internalOnly }
+            : {}),
           stepsToReproduce: cleanSteps.length > 0 ? cleanSteps : null,
           remediation: cleanRemediation.length > 0 ? cleanRemediation : null,
           references: cleanReferences,
@@ -597,6 +626,43 @@ export function FindingsWorkspacePanel({
       );
     } finally {
       setSavingFinding(false);
+    }
+  }
+
+  async function handleQuickToggleShareWithAuditee() {
+    if (
+      !selectedFinding ||
+      !supportsAuditeeSharing ||
+      !canShareFindingsWithAuditee ||
+      !isEditableAudit ||
+      selectedFinding.internalOnly
+    ) {
+      return;
+    }
+
+    const nextShared = !selectedFinding.sharedWithAuditee;
+    setFormError(null);
+    setFormNotice(null);
+    setTogglingShareFinding(true);
+    try {
+      const { finding: updated } = await apiClient.findings.update(selectedFinding.id, {
+        sharedWithAuditee: nextShared,
+      });
+      onFindingUpdated(updated, selectedFinding.linkedItemIds);
+      setSharedWithAuditee(updated.sharedWithAuditee && !updated.internalOnly);
+      setFormNotice(
+        updated.sharedWithAuditee
+          ? `Shared finding ${updated.code} with auditee responders.`
+          : `Unshared finding ${updated.code} from auditee responders.`,
+      );
+    } catch (err) {
+      setFormError(
+        err instanceof ApiClientError
+          ? err.message
+          : 'Unable to update auditee sharing on this finding right now.',
+      );
+    } finally {
+      setTogglingShareFinding(false);
     }
   }
 
@@ -950,6 +1016,14 @@ export function FindingsWorkspacePanel({
                           <span className="rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 font-semibold text-amber-950">
                             🔒 Internal
                           </span>
+                        ) : supportsAuditeeSharing && isFindingSharedWithAuditee(finding) ? (
+                          <span
+                            data-testid={`finding-row-shared-${finding.code}`}
+                            className="inline-flex items-center gap-1 rounded-full border border-indigo-300 bg-indigo-50 px-2 py-0.5 font-semibold text-indigo-950"
+                          >
+                            <span aria-hidden="true">↗</span>
+                            <span>Shared with auditee</span>
+                          </span>
                         ) : null}
                         {finding.manuallyVerified ? (
                           <span
@@ -1220,6 +1294,77 @@ export function FindingsWorkspacePanel({
                         ))}
                       </ul>
                     </div>
+                  ) : null}
+                </div>
+              ) : null}
+
+              {/* AUDITEE SHARING PANEL (FR-94 / PLAN 5.7) */}
+              {editorMode === 'edit' && selectedFinding && supportsAuditeeSharing ? (
+                <div
+                  data-testid="finding-auditee-sharing-panel"
+                  className={`flex flex-wrap items-center justify-between gap-3 rounded-xl border p-4 text-xs ${
+                    isFindingSharedWithAuditee(selectedFinding)
+                      ? 'border-indigo-300 bg-indigo-50/70 text-slate-900'
+                      : 'border-slate-200 bg-slate-50 text-slate-800'
+                  }`}
+                >
+                  <div className="space-y-0.5">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h4 className="font-semibold text-slate-900">Share with auditee (FR-94)</h4>
+                      <span
+                        data-testid="finding-auditee-sharing-status"
+                        className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-semibold ${
+                          selectedFinding.internalOnly
+                            ? 'border-amber-300 bg-amber-50 text-amber-950'
+                            : isFindingSharedWithAuditee(selectedFinding)
+                              ? 'border-indigo-300 bg-indigo-50 text-indigo-950'
+                              : 'border-slate-300 bg-white text-slate-800'
+                        }`}
+                      >
+                        <span aria-hidden="true">
+                          {selectedFinding.internalOnly
+                            ? '🔒'
+                            : isFindingSharedWithAuditee(selectedFinding)
+                              ? '↗'
+                              : '○'}
+                        </span>
+                        <span>
+                          {selectedFinding.internalOnly
+                            ? 'Internal only (hidden)'
+                            : isFindingSharedWithAuditee(selectedFinding)
+                              ? 'Shared with auditee'
+                              : 'Not shared with auditee'}
+                        </span>
+                      </span>
+                    </div>
+                    <p className="text-slate-700">
+                      {selectedFinding.internalOnly
+                        ? 'Uncheck "Internal only" below before sharing this finding with auditee responders.'
+                        : 'Shared findings appear in the Auditee Responder Portal so suppliers can submit corrective action plans.'}
+                    </p>
+                  </div>
+
+                  {canShareFindingsWithAuditee &&
+                  isEditableAudit &&
+                  !selectedFinding.internalOnly ? (
+                    <button
+                      type="button"
+                      disabled={togglingShareFinding}
+                      data-testid="toggle-share-with-auditee-btn"
+                      aria-pressed={selectedFinding.sharedWithAuditee}
+                      onClick={() => void handleQuickToggleShareWithAuditee()}
+                      className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 ${
+                        selectedFinding.sharedWithAuditee
+                          ? 'border border-slate-300 bg-white text-slate-800 hover:bg-slate-100'
+                          : 'bg-indigo-700 text-white hover:bg-indigo-800'
+                      }`}
+                    >
+                      {togglingShareFinding
+                        ? 'Updating…'
+                        : selectedFinding.sharedWithAuditee
+                          ? 'Unshare from auditee'
+                          : 'Share with auditee'}
+                    </button>
                   ) : null}
                 </div>
               ) : null}
@@ -1560,7 +1705,12 @@ export function FindingsWorkspacePanel({
                     Linked checklist items ({linkedItemIds.length} selected)
                   </legend>
 
-                  <div className="max-h-40 space-y-1.5 overflow-y-auto pr-1">
+                  <div
+                    role="region"
+                    aria-label="Checklist items available to link"
+                    tabIndex={0}
+                    className="max-h-40 space-y-1.5 overflow-y-auto pr-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+                  >
                     {items.map((item) => {
                       const checked = linkedItemIds.includes(item.id);
                       const checkboxId = `finding-link-item-cb-${item.id}`;
@@ -1595,20 +1745,56 @@ export function FindingsWorkspacePanel({
                 </fieldset>
 
                 <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 pt-3">
-                  <label
-                    htmlFor="finding-internal-only-checkbox"
-                    className="flex cursor-pointer items-center gap-2 text-xs font-medium text-slate-800"
-                  >
-                    <input
-                      id="finding-internal-only-checkbox"
-                      type="checkbox"
-                      checked={internalOnly}
-                      disabled={!canSaveInCurrentMode}
-                      data-testid="finding-internal-only-checkbox"
-                      onChange={(event) => setInternalOnly(event.target.checked)}
-                    />
-                    <span>Internal only (never visible to external viewers or responders)</span>
-                  </label>
+                  <div className="space-y-1.5">
+                    <label
+                      htmlFor="finding-internal-only-checkbox"
+                      className="flex cursor-pointer items-center gap-2.5 py-1 text-xs font-medium text-slate-800"
+                    >
+                      <input
+                        id="finding-internal-only-checkbox"
+                        type="checkbox"
+                        checked={internalOnly}
+                        disabled={!canSaveInCurrentMode}
+                        data-testid="finding-internal-only-checkbox"
+                        className="h-4 w-4"
+                        onChange={(event) => {
+                          const nextInternal = event.target.checked;
+                          setInternalOnly(nextInternal);
+                          if (nextInternal) {
+                            setSharedWithAuditee(false);
+                          }
+                        }}
+                      />
+                      <span>Internal only (never visible to external viewers or responders)</span>
+                    </label>
+
+                    {supportsAuditeeSharing ? (
+                      <label
+                        htmlFor="finding-share-with-auditee-checkbox"
+                        className={`flex items-center gap-2.5 py-1 text-xs font-medium ${
+                          !canSaveInCurrentMode || !canShareFindingsWithAuditee || internalOnly
+                            ? 'cursor-not-allowed text-slate-600'
+                            : 'cursor-pointer text-slate-800'
+                        }`}
+                      >
+                        <input
+                          id="finding-share-with-auditee-checkbox"
+                          type="checkbox"
+                          checked={sharedWithAuditee && !internalOnly}
+                          disabled={
+                            !canSaveInCurrentMode || !canShareFindingsWithAuditee || internalOnly
+                          }
+                          data-testid="finding-share-with-auditee-checkbox"
+                          className="h-4 w-4"
+                          onChange={(event) => setSharedWithAuditee(event.target.checked)}
+                        />
+                        <span>
+                          Share with auditee (visible to invited auditee responders
+                          {!canShareFindingsWithAuditee ? ' — Lead Auditor / Owner only' : ''})
+                        </span>
+                      </label>
+                    ) : null}
+                  </div>
 
                   <div className="flex flex-wrap items-center gap-2">
                     {editorMode === 'edit' &&

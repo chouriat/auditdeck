@@ -1,11 +1,12 @@
 'use client';
 
 import Link from 'next/link';
-import { type ChangeEvent, useMemo, useState } from 'react';
+import { type ChangeEvent, type FormEvent, useMemo, useState } from 'react';
 
 import {
   ApiClientError,
   apiClient,
+  type CorrectiveActionPlanResponse,
   type EvidenceRequestResponse,
   type ResponderPortalAuditDetailResponse,
 } from '@auditdeck/api-client';
@@ -18,6 +19,8 @@ import {
 
 import {
   AUDIT_STATUS_META,
+  CAP_DECISION_META,
+  DEADLINE_STATUS_META,
   EVIDENCE_REQUEST_STATUS_META,
   FINDING_CLASSIFICATION_META,
   FINDING_STATUS_META,
@@ -31,6 +34,13 @@ import {
 
 export interface ResponderAuditDetailClientProps {
   readonly initialData: ResponderPortalAuditDetailResponse;
+}
+
+interface CapFormDraft {
+  readonly plannedAction: string;
+  readonly ownerName: string;
+  readonly targetDate: string;
+  readonly comment: string;
 }
 
 async function computeBrowserSha256Hex(buffer: ArrayBuffer): Promise<string> {
@@ -58,6 +68,32 @@ export function ResponderAuditDetailClient({ initialData }: ResponderAuditDetail
   const [requests, setRequests] = useState<readonly EvidenceRequestResponse[]>(
     initialData.evidenceRequests,
   );
+  const [capsByFindingId, setCapsByFindingId] = useState<
+    Readonly<Record<string, readonly CorrectiveActionPlanResponse[]>>
+  >(() =>
+    Object.fromEntries(
+      initialData.sharedFindings.map((finding) => [
+        finding.id,
+        finding.correctiveActionPlans ?? [],
+      ]),
+    ),
+  );
+  const [capDraftsByFindingId, setCapDraftsByFindingId] = useState<
+    Readonly<Record<string, CapFormDraft>>
+  >(() =>
+    Object.fromEntries(
+      initialData.sharedFindings.map((finding) => [
+        finding.id,
+        {
+          plannedAction: '',
+          ownerName: initialData.responder.name,
+          targetDate: '',
+          comment: '',
+        },
+      ]),
+    ),
+  );
+  const [submittingCapFindingId, setSubmittingCapFindingId] = useState<string | null>(null);
   const [uploadingReqId, setUploadingReqId] = useState<string | null>(null);
   const [submittingReqId, setSubmittingReqId] = useState<string | null>(null);
   const [downloadingEvidenceId, setDownloadingEvidenceId] = useState<string | null>(null);
@@ -66,6 +102,95 @@ export function ResponderAuditDetailClient({ initialData }: ResponderAuditDetail
 
   const summary = useMemo(() => summarizeEvidenceRequests(requests), [requests]);
   const auditStatusMeta = AUDIT_STATUS_META[initialData.audit.status];
+  const capDeadline = initialData.audit.capDeadline ?? null;
+  const capDeadlineMeta = capDeadline?.status ? DEADLINE_STATUS_META[capDeadline.status] : null;
+  const hasCapWorkflow = Boolean(initialData.audit.canSubmitCaps || capDeadline !== null);
+
+  function updateCapDraft(findingId: string, patch: Partial<CapFormDraft>) {
+    setCapDraftsByFindingId((prev) => {
+      const existing = prev[findingId] ?? {
+        plannedAction: '',
+        ownerName: initialData.responder.name,
+        targetDate: '',
+        comment: '',
+      };
+      return {
+        ...prev,
+        [findingId]: {
+          ...existing,
+          ...patch,
+        },
+      };
+    });
+  }
+
+  async function handleSubmitCap(
+    findingId: string,
+    findingCode: string,
+    event: FormEvent<HTMLFormElement>,
+  ) {
+    event.preventDefault();
+    if (!initialData.audit.canSubmitCaps) {
+      return;
+    }
+
+    const draft = capDraftsByFindingId[findingId] ?? {
+      plannedAction: '',
+      ownerName: initialData.responder.name,
+      targetDate: '',
+      comment: '',
+    };
+    const cleanPlannedAction = draft.plannedAction.trim();
+    const cleanOwnerName = draft.ownerName.trim();
+    const cleanTargetDate = draft.targetDate.trim();
+    const cleanComment = draft.comment.trim();
+
+    if (
+      cleanPlannedAction.length === 0 ||
+      cleanOwnerName.length === 0 ||
+      cleanTargetDate.length === 0
+    ) {
+      setErrorMessage(
+        'Planned action, action owner, and target completion date are required to submit a corrective action plan.',
+      );
+      return;
+    }
+
+    setErrorMessage(null);
+    setStatusMessage(null);
+    setSubmittingCapFindingId(findingId);
+    try {
+      const { correctiveActionPlan } = await apiClient.findings.createCorrectiveActionPlan(
+        findingId,
+        {
+          plannedAction: cleanPlannedAction,
+          ownerName: cleanOwnerName,
+          targetDate: cleanTargetDate,
+          ...(cleanComment.length > 0 ? { comment: cleanComment } : {}),
+        },
+      );
+      setCapsByFindingId((prev) => ({
+        ...prev,
+        [findingId]: [correctiveActionPlan, ...(prev[findingId] ?? [])],
+      }));
+      updateCapDraft(findingId, {
+        plannedAction: '',
+        targetDate: '',
+        comment: '',
+      });
+      setStatusMessage(
+        `Submitted corrective action plan for ${findingCode}. The Lead Auditor will review your plan.`,
+      );
+    } catch (err) {
+      setErrorMessage(
+        err instanceof ApiClientError
+          ? err.message
+          : 'Unable to submit corrective action plan right now.',
+      );
+    } finally {
+      setSubmittingCapFindingId(null);
+    }
+  }
 
   async function handleFileSelected(
     req: EvidenceRequestResponse,
@@ -448,13 +573,41 @@ export function ResponderAuditDetailClient({ initialData }: ResponderAuditDetail
         data-testid="responder-shared-findings-section"
         className="space-y-4 rounded-xl border border-slate-200 bg-white p-6 shadow-xs"
       >
-        <div>
+        <div className="space-y-2">
           <h2 className="text-lg font-semibold text-slate-900">
             Shared findings ({initialData.sharedFindings.length})
           </h2>
           <p className="mt-0.5 text-xs text-slate-700">
-            Findings shared with your organization by the audit team.
+            {hasCapWorkflow
+              ? 'Findings shared with your organization by the audit team. Submit a corrective action plan for each finding below (FR-94).'
+              : 'Findings shared with your organization by the audit team.'}
           </p>
+
+          {capDeadline ? (
+            <div
+              data-testid="responder-cap-deadline-banner"
+              className="flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs text-slate-800"
+            >
+              {capDeadline.dueDate && capDeadlineMeta ? (
+                <>
+                  <span className="font-semibold text-slate-900">
+                    Corrective action plan response deadline: {capDeadline.dueDate}
+                  </span>
+                  <span
+                    className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 font-semibold ${capDeadlineMeta.className}`}
+                  >
+                    <span aria-hidden="true">{capDeadlineMeta.icon}</span>
+                    <span>{capDeadlineMeta.label}</span>
+                  </span>
+                </>
+              ) : (
+                <span>
+                  <strong className="font-semibold text-slate-900">CAP response window:</strong>{' '}
+                  {capDeadline.deadlineDays} days from report publication.
+                </span>
+              )}
+            </div>
+          ) : null}
         </div>
 
         {initialData.sharedFindings.length === 0 ? (
@@ -555,6 +708,243 @@ export function ResponderAuditDetailClient({ initialData }: ResponderAuditDetail
                       </ul>
                     </div>
                   ) : null}
+
+                  {/* Corrective Action Plans (FR-94 / PLAN 5.7) */}
+                  {(() => {
+                    const findingCaps =
+                      capsByFindingId[finding.id] ?? finding.correctiveActionPlans ?? [];
+                    if (!hasCapWorkflow && findingCaps.length === 0) {
+                      return null;
+                    }
+                    const hasActiveOrAcceptedCap = findingCaps.some(
+                      (cap) => cap.decision === 'PENDING' || cap.decision === 'ACCEPTED',
+                    );
+                    const hasPriorRejection = findingCaps.some(
+                      (cap) => cap.decision === 'REJECTED',
+                    );
+                    const canShowCapForm =
+                      Boolean(initialData.audit.canSubmitCaps) && !hasActiveOrAcceptedCap;
+                    const draft = capDraftsByFindingId[finding.id] ?? {
+                      plannedAction: '',
+                      ownerName: initialData.responder.name,
+                      targetDate: '',
+                      comment: '',
+                    };
+                    const isSubmittingCap = submittingCapFindingId === finding.id;
+
+                    return (
+                      <div
+                        data-testid={`responder-finding-caps-${finding.id}`}
+                        className="space-y-3 border-t border-slate-200 pt-3"
+                      >
+                        <h4 className="text-xs font-semibold text-slate-900">
+                          Corrective action plan ({findingCaps.length})
+                        </h4>
+
+                        {findingCaps.length > 0 ? (
+                          <ul className="space-y-2.5">
+                            {findingCaps.map((cap) => {
+                              const decisionMeta = CAP_DECISION_META[cap.decision];
+                              const targetShort = formatDateShort(cap.targetDate) ?? cap.targetDate;
+                              return (
+                                <li
+                                  key={cap.id}
+                                  data-testid={`responder-cap-card-${cap.id}`}
+                                  className="space-y-2 rounded-lg border border-slate-200 bg-white p-3 text-xs"
+                                >
+                                  <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <div className="flex flex-wrap items-center gap-2">
+                                      <span
+                                        data-testid={`responder-cap-status-${cap.id}`}
+                                        className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 font-semibold ${decisionMeta.className}`}
+                                      >
+                                        <span aria-hidden="true">{decisionMeta.icon}</span>
+                                        <span>{decisionMeta.label}</span>
+                                      </span>
+                                      <span className="text-slate-700">
+                                        Owner:{' '}
+                                        <strong className="font-semibold text-slate-900">
+                                          {cap.ownerName}
+                                        </strong>
+                                      </span>
+                                      <span className="text-slate-700">
+                                        · Target date:{' '}
+                                        <strong className="font-mono font-semibold text-slate-900">
+                                          {targetShort}
+                                        </strong>
+                                      </span>
+                                    </div>
+                                  </div>
+
+                                  <p className="whitespace-pre-wrap text-slate-800">
+                                    {cap.plannedAction}
+                                  </p>
+
+                                  {cap.comment ? (
+                                    <p className="text-slate-700">
+                                      <strong className="font-semibold text-slate-900">
+                                        Comment:
+                                      </strong>{' '}
+                                      {cap.comment}
+                                    </p>
+                                  ) : null}
+
+                                  {cap.decision !== 'PENDING' ? (
+                                    <div
+                                      data-testid={`responder-cap-decision-feedback-${cap.id}`}
+                                      className={`rounded-lg border px-3 py-2 ${
+                                        cap.decision === 'ACCEPTED'
+                                          ? 'border-emerald-200 bg-emerald-50/70 text-emerald-950'
+                                          : 'border-rose-200 bg-rose-50/70 text-rose-950'
+                                      }`}
+                                    >
+                                      <p className="font-semibold">
+                                        {cap.decision === 'ACCEPTED'
+                                          ? 'Accepted by Lead Auditor'
+                                          : 'Rejected by Lead Auditor — please submit a revised plan'}
+                                      </p>
+                                      {cap.decisionComment ? (
+                                        <p className="mt-0.5 whitespace-pre-wrap">
+                                          {cap.decisionComment}
+                                        </p>
+                                      ) : null}
+                                    </div>
+                                  ) : null}
+                                </li>
+                              );
+                            })}
+                          </ul>
+                        ) : null}
+
+                        {canShowCapForm ? (
+                          <form
+                            data-testid={`responder-cap-form-${finding.id}`}
+                            onSubmit={(event) =>
+                              void handleSubmitCap(finding.id, finding.code, event)
+                            }
+                            className="space-y-3 rounded-lg border border-slate-200 bg-white p-4 text-xs"
+                          >
+                            <p className="font-semibold text-slate-900">
+                              {hasPriorRejection
+                                ? `Submit revised corrective action plan for ${finding.code}`
+                                : `Submit corrective action plan for ${finding.code}`}
+                            </p>
+
+                            <div>
+                              <label
+                                htmlFor={`responder-cap-planned-action-${finding.id}`}
+                                className="block text-xs font-semibold text-slate-800"
+                              >
+                                Planned corrective action *
+                              </label>
+                              <textarea
+                                id={`responder-cap-planned-action-${finding.id}`}
+                                rows={3}
+                                required
+                                disabled={isSubmittingCap}
+                                value={draft.plannedAction}
+                                data-testid={`responder-cap-planned-action-${finding.id}`}
+                                onChange={(event) =>
+                                  updateCapDraft(finding.id, {
+                                    plannedAction: event.target.value,
+                                  })
+                                }
+                                placeholder="Describe the concrete remediation steps your team will execute…"
+                                className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 placeholder:text-slate-600 disabled:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+                              />
+                            </div>
+
+                            <div className="grid gap-3 sm:grid-cols-2">
+                              <div>
+                                <label
+                                  htmlFor={`responder-cap-owner-${finding.id}`}
+                                  className="block text-xs font-semibold text-slate-800"
+                                >
+                                  Action owner *
+                                </label>
+                                <input
+                                  id={`responder-cap-owner-${finding.id}`}
+                                  type="text"
+                                  required
+                                  disabled={isSubmittingCap}
+                                  value={draft.ownerName}
+                                  data-testid={`responder-cap-owner-${finding.id}`}
+                                  onChange={(event) =>
+                                    updateCapDraft(finding.id, {
+                                      ownerName: event.target.value,
+                                    })
+                                  }
+                                  placeholder="e.g. Nadia Khelifi"
+                                  className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-900 placeholder:text-slate-600 disabled:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+                                />
+                              </div>
+
+                              <div>
+                                <label
+                                  htmlFor={`responder-cap-target-date-${finding.id}`}
+                                  className="block text-xs font-semibold text-slate-800"
+                                >
+                                  Target completion date *
+                                </label>
+                                <input
+                                  id={`responder-cap-target-date-${finding.id}`}
+                                  type="date"
+                                  required
+                                  disabled={isSubmittingCap}
+                                  value={draft.targetDate}
+                                  data-testid={`responder-cap-target-date-${finding.id}`}
+                                  onChange={(event) =>
+                                    updateCapDraft(finding.id, {
+                                      targetDate: event.target.value,
+                                    })
+                                  }
+                                  className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-900 disabled:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+                                />
+                              </div>
+                            </div>
+
+                            <div>
+                              <label
+                                htmlFor={`responder-cap-comment-${finding.id}`}
+                                className="block text-xs font-semibold text-slate-800"
+                              >
+                                Comments (optional)
+                              </label>
+                              <textarea
+                                id={`responder-cap-comment-${finding.id}`}
+                                rows={2}
+                                disabled={isSubmittingCap}
+                                value={draft.comment}
+                                data-testid={`responder-cap-comment-${finding.id}`}
+                                onChange={(event) =>
+                                  updateCapDraft(finding.id, {
+                                    comment: event.target.value,
+                                  })
+                                }
+                                placeholder="Change window, ticket reference, or compensating controls…"
+                                className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-900 placeholder:text-slate-600 disabled:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+                              />
+                            </div>
+
+                            <div className="flex justify-end">
+                              <button
+                                type="submit"
+                                disabled={isSubmittingCap}
+                                data-testid={`responder-submit-cap-btn-${finding.id}`}
+                                className="rounded-lg bg-slate-900 px-4 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+                              >
+                                {isSubmittingCap
+                                  ? 'Submitting…'
+                                  : hasPriorRejection
+                                    ? 'Submit revised corrective action plan'
+                                    : 'Submit corrective action plan'}
+                              </button>
+                            </div>
+                          </form>
+                        ) : null}
+                      </div>
+                    );
+                  })()}
                 </li>
               );
             })}
