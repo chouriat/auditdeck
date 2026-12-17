@@ -694,7 +694,7 @@ model EvidenceRequest {
 
   org                     Organization              @relation(fields: [orgId], references: [id], onDelete: Cascade)
   audit                   Audit                     @relation(fields: [auditId], references: [id], onDelete: Cascade)
-  requestedFromUser       User?                     @relation("EvidenceRequestedFrom", fields: [requestedFromUserId], references: [id], onDelete: SetNull)
+  requestedFromUser       User?                     @relation("EvidenceRequestedFrom", fields: [requestedFromUserId], references: [id], onDelete: Restrict)
   evidenceRequestEvidence EvidenceRequestEvidence[]
 
   @@index([orgId])

@@ -257,6 +257,12 @@ export async function resolveAuditeeAssetsPermissionContextForOrg(options: {
   // Org-scoped load first so cross-tenant auditee IDs always return 404 NOT_FOUND (NFR-2)
   const auditee = await repos.targets.getAuditeeById(options.orgId, options.auditeeId);
 
+  // Viewers never hold `asset.view`/`asset.manage`; answer 404 rather than 403 so the
+  // asset register's existence is not confirmed to them (matches attack steps, PLAN 7.1).
+  if (options.actorRole === 'VIEWER') {
+    throw new NotFoundError('Auditee not found');
+  }
+
   if (options.actorRole === 'AUDITEE_RESPONDER') {
     const hasAccess = await repos.targets.hasResponderAccessOnAuditee(
       options.orgId,
@@ -471,6 +477,15 @@ export async function resolveAuditRisksPermissionContextForOrg(options: {
       isResponderOnAudit: true,
       auditStatus: auditRow.status,
     };
+  }
+
+  // A Viewer only learns an audit exists once it is published and shared with them,
+  // as on the attack-step and portal routes (PLAN 7.1).
+  if (options.actorRole === 'VIEWER') {
+    const isPublished = auditRow.status === 'PUBLISHED' || auditRow.status === 'CLOSED';
+    if (!isPublished || !auditRow.sharedWithViewerIds.includes(options.actorUserId)) {
+      throw new NotFoundError('Audit not found');
+    }
   }
 
   const isAssignedToAudit = auditRow.assignees.some(
