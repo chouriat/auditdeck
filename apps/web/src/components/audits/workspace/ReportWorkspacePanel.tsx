@@ -137,7 +137,7 @@ export function ReportWorkspacePanel({
             Preview the live report across all profile sections, verify publish readiness, freeze an
             immutable <code className="rounded bg-slate-100 px-1 py-0.5">ReportSnapshot</code>, and
             download Markdown (<code className="rounded bg-slate-100 px-1 py-0.5">.md</code>) or PDF
-            (<code className="rounded bg-slate-100 px-1 py-0.5">.pdf</code>) exports (FR-60, FR-61).
+            (<code className="rounded bg-slate-100 px-1 py-0.5">.pdf</code>) exports.
           </p>
         </div>
 

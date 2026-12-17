@@ -159,7 +159,7 @@ export function FrameworkCatalogPanel({
           </h2>
           <p className="mt-0.5 text-xs text-slate-700">
             Built-in and organization-imported compliance frameworks used by checklist control
-            mappings (FR-97).
+            mappings.
           </p>
         </div>
 

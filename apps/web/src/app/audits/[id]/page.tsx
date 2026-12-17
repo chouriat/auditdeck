@@ -294,7 +294,7 @@ export default async function AuditDetailPage({ params }: AuditDetailPageProps) 
         activeNav="audits"
       />
 
-      <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6">
+      <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
         <AuditWorkspaceClient
           audit={detail.audit}
           profile={detail.profile}

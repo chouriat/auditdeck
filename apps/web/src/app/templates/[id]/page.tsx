@@ -65,7 +65,7 @@ export default async function TemplateDetailPage({
         activeNav="templates"
       />
 
-      <main className="mx-auto max-w-5xl px-6 py-10">
+      <main className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
         <TemplateDetailClient
           initialTemplate={detail.template}
           initialActiveVersion={detail.activeVersion}

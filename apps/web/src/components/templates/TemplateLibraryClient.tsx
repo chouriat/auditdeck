@@ -181,22 +181,22 @@ export function TemplateLibraryClient({
     <div className="space-y-8">
       <section aria-label="Template summary metrics" className="grid gap-4 sm:grid-cols-3">
         <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs">
-          <p className="text-xs font-medium tracking-wide text-slate-500 uppercase">
-            Total templates
+          <p className="text-xs font-medium text-slate-500">Total templates</p>
+          <p className="font-display tabular mt-2 text-4xl leading-none font-bold text-slate-900">
+            {templates.length}
           </p>
-          <p className="mt-2 text-2xl font-semibold text-slate-900">{templates.length}</p>
         </div>
         <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs">
-          <p className="text-xs font-medium tracking-wide text-slate-500 uppercase">
-            System templates
+          <p className="text-xs font-medium text-slate-500">System templates</p>
+          <p className="font-display tabular mt-2 text-4xl leading-none font-bold text-slate-900">
+            {systemCount}
           </p>
-          <p className="mt-2 text-2xl font-semibold text-slate-900">{systemCount}</p>
         </div>
         <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs">
-          <p className="text-xs font-medium tracking-wide text-slate-500 uppercase">
-            Organization templates
+          <p className="text-xs font-medium text-slate-500">Organization templates</p>
+          <p className="font-display tabular mt-2 text-4xl leading-none font-bold text-slate-900">
+            {orgCount}
           </p>
-          <p className="mt-2 text-2xl font-semibold text-slate-900">{orgCount}</p>
         </div>
       </section>
 

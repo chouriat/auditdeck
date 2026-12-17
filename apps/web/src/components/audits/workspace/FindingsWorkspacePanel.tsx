@@ -821,7 +821,7 @@ export function FindingsWorkspacePanel({
           <h2 className="text-lg font-semibold text-slate-900">Findings ({findings.length})</h2>
           <p className="mt-0.5 text-xs text-slate-700">
             Vulnerabilities, weaknesses, and nonconformities scored on the 5×5 likelihood × impact
-            risk matrix (FR-34, FR-40).
+            risk matrix.
           </p>
         </div>
 
@@ -943,7 +943,7 @@ export function FindingsWorkspacePanel({
       <div className="grid items-start gap-5 lg:grid-cols-[22rem_minmax(0,1fr)]">
         {/* LEFT COLUMN: Findings List */}
         <div className="space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-3.5">
-          <h3 className="text-xs font-semibold tracking-wide text-slate-700 uppercase">
+          <h3 className="text-xs font-semibold text-slate-700">
             Recorded findings ({filteredFindings.length})
           </h3>
 
@@ -1173,7 +1173,7 @@ export function FindingsWorkspacePanel({
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="space-y-0.5">
-                      <h4 className="font-semibold text-slate-900">Manual verification (FR-43)</h4>
+                      <h4 className="font-semibold text-slate-900">Manual verification</h4>
                       <p className="text-slate-700">
                         High and Critical findings must be manually verified before publishing the
                         audit report.
@@ -1311,7 +1311,7 @@ export function FindingsWorkspacePanel({
                 >
                   <div className="space-y-0.5">
                     <div className="flex flex-wrap items-center gap-2">
-                      <h4 className="font-semibold text-slate-900">Share with auditee (FR-94)</h4>
+                      <h4 className="font-semibold text-slate-900">Share with auditee</h4>
                       <span
                         data-testid="finding-auditee-sharing-status"
                         className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-semibold ${
@@ -1542,7 +1542,7 @@ export function FindingsWorkspacePanel({
                       htmlFor="finding-classification-select"
                       className="block text-xs font-semibold text-slate-800"
                     >
-                      Conformity classification (FR-95)
+                      Conformity classification
                     </label>
                     <select
                       id="finding-classification-select"
@@ -1568,7 +1568,7 @@ export function FindingsWorkspacePanel({
                       }`}
                     >
                       {classification === ''
-                        ? '⚠ Every reportable finding requires a conformity classification before publishing (FR-95).'
+                        ? '⚠ Every reportable finding requires a conformity classification before publishing.'
                         : (classificationOptions.find((opt) => opt.key === classification)?.help ??
                           FINDING_CLASSIFICATION_META[classification].help)}
                     </p>

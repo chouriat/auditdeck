@@ -196,7 +196,7 @@ export function ViewerPortalAuditDetailClient({
           >
             ← Back to Client Portal
           </Link>
-          <h1 className="text-2xl font-bold text-slate-900">{initialDetail.model.title}</h1>
+          <h1 className="text-3xl text-slate-900 sm:text-4xl">{initialDetail.model.title}</h1>
           <p className="text-xs text-slate-700">
             {initialDetail.audit.auditee.name} · Snapshot v{initialDetail.latestSnapshot.version} ·
             Published {initialDetail.latestSnapshot.publishedAt.slice(0, 10)}

@@ -96,7 +96,7 @@ export function RiskMatrixWorkspacePanel({
           <p className="mt-0.5 text-xs text-slate-700">
             Likelihood (1–5) on the Y-axis by Impact (1–5) on the X-axis. Each cell shows the count
             of open findings (<code>OPEN</code> and <code>IN_REMEDIATION</code>); activate any cell
-            to filter the findings list (FR-41, FR-42).
+            to filter the findings list.
           </p>
         </div>
 
@@ -129,9 +129,7 @@ export function RiskMatrixWorkspacePanel({
         className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3"
       >
         <div className="flex flex-wrap items-center gap-2">
-          <span className="text-xs font-semibold tracking-wide text-slate-800 uppercase">
-            Legend:
-          </span>
+          <span className="text-xs font-semibold text-slate-800">Legend:</span>
           {RiskLevelValues.map((lvl) => {
             const meta = SEVERITY_BADGE_META[lvl];
             const openCount = summary.openByLevel[lvl];
@@ -160,9 +158,7 @@ export function RiskMatrixWorkspacePanel({
       <div className="overflow-x-auto">
         <div data-testid="risk-matrix-grid" className="min-w-[44rem] space-y-2">
           <div className="grid grid-cols-[11rem_repeat(5,minmax(0,1fr))] items-end gap-2">
-            <div className="px-2 py-1 text-xs font-semibold tracking-wide text-slate-700 uppercase">
-              Likelihood (Y) ↑
-            </div>
+            <div className="px-2 py-1 text-xs font-semibold text-slate-700">Likelihood (Y) ↑</div>
             {IMPACT_SCALE_OPTIONS.map((impactOpt) => (
               <div
                 key={impactOpt.value}
@@ -242,7 +238,7 @@ export function RiskMatrixWorkspacePanel({
 
           <div className="grid grid-cols-[11rem_repeat(5,minmax(0,1fr))] gap-2 pt-1">
             <div />
-            <div className="col-span-5 text-center text-xs font-semibold tracking-wide text-slate-700 uppercase">
+            <div className="col-span-5 text-center text-xs font-semibold text-slate-700">
               Impact (X) →
             </div>
           </div>

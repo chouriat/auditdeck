@@ -50,10 +50,9 @@ export function PublicSharedReportClient({ appName, sharedReport }: PublicShared
 
       <main className="mx-auto max-w-6xl space-y-4 px-4 py-8 sm:px-6">
         <div className="space-y-1">
-          <h1 className="text-2xl font-bold text-slate-900">{sharedReport.model.title}</h1>
+          <h1 className="text-3xl text-slate-900 sm:text-4xl">{sharedReport.model.title}</h1>
           <p className="text-xs text-slate-700">
-            Published {sharedReport.publishedAt.slice(0, 10)} · Read-only shared report snapshot
-            (FR-62).
+            Published {sharedReport.publishedAt.slice(0, 10)} · Read-only shared report snapshot.
           </p>
         </div>
 

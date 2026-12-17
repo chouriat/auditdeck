@@ -44,6 +44,13 @@ export interface DashboardOverviewClientProps {
 
 const ORDERED_RISK_LEVELS: readonly RiskLevel[] = ['CRITICAL', 'HIGH', 'MEDIUM', 'LOW'];
 
+const SEVERITY_BAR_CLASS: Record<RiskLevel, string> = {
+  CRITICAL: 'bg-rose-600',
+  HIGH: 'bg-orange-500',
+  MEDIUM: 'bg-amber-400',
+  LOW: 'bg-slate-400',
+};
+
 interface FilterDraftState {
   readonly party: AuditParty | null;
   readonly objective: AuditObjective | null;
@@ -136,37 +143,21 @@ export function DashboardOverviewClient({
   }
 
   return (
-    <main className="mx-auto max-w-6xl px-6 py-10">
-      <div className="flex flex-wrap items-center justify-between gap-4">
+    <main className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
+      <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-5">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-slate-900">Dashboard</h1>
-          <p className="mt-1 text-sm text-slate-700">
-            Signed in as <strong>{userName}</strong> ({role})
+          <h1 className="text-4xl text-slate-900">Dashboard</h1>
+          <p className="mt-2 text-sm text-slate-600">
+            Signed in as <strong className="font-semibold text-slate-900">{userName}</strong> (
+            {role})
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
-          {canCreateAudit ? (
-            <>
-              <Link
-                href="/audits/new"
-                className="inline-flex items-center justify-center rounded-lg bg-slate-900 px-3.5 py-2 text-sm font-semibold text-white hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
-              >
-                New audit
-              </Link>
-              <Link
-                href="/audits/new?objective=EVENT_DRIVEN"
-                data-testid="dashboard-start-event-driven-btn"
-                className="inline-flex items-center justify-center rounded-lg border border-amber-400 bg-amber-50 px-3.5 py-2 text-sm font-semibold text-amber-950 hover:bg-amber-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
-              >
-                Start event-driven audit
-              </Link>
-            </>
-          ) : null}
           {canViewAuditees ? (
             <Link
               href="/auditees"
-              className="inline-flex items-center justify-center rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-800 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+              className="rounded-md px-2 py-2 text-sm font-medium text-slate-700 underline decoration-slate-300 underline-offset-4 hover:text-slate-900 hover:decoration-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-signal"
             >
               Target inventory
             </Link>
@@ -174,7 +165,7 @@ export function DashboardOverviewClient({
           {canViewTemplates ? (
             <Link
               href="/templates"
-              className="inline-flex items-center justify-center rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-800 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+              className="rounded-md px-2 py-2 text-sm font-medium text-slate-700 underline decoration-slate-300 underline-offset-4 hover:text-slate-900 hover:decoration-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-signal"
             >
               Template library
             </Link>
@@ -182,10 +173,28 @@ export function DashboardOverviewClient({
           {canViewOrgSettings ? (
             <Link
               href="/settings/organization"
-              className="inline-flex items-center justify-center rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-800 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+              className="rounded-md px-2 py-2 text-sm font-medium text-slate-700 underline decoration-slate-300 underline-offset-4 hover:text-slate-900 hover:decoration-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-signal"
             >
               Manage organization &amp; members
             </Link>
+          ) : null}
+          {canCreateAudit ? (
+            <>
+              <Link
+                href="/audits/new?objective=EVENT_DRIVEN"
+                data-testid="dashboard-start-event-driven-btn"
+                className="inline-flex items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-900 shadow-xs hover:border-slate-400 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-signal"
+              >
+                <span aria-hidden="true" className="h-2 w-2 rounded-full bg-amber-500" />
+                Start event-driven audit
+              </Link>
+              <Link
+                href="/audits/new"
+                className="inline-flex items-center justify-center rounded-lg bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-signal"
+              >
+                New audit
+              </Link>
+            </>
           ) : null}
         </div>
       </div>
@@ -202,23 +211,23 @@ export function DashboardOverviewClient({
       {/* Summary KPI cards (FR-70, FR-103, PLAN 6.5) */}
       <section
         aria-label="Audit summary metrics"
-        className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3"
+        className="mt-8 grid overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm lg:grid-cols-[1fr_1.25fr_1.1fr]"
       >
-        <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs">
+        <div className="p-6">
           <div className="flex items-baseline justify-between gap-2">
-            <p className="text-xs font-semibold tracking-wide text-slate-700 uppercase">Audits</p>
-            <span className="text-xs font-medium text-slate-700">
+            <p className="text-sm font-semibold text-slate-700">Audits</p>
+            <span className="rounded-full bg-highlight-soft px-2.5 py-0.5 text-xs font-semibold text-slate-900">
               <strong data-testid="dashboard-open-audits-count">{summary.counts.openAudits}</strong>{' '}
               open
             </span>
           </div>
           <p
             data-testid="dashboard-total-audits-count"
-            className="mt-2 text-2xl font-semibold text-slate-900"
+            className="font-display tabular mt-3 text-6xl leading-none font-bold text-slate-900"
           >
             {summary.counts.totalAudits}
           </p>
-          <div className="mt-3 flex flex-wrap gap-1.5" aria-label="Audits by status">
+          <div className="mt-5 flex flex-wrap gap-1.5" aria-label="Audits by status">
             {AuditStatusValues.map((status) => {
               const meta = AUDIT_STATUS_META[status];
               const count = summary.counts.auditsByStatus[status];
@@ -237,16 +246,34 @@ export function DashboardOverviewClient({
           </div>
         </div>
 
-        <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs">
-          <p className="text-xs font-semibold tracking-wide text-slate-700 uppercase">
-            Open findings
-          </p>
+        <div className="border-t border-slate-200 p-6 lg:border-t-0 lg:border-l">
+          <p className="text-sm font-semibold text-slate-700">Open findings</p>
           <p
             data-testid="dashboard-open-findings-count"
-            className="mt-2 text-2xl font-semibold text-slate-900"
+            className="font-display tabular mt-3 text-6xl leading-none font-bold text-slate-900"
           >
             {summary.counts.totalOpenFindings}
           </p>
+          <div
+            aria-hidden="true"
+            className="mt-5 flex h-2.5 overflow-hidden rounded-full bg-slate-100"
+          >
+            {summary.counts.totalOpenFindings > 0
+              ? ORDERED_RISK_LEVELS.map((level) => {
+                  const count = summary.counts.openFindingsByRiskLevel[level];
+                  if (count === 0) {
+                    return null;
+                  }
+                  return (
+                    <span
+                      key={level}
+                      className={SEVERITY_BAR_CLASS[level]}
+                      style={{ flexGrow: count }}
+                    />
+                  );
+                })
+              : null}
+          </div>
           <div className="mt-3 flex flex-wrap gap-1.5" aria-label="Open findings by risk level">
             {ORDERED_RISK_LEVELS.map((level) => {
               const meta = SEVERITY_BADGE_META[level];
@@ -266,55 +293,43 @@ export function DashboardOverviewClient({
           </div>
         </div>
 
-        <div className="grid grid-cols-2 gap-4">
-          <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs">
-            <p className="text-xs font-semibold tracking-wide text-slate-700 uppercase">
-              Overdue actions
-            </p>
-            <p
-              data-testid="dashboard-overdue-actions-count"
-              className="mt-2 text-2xl font-semibold text-slate-900"
+        <dl className="grid grid-cols-2 border-t border-slate-200 bg-slate-50/70 lg:border-t-0 lg:border-l">
+          {(
+            [
+              ['Overdue actions', summary.counts.overdueActions, 'dashboard-overdue-actions-count'],
+              [
+                'Upcoming follow-ups',
+                summary.counts.upcomingFollowUps,
+                'dashboard-upcoming-followups-count',
+              ],
+              [
+                'Overdue deadlines',
+                summary.counts.overdueEventDeadlines,
+                'dashboard-overdue-deadlines-count',
+              ],
+              [
+                'CAPs awaiting decision',
+                summary.counts.openCapsAwaitingDecision,
+                'dashboard-open-caps-count',
+              ],
+            ] as const
+          ).map(([label, value, testId], index) => (
+            <div
+              key={testId}
+              className={`flex flex-col-reverse justify-end gap-2 p-5 ${index % 2 === 1 ? 'border-l border-slate-200' : ''} ${index >= 2 ? 'border-t border-slate-200' : ''}`}
             >
-              {summary.counts.overdueActions}
-            </p>
-          </div>
-
-          <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs">
-            <p className="text-xs font-semibold tracking-wide text-slate-700 uppercase">
-              Upcoming follow-ups
-            </p>
-            <p
-              data-testid="dashboard-upcoming-followups-count"
-              className="mt-2 text-2xl font-semibold text-slate-900"
-            >
-              {summary.counts.upcomingFollowUps}
-            </p>
-          </div>
-
-          <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs">
-            <p className="text-xs font-semibold tracking-wide text-slate-700 uppercase">
-              Overdue deadlines
-            </p>
-            <p
-              data-testid="dashboard-overdue-deadlines-count"
-              className="mt-2 text-2xl font-semibold text-slate-900"
-            >
-              {summary.counts.overdueEventDeadlines}
-            </p>
-          </div>
-
-          <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs">
-            <p className="text-xs font-semibold tracking-wide text-slate-700 uppercase">
-              CAPs awaiting decision
-            </p>
-            <p
-              data-testid="dashboard-open-caps-count"
-              className="mt-2 text-2xl font-semibold text-slate-900"
-            >
-              {summary.counts.openCapsAwaitingDecision}
-            </p>
-          </div>
-        </div>
+              <dt className="text-xs font-medium text-slate-600">{label}</dt>
+              <dd
+                data-testid={testId}
+                className={`font-display tabular text-3xl leading-none font-bold ${
+                  value > 0 && label.startsWith('Overdue') ? 'text-rose-700' : 'text-slate-900'
+                }`}
+              >
+                {value}
+              </dd>
+            </div>
+          ))}
+        </dl>
       </section>
 
       {/* Filters and open audit counts by party & objective (FR-103, PLAN 6.5) */}
@@ -327,7 +342,7 @@ export function DashboardOverviewClient({
           <div>
             <h2 className="text-base font-semibold text-slate-900">Filter by audit type</h2>
             <p className="text-xs text-slate-700">
-              Open audits per party and objective across your accessible audits (FR-103).
+              Open audits per party and objective across your accessible audits.
             </p>
           </div>
           {hasActiveFilter ? (
@@ -539,7 +554,7 @@ export function DashboardOverviewClient({
               Overdue event-driven deadlines ({summary.overdueEventDeadlines.length})
             </h2>
             <p className="text-xs text-slate-700">
-              Unpublished event-driven audits whose completion deadline has passed (FR-101, FR-103).
+              Unpublished event-driven audits whose completion deadline has passed.
             </p>
           </div>
 
@@ -608,7 +623,7 @@ export function DashboardOverviewClient({
               {summary.openCapsAwaitingDecision.length})
             </h2>
             <p className="text-xs text-slate-700">
-              Second-party auditee corrective action plans pending Lead Auditor review (FR-94).
+              Second-party auditee corrective action plans pending Lead Auditor review.
             </p>
           </div>
 
@@ -670,7 +685,7 @@ export function DashboardOverviewClient({
               Overdue actions ({summary.overdueActions.length})
             </h2>
             <p className="text-xs text-slate-700">
-              Remediation actions past their UTC due date that are not yet marked Done (FR-70).
+              Remediation actions past their UTC due date that are not yet marked Done.
             </p>
           </div>
 
@@ -729,8 +744,7 @@ export function DashboardOverviewClient({
               Upcoming follow-up audits ({summary.upcomingFollowUps.length})
             </h2>
             <p className="text-xs text-slate-700">
-              Scheduled re-test and periodic re-audit dates created from published audit reports
-              (FR-52).
+              Scheduled re-test and periodic re-audit dates created from published audit reports.
             </p>
           </div>
 

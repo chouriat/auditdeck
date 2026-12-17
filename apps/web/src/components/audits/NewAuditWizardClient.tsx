@@ -1269,9 +1269,7 @@ export function NewAuditWizardClient({
           ) : null}
 
           <div className="space-y-4">
-            <h3 className="text-sm font-semibold tracking-wide text-slate-700 uppercase">
-              Required details
-            </h3>
+            <h3 className="text-sm font-semibold text-slate-700">Required details</h3>
             <ProfileDetailsFields
               fields={baseProfile.requiredFields}
               required={true}
@@ -1295,9 +1293,7 @@ export function NewAuditWizardClient({
 
           {baseProfile.optionalFields.length > 0 ? (
             <div className="space-y-4 border-t border-slate-200 pt-5">
-              <h3 className="text-sm font-semibold tracking-wide text-slate-700 uppercase">
-                Optional details
-              </h3>
+              <h3 className="text-sm font-semibold text-slate-700">Optional details</h3>
               <ProfileDetailsFields
                 fields={baseProfile.optionalFields}
                 required={false}
@@ -1503,7 +1499,7 @@ export function NewAuditWizardClient({
             </h2>
             <p className="mt-1 text-sm text-slate-600">
               Define authorized scope boundaries and testing dates. Audits without authorization
-              stay in DRAFT and cannot start or publish (FR-11).
+              stay in DRAFT and cannot start or publish.
             </p>
           </div>
 
@@ -1653,7 +1649,7 @@ export function NewAuditWizardClient({
                 </div>
                 <p className="text-xs text-slate-600 sm:col-span-3">
                   Signed authorization document file upload can be attached from the audit workspace
-                  via Evidence (FR-11).
+                  via Evidence.
                 </p>
               </div>
             ) : (
@@ -1707,15 +1703,13 @@ export function NewAuditWizardClient({
             <>
               <div className="grid gap-4 rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm sm:grid-cols-2">
                 <div>
-                  <p className="text-xs font-medium text-slate-500 uppercase">Title</p>
+                  <p className="text-xs font-medium text-slate-500">Title</p>
                   <p className="mt-0.5 font-semibold text-slate-900">
                     {previewResult.preview.resolvedTitle}
                   </p>
                 </div>
                 <div>
-                  <p className="text-xs font-medium text-slate-500 uppercase">
-                    Auditee &amp; targets
-                  </p>
+                  <p className="text-xs font-medium text-slate-500">Auditee &amp; targets</p>
                   <p className="mt-0.5 font-semibold text-slate-900">
                     {effectiveAuditee?.name ?? 'None selected'} ({selectedTargets.length}{' '}
                     {selectedTargets.length === 1 ? 'target' : 'targets'})
@@ -1730,15 +1724,13 @@ export function NewAuditWizardClient({
                   ) : null}
                 </div>
                 <div>
-                  <p className="text-xs font-medium text-slate-500 uppercase">Audit type</p>
+                  <p className="text-xs font-medium text-slate-500">Audit type</p>
                   <p className="mt-0.5 text-slate-800">
                     {party} · {objectives.map((o) => AUDIT_OBJECTIVE_LABELS[o]).join(', ')}
                   </p>
                 </div>
                 <div>
-                  <p className="text-xs font-medium text-slate-500 uppercase">
-                    Generated checklist items
-                  </p>
+                  <p className="text-xs font-medium text-slate-500">Generated checklist items</p>
                   <p
                     data-testid="wizard-total-item-count"
                     className="mt-0.5 text-lg font-semibold text-slate-900"

@@ -356,8 +356,7 @@ export function RulesOfEngagementWorkspacePanel({
           </div>
           <p className="text-xs text-slate-700">
             Authorized penetration testing techniques, emergency stop contact, data-handling rules,
-            and signed RoE evidence document required before transitioning DRAFT → IN_PROGRESS
-            (FR-99).
+            and signed RoE evidence document required before transitioning DRAFT → IN_PROGRESS.
           </p>
         </div>
 

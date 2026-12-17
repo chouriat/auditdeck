@@ -254,8 +254,7 @@ export function ReportSharingSection({
         </h3>
         <p className="text-xs text-slate-700">
           Grant Viewer members read-only access to this published report and its Next Steps tracker,
-          or create a revocable share link expiring in at most {MAX_SHARE_LINK_EXPIRY_DAYS} days
-          (FR-62).
+          or create a revocable share link expiring in at most {MAX_SHARE_LINK_EXPIRY_DAYS} days.
         </p>
       </div>
 
@@ -266,9 +265,7 @@ export function ReportSharingSection({
           className="space-y-3 rounded-lg border border-slate-200 bg-white p-4"
         >
           <div>
-            <h4 className="text-xs font-semibold tracking-wide text-slate-900 uppercase">
-              Viewer member access
-            </h4>
+            <h4 className="text-xs font-semibold text-slate-900">Viewer member access</h4>
             <p className="mt-0.5 text-xs text-slate-700">
               Shared Viewers see published reports and external evidence only, and can update status
               on remediation actions assigned to them.
@@ -361,7 +358,7 @@ export function ReportSharingSection({
           className="space-y-3 rounded-lg border border-slate-200 bg-white p-4"
         >
           <div>
-            <h4 className="text-xs font-semibold tracking-wide text-slate-900 uppercase">
+            <h4 className="text-xs font-semibold text-slate-900">
               Expiring share links (≤ {MAX_SHARE_LINK_EXPIRY_DAYS} days)
             </h4>
             <p className="mt-0.5 text-xs text-slate-700">

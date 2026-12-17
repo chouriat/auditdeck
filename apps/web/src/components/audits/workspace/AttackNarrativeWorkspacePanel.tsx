@@ -318,7 +318,7 @@ export function AttackNarrativeWorkspacePanel({
           </h2>
           <p className="mt-0.5 text-xs text-slate-700">
             Ordered exploitation chain showing how vulnerabilities, misconfigurations, and evidence
-            chained together from initial entry to objective impact (FR-99).
+            chained together from initial entry to objective impact.
           </p>
         </div>
 

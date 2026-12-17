@@ -33,11 +33,9 @@ export default async function AuditeesPage() {
         activeNav="auditees"
       />
 
-      <main className="mx-auto max-w-5xl space-y-8 px-6 py-10">
+      <main className="mx-auto max-w-7xl space-y-8 px-4 py-10 sm:px-6 lg:px-8">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-slate-900">
-            Auditees &amp; targets
-          </h1>
+          <h1 className="text-3xl text-slate-900 sm:text-4xl">Auditees &amp; targets</h1>
           <p className="mt-1 text-sm text-slate-600">
             Manage your own organization, suppliers, clients, and the systems or scopes you audit.
           </p>

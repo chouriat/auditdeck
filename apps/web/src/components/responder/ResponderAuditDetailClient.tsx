@@ -329,9 +329,7 @@ export function ResponderAuditDetailClient({ initialData }: ResponderAuditDetail
               ))}
             </div>
 
-            <h1 className="text-2xl font-semibold tracking-tight text-slate-900">
-              {initialData.audit.title}
-            </h1>
+            <h1 className="text-3xl text-slate-900 sm:text-4xl">{initialData.audit.title}</h1>
             <p className="text-xs text-slate-700">
               Auditee:{' '}
               <span className="font-semibold text-slate-900">{initialData.audit.auditee.name}</span>{' '}
@@ -579,7 +577,7 @@ export function ResponderAuditDetailClient({ initialData }: ResponderAuditDetail
           </h2>
           <p className="mt-0.5 text-xs text-slate-700">
             {hasCapWorkflow
-              ? 'Findings shared with your organization by the audit team. Submit a corrective action plan for each finding below (FR-94).'
+              ? 'Findings shared with your organization by the audit team. Submit a corrective action plan for each finding below.'
               : 'Findings shared with your organization by the audit team.'}
           </p>
 

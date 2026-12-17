@@ -115,7 +115,7 @@ export function EventTriggerWorkspacePanel({
           </h2>
           <p className="mt-0.5 text-xs text-slate-700">
             Triggering incident or change context, completion deadline tracking, and root cause /
-            lessons learned analysis (FR-101).
+            lessons learned analysis.
           </p>
         </div>
 
@@ -162,7 +162,7 @@ export function EventTriggerWorkspacePanel({
       {/* Trigger & Deadline summary cards */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
-          <p className="text-xs font-semibold tracking-wide text-slate-700 uppercase">Trigger</p>
+          <p className="text-xs font-semibold text-slate-700">Trigger</p>
           <p data-testid="trigger-type-value" className="mt-1 text-sm font-semibold text-slate-900">
             {triggerLabel}
           </p>
@@ -174,16 +174,14 @@ export function EventTriggerWorkspacePanel({
         </div>
 
         <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
-          <p className="text-xs font-semibold tracking-wide text-slate-700 uppercase">Event date</p>
+          <p className="text-xs font-semibold text-slate-700">Event date</p>
           <p data-testid="trigger-date-value" className="mt-1 text-sm font-semibold text-slate-900">
             {details.triggerDate ?? 'Not specified'}
           </p>
         </div>
 
         <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
-          <p className="text-xs font-semibold tracking-wide text-slate-700 uppercase">
-            Completion deadline
-          </p>
+          <p className="text-xs font-semibold text-slate-700">Completion deadline</p>
           <div className="mt-1 flex flex-wrap items-center gap-2">
             <span
               data-testid="trigger-deadline-value"
@@ -204,9 +202,7 @@ export function EventTriggerWorkspacePanel({
         </div>
 
         <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
-          <p className="text-xs font-semibold tracking-wide text-slate-700 uppercase">
-            Incident / change reference
-          </p>
+          <p className="text-xs font-semibold text-slate-700">Incident / change reference</p>
           <p
             data-testid="trigger-reference-value"
             className="mt-1 text-sm font-semibold text-slate-900"

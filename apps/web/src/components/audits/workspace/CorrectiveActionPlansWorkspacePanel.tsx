@@ -257,7 +257,7 @@ export function CorrectiveActionPlansWorkspacePanel({
           </h2>
           <p className="text-xs text-slate-700">
             Share findings with invited supplier responders, review submitted corrective action
-            plans, and promote accepted plans into Next Steps actions owned by the auditee (FR-94).
+            plans, and promote accepted plans into Next Steps actions owned by the auditee.
           </p>
         </div>
 

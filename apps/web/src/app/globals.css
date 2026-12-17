@@ -1,1 +1,123 @@
 @import 'tailwindcss';
+
+/*
+ * AuditDeck visual identity
+ * -------------------------
+ * Ink navy surfaces, cool "report paper" backgrounds and a highlighter-yellow mark
+ * (the auditor's pen) used sparingly for brand and "you are here" states.
+ * The slate ramp is re-tuned toward navy so every existing utility picks it up.
+ */
+@theme {
+  --font-sans:
+    'IBM Plex Sans Variable', 'IBM Plex Sans', ui-sans-serif, system-ui, -apple-system, 'Segoe UI',
+    sans-serif;
+  --font-display:
+    'Bricolage Grotesque Variable', 'IBM Plex Sans Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  --color-slate-50: #f4f6fa;
+  --color-slate-100: #e9edf4;
+  --color-slate-200: #dae0ea;
+  --color-slate-300: #c3ccda;
+  --color-slate-400: #95a1b5;
+  --color-slate-500: #5d6a80;
+  --color-slate-600: #4c586e;
+  --color-slate-700: #37435a;
+  --color-slate-800: #22304a;
+  --color-slate-900: #14213b;
+  --color-slate-950: #0b1427;
+
+  --color-ink: #14213b;
+  --color-ink-deep: #0b1427;
+  --color-paper: #f4f6fa;
+  --color-highlight: #ffc83d;
+  --color-highlight-soft: #fff1c7;
+  --color-signal: #2d4fe0;
+
+  --shadow-xs: 0 1px 0 0 rgb(20 33 59 / 0.04), 0 1px 2px 0 rgb(20 33 59 / 0.06);
+  --shadow-sm: 0 1px 2px 0 rgb(20 33 59 / 0.06), 0 4px 12px -4px rgb(20 33 59 / 0.1);
+  --shadow-md: 0 2px 4px -1px rgb(20 33 59 / 0.08), 0 12px 28px -8px rgb(20 33 59 / 0.18);
+}
+
+@layer base {
+  html {
+    font-feature-settings:
+      'ss02',
+      'tnum' 0;
+    text-rendering: optimizeLegibility;
+  }
+
+  body {
+    background-color: var(--color-paper);
+  }
+
+  h1,
+  h2 {
+    font-family: var(--font-display);
+    font-variation-settings: 'wdth' 92;
+    letter-spacing: -0.02em;
+  }
+
+  h1 {
+    font-weight: 700;
+  }
+
+  ::selection {
+    background-color: var(--color-highlight);
+    color: var(--color-ink-deep);
+  }
+
+  :focus-visible {
+    outline-color: var(--color-signal);
+  }
+
+  input:not([type='checkbox']):not([type='radio']):not([type='file']),
+  select,
+  textarea {
+    transition:
+      border-color 120ms ease,
+      box-shadow 120ms ease;
+  }
+
+  input:not([type='checkbox']):not([type='radio']):not([type='file']):focus,
+  select:focus,
+  textarea:focus {
+    border-color: var(--color-signal);
+    box-shadow: 0 0 0 3px rgb(45 79 224 / 0.16);
+  }
+
+  input[type='checkbox'],
+  input[type='radio'] {
+    accent-color: var(--color-ink);
+  }
+
+  .tabular {
+    font-variant-numeric: tabular-nums;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      transition-duration: 0ms !important;
+      animation-duration: 0ms !important;
+    }
+  }
+}
+
+@utility font-display {
+  font-family: var(--font-display);
+  font-variation-settings: 'wdth' 92;
+  letter-spacing: -0.02em;
+}
+
+/* Highlighter stroke under the active navigation item and brand moments. */
+@utility highlight-mark {
+  background-image: linear-gradient(
+    to top,
+    var(--color-highlight) 0,
+    var(--color-highlight) 0.32em,
+    transparent 0.32em
+  );
+  background-repeat: no-repeat;
+}

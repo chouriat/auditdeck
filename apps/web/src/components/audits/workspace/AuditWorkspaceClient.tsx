@@ -1741,12 +1741,12 @@ export function AuditWorkspaceClient({
       <section
         aria-label="Audit overview"
         data-testid="audit-detail-header"
-        className="space-y-4 rounded-xl border border-slate-200 bg-white p-5 shadow-xs"
+        className="space-y-5 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm"
       >
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div className="space-y-2">
+        <div className="flex flex-col gap-6 lg:flex-row lg:items-start lg:justify-between">
+          <div className="min-w-0 flex-1 space-y-3">
             <div className="flex flex-wrap items-center gap-2.5">
-              <h1 className="text-xl font-semibold tracking-tight text-slate-900 sm:text-2xl">
+              <h1 className="text-2xl leading-tight text-slate-900 sm:text-3xl">
                 {currentAudit.title}
               </h1>
               <span
@@ -1912,7 +1912,7 @@ export function AuditWorkspaceClient({
             </div>
           </div>
 
-          <div className="flex flex-col items-start gap-2 sm:items-end">
+          <div className="flex w-full shrink-0 flex-col items-start gap-2.5 lg:w-80 lg:items-end">
             {/* Autosave / Offline indicator (FR-37 & PLAN 4.2) */}
             <div className="flex flex-wrap items-center gap-2">
               <div
@@ -1951,7 +1951,7 @@ export function AuditWorkspaceClient({
             </div>
 
             {/* Overall progress bar (FR-32) */}
-            <div className="w-full min-w-52 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
+            <div className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3">
               <div className="flex items-center justify-between text-xs font-semibold text-slate-800">
                 <span>Overall progress</span>
                 <span data-testid="workspace-overall-progress">
@@ -2042,7 +2042,7 @@ export function AuditWorkspaceClient({
               >
                 <span>
                   <span aria-hidden="true">⚠ </span>
-                  Independence declaration pending — required before moving past DRAFT (FR-95).
+                  Independence declaration pending — required before moving past DRAFT.
                 </span>
                 <button
                   type="button"
@@ -2172,7 +2172,7 @@ export function AuditWorkspaceClient({
                 Record engagement authorization
               </h2>
               <p className="text-xs text-slate-700">
-                Required before moving this audit from DRAFT to IN_PROGRESS or publishing (FR-11).
+                Required before moving this audit from DRAFT to IN_PROGRESS or publishing.
               </p>
             </div>
 
@@ -2843,7 +2843,7 @@ export function AuditWorkspaceClient({
               </h2>
               <p className="mt-0.5 text-xs text-slate-700">
                 Append-only log of audit creation, item result and notes updates, custom items, and
-                comments (FR-36).
+                comments.
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
@@ -3093,7 +3093,7 @@ export function AuditWorkspaceClient({
                   return (
                     <div key={tplSection.templateKey} className="space-y-2">
                       <div className="flex items-center justify-between gap-2">
-                        <h3 className="text-xs font-semibold tracking-wide text-slate-700 uppercase">
+                        <h3 className="text-xs font-semibold text-slate-700">
                           {tplSection.templateName}
                         </h3>
                         <span className="text-xs font-semibold text-slate-700">
@@ -3199,7 +3199,7 @@ export function AuditWorkspaceClient({
                   <div className="space-y-2 border-b border-slate-200 pb-4">
                     <div className="flex flex-wrap items-start justify-between gap-2">
                       <div>
-                        <p className="text-xs font-semibold tracking-wide text-slate-700 uppercase">
+                        <p className="text-xs font-semibold text-slate-700">
                           {selectedAreaEntry.templateName} (v{selectedAreaEntry.version})
                         </p>
                         <h2 className="text-lg font-semibold text-slate-900">
@@ -3239,7 +3239,7 @@ export function AuditWorkspaceClient({
                         className="mt-3 space-y-3 rounded-xl border border-slate-300 bg-slate-50 p-4"
                       >
                         <div className="flex items-center justify-between">
-                          <h3 className="text-xs font-semibold tracking-wide text-slate-800 uppercase">
+                          <h3 className="text-xs font-semibold text-slate-800">
                             Add custom check to Area {selectedAreaEntry.area.areaKey} (this audit
                             only)
                           </h3>
@@ -3560,9 +3560,7 @@ export function AuditWorkspaceClient({
 
                   {/* Result buttons (P / F / R / N + Needs review + Reset) */}
                   <div className="space-y-2.5">
-                    <h3 className="text-xs font-semibold tracking-wide text-slate-700 uppercase">
-                      Result
-                    </h3>
+                    <h3 className="text-xs font-semibold text-slate-700">Result</h3>
                     <div className="grid grid-cols-2 gap-2">
                       {PRIMARY_RESULT_SHORTCUT_BUTTONS.map((resKey) => {
                         const meta = ITEM_RESULT_META[resKey];
@@ -3718,7 +3716,7 @@ export function AuditWorkspaceClient({
                   <div>
                     <label
                       htmlFor="workspace-item-notes"
-                      className="block text-xs font-semibold tracking-wide text-slate-700 uppercase"
+                      className="block text-xs font-semibold text-slate-700"
                     >
                       Auditor notes (Markdown)
                     </label>
@@ -3737,18 +3735,14 @@ export function AuditWorkspaceClient({
                   {/* Guidance details: Why, How to test (numbered), Pass criteria, Tools, References */}
                   <div className="space-y-4 border-t border-slate-200 pt-4 text-xs text-slate-800">
                     <div>
-                      <h3 className="font-semibold tracking-wide text-slate-700 uppercase">
-                        Why it matters
-                      </h3>
+                      <h3 className="font-semibold text-slate-700">Why it matters</h3>
                       <p className="mt-1 leading-relaxed text-slate-800">
                         {selectedItem.guidance.why}
                       </p>
                     </div>
 
                     <div>
-                      <h3 className="font-semibold tracking-wide text-slate-700 uppercase">
-                        How to test
-                      </h3>
+                      <h3 className="font-semibold text-slate-700">How to test</h3>
                       <ol className="mt-1.5 list-decimal space-y-1 pl-5 leading-relaxed text-slate-800">
                         {selectedItem.guidance.howToTest.map((step, idx) => (
                           <li key={idx}>{step}</li>
@@ -3757,9 +3751,7 @@ export function AuditWorkspaceClient({
                     </div>
 
                     <div>
-                      <h3 className="font-semibold tracking-wide text-slate-700 uppercase">
-                        Pass criteria
-                      </h3>
+                      <h3 className="font-semibold text-slate-700">Pass criteria</h3>
                       <p className="mt-1 leading-relaxed text-slate-800">
                         {selectedItem.guidance.passCriteria}
                       </p>
@@ -3767,9 +3759,7 @@ export function AuditWorkspaceClient({
 
                     {selectedItem.guidance.remediationHint ? (
                       <div>
-                        <h3 className="font-semibold tracking-wide text-slate-700 uppercase">
-                          Remediation hint
-                        </h3>
+                        <h3 className="font-semibold text-slate-700">Remediation hint</h3>
                         <p className="mt-1 leading-relaxed text-slate-800">
                           {selectedItem.guidance.remediationHint}
                         </p>
@@ -3778,9 +3768,7 @@ export function AuditWorkspaceClient({
 
                     {selectedItem.guidance.tools.length > 0 ? (
                       <div>
-                        <h3 className="font-semibold tracking-wide text-slate-700 uppercase">
-                          Suggested tools
-                        </h3>
+                        <h3 className="font-semibold text-slate-700">Suggested tools</h3>
                         <div className="mt-1.5 flex flex-wrap gap-1.5">
                           {selectedItem.guidance.tools.map((tool) => (
                             <code
@@ -3796,9 +3784,7 @@ export function AuditWorkspaceClient({
 
                     {selectedItem.guidance.references.length > 0 ? (
                       <div>
-                        <h3 className="font-semibold tracking-wide text-slate-700 uppercase">
-                          References
-                        </h3>
+                        <h3 className="font-semibold text-slate-700">References</h3>
                         <div className="mt-1.5 flex flex-wrap gap-1.5">
                           {selectedItem.guidance.references.map((ref) => (
                             <span
@@ -3814,9 +3800,7 @@ export function AuditWorkspaceClient({
 
                     {selectedItem.guidance.controls.length > 0 ? (
                       <div>
-                        <h3 className="font-semibold tracking-wide text-slate-700 uppercase">
-                          Mapped framework controls
-                        </h3>
+                        <h3 className="font-semibold text-slate-700">Mapped framework controls</h3>
                         <div className="mt-1.5 flex flex-wrap gap-1.5">
                           {selectedItem.guidance.controls.map((ctrl) => (
                             <code

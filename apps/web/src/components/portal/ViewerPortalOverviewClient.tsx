@@ -183,47 +183,39 @@ export function ViewerPortalOverviewClient({
   return (
     <main className="mx-auto max-w-5xl space-y-8 px-6 py-10">
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight text-slate-900">
-          Client (Viewer) Portal
-        </h1>
+        <h1 className="text-3xl text-slate-900 sm:text-4xl">Client (Viewer) Portal</h1>
         <p className="mt-1 text-sm text-slate-700">
           Signed in as <strong>{userName}</strong> ({role}) · Read-only access to shared published
-          reports and the Next Steps remediation tracker (FR-62).
+          reports and the Next Steps remediation tracker.
         </p>
       </div>
 
       <section aria-label="Viewer portal summary metrics" className="grid gap-4 sm:grid-cols-3">
         <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs">
-          <p className="text-xs font-medium tracking-wide text-slate-700 uppercase">
-            Shared published reports
-          </p>
+          <p className="text-xs font-medium text-slate-700">Shared published reports</p>
           <p
             data-testid="viewer-shared-reports-count"
-            className="mt-2 text-2xl font-semibold text-slate-900"
+            className="font-display tabular mt-2 text-4xl leading-none font-bold text-slate-900"
           >
             {initialOverview.sharedAudits.length}
           </p>
         </div>
 
         <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs">
-          <p className="text-xs font-medium tracking-wide text-slate-700 uppercase">
-            Actions assigned to you
-          </p>
+          <p className="text-xs font-medium text-slate-700">Actions assigned to you</p>
           <p
             data-testid="viewer-assigned-actions-count"
-            className="mt-2 text-2xl font-semibold text-slate-900"
+            className="font-display tabular mt-2 text-4xl leading-none font-bold text-slate-900"
           >
             {assignedToMeCount}
           </p>
         </div>
 
         <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs">
-          <p className="text-xs font-medium tracking-wide text-slate-700 uppercase">
-            Open remediation actions
-          </p>
+          <p className="text-xs font-medium text-slate-700">Open remediation actions</p>
           <p
             data-testid="viewer-open-actions-count"
-            className="mt-2 text-2xl font-semibold text-slate-900"
+            className="font-display tabular mt-2 text-4xl leading-none font-bold text-slate-900"
           >
             {openActionCount}
           </p>
