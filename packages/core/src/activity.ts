@@ -27,13 +27,16 @@ export const ActivityAction = Object.freeze({
   MEMBER_REMOVED: 'member.removed',
   ORG_SETTINGS_UPDATED: 'org.settings_updated',
 
-  // Auditees & targets (Task 3.1)
+  // Auditees, targets & assets (Tasks 3.1 & 5.10)
   AUDITEE_CREATED: 'auditee.created',
   AUDITEE_UPDATED: 'auditee.updated',
   AUDITEE_DELETED: 'auditee.deleted',
   TARGET_CREATED: 'target.created',
   TARGET_UPDATED: 'target.updated',
   TARGET_DELETED: 'target.deleted',
+  ASSET_CREATED: 'asset.created',
+  ASSET_UPDATED: 'asset.updated',
+  ASSET_DELETED: 'asset.deleted',
 
   // Templates & frameworks (Tasks 3.2 & 5.5)
   TEMPLATE_CLONED: 'template.cloned',
@@ -67,6 +70,10 @@ export const ActivityAction = Object.freeze({
   SE_CAMPAIGN_CREATED: 'se_campaign.created',
   SE_CAMPAIGN_UPDATED: 'se_campaign.updated',
   SE_CAMPAIGN_DELETED: 'se_campaign.deleted',
+  RISK_CREATED: 'risk.created',
+  RISK_UPDATED: 'risk.updated',
+  RISK_DELETED: 'risk.deleted',
+  RISK_ACTIONS_CREATED: 'risk.actions_created',
   COMMENT_CREATED: 'comment.created',
   FINDING_CREATED: 'finding.created',
   FINDING_UPDATED: 'finding.updated',
@@ -102,6 +109,7 @@ export const ActivityEntityType = Object.freeze({
   INVITATION: 'Invitation',
   AUDITEE: 'Auditee',
   TARGET: 'Target',
+  ASSET: 'Asset',
   TEMPLATE: 'Template',
   FRAMEWORK: 'Framework',
   AUDIT: 'Audit',
@@ -112,6 +120,7 @@ export const ActivityEntityType = Object.freeze({
   CORRECTIVE_ACTION_PLAN: 'CorrectiveActionPlan',
   ATTACK_STEP: 'AttackStep',
   SE_CAMPAIGN: 'SocialEngineeringCampaign',
+  RISK_ENTRY: 'RiskEntry',
   COMMENT: 'Comment',
   FINDING: 'Finding',
   ACTION: 'Action',

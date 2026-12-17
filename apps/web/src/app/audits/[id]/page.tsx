@@ -2,9 +2,11 @@ import { notFound, redirect } from 'next/navigation';
 
 import {
   can,
+  doesProfileIncludeAssetRegister,
   doesProfileIncludeAttackNarrative,
   doesProfileIncludeAuditeeResponses,
   doesProfileIncludeEvidenceRequests,
+  doesProfileIncludeRiskRegister,
   doesProfileIncludeSeCampaigns,
   doesProfileSupportAuditResponders,
 } from '@auditdeck/core';
@@ -36,6 +38,7 @@ import { listAuditFindingsForOrg } from '../../../server/services/findings';
 import { listAuditFollowUpsForOrg } from '../../../server/services/follow-ups';
 import { getOrganizationSettings } from '../../../server/services/org';
 import { getViewerPortalAuditDetailOrNullForOrg } from '../../../server/services/portal';
+import { listAuditeeAssetsForOrg, listAuditRisksForOrg } from '../../../server/services/risks';
 import { listAuditSeCampaignsForOrg } from '../../../server/services/se-campaigns';
 import { requirePageSession } from '../../../server/session';
 
@@ -121,6 +124,13 @@ export default async function AuditDetailPage({ params }: AuditDetailPageProps) 
   const canDecideCaps = can(actor.membership.role, 'cap.decide');
   const canManageAttackSteps = can(actor.membership.role, 'attackStep.manage', permCtx);
   const canManageSeCampaigns = can(actor.membership.role, 'seCampaign.manage', permCtx);
+  const hasAssetRegisterModule = doesProfileIncludeAssetRegister(detail.profile);
+  const hasRiskRegisterModule = doesProfileIncludeRiskRegister(detail.profile);
+  const canViewAssets = can(actor.membership.role, 'asset.view', permCtx);
+  const canManageAssets = can(actor.membership.role, 'asset.manage', permCtx);
+  const canViewRisks = can(actor.membership.role, 'risk.view', permCtx);
+  const canManageRisks = can(actor.membership.role, 'risk.manage', permCtx);
+  const canAcceptRisks = can(actor.membership.role, 'risk.accept');
   const canTransitionAudit = can(actor.membership.role, 'audit.transition', permCtx);
 
   const [
@@ -136,6 +146,8 @@ export default async function AuditDetailPage({ params }: AuditDetailPageProps) 
     capsEnvelope,
     attackStepsEnvelope,
     seCampaignsEnvelope,
+    assetsEnvelope,
+    risksEnvelope,
     respondersEnvelope,
     assignableMembers,
     actionOwnerMembers,
@@ -228,6 +240,22 @@ export default async function AuditDetailPage({ params }: AuditDetailPageProps) 
           actorUserId: actor.user.id,
         })
       : Promise.resolve(null),
+    hasAssetRegisterModule && canViewAssets
+      ? listAuditeeAssetsForOrg({
+          orgId: actor.organization.id,
+          auditeeId: detail.audit.auditee.id,
+          actorRole: actor.membership.role,
+          actorUserId: actor.user.id,
+        })
+      : Promise.resolve(null),
+    hasRiskRegisterModule && canViewRisks
+      ? listAuditRisksForOrg({
+          orgId: actor.organization.id,
+          auditId: detail.audit.id,
+          actorRole: actor.membership.role,
+          actorUserId: actor.user.id,
+        })
+      : Promise.resolve(null),
     hasRespondersSupport
       ? listAuditRespondersForOrg({
           orgId: actor.organization.id,
@@ -270,6 +298,8 @@ export default async function AuditDetailPage({ params }: AuditDetailPageProps) 
           initialCorrectiveActionPlans={capsEnvelope?.correctiveActionPlans ?? []}
           initialAttackSteps={attackStepsEnvelope?.steps ?? []}
           initialSeCampaigns={seCampaignsEnvelope?.campaigns ?? []}
+          initialAssets={assetsEnvelope?.assets ?? []}
+          initialRisks={risksEnvelope?.risks ?? []}
           initialResponders={respondersEnvelope?.responders ?? []}
           initialPendingResponderInvitations={respondersEnvelope?.pendingInvitations ?? []}
           assignableMembers={assignableMembers}
@@ -303,6 +333,9 @@ export default async function AuditDetailPage({ params }: AuditDetailPageProps) 
           canDecideCaps={canDecideCaps}
           canManageAttackSteps={canManageAttackSteps}
           canManageSeCampaigns={canManageSeCampaigns}
+          canManageAssets={canManageAssets}
+          canManageRisks={canManageRisks}
+          canAcceptRisks={canAcceptRisks}
           canTransitionAudit={canTransitionAudit}
         />
       </main>

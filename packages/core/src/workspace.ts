@@ -922,6 +922,56 @@ export function describeAuditActivityEntry(entry: AuditActivityDescriptorInput):
         : `${actorLabel} deleted a social engineering campaign`;
     }
 
+    case ActivityAction.ASSET_CREATED: {
+      const name = readMetaString(meta, 'name');
+      return name ? `${actorLabel} added asset "${name}"` : `${actorLabel} added an asset`;
+    }
+
+    case ActivityAction.ASSET_UPDATED: {
+      const name = readMetaString(meta, 'name');
+      return name ? `${actorLabel} updated asset "${name}"` : `${actorLabel} updated an asset`;
+    }
+
+    case ActivityAction.ASSET_DELETED: {
+      const name = readMetaString(meta, 'name');
+      return name ? `${actorLabel} removed asset "${name}"` : `${actorLabel} removed an asset`;
+    }
+
+    case ActivityAction.RISK_CREATED: {
+      const code = readMetaString(meta, 'code');
+      return code ? `${actorLabel} recorded risk ${code}` : `${actorLabel} recorded a risk entry`;
+    }
+
+    case ActivityAction.RISK_UPDATED: {
+      const code = readMetaString(meta, 'code');
+      const treatment = readMetaString(meta, 'treatment');
+      if (code && treatment === 'ACCEPT') {
+        return `${actorLabel} accepted risk ${code}`;
+      }
+      return code ? `${actorLabel} updated risk ${code}` : `${actorLabel} updated a risk entry`;
+    }
+
+    case ActivityAction.RISK_DELETED: {
+      const code = readMetaString(meta, 'code');
+      return code ? `${actorLabel} deleted risk ${code}` : `${actorLabel} deleted a risk entry`;
+    }
+
+    case ActivityAction.RISK_ACTIONS_CREATED: {
+      const createdCount =
+        meta !== null &&
+        Object.hasOwn(meta, 'createdCount') &&
+        typeof meta.createdCount === 'number' &&
+        Number.isInteger(meta.createdCount)
+          ? meta.createdCount
+          : null;
+      if (createdCount !== null) {
+        return createdCount === 1
+          ? `${actorLabel} created 1 remediation action from mitigated risks`
+          : `${actorLabel} created ${createdCount} remediation actions from mitigated risks`;
+      }
+      return `${actorLabel} created remediation actions from mitigated risks`;
+    }
+
     default:
       return `${actorLabel} recorded ${entry.action} on ${entry.entityType}`;
   }

@@ -17,6 +17,7 @@ import { createFindingsRepository, type FindingsRepository } from './findings.js
 import { createItemsRepository, type ItemsRepository } from './items.js';
 import { createMembersRepository, type MembersRepository } from './members.js';
 import { createReportsRepository, type ReportsRepository } from './reports.js';
+import { createRisksRepository, type RisksRepository } from './risks.js';
 import { createSeCampaignsRepository, type SeCampaignsRepository } from './se-campaigns.js';
 import { createTargetsRepository, type TargetsRepository } from './targets.js';
 import { createTemplatesRepository, type TemplatesRepository } from './templates.js';
@@ -32,13 +33,14 @@ export interface Repositories {
   readonly evidenceRequests: EvidenceRequestsRepository;
   readonly attackSteps: AttackStepsRepository;
   readonly seCampaigns: SeCampaignsRepository;
+  readonly risks: RisksRepository;
   readonly reports: ReportsRepository;
   readonly members: MembersRepository;
   readonly activity: ActivityRepository;
 }
 
 /**
- * Internal builder binding all 12 `orgId`-first aggregate repositories to a `PrismaClient`.
+ * Internal builder binding all 13 `orgId`-first aggregate repositories to a `PrismaClient`.
  * Not re-exported from `packages/db/src/index.ts` so `PrismaClient` stays private to `@auditdeck/db`.
  */
 export function createRepositories(db: PrismaClient): Repositories {
@@ -53,6 +55,7 @@ export function createRepositories(db: PrismaClient): Repositories {
     evidenceRequests: createEvidenceRequestsRepository(db),
     attackSteps: createAttackStepsRepository(db),
     seCampaigns: createSeCampaignsRepository(db),
+    risks: createRisksRepository(db),
     reports: createReportsRepository(db),
     members: createMembersRepository(db),
     activity: createActivityRepository(db),
@@ -117,6 +120,7 @@ export type {
   ItemsRepository,
   MembersRepository,
   ReportsRepository,
+  RisksRepository,
   SeCampaignsRepository,
   TargetsRepository,
   TemplatesRepository,
@@ -184,6 +188,13 @@ export type {
   ShareLinkSummaryRecord,
   ShareLinkWithReportRecord,
 } from './reports.js';
+export type {
+  CreateRiskEntryRepoInput,
+  RiskEntryAssetSummaryRecord,
+  RiskEntryFindingSummaryRecord,
+  RiskEntryRecord,
+  UpdateRiskEntryRepoInput,
+} from './risks.js';
 export type {
   CreateAssetInput,
   CreateAuditeeInput,
