@@ -14,6 +14,7 @@ import {
   type AuditOpinionRecord,
   type AuditParty,
   type AuditProfilesConfig,
+  type AuditRiskMatrixQuery,
   type AuditStatus,
   type AuthorizationInput,
   type CapDeadlineInfo,
@@ -25,11 +26,13 @@ import {
   type ControlStatus,
   type CorrectiveActionPlanSummary,
   type CreateActionRequestInput,
+  type CreateAssetRequestInput,
   type CreateAttackStepRequestInput,
   type CreateAuditCommentInput,
   type CreateAuditInput,
   type CreateCorrectiveActionPlanRequestInput,
   type CreateEvidenceRequestRequestInput,
+  type CreateRiskEntryRequestInput,
   type CreateSeCampaignRequestInput,
   type CreateShareLinkRequestInput,
   type CustomAuditItemCreateInput,
@@ -67,6 +70,8 @@ import {
   type ResolvedProfile,
   type RiskLevel,
   type RiskMatrix,
+  type RiskStatus,
+  type RiskTreatment,
   type Role,
   type ScheduledAuditKind,
   type ScopeInput,
@@ -87,6 +92,7 @@ import {
   type TemplateVersionInput,
   type TransitionAuditInput,
   type UpdateActionRequestInput,
+  type UpdateAssetRequestInput,
   type UpdateAttackStepRequestInput,
   type UpdateAuditInput,
   type UpdateAuditItemInput,
@@ -96,6 +102,7 @@ import {
   type UpdateFindingInput,
   type UpdateFollowUpInput,
   type UpdateMemberRoleInput,
+  type UpdateRiskEntryRequestInput,
   type UpdateSeCampaignRequestInput,
   type VerifyFindingRequestInput,
 } from '@auditdeck/core';
@@ -602,6 +609,102 @@ export interface AuditRiskMatrixResponse {
   readonly totalOpenFindings: number;
   readonly totalAllFindings: number;
   readonly openByLevel: Readonly<Record<RiskLevel, number>>;
+}
+
+export interface AuditRiskRegisterMatrixResponse {
+  readonly auditId: string;
+  readonly kind: 'inherent' | 'residual';
+  readonly appetite: number;
+  readonly matrix: RiskMatrix;
+  readonly totalRisks: number;
+  readonly aboveAppetiteCount: number;
+  readonly byLevel: Readonly<Record<RiskLevel, number>>;
+}
+
+export interface AssetResponse {
+  readonly id: string;
+  readonly orgId: string;
+  readonly auditeeId: string;
+  readonly name: string;
+  readonly type: string;
+  readonly owner: string | null;
+  readonly confidentiality: number;
+  readonly integrity: number;
+  readonly availability: number;
+}
+
+export interface RiskEntryFindingSummaryResponse {
+  readonly id: string;
+  readonly code: string;
+  readonly title: string;
+  readonly riskLevel: RiskLevel;
+  readonly riskScore: number;
+  readonly status: FindingStatus;
+}
+
+export interface RiskEntryResponse {
+  readonly id: string;
+  readonly orgId: string;
+  readonly auditId: string;
+  readonly code: string;
+  readonly title: string;
+  readonly assetIds: readonly string[];
+  readonly assets: readonly Omit<AssetResponse, 'orgId' | 'auditeeId'>[];
+  readonly threat: string;
+  readonly vulnerability: string;
+  readonly existingControls: string | null;
+  readonly inherentLikelihood: number;
+  readonly inherentImpact: number;
+  readonly inherentScore: number;
+  readonly inherentLevel: RiskLevel;
+  readonly residualLikelihood: number;
+  readonly residualImpact: number;
+  readonly residualScore: number;
+  readonly residualLevel: RiskLevel;
+  readonly aboveAppetite: boolean;
+  readonly treatment: RiskTreatment | null;
+  readonly treatmentDetails: string | null;
+  readonly ownerName: string | null;
+  readonly dueDate: string | null;
+  readonly acceptedById: string | null;
+  readonly acceptedBy: {
+    readonly id: string;
+    readonly name: string;
+  } | null;
+  readonly acceptedByRole: Role | null;
+  readonly acceptedByExternal: string | null;
+  readonly acceptedAt: string | null;
+  readonly status: RiskStatus;
+  readonly findingIds: readonly string[];
+  readonly findings: readonly RiskEntryFindingSummaryResponse[];
+}
+
+export interface AuditRisksListResponse {
+  readonly auditId: string;
+  readonly auditeeId: string;
+  readonly riskAppetite: number;
+  readonly risks: readonly RiskEntryResponse[];
+}
+
+export interface RiskEntryMutationResponse {
+  readonly risk: RiskEntryResponse;
+  readonly risks: readonly RiskEntryResponse[];
+  readonly riskAppetite: number;
+  readonly gateRiskEntries: readonly GateRiskEntryInput[];
+}
+
+export interface DeleteRiskEntryResponse {
+  readonly deleted: true;
+  readonly risks: readonly RiskEntryResponse[];
+  readonly riskAppetite: number;
+  readonly gateRiskEntries: readonly GateRiskEntryInput[];
+}
+
+export interface CreateActionsFromRisksResponse {
+  readonly created: readonly AuditActionResponse[];
+  readonly actions: readonly AuditActionResponse[];
+  readonly createdCount: number;
+  readonly skippedCoveredRiskCount: number;
 }
 
 export interface AuditActionLinkedFindingResponse {
@@ -1306,6 +1409,47 @@ export function createApiClient(options?: ApiClientOptions) {
           method: 'DELETE',
         });
       },
+      listAssets(auditeeId: string): Promise<{ readonly assets: readonly AssetResponse[] }> {
+        return request<{ readonly assets: readonly AssetResponse[] }>(
+          `/auditees/${encodeURIComponent(auditeeId)}/assets`,
+        );
+      },
+      createAsset(
+        auditeeId: string,
+        input: CreateAssetRequestInput,
+      ): Promise<{ readonly asset: AssetResponse; readonly assets: readonly AssetResponse[] }> {
+        return request<{
+          readonly asset: AssetResponse;
+          readonly assets: readonly AssetResponse[];
+        }>(`/auditees/${encodeURIComponent(auditeeId)}/assets`, {
+          method: 'POST',
+          body: input,
+        });
+      },
+    },
+    assets: {
+      update(
+        assetId: string,
+        input: UpdateAssetRequestInput,
+      ): Promise<{ readonly asset: AssetResponse; readonly assets: readonly AssetResponse[] }> {
+        return request<{
+          readonly asset: AssetResponse;
+          readonly assets: readonly AssetResponse[];
+        }>(`/assets/${encodeURIComponent(assetId)}`, {
+          method: 'PATCH',
+          body: input,
+        });
+      },
+      delete(
+        assetId: string,
+      ): Promise<{ readonly deleted: true; readonly assets: readonly AssetResponse[] }> {
+        return request<{ readonly deleted: true; readonly assets: readonly AssetResponse[] }>(
+          `/assets/${encodeURIComponent(assetId)}`,
+          {
+            method: 'DELETE',
+          },
+        );
+      },
     },
     targets: {
       list(query?: TargetListQuery): Promise<{ readonly targets: readonly TargetResponse[] }> {
@@ -1702,9 +1846,39 @@ export function createApiClient(options?: ApiClientOptions) {
             : `/audits/${encodeURIComponent(auditId)}/findings`,
         );
       },
-      getRiskMatrix(auditId: string): Promise<AuditRiskMatrixResponse> {
-        return request<AuditRiskMatrixResponse>(
-          `/audits/${encodeURIComponent(auditId)}/risk-matrix`,
+      getRiskMatrix(
+        auditId: string,
+        query?: AuditRiskMatrixQuery,
+      ): Promise<AuditRiskMatrixResponse | AuditRiskRegisterMatrixResponse> {
+        const params = new URLSearchParams();
+        if (query?.kind !== undefined) {
+          params.set('kind', query.kind);
+        }
+        const qs = params.toString();
+        return request<AuditRiskMatrixResponse | AuditRiskRegisterMatrixResponse>(
+          qs.length > 0
+            ? `/audits/${encodeURIComponent(auditId)}/risk-matrix?${qs}`
+            : `/audits/${encodeURIComponent(auditId)}/risk-matrix`,
+        );
+      },
+      listRisks(auditId: string): Promise<AuditRisksListResponse> {
+        return request<AuditRisksListResponse>(`/audits/${encodeURIComponent(auditId)}/risks`);
+      },
+      createRisk(
+        auditId: string,
+        input: CreateRiskEntryRequestInput,
+      ): Promise<RiskEntryMutationResponse> {
+        return request<RiskEntryMutationResponse>(`/audits/${encodeURIComponent(auditId)}/risks`, {
+          method: 'POST',
+          body: input,
+        });
+      },
+      createActionsFromRisks(auditId: string): Promise<CreateActionsFromRisksResponse> {
+        return request<CreateActionsFromRisksResponse>(
+          `/audits/${encodeURIComponent(auditId)}/risks/actions`,
+          {
+            method: 'POST',
+          },
         );
       },
       createFinding(
@@ -2162,6 +2336,22 @@ export function createApiClient(options?: ApiClientOptions) {
             body: input,
           },
         );
+      },
+    },
+    risks: {
+      update(
+        riskId: string,
+        input: UpdateRiskEntryRequestInput,
+      ): Promise<RiskEntryMutationResponse> {
+        return request<RiskEntryMutationResponse>(`/risks/${encodeURIComponent(riskId)}`, {
+          method: 'PATCH',
+          body: input,
+        });
+      },
+      delete(riskId: string): Promise<DeleteRiskEntryResponse> {
+        return request<DeleteRiskEntryResponse>(`/risks/${encodeURIComponent(riskId)}`, {
+          method: 'DELETE',
+        });
       },
     },
     dashboard: {

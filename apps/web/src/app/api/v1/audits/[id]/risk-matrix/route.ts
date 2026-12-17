@@ -1,12 +1,15 @@
+import { AuditRiskMatrixQuerySchema } from '@auditdeck/core';
+
 import { handler } from '../../../../../../server/handler';
 import {
   getAuditRiskMatrixForOrg,
   resolveAuditFindingsListPermissionContextForOrg,
 } from '../../../../../../server/services/findings';
+import { getAuditRiskRegisterMatrixForOrg } from '../../../../../../server/services/risks';
 
 type AuditRouteParams = { readonly id: string };
 
-export const GET = handler<undefined, 'required', AuditRouteParams>(
+export const GET = handler<typeof AuditRiskMatrixQuerySchema, 'required', AuditRouteParams>(
   {
     permission: {
       action: 'finding.view',
@@ -18,8 +21,19 @@ export const GET = handler<undefined, 'required', AuditRouteParams>(
           actorUserId: actor.user.id,
         }),
     },
+    input: AuditRiskMatrixQuerySchema,
   },
-  async ({ orgId, role, userId, params }) => {
+  async ({ orgId, role, userId, params, input }) => {
+    if (input.kind === 'inherent' || input.kind === 'residual') {
+      return getAuditRiskRegisterMatrixForOrg({
+        orgId,
+        auditId: params.id,
+        kind: input.kind,
+        actorRole: role,
+        actorUserId: userId,
+      });
+    }
+
     return getAuditRiskMatrixForOrg({
       orgId,
       auditId: params.id,

@@ -117,7 +117,7 @@ function toActionCandidate(row: ActionRepoRow) {
   };
 }
 
-function toAuditActionDto(row: ActionRepoRow): AuditActionDto {
+export function toAuditActionDto(row: ActionRepoRow): AuditActionDto {
   const candidate = toActionCandidate(row);
   return {
     ...candidate,

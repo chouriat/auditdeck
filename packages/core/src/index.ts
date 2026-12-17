@@ -21,3 +21,4 @@ export * from './pentest.js';
 export * from './social-engineering.js';
 export * from './share-links.js';
 export * from './dashboard.js';
+export * from './risk-register.js';
