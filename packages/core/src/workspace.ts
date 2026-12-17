@@ -887,6 +887,41 @@ export function describeAuditActivityEntry(entry: AuditActivityDescriptorInput):
         : `${actorLabel} removed an attack narrative step`;
     }
 
+    case ActivityAction.SE_CAMPAIGN_CREATED: {
+      const campaignType = readMetaString(meta, 'type');
+      return campaignType
+        ? `${actorLabel} created ${campaignType} social engineering campaign`
+        : `${actorLabel} created a social engineering campaign`;
+    }
+
+    case ActivityAction.SE_CAMPAIGN_UPDATED: {
+      const campaignType = readMetaString(meta, 'type');
+      const recordedMetrics =
+        meta !== null && Object.hasOwn(meta, 'recordedMetrics') && meta.recordedMetrics === true;
+      const recordedApproval =
+        meta !== null && Object.hasOwn(meta, 'recordedApproval') && meta.recordedApproval === true;
+      if (recordedMetrics) {
+        return campaignType
+          ? `${actorLabel} recorded aggregate metrics for ${campaignType} campaign`
+          : `${actorLabel} recorded aggregate social engineering metrics`;
+      }
+      if (recordedApproval) {
+        return campaignType
+          ? `${actorLabel} recorded written approval for ${campaignType} campaign`
+          : `${actorLabel} recorded social engineering campaign approval`;
+      }
+      return campaignType
+        ? `${actorLabel} updated ${campaignType} social engineering campaign`
+        : `${actorLabel} updated a social engineering campaign`;
+    }
+
+    case ActivityAction.SE_CAMPAIGN_DELETED: {
+      const campaignType = readMetaString(meta, 'type');
+      return campaignType
+        ? `${actorLabel} deleted ${campaignType} social engineering campaign`
+        : `${actorLabel} deleted a social engineering campaign`;
+    }
+
     default:
       return `${actorLabel} recorded ${entry.action} on ${entry.entityType}`;
   }

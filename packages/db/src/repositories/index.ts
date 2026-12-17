@@ -17,6 +17,7 @@ import { createFindingsRepository, type FindingsRepository } from './findings.js
 import { createItemsRepository, type ItemsRepository } from './items.js';
 import { createMembersRepository, type MembersRepository } from './members.js';
 import { createReportsRepository, type ReportsRepository } from './reports.js';
+import { createSeCampaignsRepository, type SeCampaignsRepository } from './se-campaigns.js';
 import { createTargetsRepository, type TargetsRepository } from './targets.js';
 import { createTemplatesRepository, type TemplatesRepository } from './templates.js';
 
@@ -30,13 +31,14 @@ export interface Repositories {
   readonly evidence: EvidenceRepository;
   readonly evidenceRequests: EvidenceRequestsRepository;
   readonly attackSteps: AttackStepsRepository;
+  readonly seCampaigns: SeCampaignsRepository;
   readonly reports: ReportsRepository;
   readonly members: MembersRepository;
   readonly activity: ActivityRepository;
 }
 
 /**
- * Internal builder binding all 11 `orgId`-first aggregate repositories to a `PrismaClient`.
+ * Internal builder binding all 12 `orgId`-first aggregate repositories to a `PrismaClient`.
  * Not re-exported from `packages/db/src/index.ts` so `PrismaClient` stays private to `@auditdeck/db`.
  */
 export function createRepositories(db: PrismaClient): Repositories {
@@ -50,6 +52,7 @@ export function createRepositories(db: PrismaClient): Repositories {
     evidence: createEvidenceRepository(db),
     evidenceRequests: createEvidenceRequestsRepository(db),
     attackSteps: createAttackStepsRepository(db),
+    seCampaigns: createSeCampaignsRepository(db),
     reports: createReportsRepository(db),
     members: createMembersRepository(db),
     activity: createActivityRepository(db),
@@ -114,6 +117,7 @@ export type {
   ItemsRepository,
   MembersRepository,
   ReportsRepository,
+  SeCampaignsRepository,
   TargetsRepository,
   TemplatesRepository,
 };
@@ -130,6 +134,13 @@ export type {
   CreateAttackStepRepoInput,
   UpdateAttackStepRepoInput,
 } from './attack-steps.js';
+export type {
+  CreateSeCampaignRepoInput,
+  SeCampaignApprovalEvidenceRecord,
+  SeCampaignRecord,
+  UpdateSeCampaignRepoInput,
+  UpdateSeCampaignRepoOptions,
+} from './se-campaigns.js';
 export type { ListActivityFilter, RecordActivityInput } from './activity.js';
 export type {
   CreateAuditRepoInput,
