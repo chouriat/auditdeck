@@ -2,8 +2,12 @@ import { notFound, redirect } from 'next/navigation';
 
 import {
   can,
+  doesProfileIncludeAssetRegister,
+  doesProfileIncludeAttackNarrative,
   doesProfileIncludeAuditeeResponses,
   doesProfileIncludeEvidenceRequests,
+  doesProfileIncludeRiskRegister,
+  doesProfileIncludeSeCampaigns,
   doesProfileIncludeTimeline,
   doesProfileSupportAuditResponders,
 } from '@auditdeck/core';
@@ -15,6 +19,7 @@ import {
   listActionOwnerMembersForOrg,
   listAuditActionsForOrg,
 } from '../../../server/services/actions';
+import { listAuditAttackStepsForOrg } from '../../../server/services/attack-steps';
 import {
   getAuditDetailOrNullForOrg,
   listAssignableMembersForOrg,
@@ -34,6 +39,8 @@ import { listAuditFindingsForOrg } from '../../../server/services/findings';
 import { listAuditFollowUpsForOrg } from '../../../server/services/follow-ups';
 import { getOrganizationSettings } from '../../../server/services/org';
 import { getViewerPortalAuditDetailOrNullForOrg } from '../../../server/services/portal';
+import { listAuditeeAssetsForOrg, listAuditRisksForOrg } from '../../../server/services/risks';
+import { listAuditSeCampaignsForOrg } from '../../../server/services/se-campaigns';
 import { listAuditTimelineForOrg } from '../../../server/services/timeline';
 import { requirePageSession } from '../../../server/session';
 
@@ -109,12 +116,23 @@ export default async function AuditDetailPage({ params }: AuditDetailPageProps) 
   const hasControlMappingModule = detail.profile.modules.includes('control_mapping');
   const hasEvidenceRequestsModule = doesProfileIncludeEvidenceRequests(detail.profile);
   const hasAuditeeResponsesModule = doesProfileIncludeAuditeeResponses(detail.profile);
+  const hasAttackNarrativeModule = doesProfileIncludeAttackNarrative(detail.profile);
+  const hasSeCampaignsModule = doesProfileIncludeSeCampaigns(detail.profile);
   const hasRespondersSupport = doesProfileSupportAuditResponders(detail.profile);
   const canViewEvidenceRequests = can(actor.membership.role, 'evidenceRequest.view', permCtx);
   const canManageEvidenceRequests = can(actor.membership.role, 'evidenceRequest.manage', permCtx);
   const canViewCaps = can(actor.membership.role, 'cap.view', permCtx);
   const canShareFindingsWithAuditee = can(actor.membership.role, 'finding.shareWithAuditee');
   const canDecideCaps = can(actor.membership.role, 'cap.decide');
+  const canManageAttackSteps = can(actor.membership.role, 'attackStep.manage', permCtx);
+  const canManageSeCampaigns = can(actor.membership.role, 'seCampaign.manage', permCtx);
+  const hasAssetRegisterModule = doesProfileIncludeAssetRegister(detail.profile);
+  const hasRiskRegisterModule = doesProfileIncludeRiskRegister(detail.profile);
+  const canViewAssets = can(actor.membership.role, 'asset.view', permCtx);
+  const canManageAssets = can(actor.membership.role, 'asset.manage', permCtx);
+  const canViewRisks = can(actor.membership.role, 'risk.view', permCtx);
+  const canManageRisks = can(actor.membership.role, 'risk.manage', permCtx);
+  const canAcceptRisks = can(actor.membership.role, 'risk.accept');
   const hasTimelineModule = doesProfileIncludeTimeline(detail.profile);
   const canManageTimeline = can(actor.membership.role, 'timeline.manage', permCtx);
   const canTransitionAudit = can(actor.membership.role, 'audit.transition', permCtx);
@@ -130,6 +148,10 @@ export default async function AuditDetailPage({ params }: AuditDetailPageProps) 
     controlsEnvelope,
     evidenceRequestsEnvelope,
     capsEnvelope,
+    attackStepsEnvelope,
+    seCampaignsEnvelope,
+    assetsEnvelope,
+    risksEnvelope,
     timelineEnvelope,
     respondersEnvelope,
     assignableMembers,
@@ -207,6 +229,38 @@ export default async function AuditDetailPage({ params }: AuditDetailPageProps) 
           actorUserId: actor.user.id,
         })
       : Promise.resolve(null),
+    hasAttackNarrativeModule
+      ? listAuditAttackStepsForOrg({
+          orgId: actor.organization.id,
+          auditId: detail.audit.id,
+          actorRole: actor.membership.role,
+          actorUserId: actor.user.id,
+        })
+      : Promise.resolve(null),
+    hasSeCampaignsModule
+      ? listAuditSeCampaignsForOrg({
+          orgId: actor.organization.id,
+          auditId: detail.audit.id,
+          actorRole: actor.membership.role,
+          actorUserId: actor.user.id,
+        })
+      : Promise.resolve(null),
+    hasAssetRegisterModule && canViewAssets
+      ? listAuditeeAssetsForOrg({
+          orgId: actor.organization.id,
+          auditeeId: detail.audit.auditee.id,
+          actorRole: actor.membership.role,
+          actorUserId: actor.user.id,
+        })
+      : Promise.resolve(null),
+    hasRiskRegisterModule && canViewRisks
+      ? listAuditRisksForOrg({
+          orgId: actor.organization.id,
+          auditId: detail.audit.id,
+          actorRole: actor.membership.role,
+          actorUserId: actor.user.id,
+        })
+      : Promise.resolve(null),
     hasTimelineModule
       ? listAuditTimelineForOrg({
           orgId: actor.organization.id,
@@ -255,6 +309,10 @@ export default async function AuditDetailPage({ params }: AuditDetailPageProps) 
           initialControlsEnvelope={controlsEnvelope}
           initialEvidenceRequests={evidenceRequestsEnvelope?.evidenceRequests ?? []}
           initialCorrectiveActionPlans={capsEnvelope?.correctiveActionPlans ?? []}
+          initialAttackSteps={attackStepsEnvelope?.steps ?? []}
+          initialSeCampaigns={seCampaignsEnvelope?.campaigns ?? []}
+          initialAssets={assetsEnvelope?.assets ?? []}
+          initialRisks={risksEnvelope?.risks ?? []}
           initialTimeline={timelineEnvelope?.entries ?? []}
           initialResponders={respondersEnvelope?.responders ?? []}
           initialPendingResponderInvitations={respondersEnvelope?.pendingInvitations ?? []}
@@ -287,6 +345,11 @@ export default async function AuditDetailPage({ params }: AuditDetailPageProps) 
           canManageEvidenceRequests={canManageEvidenceRequests}
           canShareFindingsWithAuditee={canShareFindingsWithAuditee}
           canDecideCaps={canDecideCaps}
+          canManageAttackSteps={canManageAttackSteps}
+          canManageSeCampaigns={canManageSeCampaigns}
+          canManageAssets={canManageAssets}
+          canManageRisks={canManageRisks}
+          canAcceptRisks={canAcceptRisks}
           canManageTimeline={canManageTimeline}
           canTransitionAudit={canTransitionAudit}
         />

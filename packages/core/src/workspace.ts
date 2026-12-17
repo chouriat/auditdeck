@@ -528,6 +528,13 @@ export function describeAuditActivityEntry(entry: AuditActivityDescriptorInput):
       ) {
         return `${actorLabel} recorded independence declaration`;
       }
+      if (
+        meta !== null &&
+        Object.hasOwn(meta, 'signedRulesOfEngagement') &&
+        meta.signedRulesOfEngagement === true
+      ) {
+        return `${actorLabel} signed rules of engagement`;
+      }
       return `${actorLabel} updated audit settings`;
     }
 
@@ -836,6 +843,134 @@ export function describeAuditActivityEntry(entry: AuditActivityDescriptorInput):
         : `${actorLabel} ${verb} a corrective action plan`;
     }
 
+    case ActivityAction.ATTACK_STEP_CREATED: {
+      const order =
+        meta !== null &&
+        Object.hasOwn(meta, 'order') &&
+        typeof meta.order === 'number' &&
+        Number.isInteger(meta.order)
+          ? meta.order
+          : null;
+      return order !== null
+        ? `${actorLabel} added attack narrative step #${order}`
+        : `${actorLabel} added an attack narrative step`;
+    }
+
+    case ActivityAction.ATTACK_STEP_UPDATED: {
+      const order =
+        meta !== null &&
+        Object.hasOwn(meta, 'order') &&
+        typeof meta.order === 'number' &&
+        Number.isInteger(meta.order)
+          ? meta.order
+          : null;
+      const reordered =
+        meta !== null && Object.hasOwn(meta, 'reordered') && meta.reordered === true;
+      if (reordered && order !== null) {
+        return `${actorLabel} moved attack narrative step to #${order}`;
+      }
+      return order !== null
+        ? `${actorLabel} updated attack narrative step #${order}`
+        : `${actorLabel} updated an attack narrative step`;
+    }
+
+    case ActivityAction.ATTACK_STEP_DELETED: {
+      const order =
+        meta !== null &&
+        Object.hasOwn(meta, 'order') &&
+        typeof meta.order === 'number' &&
+        Number.isInteger(meta.order)
+          ? meta.order
+          : null;
+      return order !== null
+        ? `${actorLabel} removed attack narrative step #${order}`
+        : `${actorLabel} removed an attack narrative step`;
+    }
+
+    case ActivityAction.SE_CAMPAIGN_CREATED: {
+      const campaignType = readMetaString(meta, 'type');
+      return campaignType
+        ? `${actorLabel} created ${campaignType} social engineering campaign`
+        : `${actorLabel} created a social engineering campaign`;
+    }
+
+    case ActivityAction.SE_CAMPAIGN_UPDATED: {
+      const campaignType = readMetaString(meta, 'type');
+      const recordedMetrics =
+        meta !== null && Object.hasOwn(meta, 'recordedMetrics') && meta.recordedMetrics === true;
+      const recordedApproval =
+        meta !== null && Object.hasOwn(meta, 'recordedApproval') && meta.recordedApproval === true;
+      if (recordedMetrics) {
+        return campaignType
+          ? `${actorLabel} recorded aggregate metrics for ${campaignType} campaign`
+          : `${actorLabel} recorded aggregate social engineering metrics`;
+      }
+      if (recordedApproval) {
+        return campaignType
+          ? `${actorLabel} recorded written approval for ${campaignType} campaign`
+          : `${actorLabel} recorded social engineering campaign approval`;
+      }
+      return campaignType
+        ? `${actorLabel} updated ${campaignType} social engineering campaign`
+        : `${actorLabel} updated a social engineering campaign`;
+    }
+
+    case ActivityAction.SE_CAMPAIGN_DELETED: {
+      const campaignType = readMetaString(meta, 'type');
+      return campaignType
+        ? `${actorLabel} deleted ${campaignType} social engineering campaign`
+        : `${actorLabel} deleted a social engineering campaign`;
+    }
+
+    case ActivityAction.ASSET_CREATED: {
+      const name = readMetaString(meta, 'name');
+      return name ? `${actorLabel} added asset "${name}"` : `${actorLabel} added an asset`;
+    }
+
+    case ActivityAction.ASSET_UPDATED: {
+      const name = readMetaString(meta, 'name');
+      return name ? `${actorLabel} updated asset "${name}"` : `${actorLabel} updated an asset`;
+    }
+
+    case ActivityAction.ASSET_DELETED: {
+      const name = readMetaString(meta, 'name');
+      return name ? `${actorLabel} removed asset "${name}"` : `${actorLabel} removed an asset`;
+    }
+
+    case ActivityAction.RISK_CREATED: {
+      const code = readMetaString(meta, 'code');
+      return code ? `${actorLabel} recorded risk ${code}` : `${actorLabel} recorded a risk entry`;
+    }
+
+    case ActivityAction.RISK_UPDATED: {
+      const code = readMetaString(meta, 'code');
+      const treatment = readMetaString(meta, 'treatment');
+      if (code && treatment === 'ACCEPT') {
+        return `${actorLabel} accepted risk ${code}`;
+      }
+      return code ? `${actorLabel} updated risk ${code}` : `${actorLabel} updated a risk entry`;
+    }
+
+    case ActivityAction.RISK_DELETED: {
+      const code = readMetaString(meta, 'code');
+      return code ? `${actorLabel} deleted risk ${code}` : `${actorLabel} deleted a risk entry`;
+    }
+
+    case ActivityAction.RISK_ACTIONS_CREATED: {
+      const createdCount =
+        meta !== null &&
+        Object.hasOwn(meta, 'createdCount') &&
+        typeof meta.createdCount === 'number' &&
+        Number.isInteger(meta.createdCount)
+          ? meta.createdCount
+          : null;
+      if (createdCount !== null) {
+        return createdCount === 1
+          ? `${actorLabel} created 1 remediation action from mitigated risks`
+          : `${actorLabel} created ${createdCount} remediation actions from mitigated risks`;
+      }
+      return `${actorLabel} created remediation actions from mitigated risks`;
+    }
     case ActivityAction.TIMELINE_ENTRY_CREATED: {
       const source = readMetaString(meta, 'source');
       return source

@@ -7,7 +7,9 @@ import {
   ApiClientError,
   apiClient,
   type ActionOwnerMemberResponse,
+  type AssetResponse,
   type AssignableMemberResponse,
+  type AttackStepResponse,
   type AuditActionResponse,
   type AuditActivityEntryResponse,
   type AuditCommentResponse,
@@ -25,7 +27,9 @@ import {
   type EvidenceRequestResponse,
   type OverrideAuditControlResponse,
   type PublishAuditReportResponse,
+  type RiskEntryResponse,
   type ScheduledAuditResponse,
+  type SeCampaignResponse,
   type TimelineEntryResponse,
 } from '@auditdeck/api-client';
 import {
@@ -36,9 +40,14 @@ import {
   countWorkspaceFilterMatches,
   coverage,
   describeAuditActivityEntry,
+  doesProfileIncludeAssetRegister,
+  doesProfileIncludeAttackNarrative,
   doesProfileIncludeAuditeeResponses,
   doesProfileIncludeEvidenceRequests,
   doesProfileIncludeOpinion,
+  doesProfileIncludeRiskRegister,
+  doesProfileIncludeRulesOfEngagement,
+  doesProfileIncludeSeCampaigns,
   doesProfileIncludeTimeline,
   doesProfileIncludeTriggerEvent,
   doesProfileRequireIndependenceDeclaration,
@@ -46,11 +55,13 @@ import {
   enqueueItemPatch,
   evaluatePublishGate,
   EVIDENCE_FILE_INPUT_ACCEPT,
+  extractAuditRiskAppetite,
   extractProfileDeadlineInfo,
   filterWorkspaceItems,
   formatEvidenceByteSize,
   getPermittedNextAuditStatuses,
   isAuditChecklistEditable,
+  isRulesOfEngagementSigned,
   MAX_EVIDENCE_SIZE_BYTES,
   progress,
   removeDeliveredItemPatch,
@@ -62,6 +73,7 @@ import {
   type ComplianceFrameworkSource,
   type ComputedAuditControlMappedItem,
   type DraftFindingPrefill,
+  type GateRiskEntryInput,
   type ItemPatchQueueEntry,
   type ItemResult,
   type ModuleKey,
@@ -82,6 +94,8 @@ import {
   SEVERITY_BADGE_META,
 } from '../../templates/template-labels';
 import { ActionsWorkspacePanel } from './ActionsWorkspacePanel';
+import { AssetsWorkspacePanel } from './AssetsWorkspacePanel';
+import { AttackNarrativeWorkspacePanel } from './AttackNarrativeWorkspacePanel';
 import { AuditRespondersManagerPanel } from './AuditRespondersManagerPanel';
 import { ControlsWorkspacePanel } from './ControlsWorkspacePanel';
 import { CorrectiveActionPlansWorkspacePanel } from './CorrectiveActionPlansWorkspacePanel';
@@ -91,6 +105,9 @@ import { ExternalAuditOpinionWorkspacePanel } from './ExternalAuditOpinionWorksp
 import { FindingsWorkspacePanel } from './FindingsWorkspacePanel';
 import { ReportWorkspacePanel } from './ReportWorkspacePanel';
 import { RiskMatrixWorkspacePanel } from './RiskMatrixWorkspacePanel';
+import { RiskRegisterWorkspacePanel } from './RiskRegisterWorkspacePanel';
+import { RulesOfEngagementWorkspacePanel } from './RulesOfEngagementWorkspacePanel';
+import { SeCampaignsWorkspacePanel } from './SeCampaignsWorkspacePanel';
 import { TimelineWorkspacePanel } from './TimelineWorkspacePanel';
 import {
   AUDIT_STATUS_META,
@@ -116,6 +133,10 @@ export interface AuditWorkspaceClientProps {
   readonly initialControlsEnvelope?: AuditControlsEnvelopeResponse | null | undefined;
   readonly initialEvidenceRequests?: readonly EvidenceRequestResponse[] | undefined;
   readonly initialCorrectiveActionPlans?: readonly CorrectiveActionPlanResponse[] | undefined;
+  readonly initialAttackSteps?: readonly AttackStepResponse[] | undefined;
+  readonly initialSeCampaigns?: readonly SeCampaignResponse[] | undefined;
+  readonly initialAssets?: readonly AssetResponse[] | undefined;
+  readonly initialRisks?: readonly RiskEntryResponse[] | undefined;
   readonly initialTimeline?: readonly TimelineEntryResponse[] | undefined;
   readonly initialResponders?: readonly AuditResponderResponse[] | undefined;
   readonly initialPendingResponderInvitations?:
@@ -149,6 +170,11 @@ export interface AuditWorkspaceClientProps {
   readonly canManageEvidenceRequests?: boolean | undefined;
   readonly canShareFindingsWithAuditee?: boolean | undefined;
   readonly canDecideCaps?: boolean | undefined;
+  readonly canManageAttackSteps?: boolean | undefined;
+  readonly canManageSeCampaigns?: boolean | undefined;
+  readonly canManageAssets?: boolean | undefined;
+  readonly canManageRisks?: boolean | undefined;
+  readonly canAcceptRisks?: boolean | undefined;
   readonly canManageTimeline?: boolean | undefined;
   readonly canTransitionAudit: boolean;
 }
@@ -264,6 +290,10 @@ export function AuditWorkspaceClient({
   initialControlsEnvelope = null,
   initialEvidenceRequests = [],
   initialCorrectiveActionPlans = [],
+  initialAttackSteps = [],
+  initialSeCampaigns = [],
+  initialAssets = [],
+  initialRisks = [],
   initialTimeline = [],
   initialResponders = [],
   initialPendingResponderInvitations = [],
@@ -293,6 +323,11 @@ export function AuditWorkspaceClient({
   canManageEvidenceRequests,
   canShareFindingsWithAuditee,
   canDecideCaps,
+  canManageAttackSteps,
+  canManageSeCampaigns,
+  canManageAssets,
+  canManageRisks,
+  canAcceptRisks,
   canManageTimeline,
   canTransitionAudit,
 }: AuditWorkspaceClientProps) {
@@ -333,6 +368,10 @@ export function AuditWorkspaceClient({
   const [correctiveActionPlans, setCorrectiveActionPlans] = useState<
     readonly CorrectiveActionPlanResponse[]
   >(initialCorrectiveActionPlans);
+  const [attackSteps, setAttackSteps] = useState<readonly AttackStepResponse[]>(initialAttackSteps);
+  const [seCampaigns, setSeCampaigns] = useState<readonly SeCampaignResponse[]>(initialSeCampaigns);
+  const [assets, setAssets] = useState<readonly AssetResponse[]>(initialAssets);
+  const [risks, setRisks] = useState<readonly RiskEntryResponse[]>(initialRisks);
   const [timelineEntries, setTimelineEntries] =
     useState<readonly TimelineEntryResponse[]>(initialTimeline);
   const [auditResponders, setAuditResponders] =
@@ -1404,6 +1443,30 @@ export function AuditWorkspaceClient({
     () => doesProfileIncludeAuditeeResponses(profile),
     [profile],
   );
+  const showRulesOfEngagementWorkspaceModule = useMemo(
+    () => doesProfileIncludeRulesOfEngagement(profile),
+    [profile],
+  );
+  const showAttackNarrativeWorkspaceModule = useMemo(
+    () => doesProfileIncludeAttackNarrative(profile),
+    [profile],
+  );
+  const showSeCampaignsWorkspaceModule = useMemo(
+    () => doesProfileIncludeSeCampaigns(profile),
+    [profile],
+  );
+  const showAssetRegisterWorkspaceModule = useMemo(
+    () => doesProfileIncludeAssetRegister(profile),
+    [profile],
+  );
+  const showRiskRegisterWorkspaceModule = useMemo(
+    () => doesProfileIncludeRiskRegister(profile),
+    [profile],
+  );
+  const riskAppetite = useMemo(
+    () => extractAuditRiskAppetite(currentAudit.objectiveDetails),
+    [currentAudit.objectiveDetails],
+  );
   const showTriggerEventWorkspaceModule = useMemo(
     () => doesProfileIncludeTriggerEvent(profile),
     [profile],
@@ -1420,6 +1483,19 @@ export function AuditWorkspaceClient({
   const effectiveCanShareFindingsWithAuditee =
     canShareFindingsWithAuditee ?? can(actorRole, 'finding.shareWithAuditee');
   const effectiveCanDecideCaps = canDecideCaps ?? can(actorRole, 'cap.decide');
+  const effectiveCanManageAttackSteps =
+    canManageAttackSteps ?? can(actorRole, 'attackStep.manage', { isAssignedToAudit });
+  const hasSignedRulesOfEngagement = useMemo(
+    () => isRulesOfEngagementSigned(currentAudit.objectiveDetails),
+    [currentAudit.objectiveDetails],
+  );
+  const effectiveCanManageSeCampaigns =
+    canManageSeCampaigns ?? can(actorRole, 'seCampaign.manage', { isAssignedToAudit });
+  const effectiveCanManageAssets =
+    canManageAssets ?? can(actorRole, 'asset.manage', { isAssignedToAudit });
+  const effectiveCanManageRisks =
+    canManageRisks ?? can(actorRole, 'risk.manage', { isAssignedToAudit });
+  const effectiveCanAcceptRisks = canAcceptRisks ?? can(actorRole, 'risk.accept');
   const effectiveCanManageTimeline =
     canManageTimeline ?? can(actorRole, 'timeline.manage', { isAssignedToAudit });
   const availableControlRefsForRequests = useMemo(() => {
@@ -2333,6 +2409,93 @@ export function AuditWorkspaceClient({
                 {`Corrective action plans (${correctiveActionPlans.length})`}
               </button>
             ) : null}
+            {showRulesOfEngagementWorkspaceModule ? (
+              <button
+                type="button"
+                data-testid="workspace-tab-rules-of-engagement"
+                aria-current={activeModuleKey === 'rules_of_engagement' ? 'true' : undefined}
+                onClick={() => {
+                  setActiveModuleKey('rules_of_engagement');
+                }}
+                className={`rounded-lg px-3 py-1.5 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 ${
+                  activeModuleKey === 'rules_of_engagement'
+                    ? 'bg-slate-900 text-white'
+                    : 'border border-slate-300 bg-slate-50 text-slate-800 hover:bg-slate-100'
+                }`}
+              >
+                {hasSignedRulesOfEngagement ? 'Rules of engagement ✓' : 'Rules of engagement'}
+              </button>
+            ) : null}
+            {showAttackNarrativeWorkspaceModule ? (
+              <button
+                type="button"
+                data-testid="workspace-tab-attack-narrative"
+                aria-current={activeModuleKey === 'attack_narrative' ? 'true' : undefined}
+                onClick={() => {
+                  setActiveModuleKey('attack_narrative');
+                }}
+                className={`rounded-lg px-3 py-1.5 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 ${
+                  activeModuleKey === 'attack_narrative'
+                    ? 'bg-slate-900 text-white'
+                    : 'border border-slate-300 bg-slate-50 text-slate-800 hover:bg-slate-100'
+                }`}
+              >
+                {`Attack narrative (${attackSteps.length})`}
+              </button>
+            ) : null}
+            {showSeCampaignsWorkspaceModule ? (
+              <button
+                type="button"
+                data-testid="workspace-tab-se-campaigns"
+                aria-current={
+                  activeModuleKey === 'social_engineering_campaigns' ? 'true' : undefined
+                }
+                onClick={() => {
+                  setActiveModuleKey('social_engineering_campaigns');
+                }}
+                className={`rounded-lg px-3 py-1.5 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 ${
+                  activeModuleKey === 'social_engineering_campaigns'
+                    ? 'bg-slate-900 text-white'
+                    : 'border border-slate-300 bg-slate-50 text-slate-800 hover:bg-slate-100'
+                }`}
+              >
+                {`SE campaigns (${seCampaigns.length})`}
+              </button>
+            ) : null}
+            {showAssetRegisterWorkspaceModule ? (
+              <button
+                type="button"
+                data-testid="workspace-tab-assets"
+                aria-current={activeModuleKey === 'asset_register' ? 'true' : undefined}
+                onClick={() => {
+                  setActiveModuleKey('asset_register');
+                }}
+                className={`rounded-lg px-3 py-1.5 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 ${
+                  activeModuleKey === 'asset_register'
+                    ? 'bg-slate-900 text-white'
+                    : 'border border-slate-300 bg-slate-50 text-slate-800 hover:bg-slate-100'
+                }`}
+              >
+                {`Assets (${assets.length})`}
+              </button>
+            ) : null}
+            {showRiskRegisterWorkspaceModule ? (
+              <button
+                type="button"
+                data-testid="workspace-tab-risk-register"
+                aria-current={activeModuleKey === 'risk_register' ? 'true' : undefined}
+                onClick={() => {
+                  setActiveModuleKey('risk_register');
+                }}
+                className={`rounded-lg px-3 py-1.5 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 ${
+                  activeModuleKey === 'risk_register'
+                    ? 'bg-slate-900 text-white'
+                    : 'border border-slate-300 bg-slate-50 text-slate-800 hover:bg-slate-100'
+                }`}
+              >
+                {`Risk register (${risks.length})`}
+              </button>
+            ) : null}
             {showTriggerEventWorkspaceModule ? (
               <button
                 type="button"
@@ -2500,6 +2663,114 @@ export function AuditWorkspaceClient({
             setActiveTopView('findings');
           }}
           onJumpToNextSteps={() => {
+            setActiveModuleKey(null);
+            setActiveTopView('next-steps');
+          }}
+          onReturnToChecklist={() => setActiveModuleKey(null)}
+        />
+      ) : activeModuleKey === 'rules_of_engagement' ? (
+        <RulesOfEngagementWorkspacePanel
+          audit={currentAudit}
+          evidenceList={evidenceList}
+          isEditableAudit={isAuditChecklistEditable(currentAudit.status)}
+          canUpdateAudit={canUpdateAudit}
+          canManageEvidence={canManageEvidence}
+          onAuditEnvelopeUpdated={handleAuditEnvelopeUpdated}
+          onEvidenceCreated={handleFindingEvidenceCreated}
+          onReturnToChecklist={() => setActiveModuleKey(null)}
+        />
+      ) : activeModuleKey === 'attack_narrative' ? (
+        <AttackNarrativeWorkspacePanel
+          auditId={currentAudit.id}
+          auditStatus={currentAudit.status}
+          steps={attackSteps}
+          findings={findings}
+          evidenceList={evidenceList}
+          isEditableAudit={isAuditChecklistEditable(currentAudit.status)}
+          canManageAttackSteps={effectiveCanManageAttackSteps}
+          canManageEvidence={canManageEvidence}
+          onStepsChange={(nextSteps) => {
+            setAttackSteps(nextSteps);
+            void refreshActivityFeed();
+          }}
+          onEvidenceCreated={handleFindingEvidenceCreated}
+          onJumpToFinding={handleOpenFindingDetail}
+          onReturnToChecklist={() => setActiveModuleKey(null)}
+        />
+      ) : activeModuleKey === 'social_engineering_campaigns' ? (
+        <SeCampaignsWorkspacePanel
+          auditId={currentAudit.id}
+          auditStatus={currentAudit.status}
+          campaigns={seCampaigns}
+          evidenceList={evidenceList}
+          isEditableAudit={isAuditChecklistEditable(currentAudit.status)}
+          canManageSeCampaigns={effectiveCanManageSeCampaigns}
+          canManageEvidence={canManageEvidence}
+          onCampaignsChange={(nextCampaigns, nextGateSeCampaigns) => {
+            setSeCampaigns(nextCampaigns);
+            setGateSnapshot((prev) => ({
+              ...prev,
+              seCampaigns: nextGateSeCampaigns,
+            }));
+            void refreshActivityFeed();
+          }}
+          onEvidenceCreated={handleFindingEvidenceCreated}
+          onReturnToChecklist={() => setActiveModuleKey(null)}
+        />
+      ) : activeModuleKey === 'asset_register' ? (
+        <AssetsWorkspacePanel
+          auditeeId={currentAudit.auditee.id}
+          auditeeName={currentAudit.auditee.name}
+          assets={assets}
+          canManageAssets={effectiveCanManageAssets}
+          onAssetsChange={(nextAssets) => {
+            setAssets(nextAssets);
+            const assetById = new Map(nextAssets.map((a) => [a.id, a] as const));
+            setRisks((prev) =>
+              prev.map((r) => ({
+                ...r,
+                assets: r.assetIds
+                  .map((id) => assetById.get(id))
+                  .filter((a): a is AssetResponse => a !== undefined),
+              })),
+            );
+            void refreshActivityFeed();
+          }}
+          onOpenRiskRegister={
+            showRiskRegisterWorkspaceModule ? () => setActiveModuleKey('risk_register') : undefined
+          }
+          onReturnToChecklist={() => setActiveModuleKey(null)}
+        />
+      ) : activeModuleKey === 'risk_register' ? (
+        <RiskRegisterWorkspacePanel
+          auditId={currentAudit.id}
+          auditStatus={currentAudit.status}
+          riskAppetite={riskAppetite}
+          risks={risks}
+          assets={assets}
+          findings={findings}
+          canManageRisks={effectiveCanManageRisks}
+          canAcceptRisks={effectiveCanAcceptRisks}
+          canManageActions={canManageActions}
+          onRisksChange={(
+            nextRisks: readonly RiskEntryResponse[],
+            nextGateRisks: readonly GateRiskEntryInput[],
+          ) => {
+            setRisks(nextRisks);
+            setGateSnapshot((prev) => ({
+              ...prev,
+              riskEntries: nextGateRisks,
+            }));
+            setTransitionError(null);
+            void refreshActivityFeed();
+          }}
+          onActionsReplaced={handleActionsReplaced}
+          onOpenAssets={
+            showAssetRegisterWorkspaceModule
+              ? () => setActiveModuleKey('asset_register')
+              : undefined
+          }
+          onOpenNextSteps={() => {
             setActiveModuleKey(null);
             setActiveTopView('next-steps');
           }}

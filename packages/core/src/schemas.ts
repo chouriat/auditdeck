@@ -1283,6 +1283,47 @@ export type DecideCorrectiveActionPlanRequestInput = z.input<
   typeof DecideCorrectiveActionPlanInputSchema
 >;
 
+// ---- Penetration testing attack narrative schemas (Task 5.8 / FR-99) ----
+
+export const CreateAttackStepInputSchema = z.strictObject({
+  description: longTextString,
+  at: isoDateOrDateTime.nullable().optional(),
+  order: z.number().int().min(1).max(MAX_LIST_ITEMS).optional(),
+  findingIds: z.array(shortString).max(MAX_LIST_ITEMS).default([]),
+  evidenceIds: z.array(shortString).max(MAX_LIST_ITEMS).default([]),
+});
+export const CreateAttackStepInput = CreateAttackStepInputSchema;
+export type CreateAttackStepInput = z.output<typeof CreateAttackStepInputSchema>;
+export type CreateAttackStepRequestInput = z.input<typeof CreateAttackStepInputSchema>;
+
+export const UpdateAttackStepInputBaseSchema = z.strictObject({
+  description: longTextString.optional(),
+  at: isoDateOrDateTime.nullable().optional(),
+  order: z.number().int().min(1).max(MAX_LIST_ITEMS).optional(),
+  findingIds: z.array(shortString).max(MAX_LIST_ITEMS).optional(),
+  evidenceIds: z.array(shortString).max(MAX_LIST_ITEMS).optional(),
+});
+
+export const UpdateAttackStepInputSchema = UpdateAttackStepInputBaseSchema.superRefine(
+  (val, ctx) => {
+    const hasAnyField =
+      val.description !== undefined ||
+      val.at !== undefined ||
+      val.order !== undefined ||
+      val.findingIds !== undefined ||
+      val.evidenceIds !== undefined;
+    if (!hasAnyField) {
+      ctx.addIssue({
+        code: 'custom',
+        message: 'At least one attack step field must be provided',
+      });
+    }
+  },
+);
+export const UpdateAttackStepInput = UpdateAttackStepInputSchema;
+export type UpdateAttackStepInput = z.output<typeof UpdateAttackStepInputSchema>;
+export type UpdateAttackStepRequestInput = z.input<typeof UpdateAttackStepInputSchema>;
+
 export const UpdateAuditInputBaseSchema = z.strictObject({
   title: singleLineString.optional(),
   leadId: shortString.optional(),

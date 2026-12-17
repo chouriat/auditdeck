@@ -53,9 +53,9 @@ See docs/PLAN.md for tasks. Mark each task done here when its PR merges.
 - [x] 5.5 Compliance: control mapping and coverage
 - [x] 5.6 Evidence requests and auditee responders
 - [x] 5.7 Second-party corrective action plans
-- [ ] 5.8 Rules of engagement and attack narrative
-- [ ] 5.9 Social engineering campaigns
-- [ ] 5.10 Risk register
+- [x] 5.8 Rules of engagement and attack narrative
+- [x] 5.9 Social engineering campaigns
+- [x] 5.10 Risk register
 - [x] 5.11 Event-driven: trigger and timeline
 
 ## Milestone 6 — Next steps, reports, dashboard

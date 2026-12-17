@@ -12,12 +12,14 @@ import {
   canTransition,
   ControlReferenceSchema,
   doesProfileIncludeOpinion,
+  doesProfileRequireSignedRulesOfEngagement,
   evaluatePublishGate,
   EventTriggerSchema,
   extractProfileEventTrigger,
   extractProfileFrameworkKeys,
   extractReferencedEvidenceIdsFromAuditInput,
   isAuditChecklistEditable,
+  isRulesOfEngagementSigned,
   MAX_LIST_ITEMS,
   MAX_LONG_TEXT_LENGTH,
   MAX_SINGLE_LINE_TEXT_LENGTH,
@@ -306,14 +308,14 @@ function mergeDetailPatch(
     if (value === null || value === undefined) {
       delete merged[key];
     } else if (typeof value === 'object' && !Array.isArray(value)) {
-      const existingChild =
+      const prevNested =
         Object.hasOwn(existing, key) &&
         typeof existing[key] === 'object' &&
         existing[key] !== null &&
         !Array.isArray(existing[key])
           ? (existing[key] as Readonly<Record<string, unknown>>)
           : {};
-      merged[key] = mergeDetailPatch(existingChild, value as Readonly<Record<string, unknown>>);
+      merged[key] = mergeDetailPatch(prevNested, value as Readonly<Record<string, unknown>>);
     } else {
       merged[key] = value;
     }
@@ -1537,6 +1539,15 @@ export async function updateAuditForOrg(options: {
       ...normalized.mismatchFieldErrors,
       ...detailsValidation.fieldErrors,
     };
+    if (
+      currentStatus !== 'DRAFT' &&
+      doesProfileRequireSignedRulesOfEngagement(baseProfile) &&
+      !isRulesOfEngagementSigned(normalized.objectiveDetails) &&
+      !Object.hasOwn(combinedFieldErrors, 'rulesOfEngagement')
+    ) {
+      combinedFieldErrors['rulesOfEngagement'] =
+        'Rules of engagement must remain signed (with signedBy, signedDate, and documentEvidenceId) once an audit has left DRAFT';
+    }
     const errorKeys = Object.keys(combinedFieldErrors);
     if (errorKeys.length > 0) {
       const firstKey = errorKeys[0]!;
@@ -1564,6 +1575,7 @@ export async function updateAuditForOrg(options: {
     const prev = toPlainObject(existing.partyDetails)['independenceDeclaration'];
     return typeof prev === 'string' && prev.trim().length > 0;
   })();
+  const hadSignedRoeBefore = isRulesOfEngagementSigned(existing.objectiveDetails);
 
   const verifyEvidenceIds =
     options.input.authorization !== undefined || prevalidatedDetails !== null
@@ -1655,6 +1667,8 @@ export async function updateAuditForOrg(options: {
     options.input.partyDetails !== undefined &&
     Object.keys(options.input.partyDetails).length === 1 &&
     Object.hasOwn(options.input.partyDetails, 'independenceDeclaration');
+  const signedRulesOfEngagement =
+    !hadSignedRoeBefore && isRulesOfEngagementSigned(updated.objectiveDetails);
 
   const updatedFields: string[] = [];
   if (options.input.title !== undefined) {
@@ -1694,6 +1708,7 @@ export async function updateAuditForOrg(options: {
         auditId: updated.id,
         updatedFields,
         ...(recordedIndependenceDeclaration ? { recordedIndependenceDeclaration: true } : {}),
+        ...(signedRulesOfEngagement ? { signedRulesOfEngagement: true } : {}),
       },
     });
   }

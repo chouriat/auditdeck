@@ -408,8 +408,66 @@ export function createTargetsRepository(db: PrismaClient) {
       const auditee = await requireAuditeeInOrg(db, cleanOrgId, auditeeId);
       return db.asset.findMany({
         where: { orgId: cleanOrgId, auditeeId: auditee.id },
-        orderBy: { name: 'asc' },
+        orderBy: [{ name: 'asc' }, { id: 'asc' }],
       });
+    },
+
+    async getAssetById(orgId: string, assetId: string) {
+      const cleanOrgId = requireOrgId(orgId);
+      const cleanAssetId = requireId(assetId, 'assetId');
+      const asset = await db.asset.findFirst({
+        where: { id: cleanAssetId, orgId: cleanOrgId },
+      });
+      if (!asset) {
+        throw new NotFoundError('Asset not found');
+      }
+      return asset;
+    },
+
+    async hasAuditorAssignmentOnAuditee(
+      orgId: string,
+      auditeeId: string,
+      userId: string,
+    ): Promise<boolean> {
+      const cleanOrgId = requireOrgId(orgId);
+      const cleanAuditeeId = requireId(auditeeId, 'auditeeId');
+      const cleanUserId = requireId(userId, 'userId');
+      const count = await db.audit.count({
+        where: {
+          orgId: cleanOrgId,
+          auditeeId: cleanAuditeeId,
+          deletedAt: null,
+          assignees: {
+            some: {
+              userId: cleanUserId,
+            },
+          },
+        },
+      });
+      return count > 0;
+    },
+
+    async hasResponderAccessOnAuditee(
+      orgId: string,
+      auditeeId: string,
+      userId: string,
+    ): Promise<boolean> {
+      const cleanOrgId = requireOrgId(orgId);
+      const cleanAuditeeId = requireId(auditeeId, 'auditeeId');
+      const cleanUserId = requireId(userId, 'userId');
+      const count = await db.audit.count({
+        where: {
+          orgId: cleanOrgId,
+          auditeeId: cleanAuditeeId,
+          deletedAt: null,
+          responders: {
+            some: {
+              userId: cleanUserId,
+            },
+          },
+        },
+      });
+      return count > 0;
     },
 
     async createAsset(orgId: string, input: CreateAssetInput) {
@@ -473,15 +531,38 @@ export function createTargetsRepository(db: PrismaClient) {
       });
     },
 
-    async deleteAsset(orgId: string, assetId: string): Promise<void> {
+    async deleteAsset(orgId: string, assetId: string) {
       const cleanOrgId = requireOrgId(orgId);
       const cleanAssetId = requireId(assetId, 'assetId');
-      const deleted = await db.asset.deleteMany({
-        where: { id: cleanAssetId, orgId: cleanOrgId },
+      return db.$transaction(async (tx) => {
+        const existing = await tx.asset.findFirst({
+          where: { id: cleanAssetId, orgId: cleanOrgId },
+        });
+        if (!existing) {
+          throw new NotFoundError('Asset not found');
+        }
+
+        const referencingRiskCount = await tx.riskEntry.count({
+          where: {
+            orgId: cleanOrgId,
+            assetIds: {
+              has: existing.id,
+            },
+            audit: {
+              orgId: cleanOrgId,
+              deletedAt: null,
+            },
+          },
+        });
+        if (referencingRiskCount > 0) {
+          throw new ConflictError('Cannot delete asset while referenced by a risk entry');
+        }
+
+        await tx.asset.delete({
+          where: { id: existing.id },
+        });
+        return existing;
       });
-      if (deleted.count === 0) {
-        throw new NotFoundError('Asset not found');
-      }
     },
   };
 }

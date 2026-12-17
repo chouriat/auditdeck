@@ -6,6 +6,7 @@ import {
 import { type PrismaClient } from '../generated/prisma/client.js';
 import { createActionsRepository, type ActionsRepository } from './actions.js';
 import { createActivityRepository, type ActivityRepository } from './activity.js';
+import { createAttackStepsRepository, type AttackStepsRepository } from './attack-steps.js';
 import { createAuditsRepository, type AuditsRepository } from './audits.js';
 import {
   createEvidenceRequestsRepository,
@@ -16,6 +17,8 @@ import { createFindingsRepository, type FindingsRepository } from './findings.js
 import { createItemsRepository, type ItemsRepository } from './items.js';
 import { createMembersRepository, type MembersRepository } from './members.js';
 import { createReportsRepository, type ReportsRepository } from './reports.js';
+import { createRisksRepository, type RisksRepository } from './risks.js';
+import { createSeCampaignsRepository, type SeCampaignsRepository } from './se-campaigns.js';
 import { createTargetsRepository, type TargetsRepository } from './targets.js';
 import { createTemplatesRepository, type TemplatesRepository } from './templates.js';
 import { createTimelineRepository, type TimelineRepository } from './timeline.js';
@@ -29,6 +32,9 @@ export interface Repositories {
   readonly actions: ActionsRepository;
   readonly evidence: EvidenceRepository;
   readonly evidenceRequests: EvidenceRequestsRepository;
+  readonly attackSteps: AttackStepsRepository;
+  readonly seCampaigns: SeCampaignsRepository;
+  readonly risks: RisksRepository;
   readonly timeline: TimelineRepository;
   readonly reports: ReportsRepository;
   readonly members: MembersRepository;
@@ -36,6 +42,7 @@ export interface Repositories {
 }
 
 /**
+ * Internal builder binding all 13 `orgId`-first aggregate repositories to a `PrismaClient`.
  * Internal builder binding all 12 `orgId`-first aggregate repositories to a `PrismaClient`.
  * Not re-exported from `packages/db/src/index.ts` so `PrismaClient` stays private to `@auditdeck/db`.
  */
@@ -49,6 +56,9 @@ export function createRepositories(db: PrismaClient): Repositories {
     actions: createActionsRepository(db),
     evidence: createEvidenceRepository(db),
     evidenceRequests: createEvidenceRequestsRepository(db),
+    attackSteps: createAttackStepsRepository(db),
+    seCampaigns: createSeCampaignsRepository(db),
+    risks: createRisksRepository(db),
     timeline: createTimelineRepository(db),
     reports: createReportsRepository(db),
     members: createMembersRepository(db),
@@ -106,6 +116,7 @@ export async function expireShareLinkForTesting(orgId: string, tokenHash: string
 export type {
   ActionsRepository,
   ActivityRepository,
+  AttackStepsRepository,
   AuditsRepository,
   EvidenceRepository,
   EvidenceRequestsRepository,
@@ -113,6 +124,8 @@ export type {
   ItemsRepository,
   MembersRepository,
   ReportsRepository,
+  RisksRepository,
+  SeCampaignsRepository,
   TargetsRepository,
   TemplatesRepository,
   TimelineRepository,
@@ -122,6 +135,21 @@ export type {
   ExternalActionOwner,
   UpdateActionRepoInput,
 } from './actions.js';
+export type {
+  AttackStepLinkedEvidenceRecord,
+  AttackStepLinkedFindingRecord,
+  AttackStepMutationOptions,
+  AttackStepRecord,
+  CreateAttackStepRepoInput,
+  UpdateAttackStepRepoInput,
+} from './attack-steps.js';
+export type {
+  CreateSeCampaignRepoInput,
+  SeCampaignApprovalEvidenceRecord,
+  SeCampaignRecord,
+  UpdateSeCampaignRepoInput,
+  UpdateSeCampaignRepoOptions,
+} from './se-campaigns.js';
 export type { ListActivityFilter, RecordActivityInput } from './activity.js';
 export type {
   CreateAuditRepoInput,
@@ -165,6 +193,13 @@ export type {
   ShareLinkSummaryRecord,
   ShareLinkWithReportRecord,
 } from './reports.js';
+export type {
+  CreateRiskEntryRepoInput,
+  RiskEntryAssetSummaryRecord,
+  RiskEntryFindingSummaryRecord,
+  RiskEntryRecord,
+  UpdateRiskEntryRepoInput,
+} from './risks.js';
 export type {
   CreateTimelineEntryRepoInput,
   TimelineEntryAttachedEvidenceRecord,

@@ -15,6 +15,7 @@ import {
 import {
   buildAuditWizardPreview,
   doesProfileRequireIndependenceDeclaration,
+  doesProfileRequireSignedRulesOfEngagement,
   extractProfileEventTrigger,
   moveListItem,
   normalizeWizardDetailsForProfile,
@@ -1274,11 +1275,16 @@ export function NewAuditWizardClient({
             <ProfileDetailsFields
               fields={baseProfile.requiredFields}
               required={true}
-              deferrableInDraftKeys={
-                doesProfileRequireIndependenceDeclaration(baseProfile)
-                  ? new Set(['independenceDeclaration'])
-                  : undefined
-              }
+              deferrableInDraftKeys={(() => {
+                const keys = new Set<string>();
+                if (doesProfileRequireIndependenceDeclaration(baseProfile)) {
+                  keys.add('independenceDeclaration');
+                }
+                if (doesProfileRequireSignedRulesOfEngagement(baseProfile)) {
+                  keys.add('rulesOfEngagement');
+                }
+                return keys.size > 0 ? keys : undefined;
+              })()}
               valuesByPath={detailValuesByPath}
               selectedAuditeeName={effectiveAuditee?.name ?? null}
               availableFrameworks={frameworks}
