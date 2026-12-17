@@ -27,6 +27,7 @@ import {
   type OverrideAuditControlResponse,
   type PublishAuditReportResponse,
   type ScheduledAuditResponse,
+  type SeCampaignResponse,
 } from '@auditdeck/api-client';
 import {
   buildChecklistSections,
@@ -41,6 +42,7 @@ import {
   doesProfileIncludeEvidenceRequests,
   doesProfileIncludeOpinion,
   doesProfileIncludeRulesOfEngagement,
+  doesProfileIncludeSeCampaigns,
   doesProfileRequireIndependenceDeclaration,
   doesProfileSupportAuditResponders,
   enqueueItemPatch,
@@ -93,6 +95,7 @@ import { FindingsWorkspacePanel } from './FindingsWorkspacePanel';
 import { ReportWorkspacePanel } from './ReportWorkspacePanel';
 import { RiskMatrixWorkspacePanel } from './RiskMatrixWorkspacePanel';
 import { RulesOfEngagementWorkspacePanel } from './RulesOfEngagementWorkspacePanel';
+import { SeCampaignsWorkspacePanel } from './SeCampaignsWorkspacePanel';
 import {
   AUDIT_STATUS_META,
   DEADLINE_STATUS_META,
@@ -118,6 +121,7 @@ export interface AuditWorkspaceClientProps {
   readonly initialEvidenceRequests?: readonly EvidenceRequestResponse[] | undefined;
   readonly initialCorrectiveActionPlans?: readonly CorrectiveActionPlanResponse[] | undefined;
   readonly initialAttackSteps?: readonly AttackStepResponse[] | undefined;
+  readonly initialSeCampaigns?: readonly SeCampaignResponse[] | undefined;
   readonly initialResponders?: readonly AuditResponderResponse[] | undefined;
   readonly initialPendingResponderInvitations?:
     readonly AuditResponderInvitationResponse[] | undefined;
@@ -151,6 +155,7 @@ export interface AuditWorkspaceClientProps {
   readonly canShareFindingsWithAuditee?: boolean | undefined;
   readonly canDecideCaps?: boolean | undefined;
   readonly canManageAttackSteps?: boolean | undefined;
+  readonly canManageSeCampaigns?: boolean | undefined;
   readonly canTransitionAudit: boolean;
 }
 
@@ -266,6 +271,7 @@ export function AuditWorkspaceClient({
   initialEvidenceRequests = [],
   initialCorrectiveActionPlans = [],
   initialAttackSteps = [],
+  initialSeCampaigns = [],
   initialResponders = [],
   initialPendingResponderInvitations = [],
   assignableMembers,
@@ -295,6 +301,7 @@ export function AuditWorkspaceClient({
   canShareFindingsWithAuditee,
   canDecideCaps,
   canManageAttackSteps,
+  canManageSeCampaigns,
   canTransitionAudit,
 }: AuditWorkspaceClientProps) {
   const [currentAudit, setCurrentAudit] = useState<AuditDetailResponse>(audit);
@@ -335,6 +342,7 @@ export function AuditWorkspaceClient({
     readonly CorrectiveActionPlanResponse[]
   >(initialCorrectiveActionPlans);
   const [attackSteps, setAttackSteps] = useState<readonly AttackStepResponse[]>(initialAttackSteps);
+  const [seCampaigns, setSeCampaigns] = useState<readonly SeCampaignResponse[]>(initialSeCampaigns);
   const [auditResponders, setAuditResponders] =
     useState<readonly AuditResponderResponse[]>(initialResponders);
   const [pendingResponderInvitations, setPendingResponderInvitations] = useState<
@@ -1412,6 +1420,10 @@ export function AuditWorkspaceClient({
     () => doesProfileIncludeAttackNarrative(profile),
     [profile],
   );
+  const showSeCampaignsWorkspaceModule = useMemo(
+    () => doesProfileIncludeSeCampaigns(profile),
+    [profile],
+  );
   const showAuditRespondersSupport = useMemo(
     () => doesProfileSupportAuditResponders(profile),
     [profile],
@@ -1429,6 +1441,8 @@ export function AuditWorkspaceClient({
     () => isRulesOfEngagementSigned(currentAudit.objectiveDetails),
     [currentAudit.objectiveDetails],
   );
+  const effectiveCanManageSeCampaigns =
+    canManageSeCampaigns ?? can(actorRole, 'seCampaign.manage', { isAssignedToAudit });
   const availableControlRefsForRequests = useMemo(() => {
     const refs = new Set<string>();
     for (const fw of complianceFrameworkSources) {
@@ -2374,6 +2388,25 @@ export function AuditWorkspaceClient({
                 {`Attack narrative (${attackSteps.length})`}
               </button>
             ) : null}
+            {showSeCampaignsWorkspaceModule ? (
+              <button
+                type="button"
+                data-testid="workspace-tab-se-campaigns"
+                aria-current={
+                  activeModuleKey === 'social_engineering_campaigns' ? 'true' : undefined
+                }
+                onClick={() => {
+                  setActiveModuleKey('social_engineering_campaigns');
+                }}
+                className={`rounded-lg px-3 py-1.5 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 ${
+                  activeModuleKey === 'social_engineering_campaigns'
+                    ? 'bg-slate-900 text-white'
+                    : 'border border-slate-300 bg-slate-50 text-slate-800 hover:bg-slate-100'
+                }`}
+              >
+                {`SE campaigns (${seCampaigns.length})`}
+              </button>
+            ) : null}
           </nav>
 
           <div
@@ -2539,6 +2572,26 @@ export function AuditWorkspaceClient({
           }}
           onEvidenceCreated={handleFindingEvidenceCreated}
           onJumpToFinding={handleOpenFindingDetail}
+          onReturnToChecklist={() => setActiveModuleKey(null)}
+        />
+      ) : activeModuleKey === 'social_engineering_campaigns' ? (
+        <SeCampaignsWorkspacePanel
+          auditId={currentAudit.id}
+          auditStatus={currentAudit.status}
+          campaigns={seCampaigns}
+          evidenceList={evidenceList}
+          isEditableAudit={isAuditChecklistEditable(currentAudit.status)}
+          canManageSeCampaigns={effectiveCanManageSeCampaigns}
+          canManageEvidence={canManageEvidence}
+          onCampaignsChange={(nextCampaigns, nextGateSeCampaigns) => {
+            setSeCampaigns(nextCampaigns);
+            setGateSnapshot((prev) => ({
+              ...prev,
+              seCampaigns: nextGateSeCampaigns,
+            }));
+            void refreshActivityFeed();
+          }}
+          onEvidenceCreated={handleFindingEvidenceCreated}
           onReturnToChecklist={() => setActiveModuleKey(null)}
         />
       ) : activeModuleKey !== null ? (

@@ -18,5 +18,6 @@ export * from './evidence.js';
 export * from './evidence-requests.js';
 export * from './corrective-action-plans.js';
 export * from './pentest.js';
+export * from './social-engineering.js';
 export * from './share-links.js';
 export * from './dashboard.js';

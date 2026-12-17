@@ -30,6 +30,7 @@ import {
   type CreateAuditInput,
   type CreateCorrectiveActionPlanRequestInput,
   type CreateEvidenceRequestRequestInput,
+  type CreateSeCampaignRequestInput,
   type CreateShareLinkRequestInput,
   type CustomAuditItemCreateInput,
   type DashboardQuery,
@@ -69,6 +70,11 @@ import {
   type Role,
   type ScheduledAuditKind,
   type ScopeInput,
+  type SeCampaignApproval,
+  type SeCampaignMetrics,
+  type SeCampaignRates,
+  type SeCampaignSummary,
+  type SeCampaignType,
   type ShareLinkStatus,
   type TargetIdentifiers,
   type TargetInput,
@@ -90,6 +96,7 @@ import {
   type UpdateFindingInput,
   type UpdateFollowUpInput,
   type UpdateMemberRoleInput,
+  type UpdateSeCampaignRequestInput,
   type VerifyFindingRequestInput,
 } from '@auditdeck/core';
 
@@ -997,6 +1004,51 @@ export interface DeleteAttackStepResponse {
   readonly steps: readonly AttackStepResponse[];
 }
 
+export interface SeCampaignApprovalEvidenceResponse {
+  readonly id: string;
+  readonly fileName: string;
+  readonly contentType: string;
+  readonly size: number;
+  readonly internalOnly: boolean;
+}
+
+export interface SeCampaignResponse {
+  readonly id: string;
+  readonly orgId: string;
+  readonly auditId: string;
+  readonly type: SeCampaignType;
+  readonly isApproved: boolean;
+  readonly approval: SeCampaignApproval | null;
+  readonly approvalEvidence: SeCampaignApprovalEvidenceResponse | null;
+  readonly startAt: string | null;
+  readonly endAt: string | null;
+  readonly populationSize: number;
+  readonly metrics: SeCampaignMetrics | null;
+  readonly rates: SeCampaignRates | null;
+  readonly notes: string | null;
+}
+
+export interface AuditSeCampaignsListResponse {
+  readonly auditId: string;
+  readonly summary: SeCampaignSummary;
+  readonly campaigns: readonly SeCampaignResponse[];
+  readonly gateSeCampaigns: readonly GateSeCampaignInput[];
+}
+
+export interface SeCampaignMutationResponse {
+  readonly campaign: SeCampaignResponse;
+  readonly summary: SeCampaignSummary;
+  readonly campaigns: readonly SeCampaignResponse[];
+  readonly gateSeCampaigns: readonly GateSeCampaignInput[];
+}
+
+export interface DeleteSeCampaignResponse {
+  readonly deleted: true;
+  readonly summary: SeCampaignSummary;
+  readonly campaigns: readonly SeCampaignResponse[];
+  readonly gateSeCampaigns: readonly GateSeCampaignInput[];
+}
+
 export interface ResponderPortalSharedFindingEvidenceResponse {
   readonly id: string;
   readonly fileName: string;
@@ -1809,6 +1861,23 @@ export function createApiClient(options?: ApiClientOptions) {
           },
         );
       },
+      listSeCampaigns(auditId: string): Promise<AuditSeCampaignsListResponse> {
+        return request<AuditSeCampaignsListResponse>(
+          `/audits/${encodeURIComponent(auditId)}/se-campaigns`,
+        );
+      },
+      createSeCampaign(
+        auditId: string,
+        input: CreateSeCampaignRequestInput,
+      ): Promise<SeCampaignMutationResponse> {
+        return request<SeCampaignMutationResponse>(
+          `/audits/${encodeURIComponent(auditId)}/se-campaigns`,
+          {
+            method: 'POST',
+            body: input,
+          },
+        );
+      },
     },
     attackSteps: {
       update(
@@ -1826,6 +1895,28 @@ export function createApiClient(options?: ApiClientOptions) {
       delete(attackStepId: string): Promise<DeleteAttackStepResponse> {
         return request<DeleteAttackStepResponse>(
           `/attack-steps/${encodeURIComponent(attackStepId)}`,
+          {
+            method: 'DELETE',
+          },
+        );
+      },
+    },
+    seCampaigns: {
+      update(
+        campaignId: string,
+        input: UpdateSeCampaignRequestInput,
+      ): Promise<SeCampaignMutationResponse> {
+        return request<SeCampaignMutationResponse>(
+          `/se-campaigns/${encodeURIComponent(campaignId)}`,
+          {
+            method: 'PATCH',
+            body: input,
+          },
+        );
+      },
+      delete(campaignId: string): Promise<DeleteSeCampaignResponse> {
+        return request<DeleteSeCampaignResponse>(
+          `/se-campaigns/${encodeURIComponent(campaignId)}`,
           {
             method: 'DELETE',
           },

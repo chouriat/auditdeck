@@ -5,6 +5,7 @@ import {
   doesProfileIncludeAttackNarrative,
   doesProfileIncludeAuditeeResponses,
   doesProfileIncludeEvidenceRequests,
+  doesProfileIncludeSeCampaigns,
   doesProfileSupportAuditResponders,
 } from '@auditdeck/core';
 
@@ -35,6 +36,7 @@ import { listAuditFindingsForOrg } from '../../../server/services/findings';
 import { listAuditFollowUpsForOrg } from '../../../server/services/follow-ups';
 import { getOrganizationSettings } from '../../../server/services/org';
 import { getViewerPortalAuditDetailOrNullForOrg } from '../../../server/services/portal';
+import { listAuditSeCampaignsForOrg } from '../../../server/services/se-campaigns';
 import { requirePageSession } from '../../../server/session';
 
 export interface AuditDetailPageProps {
@@ -110,6 +112,7 @@ export default async function AuditDetailPage({ params }: AuditDetailPageProps) 
   const hasEvidenceRequestsModule = doesProfileIncludeEvidenceRequests(detail.profile);
   const hasAuditeeResponsesModule = doesProfileIncludeAuditeeResponses(detail.profile);
   const hasAttackNarrativeModule = doesProfileIncludeAttackNarrative(detail.profile);
+  const hasSeCampaignsModule = doesProfileIncludeSeCampaigns(detail.profile);
   const hasRespondersSupport = doesProfileSupportAuditResponders(detail.profile);
   const canViewEvidenceRequests = can(actor.membership.role, 'evidenceRequest.view', permCtx);
   const canManageEvidenceRequests = can(actor.membership.role, 'evidenceRequest.manage', permCtx);
@@ -117,6 +120,7 @@ export default async function AuditDetailPage({ params }: AuditDetailPageProps) 
   const canShareFindingsWithAuditee = can(actor.membership.role, 'finding.shareWithAuditee');
   const canDecideCaps = can(actor.membership.role, 'cap.decide');
   const canManageAttackSteps = can(actor.membership.role, 'attackStep.manage', permCtx);
+  const canManageSeCampaigns = can(actor.membership.role, 'seCampaign.manage', permCtx);
   const canTransitionAudit = can(actor.membership.role, 'audit.transition', permCtx);
 
   const [
@@ -131,6 +135,7 @@ export default async function AuditDetailPage({ params }: AuditDetailPageProps) 
     evidenceRequestsEnvelope,
     capsEnvelope,
     attackStepsEnvelope,
+    seCampaignsEnvelope,
     respondersEnvelope,
     assignableMembers,
     actionOwnerMembers,
@@ -215,6 +220,14 @@ export default async function AuditDetailPage({ params }: AuditDetailPageProps) 
           actorUserId: actor.user.id,
         })
       : Promise.resolve(null),
+    hasSeCampaignsModule
+      ? listAuditSeCampaignsForOrg({
+          orgId: actor.organization.id,
+          auditId: detail.audit.id,
+          actorRole: actor.membership.role,
+          actorUserId: actor.user.id,
+        })
+      : Promise.resolve(null),
     hasRespondersSupport
       ? listAuditRespondersForOrg({
           orgId: actor.organization.id,
@@ -256,6 +269,7 @@ export default async function AuditDetailPage({ params }: AuditDetailPageProps) 
           initialEvidenceRequests={evidenceRequestsEnvelope?.evidenceRequests ?? []}
           initialCorrectiveActionPlans={capsEnvelope?.correctiveActionPlans ?? []}
           initialAttackSteps={attackStepsEnvelope?.steps ?? []}
+          initialSeCampaigns={seCampaignsEnvelope?.campaigns ?? []}
           initialResponders={respondersEnvelope?.responders ?? []}
           initialPendingResponderInvitations={respondersEnvelope?.pendingInvitations ?? []}
           assignableMembers={assignableMembers}
@@ -288,6 +302,7 @@ export default async function AuditDetailPage({ params }: AuditDetailPageProps) 
           canShareFindingsWithAuditee={canShareFindingsWithAuditee}
           canDecideCaps={canDecideCaps}
           canManageAttackSteps={canManageAttackSteps}
+          canManageSeCampaigns={canManageSeCampaigns}
           canTransitionAudit={canTransitionAudit}
         />
       </main>
