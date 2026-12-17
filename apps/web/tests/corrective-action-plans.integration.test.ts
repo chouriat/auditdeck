@@ -144,6 +144,12 @@ describe.skipIf(!canRun)(
       process.env.APP_URL = BASE_ORIGIN;
       process.env.BETTER_AUTH_URL = BASE_ORIGIN;
       process.env.BETTER_AUTH_SECRET ??= 's'.repeat(48);
+      process.env.S3_ENDPOINT ??= 'http://127.0.0.1:9000';
+      process.env.S3_REGION ??= 'us-east-1';
+      process.env.S3_BUCKET ??= 'evidence';
+      process.env.S3_ACCESS_KEY_ID ??= 'int_t57_s3_access';
+      process.env.S3_SECRET_ACCESS_KEY ??= 'int_t57_s3_secret_value';
+      process.env.S3_FORCE_PATH_STYLE ??= 'true';
       process.env.SMTP_HOST ??= '127.0.0.1';
       process.env.SMTP_PORT ??= '1025';
       process.env.EMAIL_FROM ??= 'noreply@example.test';
@@ -1014,6 +1020,74 @@ describe.skipIf(!canRun)(
       expect(recordedActions.has(ActivityAction.CAP_SUBMITTED)).toBe(true);
       expect(recordedActions.has(ActivityAction.CAP_DECIDED)).toBe(true);
       expect(recordedActions.has(ActivityAction.ACTION_CREATED)).toBe(true);
+
+      // 6. Hiding a previously shared finding (internalOnly: true OR sharedWithAuditee: false)
+      // immediately hides both the finding and its historical CAPs from the responder (404 / empty)
+      for (const hidePatch of [
+        { internalOnly: true },
+        { internalOnly: false, sharedWithAuditee: false },
+      ]) {
+        const hideRes = await updateFindingRoute(
+          buildRequest(`/api/v1/findings/${findingSharedId}`, {
+            method: 'PATCH',
+            jar: leadA.jar,
+            ip: nextTestIp(),
+            body: hidePatch,
+          }),
+          { params: Promise.resolve({ id: findingSharedId }) },
+        );
+        expect(hideRes.status).toBe(200);
+
+        const auditCapsAfterHideRes = await listAuditCapsRoute(
+          buildRequest(`/api/v1/audits/${auditA1Id}/corrective-action-plans`, {
+            jar: responderA.jar,
+            ip: nextTestIp(),
+          }),
+          { params: Promise.resolve({ id: auditA1Id }) },
+        );
+        expect(auditCapsAfterHideRes.status).toBe(200);
+        const auditCapsAfterHide = (await auditCapsAfterHideRes.json()) as {
+          correctiveActionPlans: unknown[];
+        };
+        expect(auditCapsAfterHide.correctiveActionPlans).toEqual([]);
+
+        const findingCapsAfterHideRes = await listFindingCapsRoute(
+          buildRequest(`/api/v1/findings/${findingSharedId}/corrective-action-plans`, {
+            jar: responderA.jar,
+            ip: nextTestIp(),
+          }),
+          { params: Promise.resolve({ id: findingSharedId }) },
+        );
+        expect(findingCapsAfterHideRes.status).toBe(404);
+
+        const responderAuditAfterHideRes = await getResponderAuditRoute(
+          buildRequest(`/api/v1/responder/audits/${auditA1Id}`, {
+            jar: responderA.jar,
+            ip: nextTestIp(),
+          }),
+          { params: Promise.resolve({ id: auditA1Id }) },
+        );
+        expect(responderAuditAfterHideRes.status).toBe(200);
+        const responderAuditAfterHide = (await responderAuditAfterHideRes.json()) as {
+          sharedFindings: unknown[];
+        };
+        expect(responderAuditAfterHide.sharedFindings).toEqual([]);
+
+        const postCapAfterHideRes = await createFindingCapRoute(
+          buildRequest(`/api/v1/findings/${findingSharedId}/corrective-action-plans`, {
+            method: 'POST',
+            jar: responderA.jar,
+            ip: nextTestIp(),
+            body: {
+              plannedAction: 'Should return 404 once finding is hidden',
+              ownerName: 'Nadia Khelifi',
+              targetDate: '2026-09-10',
+            },
+          }),
+          { params: Promise.resolve({ id: findingSharedId }) },
+        );
+        expect(postCapAfterHideRes.status).toBe(404);
+      }
     });
   },
 );
