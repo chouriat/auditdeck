@@ -1251,6 +1251,38 @@ export const UpdateEvidenceRequestInput = UpdateEvidenceRequestInputSchema;
 export type UpdateEvidenceRequestInput = z.output<typeof UpdateEvidenceRequestInputSchema>;
 export type UpdateEvidenceRequestRequestInput = z.input<typeof UpdateEvidenceRequestInputSchema>;
 
+// ---- Second-party corrective action plan schemas (Task 5.7 / FR-94) ----
+
+export const CreateCorrectiveActionPlanInputSchema = z.strictObject({
+  plannedAction: longTextString,
+  ownerName: shortString,
+  targetDate: isoDateOrDateTime,
+  comment: z.string().trim().max(MAX_LONG_TEXT_LENGTH).nullable().optional(),
+});
+export const CreateCorrectiveActionPlanInput = CreateCorrectiveActionPlanInputSchema;
+export type CreateCorrectiveActionPlanInput = z.output<
+  typeof CreateCorrectiveActionPlanInputSchema
+>;
+export type CreateCorrectiveActionPlanRequestInput = z.input<
+  typeof CreateCorrectiveActionPlanInputSchema
+>;
+
+export const CapDecisionOutcomeValues = ['ACCEPTED', 'REJECTED'] as const;
+export const CapDecisionOutcomeSchema = z.enum(CapDecisionOutcomeValues);
+export type CapDecisionOutcome = z.infer<typeof CapDecisionOutcomeSchema>;
+
+export const DecideCorrectiveActionPlanInputSchema = z.strictObject({
+  decision: CapDecisionOutcomeSchema,
+  decisionComment: z.string().trim().max(MAX_LONG_TEXT_LENGTH).nullable().optional(),
+});
+export const DecideCorrectiveActionPlanInput = DecideCorrectiveActionPlanInputSchema;
+export type DecideCorrectiveActionPlanInput = z.output<
+  typeof DecideCorrectiveActionPlanInputSchema
+>;
+export type DecideCorrectiveActionPlanRequestInput = z.input<
+  typeof DecideCorrectiveActionPlanInputSchema
+>;
+
 export const UpdateAuditInputBaseSchema = z.strictObject({
   title: singleLineString.optional(),
   leadId: shortString.optional(),

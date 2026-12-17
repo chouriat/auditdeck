@@ -5,13 +5,17 @@ import {
   ActivityEntityType,
   can,
   canTransitionEvidenceRequest,
+  computeCapDeadlineInfo,
+  doesProfileIncludeAuditeeResponses,
   doesProfileIncludeEvidenceRequests,
   doesProfileSupportAuditResponders,
+  isAuditAcceptingCaps,
   isAuditChecklistEditable,
   summarizeEvidenceRequests,
   type AuditObjective,
   type AuditParty,
   type AuditStatus,
+  type CapDeadlineInfo,
   type CreateEvidenceRequestInput,
   type EvidenceRequestStatus,
   type EvidenceRequestSummary,
@@ -34,6 +38,7 @@ import { ApiError, ForbiddenError } from '../errors';
 import { signInvitationToken } from '../invitation-token';
 import { type AuthenticatedActor } from '../session';
 import { resolveProfileForAuditRow } from './audits';
+import { toCorrectiveActionPlanDto, type CorrectiveActionPlanDto } from './corrective-action-plans';
 import { ensureSystemCatalogSeeded } from './templates';
 
 export interface AuditResponderDto {
@@ -134,6 +139,7 @@ export interface ResponderPortalSharedFindingDto {
   readonly remediation: string | null;
   readonly status: FindingStatus;
   readonly evidence: readonly ResponderPortalSharedFindingEvidenceDto[];
+  readonly correctiveActionPlans: readonly CorrectiveActionPlanDto[];
   readonly createdAt: string;
 }
 
@@ -200,6 +206,8 @@ export interface ResponderPortalAuditDetailDto {
       readonly environment: string;
     }>;
     readonly canUploadResponses: boolean;
+    readonly canSubmitCaps: boolean;
+    readonly capDeadline: CapDeadlineInfo | null;
   };
   readonly summary: EvidenceRequestSummary;
   readonly evidenceRequests: readonly EvidenceRequestDto[];
@@ -830,6 +838,7 @@ export async function getResponderPortalAuditDetailForOrg(options: {
     throw new ForbiddenError();
   }
 
+  await ensureSystemCatalogSeeded();
   const repos = getRepositories();
   const auditRow = await repos.audits.getById(options.orgId, options.auditId);
   const isResponderOnAudit = auditRow.responders.some(
@@ -839,7 +848,10 @@ export async function getResponderPortalAuditDetailForOrg(options: {
     throw new NotFoundError('Audit not found');
   }
 
-  const [evidenceRequests, sharedFindingRows, publicAuditEvidence] = await Promise.all([
+  const profile = resolveProfileForAuditRow(auditRow);
+  const hasAuditeeResponses = doesProfileIncludeAuditeeResponses(profile);
+
+  const [evidenceRequests, sharedFindingRows, publicAuditEvidence, capRows] = await Promise.all([
     repos.evidenceRequests.listByAudit(options.orgId, auditRow.id, {
       responderUserId: options.actor.user.id,
     }),
@@ -849,7 +861,19 @@ export async function getResponderPortalAuditDetailForOrg(options: {
     repos.evidence.listByAudit(options.orgId, auditRow.id, {
       includeInternal: false,
     }),
+    hasAuditeeResponses
+      ? repos.findings.listCorrectiveActionPlansByAudit(options.orgId, auditRow.id, {
+          responderUserId: options.actor.user.id,
+        })
+      : Promise.resolve([]),
   ]);
+
+  const capsByFindingId = new Map<string, CorrectiveActionPlanDto[]>();
+  for (const cap of capRows) {
+    const existing = capsByFindingId.get(cap.findingId) ?? [];
+    existing.push(toCorrectiveActionPlanDto(cap));
+    capsByFindingId.set(cap.findingId, existing);
+  }
 
   const sharedFindingIds = new Set(sharedFindingRows.map((f) => f.id));
   const publicEvidenceByFindingId = new Map<string, ResponderPortalSharedFindingEvidenceDto[]>();
@@ -900,6 +924,13 @@ export async function getResponderPortalAuditDetailForOrg(options: {
         environment: entry.target.environment,
       })),
       canUploadResponses: isAuditChecklistEditable(auditRow.status),
+      canSubmitCaps: hasAuditeeResponses && isAuditAcceptingCaps(auditRow.status),
+      capDeadline: hasAuditeeResponses
+        ? computeCapDeadlineInfo({
+            publishedAt: auditRow.publishedAt,
+            partyDetails: auditRow.partyDetails,
+          })
+        : null,
     },
     summary: summarizeEvidenceRequests(evidenceRequests),
     evidenceRequests: evidenceRequests.map(toEvidenceRequestDto),
@@ -916,6 +947,7 @@ export async function getResponderPortalAuditDetailForOrg(options: {
       remediation: finding.remediation,
       status: finding.status,
       evidence: publicEvidenceByFindingId.get(finding.id) ?? [],
+      correctiveActionPlans: capsByFindingId.get(finding.id) ?? [],
       createdAt: finding.createdAt.toISOString(),
     })),
   };

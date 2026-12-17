@@ -16,19 +16,24 @@ import {
   type AuditProfilesConfig,
   type AuditStatus,
   type AuthorizationInput,
+  type CapDeadlineInfo,
+  type CapDecision,
   type CloneTemplateInput,
   type ConfirmEvidenceInput,
   type ContactPerson,
   type ControlCoverageSummary,
   type ControlStatus,
+  type CorrectiveActionPlanSummary,
   type CreateActionRequestInput,
   type CreateAuditCommentInput,
   type CreateAuditInput,
+  type CreateCorrectiveActionPlanRequestInput,
   type CreateEvidenceRequestRequestInput,
   type CreateShareLinkRequestInput,
   type CustomAuditItemCreateInput,
   type DashboardQuery,
   type DashboardSummary,
+  type DecideCorrectiveActionPlanRequestInput,
   type EvidenceRequestStatus,
   type EvidenceRequestSummary,
   type ExternalOwner,
@@ -902,6 +907,51 @@ export interface AuditEvidenceRequestsListResponse {
   readonly evidenceRequests: readonly EvidenceRequestResponse[];
 }
 
+export interface CorrectiveActionPlanResponse {
+  readonly id: string;
+  readonly orgId: string;
+  readonly findingId: string;
+  readonly auditId: string;
+  readonly findingCode: string;
+  readonly findingTitle: string;
+  readonly findingRiskLevel: RiskLevel;
+  readonly findingRiskScore: number;
+  readonly findingClassification: FindingClassification | null;
+  readonly findingStatus: FindingStatus;
+  readonly submittedBy: {
+    readonly id: string;
+    readonly name: string;
+  };
+  readonly plannedAction: string;
+  readonly ownerName: string;
+  readonly targetDate: string;
+  readonly comment: string | null;
+  readonly decision: CapDecision;
+  readonly decisionComment: string | null;
+  readonly decidedBy: {
+    readonly id: string;
+    readonly name: string;
+  } | null;
+  readonly createdAt: string;
+}
+
+export interface FindingCorrectiveActionPlansListResponse {
+  readonly findingId: string;
+  readonly correctiveActionPlans: readonly CorrectiveActionPlanResponse[];
+}
+
+export interface AuditCorrectiveActionPlansListResponse {
+  readonly auditId: string;
+  readonly deadline: CapDeadlineInfo;
+  readonly summary: CorrectiveActionPlanSummary;
+  readonly correctiveActionPlans: readonly CorrectiveActionPlanResponse[];
+}
+
+export interface DecideCorrectiveActionPlanResponse {
+  readonly correctiveActionPlan: CorrectiveActionPlanResponse;
+  readonly createdAction: AuditActionResponse | null;
+}
+
 export interface ResponderPortalSharedFindingEvidenceResponse {
   readonly id: string;
   readonly fileName: string;
@@ -923,6 +973,7 @@ export interface ResponderPortalSharedFindingResponse {
   readonly remediation: string | null;
   readonly status: FindingStatus;
   readonly evidence: readonly ResponderPortalSharedFindingEvidenceResponse[];
+  readonly correctiveActionPlans?: readonly CorrectiveActionPlanResponse[];
   readonly createdAt: string;
 }
 
@@ -989,6 +1040,8 @@ export interface ResponderPortalAuditDetailResponse {
       readonly environment: string;
     }>;
     readonly canUploadResponses: boolean;
+    readonly canSubmitCaps?: boolean;
+    readonly capDeadline?: CapDeadlineInfo | null;
   };
   readonly summary: EvidenceRequestSummary;
   readonly evidenceRequests: readonly EvidenceRequestResponse[];
@@ -1689,6 +1742,25 @@ export function createApiClient(options?: ApiClientOptions) {
           },
         );
       },
+      listCorrectiveActionPlans(auditId: string): Promise<AuditCorrectiveActionPlansListResponse> {
+        return request<AuditCorrectiveActionPlansListResponse>(
+          `/audits/${encodeURIComponent(auditId)}/corrective-action-plans`,
+        );
+      },
+    },
+    correctiveActionPlans: {
+      decide(
+        capId: string,
+        input: DecideCorrectiveActionPlanRequestInput,
+      ): Promise<DecideCorrectiveActionPlanResponse> {
+        return request<DecideCorrectiveActionPlanResponse>(
+          `/corrective-action-plans/${encodeURIComponent(capId)}`,
+          {
+            method: 'PATCH',
+            body: input,
+          },
+        );
+      },
     },
     evidenceRequests: {
       update(
@@ -1825,6 +1897,25 @@ export function createApiClient(options?: ApiClientOptions) {
           method: 'POST',
           body: input,
         });
+      },
+      listCorrectiveActionPlans(
+        findingId: string,
+      ): Promise<FindingCorrectiveActionPlansListResponse> {
+        return request<FindingCorrectiveActionPlansListResponse>(
+          `/findings/${encodeURIComponent(findingId)}/corrective-action-plans`,
+        );
+      },
+      createCorrectiveActionPlan(
+        findingId: string,
+        input: CreateCorrectiveActionPlanRequestInput,
+      ): Promise<{ readonly correctiveActionPlan: CorrectiveActionPlanResponse }> {
+        return request<{ readonly correctiveActionPlan: CorrectiveActionPlanResponse }>(
+          `/findings/${encodeURIComponent(findingId)}/corrective-action-plans`,
+          {
+            method: 'POST',
+            body: input,
+          },
+        );
       },
     },
     evidence: {

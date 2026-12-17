@@ -139,8 +139,12 @@ export type {
   UpdateEvidenceRequestRepoOptions,
 } from './evidence-requests.js';
 export type {
+  CreateCapGuardOptions,
   CreateCapRepoInput,
   CreateFindingRepoInput,
+  DecideCapGuardOptions,
+  DecideCapRepoInput,
+  ListCapGuardOptions,
   UpdateFindingRepoInput,
 } from './findings.js';
 export type { UpdateAuditItemResultInput } from './items.js';
