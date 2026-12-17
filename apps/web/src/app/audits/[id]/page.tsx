@@ -2,6 +2,7 @@ import { notFound, redirect } from 'next/navigation';
 
 import {
   can,
+  doesProfileIncludeAttackNarrative,
   doesProfileIncludeAuditeeResponses,
   doesProfileIncludeEvidenceRequests,
   doesProfileSupportAuditResponders,
@@ -14,6 +15,7 @@ import {
   listActionOwnerMembersForOrg,
   listAuditActionsForOrg,
 } from '../../../server/services/actions';
+import { listAuditAttackStepsForOrg } from '../../../server/services/attack-steps';
 import {
   getAuditDetailOrNullForOrg,
   listAssignableMembersForOrg,
@@ -107,12 +109,14 @@ export default async function AuditDetailPage({ params }: AuditDetailPageProps) 
   const hasControlMappingModule = detail.profile.modules.includes('control_mapping');
   const hasEvidenceRequestsModule = doesProfileIncludeEvidenceRequests(detail.profile);
   const hasAuditeeResponsesModule = doesProfileIncludeAuditeeResponses(detail.profile);
+  const hasAttackNarrativeModule = doesProfileIncludeAttackNarrative(detail.profile);
   const hasRespondersSupport = doesProfileSupportAuditResponders(detail.profile);
   const canViewEvidenceRequests = can(actor.membership.role, 'evidenceRequest.view', permCtx);
   const canManageEvidenceRequests = can(actor.membership.role, 'evidenceRequest.manage', permCtx);
   const canViewCaps = can(actor.membership.role, 'cap.view', permCtx);
   const canShareFindingsWithAuditee = can(actor.membership.role, 'finding.shareWithAuditee');
   const canDecideCaps = can(actor.membership.role, 'cap.decide');
+  const canManageAttackSteps = can(actor.membership.role, 'attackStep.manage', permCtx);
   const canTransitionAudit = can(actor.membership.role, 'audit.transition', permCtx);
 
   const [
@@ -126,6 +130,7 @@ export default async function AuditDetailPage({ params }: AuditDetailPageProps) 
     controlsEnvelope,
     evidenceRequestsEnvelope,
     capsEnvelope,
+    attackStepsEnvelope,
     respondersEnvelope,
     assignableMembers,
     actionOwnerMembers,
@@ -202,6 +207,14 @@ export default async function AuditDetailPage({ params }: AuditDetailPageProps) 
           actorUserId: actor.user.id,
         })
       : Promise.resolve(null),
+    hasAttackNarrativeModule
+      ? listAuditAttackStepsForOrg({
+          orgId: actor.organization.id,
+          auditId: detail.audit.id,
+          actorRole: actor.membership.role,
+          actorUserId: actor.user.id,
+        })
+      : Promise.resolve(null),
     hasRespondersSupport
       ? listAuditRespondersForOrg({
           orgId: actor.organization.id,
@@ -242,6 +255,7 @@ export default async function AuditDetailPage({ params }: AuditDetailPageProps) 
           initialControlsEnvelope={controlsEnvelope}
           initialEvidenceRequests={evidenceRequestsEnvelope?.evidenceRequests ?? []}
           initialCorrectiveActionPlans={capsEnvelope?.correctiveActionPlans ?? []}
+          initialAttackSteps={attackStepsEnvelope?.steps ?? []}
           initialResponders={respondersEnvelope?.responders ?? []}
           initialPendingResponderInvitations={respondersEnvelope?.pendingInvitations ?? []}
           assignableMembers={assignableMembers}
@@ -273,6 +287,7 @@ export default async function AuditDetailPage({ params }: AuditDetailPageProps) 
           canManageEvidenceRequests={canManageEvidenceRequests}
           canShareFindingsWithAuditee={canShareFindingsWithAuditee}
           canDecideCaps={canDecideCaps}
+          canManageAttackSteps={canManageAttackSteps}
           canTransitionAudit={canTransitionAudit}
         />
       </main>

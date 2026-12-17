@@ -16,6 +16,7 @@ import {
   can,
   canTransitionFinding,
   Cvss4VectorRegex,
+  doesFindingRequireCvssForProfile,
   doesProfileSupportAuditResponders,
   doesProfileUseConformityScheme,
   EVIDENCE_FILE_INPUT_ACCEPT,
@@ -49,7 +50,7 @@ export interface FindingsWorkspacePanelProps {
   readonly audit: AuditDetailResponse;
   readonly profile?:
     | (Pick<ResolvedProfile, 'findingScheme' | 'findingSchemeDef'> &
-        Partial<Pick<ResolvedProfile, 'modules'>>)
+        Partial<Pick<ResolvedProfile, 'modules' | 'publishGates'>>)
     | undefined;
   readonly items: readonly AuditItemResponse[];
   readonly findings: readonly AuditFindingResponse[];
@@ -1640,7 +1641,22 @@ export function FindingsWorkspacePanel({
                       htmlFor="finding-cvss-vector-input"
                       className="block text-xs font-semibold text-slate-800"
                     >
-                      CVSS 4.0 vector (optional)
+                      {profile?.publishGates &&
+                      doesFindingRequireCvssForProfile(
+                        { publishGates: profile.publishGates },
+                        {
+                          likelihood,
+                          impact,
+                          status: editorMode === 'edit' ? status : 'OPEN',
+                        },
+                      ) ? (
+                        <>
+                          CVSS 4.0 vector (required for High/Critical findings){' '}
+                          <span className="text-rose-700">*</span>
+                        </>
+                      ) : (
+                        'CVSS 4.0 vector (optional)'
+                      )}
                     </label>
                     <input
                       id="finding-cvss-vector-input"

@@ -364,9 +364,10 @@ export function ProfileDetailsFields({
                   {field.label}
                   {required ? <span className="ml-1 text-rose-700">*</span> : null}
                 </legend>
-                <p className="text-xs text-slate-500">
-                  Signed Rules of Engagement document attachment can be added via Evidence before
-                  moving the audit past DRAFT (FR-99).
+                <p className="text-xs text-slate-600">
+                  {deferrableInDraftKeys?.has(field.key)
+                    ? 'Required before starting the audit (DRAFT → IN_PROGRESS); may be deferred while creating the DRAFT engagement so the signed RoE document can be uploaded in the Rules of engagement tab (FR-99).'
+                    : 'Signed Rules of Engagement document attachment can be added via Evidence before moving the audit past DRAFT (FR-99).'}
                 </p>
                 {(() => {
                   const roe =

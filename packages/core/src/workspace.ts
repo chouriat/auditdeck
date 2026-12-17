@@ -528,6 +528,13 @@ export function describeAuditActivityEntry(entry: AuditActivityDescriptorInput):
       ) {
         return `${actorLabel} recorded independence declaration`;
       }
+      if (
+        meta !== null &&
+        Object.hasOwn(meta, 'signedRulesOfEngagement') &&
+        meta.signedRulesOfEngagement === true
+      ) {
+        return `${actorLabel} signed rules of engagement`;
+      }
       return `${actorLabel} updated audit settings`;
     }
 
@@ -834,6 +841,50 @@ export function describeAuditActivityEntry(entry: AuditActivityDescriptorInput):
       return findingCode
         ? `${actorLabel} ${verb} corrective action plan for ${findingCode}`
         : `${actorLabel} ${verb} a corrective action plan`;
+    }
+
+    case ActivityAction.ATTACK_STEP_CREATED: {
+      const order =
+        meta !== null &&
+        Object.hasOwn(meta, 'order') &&
+        typeof meta.order === 'number' &&
+        Number.isInteger(meta.order)
+          ? meta.order
+          : null;
+      return order !== null
+        ? `${actorLabel} added attack narrative step #${order}`
+        : `${actorLabel} added an attack narrative step`;
+    }
+
+    case ActivityAction.ATTACK_STEP_UPDATED: {
+      const order =
+        meta !== null &&
+        Object.hasOwn(meta, 'order') &&
+        typeof meta.order === 'number' &&
+        Number.isInteger(meta.order)
+          ? meta.order
+          : null;
+      const reordered =
+        meta !== null && Object.hasOwn(meta, 'reordered') && meta.reordered === true;
+      if (reordered && order !== null) {
+        return `${actorLabel} moved attack narrative step to #${order}`;
+      }
+      return order !== null
+        ? `${actorLabel} updated attack narrative step #${order}`
+        : `${actorLabel} updated an attack narrative step`;
+    }
+
+    case ActivityAction.ATTACK_STEP_DELETED: {
+      const order =
+        meta !== null &&
+        Object.hasOwn(meta, 'order') &&
+        typeof meta.order === 'number' &&
+        Number.isInteger(meta.order)
+          ? meta.order
+          : null;
+      return order !== null
+        ? `${actorLabel} removed attack narrative step #${order}`
+        : `${actorLabel} removed an attack narrative step`;
     }
 
     default:

@@ -5,8 +5,10 @@ import {
   ActivityEntityType,
   can,
   canTransitionFinding,
+  doesFindingRequireCvssForProfile,
   doesProfileUseConformityScheme,
   isAuditChecklistEditable,
+  isValidCvss4Vector,
   resolveProfile,
   summarizeFindingsRiskMatrix,
   TemplateContentSchema,
@@ -166,6 +168,36 @@ async function assertClassificationPermittedForAudit(
       message,
       fields: {
         classification: message,
+      },
+    });
+  }
+}
+
+function assertCvssPermittedForProfile(
+  profile: ReturnType<typeof resolveProfile>,
+  finding: {
+    readonly likelihood: number;
+    readonly impact: number;
+    readonly status?: FindingStatus | undefined;
+    readonly cvssVector: string | null | undefined;
+  },
+): void {
+  if (
+    doesFindingRequireCvssForProfile(profile, {
+      likelihood: finding.likelihood,
+      impact: finding.impact,
+      status: finding.status,
+    }) &&
+    !isValidCvss4Vector(finding.cvssVector)
+  ) {
+    const message =
+      'High and Critical findings require a valid CVSS 4.0 vector (CVSS:4.0/...) for this audit profile';
+    throw new ApiError({
+      code: 'VALIDATION_ERROR',
+      status: 422,
+      message,
+      fields: {
+        cvssVector: message,
       },
     });
   }
@@ -374,7 +406,14 @@ export async function createAuditFindingForOrg(options: {
   }
 
   const validAreaKey = assertAreaExistsInAttachedTemplates(auditRow, options.input.areaKey);
+  await ensureSystemCatalogSeeded();
+  const baseProfile = resolveProfile(getAuditProfiles(), auditRow.party, auditRow.objectives);
   await assertClassificationPermittedForAudit(auditRow, options.input.classification);
+  assertCvssPermittedForProfile(baseProfile, {
+    likelihood: options.input.likelihood,
+    impact: options.input.impact,
+    cvssVector: options.input.cvssVector,
+  });
 
   const created = await repos.findings.create(
     options.orgId,
@@ -497,6 +536,8 @@ export async function updateFindingForOrg(options: {
     options.input.areaKey !== undefined
       ? assertAreaExistsInAttachedTemplates(auditRow, options.input.areaKey)
       : undefined;
+  await ensureSystemCatalogSeeded();
+  const baseProfile = resolveProfile(getAuditProfiles(), auditRow.party, auditRow.objectives);
   await assertClassificationPermittedForAudit(auditRow, options.input.classification);
 
   const updated = await repos.findings.update(
@@ -554,6 +595,16 @@ export async function updateFindingForOrg(options: {
             'Only an Owner or Lead Auditor may share findings with the auditee',
           );
         }
+
+        assertCvssPermittedForProfile(baseProfile, {
+          likelihood: options.input.likelihood ?? lockedExisting.likelihood,
+          impact: options.input.impact ?? lockedExisting.impact,
+          status: options.input.status ?? lockedExisting.status,
+          cvssVector:
+            options.input.cvssVector !== undefined
+              ? options.input.cvssVector
+              : lockedExisting.cvssVector,
+        });
 
         if (options.input.status !== undefined && options.input.status !== lockedExisting.status) {
           const transitionCheck = canTransitionFinding(

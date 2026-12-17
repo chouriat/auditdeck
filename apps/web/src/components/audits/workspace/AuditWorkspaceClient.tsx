@@ -8,6 +8,7 @@ import {
   apiClient,
   type ActionOwnerMemberResponse,
   type AssignableMemberResponse,
+  type AttackStepResponse,
   type AuditActionResponse,
   type AuditActivityEntryResponse,
   type AuditCommentResponse,
@@ -35,9 +36,11 @@ import {
   countWorkspaceFilterMatches,
   coverage,
   describeAuditActivityEntry,
+  doesProfileIncludeAttackNarrative,
   doesProfileIncludeAuditeeResponses,
   doesProfileIncludeEvidenceRequests,
   doesProfileIncludeOpinion,
+  doesProfileIncludeRulesOfEngagement,
   doesProfileRequireIndependenceDeclaration,
   doesProfileSupportAuditResponders,
   enqueueItemPatch,
@@ -48,6 +51,7 @@ import {
   formatEvidenceByteSize,
   getPermittedNextAuditStatuses,
   isAuditChecklistEditable,
+  isRulesOfEngagementSigned,
   MAX_EVIDENCE_SIZE_BYTES,
   progress,
   removeDeliveredItemPatch,
@@ -79,6 +83,7 @@ import {
   SEVERITY_BADGE_META,
 } from '../../templates/template-labels';
 import { ActionsWorkspacePanel } from './ActionsWorkspacePanel';
+import { AttackNarrativeWorkspacePanel } from './AttackNarrativeWorkspacePanel';
 import { AuditRespondersManagerPanel } from './AuditRespondersManagerPanel';
 import { ControlsWorkspacePanel } from './ControlsWorkspacePanel';
 import { CorrectiveActionPlansWorkspacePanel } from './CorrectiveActionPlansWorkspacePanel';
@@ -87,6 +92,7 @@ import { ExternalAuditOpinionWorkspacePanel } from './ExternalAuditOpinionWorksp
 import { FindingsWorkspacePanel } from './FindingsWorkspacePanel';
 import { ReportWorkspacePanel } from './ReportWorkspacePanel';
 import { RiskMatrixWorkspacePanel } from './RiskMatrixWorkspacePanel';
+import { RulesOfEngagementWorkspacePanel } from './RulesOfEngagementWorkspacePanel';
 import {
   AUDIT_STATUS_META,
   DEADLINE_STATUS_META,
@@ -111,6 +117,7 @@ export interface AuditWorkspaceClientProps {
   readonly initialControlsEnvelope?: AuditControlsEnvelopeResponse | null | undefined;
   readonly initialEvidenceRequests?: readonly EvidenceRequestResponse[] | undefined;
   readonly initialCorrectiveActionPlans?: readonly CorrectiveActionPlanResponse[] | undefined;
+  readonly initialAttackSteps?: readonly AttackStepResponse[] | undefined;
   readonly initialResponders?: readonly AuditResponderResponse[] | undefined;
   readonly initialPendingResponderInvitations?:
     readonly AuditResponderInvitationResponse[] | undefined;
@@ -143,6 +150,7 @@ export interface AuditWorkspaceClientProps {
   readonly canManageEvidenceRequests?: boolean | undefined;
   readonly canShareFindingsWithAuditee?: boolean | undefined;
   readonly canDecideCaps?: boolean | undefined;
+  readonly canManageAttackSteps?: boolean | undefined;
   readonly canTransitionAudit: boolean;
 }
 
@@ -257,6 +265,7 @@ export function AuditWorkspaceClient({
   initialControlsEnvelope = null,
   initialEvidenceRequests = [],
   initialCorrectiveActionPlans = [],
+  initialAttackSteps = [],
   initialResponders = [],
   initialPendingResponderInvitations = [],
   assignableMembers,
@@ -285,6 +294,7 @@ export function AuditWorkspaceClient({
   canManageEvidenceRequests,
   canShareFindingsWithAuditee,
   canDecideCaps,
+  canManageAttackSteps,
   canTransitionAudit,
 }: AuditWorkspaceClientProps) {
   const [currentAudit, setCurrentAudit] = useState<AuditDetailResponse>(audit);
@@ -324,6 +334,7 @@ export function AuditWorkspaceClient({
   const [correctiveActionPlans, setCorrectiveActionPlans] = useState<
     readonly CorrectiveActionPlanResponse[]
   >(initialCorrectiveActionPlans);
+  const [attackSteps, setAttackSteps] = useState<readonly AttackStepResponse[]>(initialAttackSteps);
   const [auditResponders, setAuditResponders] =
     useState<readonly AuditResponderResponse[]>(initialResponders);
   const [pendingResponderInvitations, setPendingResponderInvitations] = useState<
@@ -1393,6 +1404,14 @@ export function AuditWorkspaceClient({
     () => doesProfileIncludeAuditeeResponses(profile),
     [profile],
   );
+  const showRulesOfEngagementWorkspaceModule = useMemo(
+    () => doesProfileIncludeRulesOfEngagement(profile),
+    [profile],
+  );
+  const showAttackNarrativeWorkspaceModule = useMemo(
+    () => doesProfileIncludeAttackNarrative(profile),
+    [profile],
+  );
   const showAuditRespondersSupport = useMemo(
     () => doesProfileSupportAuditResponders(profile),
     [profile],
@@ -1404,6 +1423,12 @@ export function AuditWorkspaceClient({
   const effectiveCanShareFindingsWithAuditee =
     canShareFindingsWithAuditee ?? can(actorRole, 'finding.shareWithAuditee');
   const effectiveCanDecideCaps = canDecideCaps ?? can(actorRole, 'cap.decide');
+  const effectiveCanManageAttackSteps =
+    canManageAttackSteps ?? can(actorRole, 'attackStep.manage', { isAssignedToAudit });
+  const hasSignedRulesOfEngagement = useMemo(
+    () => isRulesOfEngagementSigned(currentAudit.objectiveDetails),
+    [currentAudit.objectiveDetails],
+  );
   const availableControlRefsForRequests = useMemo(() => {
     const refs = new Set<string>();
     for (const fw of complianceFrameworkSources) {
@@ -2315,6 +2340,40 @@ export function AuditWorkspaceClient({
                 {`Corrective action plans (${correctiveActionPlans.length})`}
               </button>
             ) : null}
+            {showRulesOfEngagementWorkspaceModule ? (
+              <button
+                type="button"
+                data-testid="workspace-tab-rules-of-engagement"
+                aria-current={activeModuleKey === 'rules_of_engagement' ? 'true' : undefined}
+                onClick={() => {
+                  setActiveModuleKey('rules_of_engagement');
+                }}
+                className={`rounded-lg px-3 py-1.5 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 ${
+                  activeModuleKey === 'rules_of_engagement'
+                    ? 'bg-slate-900 text-white'
+                    : 'border border-slate-300 bg-slate-50 text-slate-800 hover:bg-slate-100'
+                }`}
+              >
+                {hasSignedRulesOfEngagement ? 'Rules of engagement ✓' : 'Rules of engagement'}
+              </button>
+            ) : null}
+            {showAttackNarrativeWorkspaceModule ? (
+              <button
+                type="button"
+                data-testid="workspace-tab-attack-narrative"
+                aria-current={activeModuleKey === 'attack_narrative' ? 'true' : undefined}
+                onClick={() => {
+                  setActiveModuleKey('attack_narrative');
+                }}
+                className={`rounded-lg px-3 py-1.5 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 ${
+                  activeModuleKey === 'attack_narrative'
+                    ? 'bg-slate-900 text-white'
+                    : 'border border-slate-300 bg-slate-50 text-slate-800 hover:bg-slate-100'
+                }`}
+              >
+                {`Attack narrative (${attackSteps.length})`}
+              </button>
+            ) : null}
           </nav>
 
           <div
@@ -2451,6 +2510,35 @@ export function AuditWorkspaceClient({
             setActiveModuleKey(null);
             setActiveTopView('next-steps');
           }}
+          onReturnToChecklist={() => setActiveModuleKey(null)}
+        />
+      ) : activeModuleKey === 'rules_of_engagement' ? (
+        <RulesOfEngagementWorkspacePanel
+          audit={currentAudit}
+          evidenceList={evidenceList}
+          isEditableAudit={isAuditChecklistEditable(currentAudit.status)}
+          canUpdateAudit={canUpdateAudit}
+          canManageEvidence={canManageEvidence}
+          onAuditEnvelopeUpdated={handleAuditEnvelopeUpdated}
+          onEvidenceCreated={handleFindingEvidenceCreated}
+          onReturnToChecklist={() => setActiveModuleKey(null)}
+        />
+      ) : activeModuleKey === 'attack_narrative' ? (
+        <AttackNarrativeWorkspacePanel
+          auditId={currentAudit.id}
+          auditStatus={currentAudit.status}
+          steps={attackSteps}
+          findings={findings}
+          evidenceList={evidenceList}
+          isEditableAudit={isAuditChecklistEditable(currentAudit.status)}
+          canManageAttackSteps={effectiveCanManageAttackSteps}
+          canManageEvidence={canManageEvidence}
+          onStepsChange={(nextSteps) => {
+            setAttackSteps(nextSteps);
+            void refreshActivityFeed();
+          }}
+          onEvidenceCreated={handleFindingEvidenceCreated}
+          onJumpToFinding={handleOpenFindingDetail}
           onReturnToChecklist={() => setActiveModuleKey(null)}
         />
       ) : activeModuleKey !== null ? (
