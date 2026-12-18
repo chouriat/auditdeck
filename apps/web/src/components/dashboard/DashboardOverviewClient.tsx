@@ -45,11 +45,19 @@ export interface DashboardOverviewClientProps {
 const ORDERED_RISK_LEVELS: readonly RiskLevel[] = ['CRITICAL', 'HIGH', 'MEDIUM', 'LOW'];
 
 const SEVERITY_BAR_CLASS: Record<RiskLevel, string> = {
-  CRITICAL: 'bg-rose-600',
-  HIGH: 'bg-orange-500',
-  MEDIUM: 'bg-amber-400',
-  LOW: 'bg-slate-400',
+  CRITICAL: 'bg-rose-700',
+  HIGH: 'bg-orange-600',
+  MEDIUM: 'bg-highlight',
+  LOW: 'bg-slate-300',
 };
+
+const ROLE_LABELS: Readonly<Record<Role, string>> = Object.freeze({
+  OWNER: 'owner',
+  LEAD_AUDITOR: 'lead auditor',
+  AUDITOR: 'auditor',
+  VIEWER: 'client viewer',
+  AUDITEE_RESPONDER: 'auditee responder',
+});
 
 interface FilterDraftState {
   readonly party: AuditParty | null;
@@ -94,9 +102,6 @@ export function DashboardOverviewClient({
   userName,
   role,
   canCreateAudit,
-  canViewAuditees,
-  canViewTemplates,
-  canViewOrgSettings,
   initialDashboard,
 }: DashboardOverviewClientProps) {
   const [summary, setSummary] = useState<DashboardSummaryResponse>(initialDashboard);
@@ -146,154 +151,128 @@ export function DashboardOverviewClient({
     <main className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
       <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-5">
         <div>
-          <h1 className="text-4xl text-slate-900">Dashboard</h1>
-          <p className="mt-2 text-sm text-slate-600">
-            Signed in as <strong className="font-semibold text-slate-900">{userName}</strong> (
-            {role})
+          <h1 className="text-[34px] leading-tight text-slate-900">Dashboard</h1>
+          <p className="mt-1.5 text-base text-slate-600">
+            Signed in as <strong className="font-semibold text-slate-900">{userName}</strong>,{' '}
+            {ROLE_LABELS[role]}.{' '}
+            {summary.counts.openAudits === 1
+              ? '1 audit is open'
+              : `${summary.counts.openAudits} audits are open`}
+            {summary.counts.overdueActions > 0
+              ? ` and ${summary.counts.overdueActions} corrective action${
+                  summary.counts.overdueActions === 1 ? ' is' : 's are'
+                } past due.`
+              : '.'}
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
-          {canViewAuditees ? (
+        {canCreateAudit ? (
+          <div className="flex flex-wrap items-center gap-2.5">
             <Link
-              href="/auditees"
-              className="rounded-md px-2 py-2 text-sm font-medium text-slate-700 underline decoration-slate-300 underline-offset-4 hover:text-slate-900 hover:decoration-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-signal"
+              href="/audits/new?objective=EVENT_DRIVEN"
+              data-testid="dashboard-start-event-driven-btn"
+              className="inline-flex items-center justify-center rounded-md border border-slate-300 bg-white px-4 py-2.5 text-[15px] font-semibold text-slate-900 hover:border-slate-400 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-signal"
             >
-              Target inventory
+              Start event-driven audit
             </Link>
-          ) : null}
-          {canViewTemplates ? (
             <Link
-              href="/templates"
-              className="rounded-md px-2 py-2 text-sm font-medium text-slate-700 underline decoration-slate-300 underline-offset-4 hover:text-slate-900 hover:decoration-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-signal"
+              href="/audits/new"
+              className="inline-flex items-center justify-center rounded-md bg-brand px-5 py-2.5 text-[15px] font-semibold text-white hover:bg-brand-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-signal"
             >
-              Template library
+              New audit
             </Link>
-          ) : null}
-          {canViewOrgSettings ? (
-            <Link
-              href="/settings/organization"
-              className="rounded-md px-2 py-2 text-sm font-medium text-slate-700 underline decoration-slate-300 underline-offset-4 hover:text-slate-900 hover:decoration-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-signal"
-            >
-              Manage organization &amp; members
-            </Link>
-          ) : null}
-          {canCreateAudit ? (
-            <>
-              <Link
-                href="/audits/new?objective=EVENT_DRIVEN"
-                data-testid="dashboard-start-event-driven-btn"
-                className="inline-flex items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-900 shadow-xs hover:border-slate-400 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-signal"
-              >
-                <span aria-hidden="true" className="h-2 w-2 rounded-full bg-amber-500" />
-                Start event-driven audit
-              </Link>
-              <Link
-                href="/audits/new"
-                className="inline-flex items-center justify-center rounded-lg bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-signal"
-              >
-                New audit
-              </Link>
-            </>
-          ) : null}
-        </div>
+          </div>
+        ) : null}
       </div>
 
       {errorMessage ? (
         <div
           role="alert"
-          className="mt-6 rounded-xl border border-rose-300 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-950"
+          className="mt-6 rounded-lg border border-rose-300 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-950"
         >
           {errorMessage}
         </div>
       ) : null}
 
-      {/* Summary KPI cards (FR-70, FR-103, PLAN 6.5) */}
+      {/* Summary metrics (FR-70, FR-103, PLAN 6.5) */}
       <section
         aria-label="Audit summary metrics"
-        className="mt-8 grid overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm lg:grid-cols-[1fr_1.25fr_1.1fr]"
+        className="mt-8 grid overflow-hidden rounded-xl border border-slate-200 bg-white md:grid-cols-2 xl:grid-cols-[1fr_1.15fr_1.3fr]"
       >
         <div className="p-6">
-          <div className="flex items-baseline justify-between gap-2">
-            <p className="text-sm font-semibold text-slate-700">Audits</p>
-            <span className="rounded-full bg-highlight-soft px-2.5 py-0.5 text-xs font-semibold text-slate-900">
-              <strong data-testid="dashboard-open-audits-count">{summary.counts.openAudits}</strong>{' '}
+          <p className="text-sm text-slate-600">Audits</p>
+          <p className="mt-1.5 flex items-baseline gap-3">
+            <span
+              data-testid="dashboard-total-audits-count"
+              className="tabular text-4xl leading-none font-bold tracking-tight text-slate-900"
+            >
+              {summary.counts.totalAudits}
+            </span>
+            <span className="text-sm text-slate-600">
+              <strong
+                data-testid="dashboard-open-audits-count"
+                className="font-semibold text-slate-900"
+              >
+                {summary.counts.openAudits}
+              </strong>{' '}
               open
             </span>
-          </div>
-          <p
-            data-testid="dashboard-total-audits-count"
-            className="font-display tabular mt-3 text-6xl leading-none font-bold text-slate-900"
-          >
-            {summary.counts.totalAudits}
           </p>
-          <div className="mt-5 flex flex-wrap gap-1.5" aria-label="Audits by status">
-            {AuditStatusValues.map((status) => {
-              const meta = AUDIT_STATUS_META[status];
-              const count = summary.counts.auditsByStatus[status];
-              return (
-                <span
-                  key={status}
-                  data-testid={`dashboard-status-count-${status}`}
-                  className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-semibold ${meta.className}`}
-                >
-                  <span aria-hidden="true">{meta.icon}</span>
-                  <span>{meta.label}:</span>
-                  <span>{count}</span>
-                </span>
-              );
-            })}
-          </div>
+          <dl
+            className="mt-5 grid grid-cols-2 gap-x-6 gap-y-1.5 text-sm"
+            aria-label="Audits by status"
+          >
+            {AuditStatusValues.map((status) => (
+              <div
+                key={status}
+                data-testid={`dashboard-status-count-${status}`}
+                className="flex items-baseline justify-between gap-2"
+              >
+                <dt className="text-slate-600">{AUDIT_STATUS_META[status].label}</dt>
+                <dd className="tabular font-semibold text-slate-900">
+                  {summary.counts.auditsByStatus[status]}
+                </dd>
+              </div>
+            ))}
+          </dl>
         </div>
 
-        <div className="border-t border-slate-200 p-6 lg:border-t-0 lg:border-l">
-          <p className="text-sm font-semibold text-slate-700">Open findings</p>
+        <div className="border-t border-slate-200 p-6 md:border-t-0 md:border-l">
+          <p className="text-sm text-slate-600">Open findings</p>
           <p
             data-testid="dashboard-open-findings-count"
-            className="font-display tabular mt-3 text-6xl leading-none font-bold text-slate-900"
+            className="tabular mt-1.5 text-4xl leading-none font-bold tracking-tight text-slate-900"
           >
             {summary.counts.totalOpenFindings}
           </p>
-          <div
-            aria-hidden="true"
-            className="mt-5 flex h-2.5 overflow-hidden rounded-full bg-slate-100"
-          >
-            {summary.counts.totalOpenFindings > 0
-              ? ORDERED_RISK_LEVELS.map((level) => {
-                  const count = summary.counts.openFindingsByRiskLevel[level];
-                  if (count === 0) {
-                    return null;
-                  }
-                  return (
-                    <span
-                      key={level}
-                      className={SEVERITY_BAR_CLASS[level]}
-                      style={{ flexGrow: count }}
-                    />
-                  );
-                })
-              : null}
-          </div>
-          <div className="mt-3 flex flex-wrap gap-1.5" aria-label="Open findings by risk level">
+          <dl className="mt-5 space-y-2.5 text-sm" aria-label="Open findings by risk level">
             {ORDERED_RISK_LEVELS.map((level) => {
-              const meta = SEVERITY_BADGE_META[level];
               const count = summary.counts.openFindingsByRiskLevel[level];
+              const share =
+                summary.counts.totalOpenFindings > 0
+                  ? Math.round((count / summary.counts.totalOpenFindings) * 100)
+                  : 0;
               return (
-                <span
+                <div
                   key={level}
                   data-testid={`dashboard-risk-count-${level}`}
-                  className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-semibold ${meta.className}`}
+                  className="grid grid-cols-[4.5rem_1fr_2rem] items-center gap-3"
                 >
-                  <span aria-hidden="true">{meta.icon}</span>
-                  <span>{meta.label}:</span>
-                  <span>{count}</span>
-                </span>
+                  <dt className="text-slate-700">{SEVERITY_BADGE_META[level].label}</dt>
+                  <span aria-hidden="true" className="h-2 rounded-sm bg-slate-100">
+                    <span
+                      className={`block h-2 rounded-sm ${SEVERITY_BAR_CLASS[level]}`}
+                      style={{ width: `${share}%` }}
+                    />
+                  </span>
+                  <dd className="tabular text-right font-semibold text-slate-900">{count}</dd>
+                </div>
               );
             })}
-          </div>
+          </dl>
         </div>
 
-        <dl className="grid grid-cols-2 border-t border-slate-200 bg-slate-50/70 lg:border-t-0 lg:border-l">
+        <dl className="grid grid-cols-2 border-t border-slate-200 md:col-span-2 xl:col-span-1 xl:border-t-0 xl:border-l">
           {(
             [
               ['Overdue actions', summary.counts.overdueActions, 'dashboard-overdue-actions-count'],
@@ -308,7 +287,7 @@ export function DashboardOverviewClient({
                 'dashboard-overdue-deadlines-count',
               ],
               [
-                'CAPs awaiting decision',
+                'Action plans awaiting decision',
                 summary.counts.openCapsAwaitingDecision,
                 'dashboard-open-caps-count',
               ],
@@ -316,12 +295,12 @@ export function DashboardOverviewClient({
           ).map(([label, value, testId], index) => (
             <div
               key={testId}
-              className={`flex flex-col-reverse justify-end gap-2 p-5 ${index % 2 === 1 ? 'border-l border-slate-200' : ''} ${index >= 2 ? 'border-t border-slate-200' : ''}`}
+              className={`flex flex-col-reverse justify-end gap-1.5 p-6 ${index % 2 === 1 ? 'border-l border-slate-200' : ''} ${index >= 2 ? 'border-t border-slate-200' : ''}`}
             >
-              <dt className="text-xs font-medium text-slate-600">{label}</dt>
+              <dt className="text-sm text-slate-600">{label}</dt>
               <dd
                 data-testid={testId}
-                className={`font-display tabular text-3xl leading-none font-bold ${
+                className={`tabular text-[28px] leading-none font-bold tracking-tight ${
                   value > 0 && label.startsWith('Overdue') ? 'text-rose-700' : 'text-slate-900'
                 }`}
               >
@@ -336,11 +315,11 @@ export function DashboardOverviewClient({
       <section
         aria-label="Dashboard filters and audit counts by type"
         data-testid="dashboard-filters-panel"
-        className="mt-8 space-y-4 rounded-xl border border-slate-200 bg-white p-5 shadow-xs"
+        className="mt-8 space-y-4 rounded-xl border border-slate-200 bg-white p-5"
       >
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 className="text-base font-semibold text-slate-900">Filter by audit type</h2>
+            <h2 className="text-lg font-bold text-slate-900">Filter by audit type</h2>
             <p className="text-xs text-slate-700">
               Open audits per party and objective across your accessible audits.
             </p>
@@ -369,17 +348,15 @@ export function DashboardOverviewClient({
               onClick={() => {
                 void applyFilters({ ...filters, party: null });
               }}
-              className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 ${
+              className={`inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-[13px] font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 ${
                 filters.party === null
-                  ? 'border-slate-900 bg-slate-900 text-white'
+                  ? 'border-ink bg-ink text-white'
                   : 'border-slate-300 bg-white text-slate-800 hover:bg-slate-50'
               }`}
             >
               <span>All parties</span>
               <span
-                className={`rounded-full px-1.5 py-0.5 text-[11px] ${
-                  filters.party === null ? 'bg-slate-700 text-white' : 'bg-slate-100 text-slate-800'
-                }`}
+                className={`text-[12px] font-normal ${filters.party === null ? 'text-slate-200' : 'text-slate-500'}`}
               >
                 {summary.facets.openAudits} open
               </span>
@@ -400,18 +377,16 @@ export function DashboardOverviewClient({
                       party: isSelected ? null : party,
                     });
                   }}
-                  className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 ${
+                  className={`inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-[13px] font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 ${
                     isSelected
-                      ? 'border-slate-900 bg-slate-900 text-white'
+                      ? 'border-ink bg-ink text-white'
                       : 'border-slate-300 bg-white text-slate-800 hover:bg-slate-50'
                   }`}
                 >
                   <span>{AUDIT_PARTY_LABELS[party]}</span>
                   <span
                     data-testid={`dashboard-party-open-count-${party}`}
-                    className={`rounded-full px-1.5 py-0.5 text-[11px] ${
-                      isSelected ? 'bg-slate-700 text-white' : 'bg-slate-100 text-slate-800'
-                    }`}
+                    className={`text-[12px] font-normal ${isSelected ? 'text-slate-200' : 'text-slate-500'}`}
                   >
                     {counts.open} open / {counts.total}
                   </span>
@@ -431,9 +406,9 @@ export function DashboardOverviewClient({
               onClick={() => {
                 void applyFilters({ ...filters, objective: null });
               }}
-              className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 ${
+              className={`inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-[13px] font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 ${
                 filters.objective === null
-                  ? 'border-slate-900 bg-slate-900 text-white'
+                  ? 'border-ink bg-ink text-white'
                   : 'border-slate-300 bg-white text-slate-800 hover:bg-slate-50'
               }`}
             >
@@ -455,18 +430,16 @@ export function DashboardOverviewClient({
                       objective: isSelected ? null : objective,
                     });
                   }}
-                  className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 ${
+                  className={`inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-[13px] font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 ${
                     isSelected
-                      ? 'border-slate-900 bg-slate-900 text-white'
+                      ? 'border-ink bg-ink text-white'
                       : 'border-slate-300 bg-white text-slate-800 hover:bg-slate-50'
                   }`}
                 >
                   <span>{AUDIT_OBJECTIVE_LABELS[objective]}</span>
                   <span
                     data-testid={`dashboard-objective-open-count-${objective}`}
-                    className={`rounded-full px-1.5 py-0.5 text-[11px] ${
-                      isSelected ? 'bg-slate-700 text-white' : 'bg-slate-100 text-slate-800'
-                    }`}
+                    className={`text-[12px] font-normal ${isSelected ? 'text-slate-200' : 'text-slate-500'}`}
                   >
                     {counts.open} open / {counts.total}
                   </span>
@@ -525,7 +498,7 @@ export function DashboardOverviewClient({
               <option value="">All statuses</option>
               {AuditStatusValues.map((status) => (
                 <option key={status} value={status}>
-                  {status}
+                  {AUDIT_STATUS_META[status].label}
                 </option>
               ))}
             </select>
@@ -547,7 +520,7 @@ export function DashboardOverviewClient({
         <section
           aria-label="Overdue event-driven deadlines"
           data-testid="dashboard-overdue-deadlines-list"
-          className="mt-8 space-y-3 rounded-xl border border-rose-300 bg-white p-5 shadow-xs"
+          className="mt-8 space-y-3 rounded-xl border border-rose-300 bg-white p-5"
         >
           <div>
             <h2 className="text-base font-semibold text-slate-900">
@@ -573,7 +546,9 @@ export function DashboardOverviewClient({
                       <span
                         className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 font-semibold ${deadlineMeta.className}`}
                       >
-                        <span aria-hidden="true">{deadlineMeta.icon}</span>
+                        {deadlineMeta.icon ? (
+                          <span aria-hidden="true">{deadlineMeta.icon}</span>
+                        ) : null}
                         <span>{deadlineMeta.label}</span>
                       </span>
                       <Link
@@ -585,7 +560,7 @@ export function DashboardOverviewClient({
                       <span
                         className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-semibold ${statusMeta.className}`}
                       >
-                        <span aria-hidden="true">{statusMeta.icon}</span>
+                        {statusMeta.icon ? <span aria-hidden="true">{statusMeta.icon}</span> : null}
                         <span>{statusMeta.label}</span>
                       </span>
                     </div>
@@ -601,7 +576,7 @@ export function DashboardOverviewClient({
                     href={`/audits/${item.auditId}`}
                     className="inline-flex items-center justify-center rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
                   >
-                    Open audit →
+                    Open audit
                   </Link>
                 </li>
               );
@@ -615,7 +590,7 @@ export function DashboardOverviewClient({
         <section
           aria-label="Open corrective action plans awaiting decision"
           data-testid="dashboard-open-caps-list"
-          className="mt-8 space-y-3 rounded-xl border border-amber-300 bg-white p-5 shadow-xs"
+          className="mt-8 space-y-3 rounded-xl border border-amber-300 bg-white p-5"
         >
           <div>
             <h2 className="text-base font-semibold text-slate-900">
@@ -639,13 +614,12 @@ export function DashboardOverviewClient({
                   <div className="space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-50 px-2.5 py-0.5 font-semibold text-amber-950">
-                        <span aria-hidden="true">⏳</span>
                         <span>Awaiting decision</span>
                       </span>
                       <span
                         className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-semibold ${riskMeta.className}`}
                       >
-                        <span aria-hidden="true">{riskMeta.icon}</span>
+                        {riskMeta.icon ? <span aria-hidden="true">{riskMeta.icon}</span> : null}
                         <span>{riskMeta.label}</span>
                       </span>
                       <span className="font-mono font-semibold text-slate-900">
@@ -664,7 +638,7 @@ export function DashboardOverviewClient({
                     href={`/audits/${cap.auditId}`}
                     className="inline-flex items-center justify-center rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
                   >
-                    Review in audit →
+                    Review in audit
                   </Link>
                 </li>
               );
@@ -678,7 +652,7 @@ export function DashboardOverviewClient({
         <section
           aria-label="Overdue remediation actions"
           data-testid="dashboard-overdue-actions-list"
-          className="mt-8 space-y-3 rounded-xl border border-slate-200 bg-white p-5 shadow-xs"
+          className="mt-8 space-y-3 rounded-xl border border-slate-200 bg-white p-5"
         >
           <div>
             <h2 className="text-base font-semibold text-slate-900">
@@ -701,13 +675,12 @@ export function DashboardOverviewClient({
                   <div className="space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="inline-flex items-center gap-1 rounded-full border border-rose-300 bg-rose-50 px-2.5 py-0.5 font-semibold text-rose-950">
-                        <span aria-hidden="true">⚠</span>
                         <span>Overdue</span>
                       </span>
                       <span
                         className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-semibold ${statusMeta.className}`}
                       >
-                        <span aria-hidden="true">{statusMeta.icon}</span>
+                        {statusMeta.icon ? <span aria-hidden="true">{statusMeta.icon}</span> : null}
                         <span>{statusMeta.label}</span>
                       </span>
                       <span className="font-semibold text-slate-900">{action.title}</span>
@@ -723,7 +696,7 @@ export function DashboardOverviewClient({
                     href={`/audits/${action.auditId}`}
                     className="inline-flex items-center justify-center rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
                   >
-                    Open audit →
+                    Open audit
                   </Link>
                 </li>
               );
@@ -737,7 +710,7 @@ export function DashboardOverviewClient({
         <section
           aria-label="Upcoming follow-up audits"
           data-testid="dashboard-follow-ups-list"
-          className="mt-8 space-y-3 rounded-xl border border-slate-200 bg-white p-5 shadow-xs"
+          className="mt-8 space-y-3 rounded-xl border border-slate-200 bg-white p-5"
         >
           <div>
             <h2 className="text-base font-semibold text-slate-900">
@@ -764,7 +737,6 @@ export function DashboardOverviewClient({
                           : 'border-indigo-300 bg-indigo-50 text-indigo-950'
                       }`}
                     >
-                      <span aria-hidden="true">{followUp.kind === 'RETEST' ? '↻' : '⟳'}</span>
                       <span>
                         {followUp.kind === 'RETEST'
                           ? 'Re-test follow-up'
@@ -785,9 +757,9 @@ export function DashboardOverviewClient({
                   <Link
                     href={`/audits/new?followUpId=${encodeURIComponent(followUp.id)}`}
                     data-testid={`dashboard-start-follow-up-btn-${followUp.kind}`}
-                    className="inline-flex items-center justify-center rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+                    className="inline-flex items-center justify-center rounded-lg bg-brand px-3 py-1.5 text-xs font-semibold text-white hover:bg-brand-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
                   >
-                    Start follow-up audit →
+                    Start follow-up audit
                   </Link>
                 ) : null}
               </li>
@@ -831,72 +803,69 @@ export function DashboardOverviewClient({
         <section
           aria-label="Audits list"
           data-testid="dashboard-audits-list"
-          className="mt-8 space-y-3"
+          className="mt-8 overflow-hidden rounded-xl border border-slate-200 bg-white"
         >
-          {summary.audits.map((audit) => {
-            const statusMeta = AUDIT_STATUS_META[audit.status];
-            const deadlineMeta = audit.deadline
-              ? DEADLINE_STATUS_META[audit.deadline.status]
-              : null;
+          <h2 className="border-b border-slate-200 px-5 py-4 text-lg font-bold text-slate-900">
+            Audits
+          </h2>
+          <ul className="divide-y divide-slate-200">
+            {summary.audits.map((audit) => {
+              const statusMeta = AUDIT_STATUS_META[audit.status];
+              const deadlineMeta = audit.deadline
+                ? DEADLINE_STATUS_META[audit.deadline.status]
+                : null;
 
-            return (
-              <Link
-                key={audit.id}
-                href={`/audits/${audit.id}`}
-                data-testid={`dashboard-audit-row-${audit.id}`}
-                className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-slate-200 bg-white px-5 py-4 shadow-xs hover:border-slate-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
-              >
-                <div className="space-y-1">
-                  <p className="font-semibold text-slate-900">{audit.title}</p>
-                  <p className="text-xs text-slate-700">
-                    {audit.auditee.name} · {AUDIT_PARTY_LABELS[audit.party]}
-                    {audit.targets.length > 0
-                      ? ` · ${audit.targets.map((t) => t.name).join(', ')}`
-                      : ''}
-                  </p>
-                  <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-                    {audit.objectives.map((objective) => (
-                      <span
-                        key={objective}
-                        className="inline-flex items-center rounded-full border border-slate-300 bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-800"
-                      >
-                        {AUDIT_OBJECTIVE_LABELS[objective]}
-                      </span>
-                    ))}
-                    {audit.deadline && deadlineMeta ? (
-                      <span
-                        className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-semibold ${deadlineMeta.className}`}
-                      >
-                        <span aria-hidden="true">{deadlineMeta.icon}</span>
-                        <span>
-                          {deadlineMeta.label}: {audit.deadline.deadline.slice(0, 10)}
+              return (
+                <li key={audit.id}>
+                  <Link
+                    href={`/audits/${audit.id}`}
+                    data-testid={`dashboard-audit-row-${audit.id}`}
+                    className="flex flex-wrap items-center justify-between gap-4 px-5 py-4 hover:bg-slate-50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-signal"
+                  >
+                    <div className="min-w-0 space-y-1">
+                      <p className="text-[15px] font-semibold text-slate-900">{audit.title}</p>
+                      <p className="text-sm text-slate-600">
+                        {audit.auditee.name}, {AUDIT_PARTY_LABELS[audit.party].toLowerCase()}
+                        {audit.targets.length > 0
+                          ? `. Targets: ${audit.targets.map((t) => t.name).join(', ')}`
+                          : ''}
+                      </p>
+                      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 pt-0.5 text-[13px]">
+                        <span className="text-slate-600">
+                          {audit.objectives
+                            .map((objective) => AUDIT_OBJECTIVE_LABELS[objective])
+                            .join(', ')}
                         </span>
-                      </span>
-                    ) : null}
-                    {audit.openFindingCount > 0 ? (
-                      <span className="inline-flex items-center rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-950">
-                        {audit.openFindingCount} open finding
-                        {audit.openFindingCount === 1 ? '' : 's'}
-                      </span>
-                    ) : null}
-                    {audit.overdueActionCount > 0 ? (
-                      <span className="inline-flex items-center rounded-full border border-rose-300 bg-rose-50 px-2 py-0.5 text-[11px] font-semibold text-rose-950">
-                        {audit.overdueActionCount} overdue action
-                        {audit.overdueActionCount === 1 ? '' : 's'}
-                      </span>
-                    ) : null}
-                  </div>
-                </div>
+                        {audit.deadline && deadlineMeta ? (
+                          <span className="font-medium text-slate-800">
+                            {deadlineMeta.label}: {audit.deadline.deadline.slice(0, 10)}
+                          </span>
+                        ) : null}
+                        {audit.openFindingCount > 0 ? (
+                          <span className="font-medium text-orange-800">
+                            {audit.openFindingCount} open finding
+                            {audit.openFindingCount === 1 ? '' : 's'}
+                          </span>
+                        ) : null}
+                        {audit.overdueActionCount > 0 ? (
+                          <span className="font-medium text-rose-700">
+                            {audit.overdueActionCount} overdue action
+                            {audit.overdueActionCount === 1 ? '' : 's'}
+                          </span>
+                        ) : null}
+                      </div>
+                    </div>
 
-                <span
-                  className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold ${statusMeta.className}`}
-                >
-                  <span aria-hidden="true">{statusMeta.icon}</span>
-                  <span>{statusMeta.label}</span>
-                </span>
-              </Link>
-            );
-          })}
+                    <span
+                      className={`inline-flex items-center rounded border px-2.5 py-1 text-[13px] font-semibold ${statusMeta.className}`}
+                    >
+                      {statusMeta.label}
+                    </span>
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
         </section>
       )}
     </main>

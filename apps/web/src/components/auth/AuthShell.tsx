@@ -13,66 +13,20 @@ export interface AuthShellProps {
   readonly footer?: ReactNode;
 }
 
-type SpecimenResult = 'pass' | 'fail' | 'partial' | 'open';
-
-const SPECIMEN_ITEMS: readonly {
-  readonly id: string;
-  readonly title: string;
-  readonly result: SpecimenResult;
-}[] = [
-  { id: 'SC-01', title: 'TLS 1.2+ enforced on every endpoint', result: 'pass' },
-  { id: 'SM-03', title: 'Session cookie set with Secure & HttpOnly', result: 'fail' },
-  { id: 'AC-04', title: 'MFA required for administrator accounts', result: 'pass' },
-  { id: 'IV-02', title: 'Server-side validation on all form input', result: 'partial' },
-  { id: 'TP-01', title: 'Third-party libraries inventoried', result: 'open' },
+const METHOD_STEPS: readonly { readonly name: string; readonly detail: string }[] = [
+  { name: 'Scope', detail: 'Auditee, targets and checklist template' },
+  { name: 'Assess', detail: 'Test each control and attach evidence' },
+  { name: 'Report', detail: 'Findings rated by risk, ready for the client' },
+  { name: 'Follow up', detail: 'Corrective actions tracked to closure' },
 ];
 
-const RESULT_STYLES: Record<SpecimenResult, { label: string; className: string }> = {
-  pass: { label: 'Pass', className: 'bg-emerald-400/15 text-emerald-200' },
-  fail: { label: 'Fail', className: 'bg-rose-400/20 text-rose-200' },
-  partial: { label: 'Partial', className: 'bg-amber-300/15 text-amber-200' },
-  open: { label: 'Open', className: 'bg-white/10 text-slate-300' },
-};
-
-function ChecklistSpecimen() {
-  return (
-    <div
-      aria-hidden="true"
-      className="relative w-full max-w-md rounded-2xl border border-white/10 bg-white/[0.04] p-5 shadow-md backdrop-blur-sm"
-    >
-      <div className="flex items-baseline justify-between">
-        <p className="font-display text-lg font-semibold text-white">Customer portal</p>
-        <p className="font-mono text-xs text-slate-400">38 / 53 checked</p>
-      </div>
-      <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-white/10">
-        <div className="h-full w-[72%] rounded-full bg-highlight" />
-      </div>
-      <ul className="mt-5 space-y-2">
-        {SPECIMEN_ITEMS.map((item) => {
-          const style = RESULT_STYLES[item.result];
-          return (
-            <li
-              key={item.id}
-              className={`flex items-center gap-3 rounded-lg px-3 py-2.5 ${
-                item.result === 'fail'
-                  ? 'bg-highlight/10 ring-1 ring-highlight/40'
-                  : 'bg-white/[0.03]'
-              }`}
-            >
-              <span className="font-mono text-[11px] text-slate-400">{item.id}</span>
-              <span className="min-w-0 flex-1 truncate text-sm text-slate-100">{item.title}</span>
-              <span
-                className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold ${style.className}`}
-              >
-                {style.label}
-              </span>
-            </li>
-          );
-        })}
-      </ul>
-    </div>
-  );
-}
+const FRAMEWORKS: readonly string[] = [
+  'OWASP ASVS',
+  'OWASP Top 10',
+  'NIST CSF',
+  'ISO/IEC 27001',
+  'PCI DSS',
+];
 
 export function AuthShell({
   appName,
@@ -83,60 +37,61 @@ export function AuthShell({
   footer,
 }: AuthShellProps) {
   return (
-    <div className="grid min-h-screen lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)]">
-      <aside className="relative hidden overflow-hidden bg-ink px-12 py-12 text-white lg:flex lg:flex-col xl:px-16">
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 bg-[linear-gradient(to_right,rgb(255_255_255/0.04)_1px,transparent_1px),linear-gradient(to_bottom,rgb(255_255_255/0.04)_1px,transparent_1px)] bg-[size:48px_48px] [mask-image:radial-gradient(ellipse_at_30%_40%,black,transparent_75%)]"
-        />
-        <Link
-          href="/"
-          className="relative inline-flex w-fit items-center gap-2.5 rounded-md focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-highlight"
-        >
-          <BrandMark className="h-9 w-9" />
-          <span className="font-display text-xl font-bold">{appName}</span>
-        </Link>
-
-        <div className="relative my-auto py-12">
-          <p className="font-display max-w-md text-4xl leading-[1.05] font-bold text-white xl:text-5xl">
-            Every control checked. Every finding on the record.
-          </p>
-          <p className="mt-5 max-w-sm text-base leading-relaxed text-slate-300">
-            Run checklist-based audits of websites, APIs and mobile apps, then hand clients a report
-            they can trust.
-          </p>
-          <div className="mt-10">
-            <ChecklistSpecimen />
+    <div className="flex min-h-screen flex-col bg-white">
+      <div className="flex flex-1 flex-col bg-ink text-white">
+        <div className="border-b border-ink-line">
+          <div className="mx-auto flex max-w-6xl items-center justify-between gap-6 px-5 py-5 sm:px-10">
+            <Link
+              href="/"
+              className="inline-flex items-center gap-2.5 rounded-md focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-soft"
+            >
+              <BrandMark tone="onDark" className="h-9 w-9" />
+              <span className="font-display text-[22px] font-bold tracking-tight">{appName}</span>
+            </Link>
+            {headerAction}
           </div>
         </div>
 
-        <p className="relative text-xs text-slate-400">
-          Evidence stays in your organization’s workspace. MFA required for owners.
-        </p>
-      </aside>
+        <div className="mx-auto my-auto grid w-full max-w-6xl items-center gap-12 px-5 py-12 sm:px-10 lg:grid-cols-[minmax(0,1fr)_420px] lg:gap-16 lg:py-16">
+          <div className="order-last lg:order-none">
+            <p className="font-display max-w-xl text-4xl leading-[1.08] font-bold tracking-tight text-white sm:text-5xl">
+              Plan, run and report website security audits.
+            </p>
+            <p className="mt-5 max-w-lg text-lg leading-relaxed text-slate-300">
+              Checklist-based audits of websites, APIs and mobile apps. Evidence, findings and
+              corrective actions stay in your organization’s workspace until the client report is
+              signed off.
+            </p>
+            <ol className="mt-10 grid gap-x-6 gap-y-6 border-t border-ink-line pt-7 sm:grid-cols-2 xl:grid-cols-4">
+              {METHOD_STEPS.map((step, index) => (
+                <li key={step.name}>
+                  <p className="text-sm font-semibold text-brand-sky">Step {index + 1}</p>
+                  <p className="mt-1 text-[17px] font-semibold text-white">{step.name}</p>
+                  <p className="mt-1 text-sm leading-snug text-slate-300">{step.detail}</p>
+                </li>
+              ))}
+            </ol>
+          </div>
 
-      <main className="flex min-h-screen flex-col px-5 py-8 sm:px-10 lg:px-14 xl:px-20">
-        <div className="flex items-center justify-between">
-          <Link
-            href="/"
-            className="inline-flex items-center gap-2 rounded-md focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-signal lg:invisible"
-          >
-            <BrandMark className="h-8 w-8" />
-            <span className="font-display text-lg font-bold text-slate-900">{appName}</span>
-          </Link>
-          {headerAction}
-        </div>
-
-        <div className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center py-10">
-          <section>
-            <h1 className="text-3xl font-bold text-slate-900 sm:text-4xl">{title}</h1>
+          <main className="w-full rounded-xl bg-white p-7 text-slate-800 shadow-md sm:p-9">
+            <h1 className="text-[28px] leading-tight font-bold text-slate-900">{title}</h1>
             <p className="mt-2 text-[15px] leading-relaxed text-slate-600">{description}</p>
-            <div className="mt-8">{children}</div>
-          </section>
-
-          {footer ? <div className="mt-8 text-sm text-slate-600">{footer}</div> : null}
+            <div className="mt-7">{children}</div>
+            {footer ? (
+              <div className="mt-7 border-t border-slate-200 pt-5 text-sm text-slate-600">
+                {footer}
+              </div>
+            ) : null}
+          </main>
         </div>
-      </main>
+      </div>
+
+      <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center gap-x-10 gap-y-3 px-5 py-6 text-[15px] text-slate-600 sm:px-10">
+        <span className="font-semibold text-slate-900">Checklists mapped to</span>
+        {FRAMEWORKS.map((framework) => (
+          <span key={framework}>{framework}</span>
+        ))}
+      </div>
     </div>
   );
 }

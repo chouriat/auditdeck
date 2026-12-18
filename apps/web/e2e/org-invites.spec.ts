@@ -136,7 +136,7 @@ test.describe('Organization settings, member invitations, and empty dashboard (F
     await expect(auditorPage).toHaveURL(/\/$/);
     await expect(auditorPage.getByRole('heading', { level: 1, name: 'Dashboard' })).toBeVisible();
     await expect(auditorPage.getByText(orgName)).toBeVisible();
-    await expect(auditorPage.getByText('Role: AUDITOR')).toBeVisible();
+    await expect(auditorPage.getByText(`${orgName}, Auditor`)).toBeVisible();
     await expect(auditorPage.getByTestId('empty-dashboard')).toBeVisible();
     await expect(
       auditorPage.getByRole('heading', { level: 2, name: 'No audits yet' }),

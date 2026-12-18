@@ -388,7 +388,7 @@ export function TemplateEditorPanel({
           <button
             type="submit"
             disabled={saving}
-            className="inline-flex items-center justify-center rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+            className="inline-flex items-center justify-center rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-white hover:bg-brand-hover disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
           >
             {saving ? 'Saving version…' : `Save as new version (v${nextVersionNumber})`}
           </button>
@@ -690,7 +690,7 @@ export function TemplateEditorPanel({
                         <span
                           className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-medium ${sevMeta.className}`}
                         >
-                          <span aria-hidden="true">{sevMeta.icon}</span>
+                          {sevMeta.icon ? <span aria-hidden="true">{sevMeta.icon}</span> : null}
                           <span>{sevMeta.label}</span>
                         </span>
                       </div>

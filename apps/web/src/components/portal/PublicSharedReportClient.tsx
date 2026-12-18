@@ -40,7 +40,7 @@ export function PublicSharedReportClient({ appName, sharedReport }: PublicShared
               href={sharedReport.pdfDownloadUrl}
               download
               data-testid="public-share-download-pdf"
-              className="rounded-lg bg-slate-900 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+              className="rounded-lg bg-brand px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-brand-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
             >
               Download PDF (.pdf)
             </a>

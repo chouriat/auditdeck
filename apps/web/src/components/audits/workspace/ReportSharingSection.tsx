@@ -343,7 +343,7 @@ export function ReportSharingSection({
                   disabled={savingViewers}
                   data-testid="save-audit-viewers-btn"
                   onClick={() => void handleSaveViewers()}
-                  className="rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+                  className="rounded-lg bg-brand px-3 py-1.5 text-xs font-semibold text-white hover:bg-brand-hover disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
                 >
                   {savingViewers ? 'Saving…' : 'Save Viewer access'}
                 </button>
@@ -431,7 +431,7 @@ export function ReportSharingSection({
               type="submit"
               disabled={creatingLink || !selectedReportId}
               data-testid="create-share-link-btn"
-              className="rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+              className="rounded-lg bg-brand px-3 py-1.5 text-xs font-semibold text-white hover:bg-brand-hover disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
             >
               {creatingLink ? 'Creating…' : 'Create share link'}
             </button>

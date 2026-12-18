@@ -313,7 +313,9 @@ export function ResponderAuditDetailClient({ initialData }: ResponderAuditDetail
               <span
                 className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-semibold ${auditStatusMeta.className}`}
               >
-                <span aria-hidden="true">{auditStatusMeta.icon}</span>
+                {auditStatusMeta.icon ? (
+                  <span aria-hidden="true">{auditStatusMeta.icon}</span>
+                ) : null}
                 <span>{auditStatusMeta.label}</span>
               </span>
               <span className="rounded-full border border-slate-300 bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-800">
@@ -448,7 +450,9 @@ export function ResponderAuditDetailClient({ initialData }: ResponderAuditDetail
                           data-testid={`responder-request-status-${req.id}`}
                           className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-semibold ${statusMeta.className}`}
                         >
-                          <span aria-hidden="true">{statusMeta.icon}</span>
+                          {statusMeta.icon ? (
+                            <span aria-hidden="true">{statusMeta.icon}</span>
+                          ) : null}
                           <span>{statusMeta.label}</span>
                         </span>
                         {dueShort ? (
@@ -470,7 +474,7 @@ export function ResponderAuditDetailClient({ initialData }: ResponderAuditDetail
                         disabled={isUploading || isSubmitting || req.evidence.length === 0}
                         data-testid={`responder-submit-request-btn-${req.id}`}
                         onClick={() => void handleSubmitResponse(req)}
-                        className="rounded-lg bg-slate-900 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+                        className="rounded-lg bg-brand px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-brand-hover disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
                       >
                         {isSubmitting
                           ? 'Submitting…'
@@ -594,7 +598,9 @@ export function ResponderAuditDetailClient({ initialData }: ResponderAuditDetail
                   <span
                     className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 font-semibold ${capDeadlineMeta.className}`}
                   >
-                    <span aria-hidden="true">{capDeadlineMeta.icon}</span>
+                    {capDeadlineMeta.icon ? (
+                      <span aria-hidden="true">{capDeadlineMeta.icon}</span>
+                    ) : null}
                     <span>{capDeadlineMeta.label}</span>
                   </span>
                 </>
@@ -638,21 +644,25 @@ export function ResponderAuditDetailClient({ initialData }: ResponderAuditDetail
                       <span
                         className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-semibold ${classificationMeta.className}`}
                       >
-                        <span aria-hidden="true">{classificationMeta.icon}</span>
+                        {classificationMeta.icon ? (
+                          <span aria-hidden="true">{classificationMeta.icon}</span>
+                        ) : null}
                         <span>{classificationMeta.label}</span>
                       </span>
                     ) : (
                       <span
                         className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-semibold ${severityMeta.className}`}
                       >
-                        <span aria-hidden="true">{severityMeta.icon}</span>
+                        {severityMeta.icon ? (
+                          <span aria-hidden="true">{severityMeta.icon}</span>
+                        ) : null}
                         <span>{severityMeta.label}</span>
                       </span>
                     )}
                     <span
                       className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-semibold ${statusMeta.className}`}
                     >
-                      <span aria-hidden="true">{statusMeta.icon}</span>
+                      {statusMeta.icon ? <span aria-hidden="true">{statusMeta.icon}</span> : null}
                       <span>{statusMeta.label}</span>
                     </span>
                     {finding.affectedAsset ? (
@@ -756,7 +766,9 @@ export function ResponderAuditDetailClient({ initialData }: ResponderAuditDetail
                                         data-testid={`responder-cap-status-${cap.id}`}
                                         className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 font-semibold ${decisionMeta.className}`}
                                       >
-                                        <span aria-hidden="true">{decisionMeta.icon}</span>
+                                        {decisionMeta.icon ? (
+                                          <span aria-hidden="true">{decisionMeta.icon}</span>
+                                        ) : null}
                                         <span>{decisionMeta.label}</span>
                                       </span>
                                       <span className="text-slate-700">
@@ -929,7 +941,7 @@ export function ResponderAuditDetailClient({ initialData }: ResponderAuditDetail
                                 type="submit"
                                 disabled={isSubmittingCap}
                                 data-testid={`responder-submit-cap-btn-${finding.id}`}
-                                className="rounded-lg bg-slate-900 px-4 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+                                className="rounded-lg bg-brand px-4 py-1.5 text-xs font-semibold text-white hover:bg-brand-hover disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
                               >
                                 {isSubmittingCap
                                   ? 'Submitting…'

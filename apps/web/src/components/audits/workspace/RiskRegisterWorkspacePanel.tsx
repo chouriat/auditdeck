@@ -65,17 +65,17 @@ const RISK_STATUS_META: Readonly<
   >
 > = Object.freeze({
   OPEN: {
-    icon: '●',
+    icon: '',
     label: 'Open',
     className: 'border-rose-300 bg-rose-50 text-rose-950',
   },
   TREATING: {
-    icon: '⟳',
+    icon: '',
     label: 'Treating',
     className: 'border-amber-300 bg-amber-50 text-amber-950',
   },
   CLOSED: {
-    icon: '✓',
+    icon: '',
     label: 'Closed',
     className: 'border-emerald-300 bg-emerald-50 text-emerald-950',
   },
@@ -188,7 +188,7 @@ function RiskMatrixCard({
                     className={`flex min-h-14 flex-col justify-between rounded-lg border p-1.5 text-xs ${surface}`}
                   >
                     <div className="flex items-center justify-between gap-1">
-                      <span aria-hidden="true">{meta.icon}</span>
+                      {meta.icon ? <span aria-hidden="true">{meta.icon}</span> : null}
                       <span className="font-mono text-xs">{cell.score}</span>
                     </div>
                     <div className="flex items-baseline justify-between gap-1">
@@ -572,7 +572,7 @@ export function RiskRegisterWorkspacePanel({
             type="button"
             data-testid="risk-return-checklist-btn"
             onClick={onReturnToChecklist}
-            className="min-h-7 rounded-lg bg-slate-900 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+            className="min-h-7 rounded-lg bg-brand px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-brand-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
           >
             ← Return to checklist
           </button>
@@ -747,7 +747,9 @@ export function RiskRegisterWorkspacePanel({
                 <span
                   className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-semibold ${inherentDraftMeta.className}`}
                 >
-                  <span aria-hidden="true">{inherentDraftMeta.icon}</span>
+                  {inherentDraftMeta.icon ? (
+                    <span aria-hidden="true">{inherentDraftMeta.icon}</span>
+                  ) : null}
                   <span>
                     {inherentDraftMeta.label} ({draftPreview.inherentScore})
                   </span>
@@ -806,7 +808,9 @@ export function RiskRegisterWorkspacePanel({
                   <span
                     className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-semibold ${residualDraftMeta.className}`}
                   >
-                    <span aria-hidden="true">{residualDraftMeta.icon}</span>
+                    {residualDraftMeta.icon ? (
+                      <span aria-hidden="true">{residualDraftMeta.icon}</span>
+                    ) : null}
                     <span>
                       {residualDraftMeta.label} ({draftPreview.residualScore})
                     </span>
@@ -1065,7 +1069,7 @@ export function RiskRegisterWorkspacePanel({
               type="submit"
               disabled={submitting}
               data-testid="risk-submit-btn"
-              className="min-h-7 rounded-lg bg-slate-900 px-4 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+              className="min-h-7 rounded-lg bg-brand px-4 py-1.5 text-xs font-semibold text-white hover:bg-brand-hover disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
             >
               {submitting ? 'Saving…' : editingRiskId === null ? 'Add risk entry' : 'Save risk'}
             </button>
@@ -1146,7 +1150,7 @@ export function RiskRegisterWorkspacePanel({
                       <span
                         className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 font-semibold ${inhMeta.className}`}
                       >
-                        <span aria-hidden="true">{inhMeta.icon}</span>
+                        {inhMeta.icon ? <span aria-hidden="true">{inhMeta.icon}</span> : null}
                         <span>
                           {inhMeta.label} ({risk.inherentScore})
                         </span>
@@ -1157,7 +1161,7 @@ export function RiskRegisterWorkspacePanel({
                         <span
                           className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 font-semibold ${resMeta.className}`}
                         >
-                          <span aria-hidden="true">{resMeta.icon}</span>
+                          {resMeta.icon ? <span aria-hidden="true">{resMeta.icon}</span> : null}
                           <span>
                             {resMeta.label} ({risk.residualScore})
                           </span>
@@ -1204,7 +1208,7 @@ export function RiskRegisterWorkspacePanel({
                       <span
                         className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 font-semibold ${statusMeta.className}`}
                       >
-                        <span aria-hidden="true">{statusMeta.icon}</span>
+                        {statusMeta.icon ? <span aria-hidden="true">{statusMeta.icon}</span> : null}
                         <span>{statusMeta.label}</span>
                       </span>
                     </td>

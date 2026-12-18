@@ -193,7 +193,7 @@ export function AuditRespondersManagerPanel({
             type="submit"
             disabled={inviting}
             data-testid={`${idPrefix}-invite-btn`}
-            className="rounded-lg bg-slate-900 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+            className="rounded-lg bg-brand px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-brand-hover disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
           >
             {inviting ? 'Sending…' : 'Invite responder'}
           </button>

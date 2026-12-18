@@ -134,7 +134,7 @@ export function EventTriggerWorkspacePanel({
             type="button"
             data-testid="trigger-return-checklist-btn"
             onClick={onReturnToChecklist}
-            className="min-h-7 rounded-lg bg-slate-900 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+            className="min-h-7 rounded-lg bg-brand px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-brand-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
           >
             ← Return to checklist
           </button>
@@ -194,7 +194,7 @@ export function EventTriggerWorkspacePanel({
                 data-testid="trigger-deadline-status-badge"
                 className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-semibold ${deadlineMeta.className}`}
               >
-                <span aria-hidden="true">{deadlineMeta.icon}</span>
+                {deadlineMeta.icon ? <span aria-hidden="true">{deadlineMeta.icon}</span> : null}
                 <span>{deadlineMeta.label}</span>
               </span>
             ) : null}
@@ -305,7 +305,7 @@ export function EventTriggerWorkspacePanel({
               type="submit"
               disabled={saving}
               data-testid="event-save-root-cause-btn"
-              className="min-h-7 rounded-lg bg-slate-900 px-4 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+              className="min-h-7 rounded-lg bg-brand px-4 py-1.5 text-xs font-semibold text-white hover:bg-brand-hover disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
             >
               {saving ? 'Saving…' : 'Save root cause & lessons'}
             </button>

@@ -290,7 +290,7 @@ export function TimelineWorkspacePanel({
             type="button"
             data-testid="timeline-return-checklist-btn"
             onClick={onReturnToChecklist}
-            className="min-h-7 rounded-lg bg-slate-900 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+            className="min-h-7 rounded-lg bg-brand px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-brand-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
           >
             ← Return to checklist
           </button>
@@ -459,7 +459,7 @@ export function TimelineWorkspacePanel({
               type="submit"
               disabled={submitting || uploadingEvidence}
               data-testid="timeline-submit-btn"
-              className="min-h-7 rounded-lg bg-slate-900 px-4 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+              className="min-h-7 rounded-lg bg-brand px-4 py-1.5 text-xs font-semibold text-white hover:bg-brand-hover disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
             >
               {submitting
                 ? 'Saving…'

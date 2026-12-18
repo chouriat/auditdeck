@@ -1752,8 +1752,8 @@ export function AuditWorkspaceClient({
               <span
                 className={`inline-flex items-center gap-1 rounded-full border px-3 py-0.5 text-xs font-semibold ${statusMeta.className}`}
               >
-                <span aria-hidden="true">{statusMeta.icon}</span>
-                <span data-testid="audit-status-badge">{currentAudit.status}</span>
+                {statusMeta.icon ? <span aria-hidden="true">{statusMeta.icon}</span> : null}
+                <span data-testid="audit-status-badge">{statusMeta.label}</span>
               </span>
             </div>
 
@@ -1775,7 +1775,9 @@ export function AuditWorkspaceClient({
                   data-testid="workspace-deadline-badge"
                   className={`inline-flex items-center gap-1 rounded-md border px-2.5 py-0.5 text-xs font-semibold ${DEADLINE_STATUS_META[deadlineInfo.status].className}`}
                 >
-                  <span aria-hidden="true">{DEADLINE_STATUS_META[deadlineInfo.status].icon}</span>
+                  {DEADLINE_STATUS_META[deadlineInfo.status].icon ? (
+                    <span aria-hidden="true">{DEADLINE_STATUS_META[deadlineInfo.status].icon}</span>
+                  ) : null}
                   <span>
                     Deadline {deadlineInfo.deadline} ·{' '}
                     {DEADLINE_STATUS_META[deadlineInfo.status].label}
@@ -1996,7 +1998,7 @@ export function AuditWorkspaceClient({
                       onClick={() => void handleTransitionStatus(nextStatus)}
                       className={`rounded-lg px-3 py-1.5 text-xs font-semibold disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 ${
                         isPrimary
-                          ? 'bg-slate-900 text-white hover:bg-slate-800'
+                          ? 'bg-brand text-white hover:bg-brand-hover'
                           : 'border border-slate-300 bg-white text-slate-900 hover:bg-slate-100'
                       }`}
                     >
@@ -2140,7 +2142,7 @@ export function AuditWorkspaceClient({
                 type="submit"
                 disabled={savingAssignees}
                 data-testid="save-assignees-btn"
-                className="rounded-lg bg-slate-900 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+                className="rounded-lg bg-brand px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-brand-hover disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
               >
                 {savingAssignees ? 'Saving…' : 'Save assignees'}
               </button>
@@ -2281,7 +2283,7 @@ export function AuditWorkspaceClient({
                 type="submit"
                 disabled={savingAuthorization}
                 data-testid="save-authorization-btn"
-                className="rounded-lg bg-slate-900 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+                className="rounded-lg bg-brand px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-brand-hover disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
               >
                 {savingAuthorization ? 'Saving…' : 'Save authorization'}
               </button>
@@ -2824,7 +2826,7 @@ export function AuditWorkspaceClient({
             <button
               type="button"
               onClick={() => setActiveModuleKey(null)}
-              className="rounded-lg bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+              className="rounded-lg bg-brand px-3.5 py-2 text-xs font-semibold text-white hover:bg-brand-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
             >
               ← Return to checklist areas
             </button>
@@ -2858,7 +2860,7 @@ export function AuditWorkspaceClient({
               <button
                 type="button"
                 onClick={() => setActiveTopView('checklist')}
-                className="rounded-lg bg-slate-900 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+                className="rounded-lg bg-brand px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-brand-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
               >
                 ← Return to checklist
               </button>
@@ -3224,7 +3226,7 @@ export function AuditWorkspaceClient({
                               setCustomItemError(null);
                               setCustomItemFormOpen((prev) => !prev);
                             }}
-                            className="rounded-lg border border-slate-900 bg-slate-900 px-3 py-1 text-xs font-semibold text-white hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+                            className="rounded-lg border border-slate-900 bg-brand px-3 py-1 text-xs font-semibold text-white hover:bg-brand-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
                           >
                             {customItemFormOpen ? 'Close custom item form' : '+ Add custom item'}
                           </button>
@@ -3359,7 +3361,7 @@ export function AuditWorkspaceClient({
                             type="submit"
                             disabled={creatingCustomItem}
                             data-testid="submit-custom-item-btn"
-                            className="rounded-lg bg-slate-900 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+                            className="rounded-lg bg-brand px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-brand-hover disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
                           >
                             {creatingCustomItem ? 'Adding…' : 'Create custom item'}
                           </button>
@@ -3488,7 +3490,9 @@ export function AuditWorkspaceClient({
                                 data-testid={`workspace-item-chip-${item.itemKey}`}
                                 className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-semibold ${resultMeta.chipClassName}`}
                               >
-                                <span aria-hidden="true">{resultMeta.icon}</span>
+                                {resultMeta.icon ? (
+                                  <span aria-hidden="true">{resultMeta.icon}</span>
+                                ) : null}
                                 <span>{resultMeta.label}</span>
                               </span>
                             </button>
@@ -3580,7 +3584,7 @@ export function AuditWorkspaceClient({
                             }`}
                           >
                             <span className="inline-flex items-center gap-1.5">
-                              <span aria-hidden="true">{meta.icon}</span>
+                              {meta.icon ? <span aria-hidden="true">{meta.icon}</span> : null}
                               <span>{meta.label}</span>
                             </span>
                             {meta.shortcut ? (
@@ -3617,7 +3621,7 @@ export function AuditWorkspaceClient({
                                 : 'border-slate-300 bg-slate-50 text-slate-800 hover:bg-slate-100'
                             }`}
                           >
-                            <span aria-hidden="true">{meta.icon}</span>
+                            {meta.icon ? <span aria-hidden="true">{meta.icon}</span> : null}
                             <span>{meta.label}</span>
                           </button>
                         );
@@ -3697,7 +3701,9 @@ export function AuditWorkspaceClient({
                                 onClick={() => handleOpenFindingDetail(finding.id)}
                                 className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-semibold hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 ${sevMeta.className}`}
                               >
-                                <span aria-hidden="true">{sevMeta.icon}</span>
+                                {sevMeta.icon ? (
+                                  <span aria-hidden="true">{sevMeta.icon}</span>
+                                ) : null}
                                 <span>
                                   {finding.code} · {sevMeta.label} ({finding.likelihood}×
                                   {finding.impact})
@@ -3902,7 +3908,7 @@ export function AuditWorkspaceClient({
                                     aria-label={`Download evidence ${ev.fileName}`}
                                     data-testid={`evidence-download-btn-${ev.id}`}
                                     onClick={() => void handleDownloadEvidence(ev)}
-                                    className="rounded-lg bg-slate-900 px-2.5 py-1 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+                                    className="rounded-lg bg-brand px-2.5 py-1 text-xs font-semibold text-white hover:bg-brand-hover disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
                                   >
                                     {isDownloading ? 'Preparing…' : '↓ Download'}
                                   </button>
@@ -4013,7 +4019,7 @@ export function AuditWorkspaceClient({
                               type="submit"
                               disabled={postingComment}
                               data-testid="post-item-comment-btn"
-                              className="rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+                              className="rounded-lg bg-brand px-3 py-1.5 text-xs font-semibold text-white hover:bg-brand-hover disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
                             >
                               {postingComment ? 'Posting…' : 'Post comment'}
                             </button>

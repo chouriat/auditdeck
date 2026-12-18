@@ -233,10 +233,7 @@ importers:
       '@auditdeck/report':
         specifier: workspace:*
         version: link:../../packages/report
-      '@fontsource-variable/bricolage-grotesque':
-        specifier: ^5.3.2
-        version: 5.3.2
-      '@fontsource-variable/ibm-plex-sans':
+      '@fontsource-variable/albert-sans':
         specifier: ^5.3.1
         version: 5.3.1
       '@fontsource/ibm-plex-mono':
@@ -516,11 +513,8 @@ packages:
     resolution: {integrity: sha512-IkO+/KEUvwbVpiURZg+P7zF74z5Jxe0UgJxVni+RtoHQ6IZieXaO02kmadomap/q+l6bc/jdPGGqTjhuZnuz1Q==}
     engines: {node: ^20.19.0 || ^22.13.0 || >=24}
 
-  '@fontsource-variable/bricolage-grotesque@5.3.2':
-    resolution: {integrity: sha512-Q4zdPkiFwxUc4xSvYU5fUrmBErcyiB/Il1ovE91Esz5GG/IzVHRK5GJsYmc/TINqlWnoM8UVqJkpjP7x2awYIQ==}
-
-  '@fontsource-variable/ibm-plex-sans@5.3.1':
-    resolution: {integrity: sha512-q1+RXYULMId4Bi579nef8g5v1frmpfniMguOQrVzENha/xDrXlwP2WNl6hkZuNm0lLfHKHIaxVpZX85TKnaoyw==}
+  '@fontsource-variable/albert-sans@5.3.1':
+    resolution: {integrity: sha512-2uNQ86CXh13+dDtSZZKYHGSFhzU1LUXJ2NEHS3kvHB3+HTh2LtvK/cnF7wJuSFHqFrKN92kIb7t+hzlpIeTwPQ==}
 
   '@fontsource/ibm-plex-mono@5.3.2':
     resolution: {integrity: sha512-FTiS2Eikv25AeMo5qslJhEAV4VWzREQE37VzgXCd3ekccNCGaegEhJdj+rPTvAIxNbshImF1GzOcLFQR9d6T/w==}
@@ -3378,9 +3372,7 @@ snapshots:
       '@eslint/core': 1.2.1
       levn: 0.4.1
 
-  '@fontsource-variable/bricolage-grotesque@5.3.2': {}
-
-  '@fontsource-variable/ibm-plex-sans@5.3.1': {}
+  '@fontsource-variable/albert-sans@5.3.1': {}
 
   '@fontsource/ibm-plex-mono@5.3.2': {}
 

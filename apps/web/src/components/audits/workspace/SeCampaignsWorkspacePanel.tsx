@@ -430,7 +430,7 @@ export function SeCampaignsWorkspacePanel({
         <button
           type="button"
           onClick={onReturnToChecklist}
-          className="min-h-8 rounded-lg bg-slate-900 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+          className="min-h-8 rounded-lg bg-brand px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-brand-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
         >
           ← Return to checklist
         </button>
@@ -689,7 +689,7 @@ export function SeCampaignsWorkspacePanel({
               type="submit"
               data-testid="se-campaign-submit-btn"
               disabled={submittingCampaign || uploadingApprovalDoc}
-              className="min-h-9 rounded-lg bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+              className="min-h-9 rounded-lg bg-brand px-4 py-2 text-xs font-semibold text-white hover:bg-brand-hover disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
             >
               {submittingCampaign
                 ? 'Saving…'
@@ -894,7 +894,7 @@ export function SeCampaignsWorkspacePanel({
                         type="submit"
                         data-testid={`se-save-metrics-${campaign.id}`}
                         disabled={!metricsEditable || savingMetricsId === campaign.id}
-                        className="min-h-8 rounded-lg bg-slate-900 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+                        className="min-h-8 rounded-lg bg-brand px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-brand-hover disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
                       >
                         {savingMetricsId === campaign.id
                           ? 'Saving metrics…'

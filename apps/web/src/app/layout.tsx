@@ -7,8 +7,7 @@ import { CSP_NONCE_HEADER } from '../server/security-headers';
 import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
 
-import '@fontsource-variable/bricolage-grotesque/wdth.css';
-import '@fontsource-variable/ibm-plex-sans/wght.css';
+import '@fontsource-variable/albert-sans/wght.css';
 import '@fontsource/ibm-plex-mono/400.css';
 import '@fontsource/ibm-plex-mono/500.css';
 import './globals.css';

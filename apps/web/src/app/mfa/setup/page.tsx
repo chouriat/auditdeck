@@ -13,7 +13,7 @@ export default async function MfaSetupPage() {
       appName={env.APP_NAME}
       title="Multi-factor authentication"
       description="Protect vulnerability and audit data with a TOTP authenticator app and 10 single-use recovery codes."
-      headerAction={<SignOutButton variant="subtle" />}
+      headerAction={<SignOutButton variant="inverse" />}
     >
       <MfaSetupPanel
         userEmail={actor.user.email}

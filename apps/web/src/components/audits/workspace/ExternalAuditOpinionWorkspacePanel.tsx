@@ -384,7 +384,7 @@ export function ExternalAuditOpinionWorkspacePanel({
                     type="submit"
                     disabled={savingIndependence}
                     data-testid="save-independence-declaration-btn"
-                    className="rounded-lg bg-slate-900 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+                    className="rounded-lg bg-brand px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-brand-hover disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
                   >
                     {savingIndependence ? 'Saving…' : 'Save independence declaration'}
                   </button>
@@ -465,7 +465,7 @@ export function ExternalAuditOpinionWorkspacePanel({
                     <span
                       className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-semibold ${meta.className}`}
                     >
-                      <span aria-hidden="true">{meta.icon}</span>
+                      {meta.icon ? <span aria-hidden="true">{meta.icon}</span> : null}
                       <span>{meta.label}</span>
                     </span>
                     <span className="text-base font-bold text-slate-900">{count}</span>
@@ -537,7 +537,9 @@ export function ExternalAuditOpinionWorkspacePanel({
                 data-testid="audit-opinion-status"
                 className={`inline-flex items-center gap-1 rounded-full border px-3 py-0.5 text-xs font-semibold ${AUDIT_OPINION_META[audit.opinion.value].className}`}
               >
-                <span aria-hidden="true">{AUDIT_OPINION_META[audit.opinion.value].icon}</span>
+                {AUDIT_OPINION_META[audit.opinion.value].icon ? (
+                  <span aria-hidden="true">{AUDIT_OPINION_META[audit.opinion.value].icon}</span>
+                ) : null}
                 <span>
                   {AUDIT_OPINION_META[audit.opinion.value].label} ({audit.opinion.value})
                 </span>
@@ -562,7 +564,9 @@ export function ExternalAuditOpinionWorkspacePanel({
                 <span
                   className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 font-semibold ${AUDIT_OPINION_META[audit.opinion.value].className}`}
                 >
-                  <span aria-hidden="true">{AUDIT_OPINION_META[audit.opinion.value].icon}</span>
+                  {AUDIT_OPINION_META[audit.opinion.value].icon ? (
+                    <span aria-hidden="true">{AUDIT_OPINION_META[audit.opinion.value].icon}</span>
+                  ) : null}
                   <span>
                     {AUDIT_OPINION_META[audit.opinion.value].label} ({audit.opinion.value})
                   </span>
@@ -670,7 +674,7 @@ export function ExternalAuditOpinionWorkspacePanel({
                   type="submit"
                   disabled={savingOpinion}
                   data-testid="save-audit-opinion-btn"
-                  className="rounded-lg bg-slate-900 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+                  className="rounded-lg bg-brand px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-brand-hover disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
                 >
                   {savingOpinion
                     ? 'Saving…'

@@ -139,7 +139,7 @@ export function RiskMatrixWorkspacePanel({
                 data-testid={`risk-matrix-legend-${lvl}`}
                 className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold ${meta.className}`}
               >
-                <span aria-hidden="true">{meta.icon}</span>
+                {meta.icon ? <span aria-hidden="true">{meta.icon}</span> : null}
                 <span>
                   {meta.label} ({RISK_LEVEL_SCORE_RANGES[lvl]}) · {openCount} open
                 </span>
@@ -207,7 +207,7 @@ export function RiskMatrixWorkspacePanel({
                       </span>
                       <div className="flex items-center justify-between gap-1 text-xs font-semibold">
                         <span className="inline-flex items-center gap-1">
-                          <span aria-hidden="true">{meta.icon}</span>
+                          {meta.icon ? <span aria-hidden="true">{meta.icon}</span> : null}
                           <span>{meta.label}</span>
                         </span>
                         <span className="font-mono">Score {cell.score}</span>

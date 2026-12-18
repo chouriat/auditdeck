@@ -385,7 +385,7 @@ export function ControlsWorkspacePanel({
                               : 'border-slate-300 bg-white text-slate-800 hover:bg-slate-100'
                           }`}
                         >
-                          <span aria-hidden="true">{meta.icon}</span>
+                          {meta.icon ? <span aria-hidden="true">{meta.icon}</span> : null}
                           <span>
                             {meta.shortLabel} ({count})
                           </span>
@@ -491,7 +491,9 @@ export function ControlsWorkspacePanel({
                                         title={`${item.itemKey}: ${item.title} (${itemMeta.label})`}
                                         className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-xs font-semibold hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 ${itemMeta.chipClassName}`}
                                       >
-                                        <span aria-hidden="true">{itemMeta.icon}</span>
+                                        {itemMeta.icon ? (
+                                          <span aria-hidden="true">{itemMeta.icon}</span>
+                                        ) : null}
                                         <span>{item.itemKey}</span>
                                         <span className="font-normal">· {itemMeta.label}</span>
                                       </button>
@@ -506,7 +508,9 @@ export function ControlsWorkspacePanel({
                                 data-testid={`control-derived-status-${ctrl.controlRef}`}
                                 className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-semibold ${derivedMeta.className}`}
                               >
-                                <span aria-hidden="true">{derivedMeta.icon}</span>
+                                {derivedMeta.icon ? (
+                                  <span aria-hidden="true">{derivedMeta.icon}</span>
+                                ) : null}
                                 <span>{derivedMeta.label}</span>
                               </span>
                             </td>
@@ -518,7 +522,9 @@ export function ControlsWorkspacePanel({
                                     data-testid={`control-effective-status-${ctrl.controlRef}`}
                                     className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-semibold ${effectiveMeta.className}`}
                                   >
-                                    <span aria-hidden="true">{effectiveMeta.icon}</span>
+                                    {effectiveMeta.icon ? (
+                                      <span aria-hidden="true">{effectiveMeta.icon}</span>
+                                    ) : null}
                                     <span>{effectiveMeta.label}</span>
                                   </span>
                                   {ctrl.overrideStatus !== null ? (
@@ -632,7 +638,7 @@ export function ControlsWorkspacePanel({
                                         type="submit"
                                         disabled={isSaving}
                                         data-testid={`control-save-override-btn-${ctrl.controlRef}`}
-                                        className="rounded-lg bg-slate-900 px-3 py-1 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+                                        className="rounded-lg bg-brand px-3 py-1 text-xs font-semibold text-white hover:bg-brand-hover disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
                                       >
                                         {isSaving ? 'Saving…' : 'Save override'}
                                       </button>

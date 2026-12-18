@@ -222,9 +222,9 @@ test.describe('Viewer portal & expiring report share links (FR-62 / PLAN 6.4)', 
       await expect(page.getByTestId(`action-saved-badge-${actionId2}`)).toBeVisible();
 
       await page.getByTestId('audit-transition-btn-IN_PROGRESS').click();
-      await expect(page.getByTestId('audit-status-badge')).toHaveText('IN_PROGRESS');
+      await expect(page.getByTestId('audit-status-badge')).toHaveText('In progress');
       await page.getByTestId('audit-transition-btn-IN_REVIEW').click();
-      await expect(page.getByTestId('audit-status-badge')).toHaveText('IN_REVIEW');
+      await expect(page.getByTestId('audit-status-badge')).toHaveText('In review');
 
       await page.getByTestId('workspace-tab-report').click();
       await expect(page.getByTestId('report-publish-ready')).toBeVisible();

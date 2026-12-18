@@ -191,7 +191,7 @@ test.describe('Event-driven audit: dashboard shortcut, overdue trigger warning b
       ).toContainText('Root cause must be recorded');
 
       await page.getByTestId('audit-transition-btn-IN_REVIEW').click();
-      await expect(page.getByTestId('audit-status-badge')).toHaveText('IN_REVIEW');
+      await expect(page.getByTestId('audit-status-badge')).toHaveText('In review');
 
       const blockedPublishRes = await page.request.post(
         `/api/v1/audits/${auditId}/report/publish`,

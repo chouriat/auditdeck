@@ -153,10 +153,10 @@ test.describe('Task 6.2: Report preview, publish, and .md / .pdf downloads (FR-6
       await expect(page.getByTestId('missing-authorization-banner')).toBeHidden();
 
       await page.getByTestId('audit-transition-btn-IN_PROGRESS').click();
-      await expect(page.getByTestId('audit-status-badge')).toHaveText('IN_PROGRESS');
+      await expect(page.getByTestId('audit-status-badge')).toHaveText('In progress');
 
       await page.getByTestId('audit-transition-btn-IN_REVIEW').click();
-      await expect(page.getByTestId('audit-status-badge')).toHaveText('IN_REVIEW');
+      await expect(page.getByTestId('audit-status-badge')).toHaveText('In review');
 
       await page.getByTestId('workspace-tab-next-steps').click();
       await expect(page.getByTestId('workspace-top-view-next-steps')).toBeVisible();

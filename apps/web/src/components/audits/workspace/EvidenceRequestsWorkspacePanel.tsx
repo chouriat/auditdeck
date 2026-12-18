@@ -338,7 +338,7 @@ export function EvidenceRequestsWorkspacePanel({
                 setErrorMessage(null);
                 setCreateFormOpen((prev) => !prev);
               }}
-              className="rounded-lg bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+              className="rounded-lg bg-brand px-3.5 py-2 text-xs font-semibold text-white hover:bg-brand-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
             >
               {createFormOpen ? 'Cancel new request' : 'New evidence request'}
             </button>
@@ -604,7 +604,7 @@ export function EvidenceRequestsWorkspacePanel({
               type="submit"
               disabled={creating}
               data-testid="submit-new-evidence-request-btn"
-              className="rounded-lg bg-slate-900 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+              className="rounded-lg bg-brand px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-brand-hover disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
             >
               {creating ? 'Creating…' : 'Create request'}
             </button>
@@ -702,7 +702,7 @@ export function EvidenceRequestsWorkspacePanel({
                         data-testid={`evidence-request-status-${req.id}`}
                         className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-semibold ${statusMeta.className}`}
                       >
-                        <span aria-hidden="true">{statusMeta.icon}</span>
+                        {statusMeta.icon ? <span aria-hidden="true">{statusMeta.icon}</span> : null}
                         <span>{statusMeta.label}</span>
                       </span>
                       {overdue ? (
