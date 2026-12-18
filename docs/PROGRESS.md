@@ -75,7 +75,7 @@ See docs/PLAN.md for tasks. Mark each task done here when its PR merges.
 ## MVP acceptance walkthrough (Task 7.3, 2026-12-18)
 
 Walked through SPEC §11 on the `claude/project-thread-oz4pjt` branch (Tasks 7.1 and 7.2 applied).
-Runs: `pnpm lint`, type-check of every package, unit tests (520 passed), integration tests on
+Runs: `pnpm lint`, type-check of every package, unit tests (521 passed), integration tests on
 PostgreSQL 16 (230 passed), Playwright E2E against a production build (26 of 26 passed). A fresh
 deploy of the VPS stack (`deploy/vps`, Caddy TLS, `REPORT_PDF_MODE=deferred` web tier plus PDF
 worker) passed the sign-up/MFA, home/headers, wizard, findings and evidence, risk matrix,
