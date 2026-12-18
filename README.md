@@ -5,6 +5,7 @@ A web app (mobile app later) that security auditors use to run checklist-based a
 - [Product spec](docs/SPEC.md)
 - [Implementation plan](docs/PLAN.md)
 - [Handoff: build and review process](docs/HANDOFF.md)
+- [Deployment guide](docs/DEPLOYMENT.md)
 - [Checklist templates (seed content)](content/templates/) and [audit types](content/audit-profiles.yaml)
 
 ## Getting started
@@ -24,6 +25,10 @@ Local endpoints:
 - **S3 console (Silo):** http://localhost:9001
 - **Mailpit inbox:** http://localhost:8025
 
-## Deployment notes
+## Deployment
+
+Two supported paths, a single VPS with Docker Compose or Vercel with managed services, plus backups and a live security-headers check: see [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
+
+### Deployment notes
 
 - Configure `TRUSTED_PROXY_HOPS` to match the number of trusted reverse proxies appending to `X-Forwarded-For` in front of the app (`0` only when exposed directly without a proxy). Without a properly configured `TRUSTED_PROXY_HOPS`, client IP extraction falls back to `"unknown"` and every unauthenticated `/api/v1/share/*` visitor shares the single `"unknown"` rate-limit bucket.

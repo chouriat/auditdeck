@@ -117,9 +117,9 @@ function resolveTrustedRenderBaseUrl(): string {
   if (testRenderBaseUrlOverride !== null) {
     return testRenderBaseUrlOverride;
   }
-  const parsed = new URL(env.APP_URL);
+  const parsed = new URL(env.REPORT_RENDER_BASE_URL ?? env.APP_URL);
   if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
-    throw new Error('APP_URL must use http or https protocol');
+    throw new Error('REPORT_RENDER_BASE_URL / APP_URL must use http or https protocol');
   }
   return parsed.origin;
 }
@@ -764,6 +764,10 @@ export function enqueueReportPdfJob(options: {
   readonly orgId: string;
   readonly reportId: string;
 }): void {
+  if (env.REPORT_PDF_MODE === 'deferred') {
+    // A separate worker (`REPORT_PDF_MODE=worker`) picks the snapshot up from the database.
+    return;
+  }
   void ensureReportPdfGenerated(options).catch((err) => {
     getSecurityLogger().warn('report.pdf_job_failed', {
       reportId: options.reportId,
@@ -1100,6 +1104,48 @@ export async function downloadReportMarkdownForOrg(options: {
   };
 }
 
+/** Seconds a client should wait before retrying a PDF that the worker has not rendered yet. */
+export const PDF_NOT_READY_RETRY_AFTER_SECONDS = 10;
+/** How long a download request waits for the worker before answering 503 (deferred mode). */
+const DEFAULT_DEFERRED_PDF_WAIT_MS = 25_000;
+const DEFERRED_PDF_POLL_MS = 1_000;
+let deferredPdfWaitMs = DEFAULT_DEFERRED_PDF_WAIT_MS;
+
+export function setDeferredPdfWaitMsForTesting(waitMs: number | null): void {
+  deferredPdfWaitMs = waitMs ?? DEFAULT_DEFERRED_PDF_WAIT_MS;
+}
+
+/**
+ * Deferred mode: the PDF worker renders a just-published report within seconds, so a download
+ * clicked right after publishing waits for it instead of failing straight away.
+ */
+async function waitForWorkerRenderedPdfKey(orgId: string, reportId: string): Promise<string> {
+  const repos = getRepositories();
+  const deadline = Date.now() + deferredPdfWaitMs;
+  for (;;) {
+    const current = await repos.reports.getById(orgId, reportId);
+    if (current.pdfKey) {
+      return current.pdfKey;
+    }
+    if (Date.now() + DEFERRED_PDF_POLL_MS > deadline) {
+      throw new PdfNotReadyError();
+    }
+    await new Promise((resolve) => setTimeout(resolve, DEFERRED_PDF_POLL_MS));
+  }
+}
+
+class PdfNotReadyError extends ApiError {
+  constructor() {
+    super({
+      code: 'SERVICE_UNAVAILABLE',
+      status: 503,
+      message: 'The PDF is being generated. Try again in a moment.',
+      headers: { 'Retry-After': String(PDF_NOT_READY_RETRY_AFTER_SECONDS) },
+    });
+    this.name = 'PdfNotReadyError';
+  }
+}
+
 export async function resolveSnapshotPdfBytesForOrg(
   orgId: string,
   snapshot: ReportSnapshotRecord,
@@ -1110,8 +1156,14 @@ export async function resolveSnapshotPdfBytesForOrg(
   const repos = getRepositories();
   const model = extractStoredReportModel(snapshot);
 
+  const deferred = env.REPORT_PDF_MODE === 'deferred';
+
   try {
     let pdfKey = snapshot.pdfKey;
+
+    if (!pdfKey && deferred) {
+      pdfKey = await waitForWorkerRenderedPdfKey(orgId, snapshot.id);
+    }
 
     if (!pdfKey) {
       pdfKey = await ensureReportPdfGenerated({
@@ -1124,6 +1176,10 @@ export async function resolveSnapshotPdfBytesForOrg(
     if (stored.status === 'not_found') {
       // Re-render if bucket object was missing/evicted
       await repos.reports.updateArtifactKeys(orgId, snapshot.id, { pdfKey: null });
+      if (deferred) {
+        // The worker re-renders it on its next sweep.
+        throw new PdfNotReadyError();
+      }
       pdfKey = await ensureReportPdfGenerated({
         orgId,
         reportId: snapshot.id,

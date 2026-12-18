@@ -14,6 +14,12 @@ export async function register(): Promise<void> {
     if (process.env.NEXT_PHASE !== 'phase-production-build') {
       const { ensureSystemCatalogSeeded } = await import('./server/services/templates');
       await ensureSystemCatalogSeeded();
+
+      if (process.env.REPORT_PDF_MODE === 'worker') {
+        const { startReportPdfWorker } = await import('./server/services/report-pdf-worker');
+        startReportPdfWorker();
+        console.info(JSON.stringify({ level: 'info', event: 'report.pdf_worker_started' }));
+      }
     }
   }
 }

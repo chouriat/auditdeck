@@ -68,6 +68,6 @@ See docs/PLAN.md for tasks. Mark each task done here when its PR merges.
 
 ## Milestone 7 — Hardening and release (MVP)
 
-- [x] 7.1 Self-audit (securityheaders.com grade on staging is re-checked in 7.2, once a staging deploy exists)
-- [ ] 7.2 Deployment
+- [x] 7.1 Self-audit (securityheaders.com grade re-checked in 7.2)
+- [x] 7.2 Deployment (docs/DEPLOYMENT.md; live header check on a fresh VPS-stack deploy: grade A)
 - [ ] 7.3 MVP acceptance

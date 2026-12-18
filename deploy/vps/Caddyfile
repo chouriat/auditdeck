@@ -1,0 +1,27 @@
+# TLS certificates are issued and renewed automatically (Let's Encrypt / ZeroSSL).
+{
+	email {$ACME_EMAIL}
+}
+
+# The app sets its own security headers (CSP with nonce, HSTS, frame-ancestors...).
+{$APP_DOMAIN} {
+	encode zstd gzip
+	header -Server
+	reverse_proxy web:3000
+}
+
+# Evidence storage: presigned uploads and downloads only (the bucket is private).
+{$FILES_DOMAIN} {
+	header {
+		-Server
+		Strict-Transport-Security "max-age=63072000; includeSubDomains"
+		X-Content-Type-Options nosniff
+		Referrer-Policy no-referrer
+		X-Frame-Options DENY
+		Content-Security-Policy "default-src 'none'; frame-ancestors 'none'; sandbox"
+	}
+	request_body {
+		max_size 30MB
+	}
+	reverse_proxy minio:9000
+}

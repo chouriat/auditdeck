@@ -1,0 +1,15 @@
+**/node_modules
+**/.next
+**/dist
+**/.turbo
+**/*.tsbuildinfo
+packages/db/src/generated
+coverage
+playwright-report
+test-results
+.env
+.env.*
+!.env.example
+.git
+deploy/vps/*.env
+deploy/vps/backups
