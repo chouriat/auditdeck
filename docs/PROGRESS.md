@@ -70,4 +70,34 @@ See docs/PLAN.md for tasks. Mark each task done here when its PR merges.
 
 - [x] 7.1 Self-audit (securityheaders.com grade re-checked in 7.2)
 - [x] 7.2 Deployment (docs/DEPLOYMENT.md; live header check on a fresh VPS-stack deploy: grade A)
-- [ ] 7.3 MVP acceptance
+- [x] 7.3 MVP acceptance (walkthrough below)
+
+## MVP acceptance walkthrough (Task 7.3, 2026-12-18)
+
+Walked through SPEC §11 on the `claude/project-thread-oz4pjt` branch (Tasks 7.1 and 7.2 applied).
+Runs: `pnpm lint`, type-check of every package, unit tests (520 passed), integration tests on
+PostgreSQL 16 (230 passed), Playwright E2E against a production build (26 of 26 passed). A fresh
+deploy of the VPS stack (`deploy/vps`, Caddy TLS, `REPORT_PDF_MODE=deferred` web tier plus PDF
+worker) passed the sign-up/MFA, home/headers, wizard, findings and evidence, risk matrix,
+follow-ups and report publish/PDF E2E specs, the backup, the restore drill and a full restore.
+
+| #   | Criterion                                                                                                | Result | Evidence                                                                                                                                                                        |
+| --- | -------------------------------------------------------------------------------------------------------- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | Owner signs up, enables MFA, invites an auditor                                                          | Pass   | `e2e/auth-mfa.spec.ts`, `e2e/org-invites.spec.ts`; sign-up + MFA also on the deployed stack                                                                                     |
+| 2   | WEBSITE target and audit from the system template: all 10 areas, no mobile-only items                    | Pass   | `e2e/auditees-targets.spec.ts`, `e2e/new-audit-wizard.spec.ts`, `packages/core/tests/checklist.test.ts`                                                                         |
+| 3   | Auditor marks items, attaches a screenshot, creates a High finding from a failed item; matrix cell (4,4) | Pass   | `e2e/audit-workspace.spec.ts`, `e2e/evidence.spec.ts`, `e2e/findings-crud.spec.ts`, `e2e/risk-matrix.spec.ts`                                                                   |
+| 4   | Publish blocked until the High finding is verified and authorization recorded                            | Pass   | `e2e/manual-verification.spec.ts`, `e2e/assignment-and-status.spec.ts`                                                                                                          |
+| 5   | Next steps: action due in 30 days; publish proposes re-test and 12-month re-audit                        | Pass   | `e2e/actions.spec.ts`, `e2e/follow-ups.spec.ts`, `tests/actions.integration.test.ts`, `tests/follow-ups.integration.test.ts`                                                    |
+| 6   | Report in HTML, PDF and Markdown per FR-61; Viewer sees it but not internal evidence                     | Pass   | `e2e/reports.spec.ts`, `e2e/viewer-and-share-links.spec.ts`, `packages/report` golden files; PDF rendered by the worker on the deployed stack                                   |
+| 7   | Auditor from another org gets 404 on every resource (automated)                                          | Pass   | `tests/security/cross-org.integration.test.ts` over every `/api/v1` route (Task 7.1)                                                                                            |
+| 8   | CI green; security headers on all pages                                                                  | Pass   | CI jobs run lint, types, unit, integration, E2E; `e2e/home.spec.ts`; `scripts/check-security-headers.mjs` on the deployed stack: grade A (warning: `style-src 'unsafe-inline'`) |
+| 9   | Wizard offers 3 parties and 5 objectives; all 3 × 31 combinations resolve                                | Pass   | `packages/core/tests/profile.test.ts` (93 combinations), `e2e/new-audit-wizard.spec.ts`                                                                                         |
+| 10  | External ISO 27001 compliance audit: control statuses, classification and opinion gates, report tables   | Pass   | `e2e/external-audit-opinion.spec.ts`, `e2e/compliance-controls.spec.ts`, `tests/reports.integration.test.ts`                                                                    |
+| 11  | Second-party responder answers an evidence request and submits a CAP; 404 elsewhere                      | Pass   | `e2e/evidence-requests-and-responders.spec.ts`, `e2e/corrective-action-plans.spec.ts`                                                                                           |
+| 12  | Pentest needs signed RoE; SE campaign shows click and report rates, no names                             | Pass   | `e2e/pentest-roe-narrative.spec.ts`, `e2e/se-campaigns.spec.ts`                                                                                                                 |
+| 13  | Risk above appetite blocks publish until treated; inherent and residual matrices                         | Pass   | `e2e/risk-register.spec.ts`                                                                                                                                                     |
+| 14  | Event-driven `SECURITY_INCIDENT` audit: incident items only, deadline, root cause before publish         | Pass   | `e2e/event-driven.spec.ts`, `tests/event-driven.integration.test.ts`                                                                                                            |
+
+Still to do on a real production deploy (needs the owner's domain, server and accounts):
+confirm grade A on https://securityheaders.com and SSL Labs, set the off-site backup target, and
+schedule `backup.sh` and `restore-test.sh` in cron (docs/DEPLOYMENT.md, go-live checklist).
