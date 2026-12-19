@@ -6,7 +6,8 @@
 #
 # Settings come from the app's Coolify environment (/data/coolify/applications/<uuid>/.env), so the
 # off-site keys are entered in Coolify like every other secret:
-#   BACKUP_S3_URL (e.g. https://<account>.eu.r2.cloudflarestorage.com), BACKUP_S3_BUCKET,
+#   BACKUP_S3_URL (e.g. https://<account>.r2.cloudflarestorage.com), BACKUP_S3_BUCKET (default
+#   auditdeck-backups),
 #   BACKUP_S3_ACCESS_KEY_ID, BACKUP_S3_SECRET_ACCESS_KEY, optional BACKUP_RETENTION_DAYS (14).
 #
 # Usage (as root): backup.sh <coolify-app-uuid>
@@ -68,7 +69,7 @@ docker run --rm --network "${NETWORK}" \
 if [ -n "${BACKUP_S3_URL}" ]; then
   echo "[$(date -u +%FT%TZ)] backup ${STAMP}: off-site copy"
   BACKUP_S3_BUCKET="$(env_value BACKUP_S3_BUCKET)"
-  : "${BACKUP_S3_BUCKET:?set BACKUP_S3_BUCKET in Coolify}"
+  BACKUP_S3_BUCKET="${BACKUP_S3_BUCKET:-auditdeck-backups}"
   docker run --rm \
     -e MC_HOST_offsite="https://$(env_value BACKUP_S3_ACCESS_KEY_ID):$(env_value BACKUP_S3_SECRET_ACCESS_KEY)@${BACKUP_S3_URL#https://}" \
     -v "${BACKUP_DIR}:/backup:ro" \
