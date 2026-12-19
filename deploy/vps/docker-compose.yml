@@ -1,0 +1,167 @@
+# AuditDeck on one VPS (docs/DEPLOYMENT.md, path B).
+# Only Caddy publishes ports (80/443). Everything else is on the internal network.
+#   cp production.env.example .env   # then fill in every value
+#   docker compose up -d --build
+name: auditdeck-prod
+
+x-app: &app
+  build:
+    context: ../..
+    dockerfile: Dockerfile
+  image: auditdeck:${AUDITDECK_IMAGE_TAG:-local}
+  restart: unless-stopped
+  environment: &app-env
+    NODE_ENV: production
+    APP_NAME: ${APP_NAME:-AuditDeck}
+    APP_URL: https://${APP_DOMAIN:?set APP_DOMAIN}
+    BETTER_AUTH_URL: https://${APP_DOMAIN}
+    BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?set BETTER_AUTH_SECRET}
+    # Caddy is the only proxy in front of the app.
+    TRUSTED_PROXY_HOPS: '1'
+    DATABASE_URL: postgresql://${POSTGRES_USER:?set POSTGRES_USER}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-auditdeck}?schema=public
+    # Browsers upload evidence straight to this URL (presigned PUT), so it is public, behind Caddy.
+    S3_ENDPOINT: https://${FILES_DOMAIN:?set FILES_DOMAIN}
+    S3_REGION: us-east-1
+    S3_BUCKET: ${S3_BUCKET:-evidence}
+    S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:?set S3_ACCESS_KEY_ID}
+    S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:?set S3_SECRET_ACCESS_KEY}
+    S3_FORCE_PATH_STYLE: 'true'
+    SMTP_HOST: ${SMTP_HOST:?set SMTP_HOST}
+    SMTP_PORT: ${SMTP_PORT:-587}
+    SMTP_USER: ${SMTP_USER:-}
+    SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+    EMAIL_FROM: ${EMAIL_FROM:?set EMAIL_FROM}
+  depends_on: &app-depends
+    postgres:
+      condition: service_healthy
+    minio-init:
+      condition: service_completed_successfully
+    migrate:
+      condition: service_completed_successfully
+
+services:
+  caddy:
+    image: caddy:2.10.2-alpine
+    restart: unless-stopped
+    ports:
+      - '80:80'
+      - '443:443'
+      - '443:443/udp'
+    environment:
+      APP_DOMAIN: ${APP_DOMAIN}
+      FILES_DOMAIN: ${FILES_DOMAIN}
+      ACME_EMAIL: ${ACME_EMAIL:?set ACME_EMAIL}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks:
+      default:
+        # Server-side S3 calls from web/pdf-worker resolve the files domain to Caddy directly.
+        aliases:
+          - ${FILES_DOMAIN}
+
+  web:
+    <<: *app
+    environment:
+      <<: *app-env
+      # The public web tier never launches Chromium; pdf-worker renders.
+      REPORT_PDF_MODE: deferred
+    depends_on:
+      <<: *app-depends
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://127.0.0.1:3000/sign-in').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+  pdf-worker:
+    <<: *app
+    environment:
+      <<: *app-env
+      REPORT_PDF_MODE: worker
+      # Render report HTML from this container, not through the public site.
+      REPORT_RENDER_BASE_URL: http://127.0.0.1:3000
+    depends_on:
+      <<: *app-depends
+
+  migrate:
+    <<: *app
+    restart: 'no'
+    working_dir: /app/packages/db
+    command: ['node_modules/.bin/prisma', 'migrate', 'deploy']
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB:-auditdeck}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  minio:
+    image: pgsty/silo:RELEASE.2026-12-07T07-00-00Z
+    restart: unless-stopped
+    command: server /data
+    environment:
+      MINIO_ROOT_USER: ${S3_ACCESS_KEY_ID}
+      MINIO_ROOT_PASSWORD: ${S3_SECRET_ACCESS_KEY}
+      MINIO_API_CORS_ALLOW_ORIGIN: https://${APP_DOMAIN}
+      MINIO_BROWSER: 'off'
+    volumes:
+      - minio_data:/data
+    healthcheck:
+      test: ['CMD', 'curl', '-f', 'http://localhost:9000/minio/health/live']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  minio-init:
+    image: pgsty/silo:RELEASE.2026-12-07T07-00-00Z
+    depends_on:
+      minio:
+        condition: service_healthy
+    restart: 'no'
+    environment:
+      MINIO_ROOT_USER: ${S3_ACCESS_KEY_ID}
+      MINIO_ROOT_PASSWORD: ${S3_SECRET_ACCESS_KEY}
+      S3_BUCKET: ${S3_BUCKET:-evidence}
+    entrypoint: ['/bin/sh', '-c']
+    command:
+      - |
+        set -eu
+        mc alias set local http://minio:9000 "$${MINIO_ROOT_USER}" "$${MINIO_ROOT_PASSWORD}"
+        mc mb --ignore-existing "local/$${S3_BUCKET}"
+        mc anonymous set none "local/$${S3_BUCKET}"
+        mc version enable "local/$${S3_BUCKET}"
+        case "$$(mc ilm rule ls "local/$${S3_BUCKET}" 2>/dev/null || true)" in
+          *uploads/*) ;;
+          *) mc ilm rule add --prefix "uploads/" --expire-days 1 "local/$${S3_BUCKET}" ;;
+        esac
+        case "$$(mc ilm rule ls "local/$${S3_BUCKET}" 2>/dev/null || true)" in
+          *NoncurrentVersionExpiration*|*noncurrent*) ;;
+          *) mc ilm rule add --noncurrent-expire-days 30 "local/$${S3_BUCKET}" ;;
+        esac
+
+volumes:
+  caddy_data:
+  caddy_config:
+  postgres_data:
+  minio_data:

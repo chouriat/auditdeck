@@ -142,6 +142,8 @@ export function buildStaticSecurityHeaders(
 ): Readonly<Record<string, string>> {
   const headers: Record<string, string> = {
     'X-Content-Type-Options': 'nosniff',
+    // Legacy twin of CSP `frame-ancestors 'none'` for scanners and old browsers (PLAN 7.1 self-audit).
+    'X-Frame-Options': 'DENY',
     'Referrer-Policy': REFERRER_POLICY_VALUE,
     'Permissions-Policy': PERMISSIONS_POLICY_VALUE,
   };

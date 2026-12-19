@@ -165,6 +165,34 @@ describe('apps/web/src/env.ts and .env.example', () => {
     expect(commands.length).toBeLessThanOrEqual(6);
   });
 
+  it('parses the PDF rendering mode and render origin used by the deployment paths (PLAN 7.2)', () => {
+    const defaults = parseEnv({
+      ...exampleEnv,
+      REPORT_PDF_MODE: undefined,
+      REPORT_RENDER_BASE_URL: undefined,
+    });
+    expect(defaults.REPORT_PDF_MODE).toBe('inline');
+    expect(defaults.REPORT_RENDER_BASE_URL).toBeUndefined();
+
+    const worker = parseEnv({
+      ...exampleEnv,
+      REPORT_PDF_MODE: 'worker',
+      REPORT_RENDER_BASE_URL: 'http://127.0.0.1:3000',
+    });
+    expect(worker.REPORT_PDF_MODE).toBe('worker');
+    expect(worker.REPORT_RENDER_BASE_URL).toBe('http://127.0.0.1:3000');
+
+    expect(parseEnv({ ...exampleEnv, REPORT_PDF_MODE: 'deferred' }).REPORT_PDF_MODE).toBe(
+      'deferred',
+    );
+    expect(() => parseEnv({ ...exampleEnv, REPORT_PDF_MODE: 'lambda' })).toThrow(
+      EnvValidationError,
+    );
+    expect(() => parseEnv({ ...exampleEnv, REPORT_RENDER_BASE_URL: 'not a url' })).toThrow(
+      EnvValidationError,
+    );
+  });
+
   it('passes every envSchema variable through Turborepo strict mode for dev and test:e2e', () => {
     const turboConfig = JSON.parse(readFileSync(path.join(repoRoot, 'turbo.json'), 'utf8')) as {
       tasks?: Record<string, { passThroughEnv?: string[] }>;

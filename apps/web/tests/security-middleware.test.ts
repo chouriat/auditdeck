@@ -110,6 +110,7 @@ describe('Security headers & CSP nonce builder (NFR-1 / PLAN 2.4)', () => {
     expect(prodHeaders['Strict-Transport-Security']).toBe(HSTS_HEADER_VALUE);
     expect(prodHeaders['Strict-Transport-Security']).not.toContain('preload');
     expect(prodHeaders['X-Content-Type-Options']).toBe('nosniff');
+    expect(prodHeaders['X-Frame-Options']).toBe('DENY');
     expect(prodHeaders['Referrer-Policy']).toBe(REFERRER_POLICY_VALUE);
     expect(prodHeaders['Permissions-Policy']).toBe(PERMISSIONS_POLICY_VALUE);
     expect(prodHeaders['X-XSS-Protection']).toBeUndefined();

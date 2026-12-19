@@ -1,2 +1,4 @@
 # Test fixture placeholder in commit dd0d4d9 (replaced with programmatic string in Task 0.3)
 dd0d4d9104e5c53d5b2db085174ff3b228880b11:apps/web/tests/env.test.ts:generic-api-key:142
+# Empty placeholder in the VPS env template (the generic rule reads the next line as the value)
+a7f8c2085f18bc6525e6a81c6d44138886a4af4d:deploy/vps/production.env.example:generic-api-key:19

@@ -30,7 +30,9 @@
         "SMTP_PORT",
         "SMTP_USER",
         "SMTP_PASSWORD",
-        "EMAIL_FROM"
+        "EMAIL_FROM",
+        "REPORT_PDF_MODE",
+        "REPORT_RENDER_BASE_URL"
       ]
     },
     "lint": {
@@ -65,7 +67,9 @@
         "SMTP_PORT",
         "SMTP_USER",
         "SMTP_PASSWORD",
-        "EMAIL_FROM"
+        "EMAIL_FROM",
+        "REPORT_PDF_MODE",
+        "REPORT_RENDER_BASE_URL"
       ]
     },
     "db:migrate": {

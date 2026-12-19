@@ -71,6 +71,22 @@ const baseEnvSchema = z.object({
   SMTP_USER: optionalNonEmptyString,
   SMTP_PASSWORD: optionalNonEmptyString,
   EMAIL_FROM: z.email({ error: 'EMAIL_FROM must be a valid email address' }),
+
+  /**
+   * Where report PDFs are rendered (docs/DEPLOYMENT.md):
+   * - `inline`: the web process launches Chromium on publish and on first download (default).
+   * - `deferred`: the web process never launches Chromium; a separate worker renders PDFs and
+   *   downloads answer 503 + Retry-After until the file exists (serverless hosts such as Vercel).
+   * - `worker`: like `inline`, and also sweeps the database for published reports without a PDF.
+   */
+  REPORT_PDF_MODE: z.enum(['inline', 'deferred', 'worker']).default('inline'),
+  /**
+   * Origin the PDF renderer loads `/api/v1/reports/:id/html` from. Defaults to APP_URL; a worker
+   * sets it to its own loopback address (e.g. http://127.0.0.1:3000) so it renders locally.
+   */
+  REPORT_RENDER_BASE_URL: optionalNonEmptyString.pipe(
+    z.url({ error: 'REPORT_RENDER_BASE_URL must be a valid URL' }).optional(),
+  ),
 });
 
 export const envKeys = Object.keys(baseEnvSchema.shape) as ReadonlyArray<
@@ -150,6 +166,11 @@ export function getEnv(): Env {
     cachedEnv = parseEnv(process.env);
   }
   return cachedEnv;
+}
+
+/** Drops the parsed env so the next read re-parses `process.env` (tests that switch modes). */
+export function resetEnvCacheForTesting(): void {
+  cachedEnv = undefined;
 }
 
 export const env: Env = new Proxy({} as Env, {

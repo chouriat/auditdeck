@@ -464,6 +464,26 @@ describe.skipIf(!canRun)(
       );
       expect(crossOrgAssetListRes.status).toBe(404);
 
+      // A Viewer never learns the asset register or an unshared audit's risk register exists (404, PLAN 7.1)
+      const viewer = await inviteAndSignUpMember({
+        ownerJar: ownerA.jar,
+        role: 'VIEWER',
+        name: 'Viewer Vic',
+      });
+      const viewerAssetListRes = await listAuditeeAssetsRoute(
+        buildRequest(`/api/v1/auditees/${ownerA.me.selfAuditeeId}/assets`, {
+          jar: viewer.jar,
+          ip: nextTestIp(),
+        }),
+        { params: Promise.resolve({ id: ownerA.me.selfAuditeeId }) },
+      );
+      expect(viewerAssetListRes.status).toBe(404);
+      const viewerRiskListRes = await listAuditRisksRoute(
+        buildRequest(`/api/v1/audits/${auditId}/risks`, { jar: viewer.jar, ip: nextTestIp() }),
+        { params: Promise.resolve({ id: auditId }) },
+      );
+      expect(viewerRiskListRes.status).toBe(404);
+
       // Assigned auditor creates an asset on the auditee
       const createAssetRes = await createAuditeeAssetRoute(
         buildRequest(`/api/v1/auditees/${ownerA.me.selfAuditeeId}/assets`, {

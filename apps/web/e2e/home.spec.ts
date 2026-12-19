@@ -30,6 +30,7 @@ test.describe('Home page & security headers (NFR-1 / PLAN 2.4)', () => {
     expect(headers['x-powered-by']).toBeUndefined();
     expect(headers['x-xss-protection']).toBeUndefined();
     expect(headers['x-content-type-options']).toBe('nosniff');
+    expect(headers['x-frame-options']).toBe('DENY');
     expect(headers['referrer-policy']).toBe('strict-origin-when-cross-origin');
     expect(headers['permissions-policy']).toBe(
       'camera=(), microphone=(), geolocation=(), payment=(), usb=()',
