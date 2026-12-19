@@ -138,9 +138,9 @@ test.describe('Follow-up scheduling & follow-up audit wizard prefill (FR-52 / PL
       );
 
       await page.getByTestId('audit-transition-btn-IN_PROGRESS').click();
-      await expect(page.getByTestId('audit-status-badge')).toHaveText('IN_PROGRESS');
+      await expect(page.getByTestId('audit-status-badge')).toHaveText('In progress');
       await page.getByTestId('audit-transition-btn-IN_REVIEW').click();
-      await expect(page.getByTestId('audit-status-badge')).toHaveText('IN_REVIEW');
+      await expect(page.getByTestId('audit-status-badge')).toHaveText('In review');
 
       await page.getByTestId('workspace-tab-report').click();
       await expect(page.getByTestId('report-publish-ready')).toBeVisible();

@@ -46,12 +46,12 @@ const FOLLOW_UP_KIND_META: Readonly<
   >
 > = {
   RETEST: {
-    icon: '↻',
+    icon: '',
     label: 'Re-test follow-up',
     badgeClassName: 'border-amber-300 bg-amber-50 text-amber-950',
   },
   PERIODIC: {
-    icon: '⟳',
+    icon: '',
     label: 'Periodic full re-audit',
     badgeClassName: 'border-indigo-300 bg-indigo-50 text-indigo-950',
   },
@@ -122,7 +122,7 @@ function FollowUpTableRow({
         <span
           className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-semibold ${kindMeta.badgeClassName}`}
         >
-          <span aria-hidden="true">{kindMeta.icon}</span>
+          {kindMeta.icon ? <span aria-hidden="true">{kindMeta.icon}</span> : null}
           <span>{kindMeta.label}</span>
         </span>
         <p className="mt-1 text-[11px] text-slate-700">
@@ -171,7 +171,7 @@ function FollowUpTableRow({
                 disabled={!isDirty || saving || dueDate.trim().length === 0}
                 data-testid={`save-follow-up-due-btn-${followUp.kind}`}
                 onClick={() => void handleSaveDate()}
-                className="rounded-lg border border-slate-300 bg-slate-900 px-2.5 py-1 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+                className="rounded-lg border border-slate-300 bg-brand px-2.5 py-1 text-xs font-semibold text-white hover:bg-brand-hover disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
               >
                 {saving ? 'Saving…' : 'Save date'}
               </button>
@@ -228,7 +228,7 @@ function FollowUpTableRow({
           <Link
             href={`/audits/new?followUpId=${encodeURIComponent(followUp.id)}`}
             data-testid={`start-follow-up-btn-${followUp.kind}`}
-            className="inline-flex items-center justify-center rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+            className="inline-flex items-center justify-center rounded-lg bg-brand px-3 py-1.5 text-xs font-semibold text-white hover:bg-brand-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
           >
             Start follow-up audit →
           </Link>
@@ -359,7 +359,7 @@ export function FollowUpScheduleSection({
                   <span
                     className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 font-semibold ${meta.badgeClassName}`}
                   >
-                    <span aria-hidden="true">{meta.icon}</span>
+                    {meta.icon ? <span aria-hidden="true">{meta.icon}</span> : null}
                     <span>{meta.label}</span>
                   </span>
                   <span className="font-mono font-semibold text-slate-900">

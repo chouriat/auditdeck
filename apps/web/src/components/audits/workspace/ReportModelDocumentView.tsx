@@ -127,7 +127,7 @@ function MatrixGridTable({
 function ChecklistItemRow({ item }: { readonly item: ReportChecklistItemLine }) {
   return (
     <li className="flex flex-wrap items-baseline gap-1.5 border-b border-slate-200 py-1.5 text-xs text-slate-900 last:border-b-0">
-      <span aria-hidden="true">{item.icon}</span>
+      {item.icon ? <span aria-hidden="true">{item.icon}</span> : null}
       <span className="font-bold">{item.itemKey}</span>
       <span>{item.title}</span>
       <span className="rounded border border-slate-300 bg-slate-100 px-1.5 py-0.5 text-[11px] font-semibold text-slate-800">

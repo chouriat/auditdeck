@@ -147,7 +147,7 @@ test.describe('Assignment and audit status flow (FR-31, FR-11 / PLAN 4.5)', () =
       expect(unassignedNav?.status()).toBe(404);
 
       // 4. Verify DRAFT publish blocker & deferred authorization enforcement on workspace
-      await expect(page.getByTestId('audit-status-badge')).toHaveText('DRAFT');
+      await expect(page.getByTestId('audit-status-badge')).toHaveText('Draft');
       await expect(page.getByTestId('missing-authorization-banner')).toBeVisible();
       await expect(page.getByTestId('workspace-publish-blockers-list')).toContainText(
         'Engagement authorization record (authorizer name, role, and date) is required.',
@@ -158,7 +158,7 @@ test.describe('Assignment and audit status flow (FR-31, FR-11 / PLAN 4.5)', () =
       await expect(page.getByTestId('audit-transition-error')).toContainText(
         'Engagement authorization record',
       );
-      await expect(page.getByTestId('audit-status-badge')).toHaveText('DRAFT');
+      await expect(page.getByTestId('audit-status-badge')).toHaveText('Draft');
 
       // Open Manage assignees & Record authorization panels, run WCAG 2.2 AA Axe scan while open
       await page.getByTestId('toggle-assignees-panel-btn').click();
@@ -187,17 +187,17 @@ test.describe('Assignment and audit status flow (FR-31, FR-11 / PLAN 4.5)', () =
 
       // 5. Assigned AUDITOR opens workspace, transitions DRAFT -> IN_PROGRESS -> IN_REVIEW, and gets 403 on publish
       await auditorPage.goto(`/audits/${internalAuditId}`);
-      await expect(auditorPage.getByTestId('audit-status-badge')).toHaveText('DRAFT');
+      await expect(auditorPage.getByTestId('audit-status-badge')).toHaveText('Draft');
       await expect(auditorPage.getByTestId('toggle-assignees-panel-btn')).toHaveCount(0);
 
       await auditorPage.getByTestId('audit-transition-btn-IN_PROGRESS').click();
-      await expect(auditorPage.getByTestId('audit-status-badge')).toHaveText('IN_PROGRESS');
+      await expect(auditorPage.getByTestId('audit-status-badge')).toHaveText('In progress');
 
       await auditorPage.getByTestId('item-result-btn-PASS').click();
       await expect(auditorPage.getByTestId('workspace-save-indicator')).toContainText('Saved');
 
       await auditorPage.getByTestId('audit-transition-btn-IN_REVIEW').click();
-      await expect(auditorPage.getByTestId('audit-status-badge')).toHaveText('IN_REVIEW');
+      await expect(auditorPage.getByTestId('audit-status-badge')).toHaveText('In review');
 
       // AUDITOR does not see Publish button in UI and receives 403 FORBIDDEN on POST /transition { status: 'PUBLISHED' }
       await expect(auditorPage.getByTestId('audit-transition-btn-PUBLISHED')).toHaveCount(0);
@@ -290,9 +290,9 @@ test.describe('Assignment and audit status flow (FR-31, FR-11 / PLAN 4.5)', () =
 
       await page.goto(`/audits/${externalAuditId}`);
       await page.getByTestId('audit-transition-btn-IN_PROGRESS').click();
-      await expect(page.getByTestId('audit-status-badge')).toHaveText('IN_PROGRESS');
+      await expect(page.getByTestId('audit-status-badge')).toHaveText('In progress');
       await page.getByTestId('audit-transition-btn-IN_REVIEW').click();
-      await expect(page.getByTestId('audit-status-badge')).toHaveText('IN_REVIEW');
+      await expect(page.getByTestId('audit-status-badge')).toHaveText('In review');
 
       // Publish blockers panel displays opinion_recorded and every_in_scope_control_has_status
       await expect(page.getByTestId('publish-blocker-opinion_recorded')).toBeVisible();
@@ -305,24 +305,24 @@ test.describe('Assignment and audit status flow (FR-31, FR-11 / PLAN 4.5)', () =
       await expect(page.getByTestId('audit-transition-error')).toContainText(
         'External audit opinion',
       );
-      await expect(page.getByTestId('audit-status-badge')).toHaveText('IN_REVIEW');
+      await expect(page.getByTestId('audit-status-badge')).toHaveText('In review');
 
       // 7. Complete lifecycle on the internal website audit: IN_REVIEW -> PUBLISHED -> CLOSED -> ARCHIVED
       await page.goto(`/audits/${internalAuditId}`);
-      await expect(page.getByTestId('audit-status-badge')).toHaveText('IN_REVIEW');
+      await expect(page.getByTestId('audit-status-badge')).toHaveText('In review');
       await expect(page.getByTestId('workspace-publish-warnings-panel')).toBeVisible();
 
       await page.getByTestId('audit-transition-btn-PUBLISHED').click();
-      await expect(page.getByTestId('audit-status-badge')).toHaveText('PUBLISHED');
+      await expect(page.getByTestId('audit-status-badge')).toHaveText('Published');
       await expect(page.getByTestId('item-result-btn-PASS')).toBeDisabled();
       await expect(page.getByTestId('open-custom-item-form-btn')).toHaveCount(0);
 
       await page.getByTestId('audit-transition-btn-CLOSED').click();
-      await expect(page.getByTestId('audit-status-badge')).toHaveText('CLOSED');
+      await expect(page.getByTestId('audit-status-badge')).toHaveText('Closed');
       await expect(page.getByTestId('toggle-assignees-panel-btn')).toHaveCount(0);
 
       await page.getByTestId('audit-transition-btn-ARCHIVED').click();
-      await expect(page.getByTestId('audit-status-badge')).toHaveText('ARCHIVED');
+      await expect(page.getByTestId('audit-status-badge')).toHaveText('Archived');
 
       // Activity tab lists assignment, recorded authorization, and status transitions
       await page.getByTestId('workspace-tab-activity').click();

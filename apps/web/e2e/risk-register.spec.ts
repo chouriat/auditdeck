@@ -262,7 +262,7 @@ test.describe('Risk register & auditee asset inventory (FR-100 / PLAN 5.10)', ()
       ).toContainText('R-001');
 
       await page.getByTestId('audit-transition-btn-IN_REVIEW').click();
-      await expect(page.getByTestId('audit-status-badge')).toHaveText('IN_REVIEW');
+      await expect(page.getByTestId('audit-status-badge')).toHaveText('In review');
 
       const blockedPublishRes = await page.request.post(
         `/api/v1/audits/${auditId}/report/publish`,

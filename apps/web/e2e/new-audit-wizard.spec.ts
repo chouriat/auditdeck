@@ -235,7 +235,7 @@ test.describe('New audit wizard (FR-30, FR-11, FR-90..FR-93 / PLAN 4.1)', () => 
     expect(internalAuditUrlMatch).not.toBeNull();
     const internalAuditId = internalAuditUrlMatch![1]!;
 
-    await expect(page.getByTestId('audit-status-badge')).toHaveText('DRAFT');
+    await expect(page.getByTestId('audit-status-badge')).toHaveText('Draft');
     await expect(page.getByTestId('missing-authorization-banner')).toBeVisible();
     await expect(page.getByTestId('audit-item-count')).toHaveText(
       `${expectedInternalItems.length} checklist items`,
@@ -373,7 +373,7 @@ test.describe('New audit wizard (FR-30, FR-11, FR-90..FR-93 / PLAN 4.1)', () => 
         name: `Compliance Audit Report: ISO27001-2022 for ${clientName}`,
       }),
     ).toBeVisible();
-    await expect(page.getByTestId('audit-status-badge')).toHaveText('DRAFT');
+    await expect(page.getByTestId('audit-status-badge')).toHaveText('Draft');
     await expect(page.getByTestId('missing-authorization-banner')).toHaveCount(0);
     await expect(page.getByTestId('audit-detail-header')).toContainText('ISO27001-2022');
     await expect(page.getByTestId('audit-item-count')).toHaveText(

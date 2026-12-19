@@ -131,7 +131,7 @@ function ViewerActionRow({ action, onActionUpdated }: ViewerActionRowProps) {
               disabled={saving || draftStatus === action.status}
               data-testid={`viewer-action-save-btn-${action.id}`}
               onClick={() => void handleSaveStatus()}
-              className="rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+              className="rounded-lg bg-brand px-3 py-1.5 text-xs font-semibold text-white hover:bg-brand-hover disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
             >
               {saving ? 'Saving…' : 'Update status'}
             </button>
@@ -286,7 +286,7 @@ export function ViewerPortalOverviewClient({
                     <Link
                       href={`/portal/audits/${encodeURIComponent(audit.auditId)}`}
                       data-testid={`viewer-open-report-link-${audit.auditId}`}
-                      className="rounded-lg bg-slate-900 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+                      className="rounded-lg bg-brand px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-brand-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
                     >
                       Open report &amp; actions →
                     </Link>

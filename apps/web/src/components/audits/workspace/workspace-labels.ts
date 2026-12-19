@@ -23,42 +23,42 @@ export interface ItemResultBadgeMeta {
 
 export const ITEM_RESULT_META: Readonly<Record<ItemResult, ItemResultBadgeMeta>> = Object.freeze({
   PASS: {
-    icon: '✓',
+    icon: '',
     label: 'Pass',
     shortcut: 'P',
     chipClassName: 'border-emerald-300 bg-emerald-50 text-emerald-950',
     activeButtonClassName: 'border-emerald-800 bg-emerald-800 text-white',
   },
   FAIL: {
-    icon: '✕',
+    icon: '',
     label: 'Fail',
     shortcut: 'F',
     chipClassName: 'border-rose-300 bg-rose-50 text-rose-950',
     activeButtonClassName: 'border-rose-800 bg-rose-800 text-white',
   },
   PARTIAL: {
-    icon: '◐',
+    icon: '',
     label: 'Partial',
     shortcut: 'R',
     chipClassName: 'border-amber-300 bg-amber-50 text-amber-950',
     activeButtonClassName: 'border-amber-800 bg-amber-800 text-white',
   },
   NA: {
-    icon: '—',
+    icon: '',
     label: 'N/A',
     shortcut: 'N',
     chipClassName: 'border-slate-300 bg-slate-100 text-slate-800',
     activeButtonClassName: 'border-slate-800 bg-slate-800 text-white',
   },
   NEEDS_REVIEW: {
-    icon: '?',
+    icon: '',
     label: 'Needs review',
     shortcut: null,
     chipClassName: 'border-indigo-300 bg-indigo-50 text-indigo-950',
     activeButtonClassName: 'border-indigo-800 bg-indigo-800 text-white',
   },
   NOT_STARTED: {
-    icon: '○',
+    icon: '',
     label: 'Not started',
     shortcut: null,
     chipClassName: 'border-slate-300 bg-white text-slate-700',
@@ -84,33 +84,33 @@ export const AUDIT_STATUS_META: Readonly<
   >
 > = Object.freeze({
   DRAFT: {
-    icon: '◇',
-    label: 'DRAFT',
-    className: 'border-slate-300 bg-slate-100 text-slate-800',
+    icon: '',
+    label: 'Draft',
+    className: 'border-slate-200 bg-slate-100 text-slate-700',
   },
   IN_PROGRESS: {
-    icon: '▶',
-    label: 'IN_PROGRESS',
-    className: 'border-indigo-300 bg-indigo-50 text-indigo-950',
+    icon: '',
+    label: 'In progress',
+    className: 'border-[#c9d7fb] bg-mist text-[#163a9e]',
   },
   IN_REVIEW: {
-    icon: '◉',
-    label: 'IN_REVIEW',
-    className: 'border-amber-300 bg-amber-50 text-amber-950',
+    icon: '',
+    label: 'In review',
+    className: 'border-amber-200 bg-amber-50 text-amber-900',
   },
   PUBLISHED: {
-    icon: '✓',
-    label: 'PUBLISHED',
-    className: 'border-emerald-300 bg-emerald-50 text-emerald-950',
+    icon: '',
+    label: 'Published',
+    className: 'border-emerald-200 bg-emerald-50 text-emerald-900',
   },
   CLOSED: {
-    icon: '■',
-    label: 'CLOSED',
+    icon: '',
+    label: 'Closed',
     className: 'border-slate-300 bg-slate-200 text-slate-900',
   },
   ARCHIVED: {
-    icon: '▣',
-    label: 'ARCHIVED',
+    icon: '',
+    label: 'Archived',
     className: 'border-slate-300 bg-slate-100 text-slate-700',
   },
 });
@@ -151,17 +151,17 @@ export const DEADLINE_STATUS_META: Readonly<
   >
 > = Object.freeze({
   ON_TRACK: {
-    icon: '✓',
+    icon: '',
     label: 'On track',
     className: 'border-emerald-300 bg-emerald-50 text-emerald-950',
   },
   DUE_SOON: {
-    icon: '⏱',
+    icon: '',
     label: 'Due soon',
     className: 'border-amber-300 bg-amber-50 text-amber-950',
   },
   OVERDUE: {
-    icon: '⚠',
+    icon: '',
     label: 'Overdue',
     className: 'border-rose-300 bg-rose-50 text-rose-950',
   },
@@ -178,32 +178,32 @@ export const FINDING_STATUS_META: Readonly<
   >
 > = Object.freeze({
   OPEN: {
-    icon: '●',
+    icon: '',
     label: 'Open',
     className: 'border-rose-300 bg-rose-50 text-rose-950',
   },
   IN_REMEDIATION: {
-    icon: '⟳',
+    icon: '',
     label: 'In remediation',
     className: 'border-amber-300 bg-amber-50 text-amber-950',
   },
   FIXED: {
-    icon: '◐',
+    icon: '',
     label: 'Fixed',
     className: 'border-indigo-300 bg-indigo-50 text-indigo-950',
   },
   VERIFIED: {
-    icon: '✓',
+    icon: '',
     label: 'Verified',
     className: 'border-emerald-300 bg-emerald-50 text-emerald-950',
   },
   ACCEPTED_RISK: {
-    icon: '◆',
+    icon: '',
     label: 'Accepted risk',
     className: 'border-slate-300 bg-slate-100 text-slate-900',
   },
   FALSE_POSITIVE: {
-    icon: '—',
+    icon: '',
     label: 'False positive',
     className: 'border-slate-300 bg-slate-100 text-slate-800',
   },
@@ -220,22 +220,22 @@ export const ACTION_STATUS_META: Readonly<
   >
 > = Object.freeze({
   TODO: {
-    icon: '○',
+    icon: '',
     label: 'To do',
     className: 'border-slate-300 bg-slate-100 text-slate-900',
   },
   IN_PROGRESS: {
-    icon: '⟳',
+    icon: '',
     label: 'In progress',
     className: 'border-indigo-300 bg-indigo-50 text-indigo-950',
   },
   DONE: {
-    icon: '✓',
+    icon: '',
     label: 'Done',
     className: 'border-emerald-300 bg-emerald-50 text-emerald-950',
   },
   BLOCKED: {
-    icon: '⚠',
+    icon: '',
     label: 'Blocked',
     className: 'border-rose-300 bg-rose-50 text-rose-950',
   },
@@ -357,25 +357,25 @@ export const FINDING_CLASSIFICATION_META: Readonly<
   >
 > = Object.freeze({
   MAJOR_NONCONFORMITY: {
-    icon: '▲',
+    icon: '',
     label: 'Major nonconformity',
     help: 'A requirement is not met at all, or a failure that puts the certification or attestation at risk.',
     className: 'border-rose-300 bg-rose-50 text-rose-950',
   },
   MINOR_NONCONFORMITY: {
-    icon: '◆',
+    icon: '',
     label: 'Minor nonconformity',
     help: 'A single or isolated lapse in meeting a requirement.',
     className: 'border-amber-300 bg-amber-50 text-amber-950',
   },
   OBSERVATION: {
-    icon: '●',
+    icon: '',
     label: 'Observation',
     help: 'Not a nonconformity, but could become one.',
     className: 'border-indigo-300 bg-indigo-50 text-indigo-950',
   },
   OPPORTUNITY_FOR_IMPROVEMENT: {
-    icon: '◇',
+    icon: '',
     label: 'Opportunity for improvement',
     help: 'A suggestion; no requirement is breached.',
     className: 'border-emerald-300 bg-emerald-50 text-emerald-950',
@@ -394,25 +394,25 @@ export const AUDIT_OPINION_META: Readonly<
   >
 > = Object.freeze({
   CONFORMS: {
-    icon: '✓',
+    icon: '',
     label: 'Conforms',
     summary: 'Controls and requirements conform in all material respects.',
     className: 'border-emerald-300 bg-emerald-50 text-emerald-950',
   },
   CONFORMS_WITH_EXCEPTIONS: {
-    icon: '◐',
+    icon: '',
     label: 'Conforms with exceptions',
     summary: 'Conforms except for the noted nonconformities.',
     className: 'border-amber-300 bg-amber-50 text-amber-950',
   },
   DOES_NOT_CONFORM: {
-    icon: '✕',
+    icon: '',
     label: 'Does not conform',
     summary: 'Material nonconformities prevent expressing an unqualified conformity opinion.',
     className: 'border-rose-300 bg-rose-50 text-rose-950',
   },
   NO_OPINION: {
-    icon: '—',
+    icon: '',
     label: 'Disclaimer / No opinion',
     summary: 'A scope limitation prevents expressing an opinion.',
     className: 'border-slate-300 bg-slate-100 text-slate-800',
@@ -431,31 +431,31 @@ export const CONTROL_STATUS_META: Readonly<
   >
 > = Object.freeze({
   MET: {
-    icon: '✓',
+    icon: '',
     label: 'Met',
     shortLabel: 'Met',
     className: 'border-emerald-300 bg-emerald-50 text-emerald-950',
   },
   PARTIALLY_MET: {
-    icon: '◐',
+    icon: '',
     label: 'Partially met',
     shortLabel: 'Partially met',
     className: 'border-amber-300 bg-amber-50 text-amber-950',
   },
   NOT_MET: {
-    icon: '✕',
+    icon: '',
     label: 'Not met',
     shortLabel: 'Not met',
     className: 'border-rose-300 bg-rose-50 text-rose-950',
   },
   NOT_ASSESSED: {
-    icon: '○',
+    icon: '',
     label: 'Not assessed',
     shortLabel: 'Not assessed',
     className: 'border-slate-300 bg-white text-slate-800',
   },
   NOT_COVERED: {
-    icon: '—',
+    icon: '',
     label: 'Not covered by this audit',
     shortLabel: 'Not covered',
     className: 'border-slate-300 bg-slate-100 text-slate-700',
@@ -473,22 +473,22 @@ export const EVIDENCE_REQUEST_STATUS_META: Readonly<
   >
 > = Object.freeze({
   REQUESTED: {
-    icon: '○',
+    icon: '',
     label: 'Requested',
     className: 'border-amber-300 bg-amber-50 text-amber-950',
   },
   PROVIDED: {
-    icon: '◉',
+    icon: '',
     label: 'Provided',
     className: 'border-indigo-300 bg-indigo-50 text-indigo-950',
   },
   ACCEPTED: {
-    icon: '✓',
+    icon: '',
     label: 'Accepted',
     className: 'border-emerald-300 bg-emerald-50 text-emerald-950',
   },
   REJECTED: {
-    icon: '✕',
+    icon: '',
     label: 'Rejected',
     className: 'border-rose-300 bg-rose-50 text-rose-950',
   },
@@ -505,17 +505,17 @@ export const CAP_DECISION_META: Readonly<
   >
 > = Object.freeze({
   PENDING: {
-    icon: '⏳',
+    icon: '',
     label: 'Pending review',
     className: 'border-amber-300 bg-amber-50 text-amber-950',
   },
   ACCEPTED: {
-    icon: '✓',
+    icon: '',
     label: 'Accepted',
     className: 'border-emerald-300 bg-emerald-50 text-emerald-950',
   },
   REJECTED: {
-    icon: '✕',
+    icon: '',
     label: 'Rejected',
     className: 'border-rose-300 bg-rose-50 text-rose-950',
   },

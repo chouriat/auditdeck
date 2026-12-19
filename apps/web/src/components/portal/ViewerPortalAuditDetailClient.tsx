@@ -122,7 +122,7 @@ function DetailActionRow({
               disabled={saving || draftStatus === action.status}
               data-testid={`portal-detail-action-save-${action.id}`}
               onClick={() => void handleSave()}
-              className="rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+              className="rounded-lg bg-brand px-3 py-1.5 text-xs font-semibold text-white hover:bg-brand-hover disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
             >
               {saving ? 'Saving…' : 'Update status'}
             </button>
@@ -216,7 +216,7 @@ export function ViewerPortalAuditDetailClient({
             href={initialDetail.latestSnapshot.pdfDownloadUrl}
             download
             data-testid="portal-download-report-pdf"
-            className="rounded-lg bg-slate-900 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+            className="rounded-lg bg-brand px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-brand-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
           >
             Download PDF (.pdf)
           </a>

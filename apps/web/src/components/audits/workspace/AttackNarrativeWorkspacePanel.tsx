@@ -325,7 +325,7 @@ export function AttackNarrativeWorkspacePanel({
         <button
           type="button"
           onClick={onReturnToChecklist}
-          className="min-h-8 rounded-lg bg-slate-900 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+          className="min-h-8 rounded-lg bg-brand px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-brand-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
         >
           ← Return to checklist
         </button>
@@ -513,7 +513,7 @@ export function AttackNarrativeWorkspacePanel({
               type="submit"
               data-testid="attack-step-submit-btn"
               disabled={submitting || uploadingEvidence}
-              className="min-h-9 rounded-lg bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+              className="min-h-9 rounded-lg bg-brand px-4 py-2 text-xs font-semibold text-white hover:bg-brand-hover disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
             >
               {submitting
                 ? 'Saving…'
@@ -626,7 +626,7 @@ export function AttackNarrativeWorkspacePanel({
                           onClick={() => onJumpToFinding(finding.id)}
                           className={`inline-flex min-h-7 items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-semibold hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 ${sev.className}`}
                         >
-                          <span aria-hidden="true">{sev.icon}</span>
+                          {sev.icon ? <span aria-hidden="true">{sev.icon}</span> : null}
                           <span className="font-mono">{finding.code}</span>
                           <span className="max-w-52 truncate">{finding.title}</span>
                         </button>

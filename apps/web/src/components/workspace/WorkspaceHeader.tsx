@@ -22,6 +22,14 @@ export interface WorkspaceHeaderProps {
     | 'organization-settings';
 }
 
+const ROLE_LABELS: Readonly<Record<Role, string>> = Object.freeze({
+  OWNER: 'Owner',
+  LEAD_AUDITOR: 'Lead auditor',
+  AUDITOR: 'Auditor',
+  VIEWER: 'Client viewer',
+  AUDITEE_RESPONDER: 'Auditee responder',
+});
+
 export function WorkspaceHeader({
   appName,
   organizationName,
@@ -40,7 +48,13 @@ export function WorkspaceHeader({
     activeNav === 'dashboard' ||
     ((role === 'VIEWER' || role === 'AUDITEE_RESPONDER') && activeNav === 'portal');
 
-  const items: { href: string; label: string; active: boolean; show: boolean }[] = [
+  const items: {
+    href: string;
+    label: string;
+    accessibleName?: string;
+    active: boolean;
+    show: boolean;
+  }[] = [
     {
       href: '/',
       label:
@@ -72,75 +86,29 @@ export function WorkspaceHeader({
     },
     {
       href: '/settings/organization',
-      label: 'Organization settings',
+      label: 'Settings',
+      accessibleName: 'Organization settings',
       active: activeNav === 'organization-settings',
       show: canViewOrgSettings,
     },
   ];
 
-  const initials =
-    userName
-      .split(/\s+/)
-      .filter(Boolean)
-      .slice(0, 2)
-      .map((part) => part[0]?.toUpperCase() ?? '')
-      .join('') || '?';
+  const focusRing =
+    'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-soft';
 
   return (
     <header className="bg-ink text-white">
-      <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-x-6 gap-y-3 px-4 pt-4 sm:px-6 lg:px-8">
-        <Link
-          href="/"
-          className="inline-flex items-center gap-2.5 rounded-md focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-highlight"
-        >
-          <BrandMark className="h-8 w-8" />
-          <span className="font-display text-xl font-bold text-white">{appName}</span>
+      <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-8 px-4 sm:px-6 lg:px-8">
+        <Link href="/" className={`inline-flex h-16 items-center gap-2.5 rounded-md ${focusRing}`}>
+          <BrandMark tone="onDark" className="h-8 w-8" />
+          <span className="font-display text-xl font-bold tracking-tight text-white">
+            {appName}
+          </span>
         </Link>
 
-        <div className="flex flex-wrap items-center gap-2 text-xs">
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-2.5 py-1 font-medium text-slate-100">
-            <span aria-hidden="true" className="text-highlight">
-              ◆
-            </span>
-            <span>Role: {role}</span>
-          </span>
-          <span
-            className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 font-medium ${
-              mfaEnabled ? 'bg-emerald-400/15 text-emerald-200' : 'bg-white/10 text-slate-300'
-            }`}
-          >
-            <span aria-hidden="true">{mfaEnabled ? '✓' : '○'}</span>
-            <span>{mfaEnabled ? 'MFA enabled' : 'MFA optional'}</span>
-          </span>
-          <Link
-            href="/mfa/setup"
-            className="rounded px-1.5 py-1 font-medium text-slate-300 underline decoration-white/30 underline-offset-4 hover:text-white hover:decoration-highlight focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-highlight"
-          >
-            MFA &amp; recovery
-          </Link>
-          <span className="ml-1 hidden h-6 w-px bg-white/15 sm:block" aria-hidden="true" />
-          <span className="flex items-center gap-2 pl-1">
-            <span
-              aria-hidden="true"
-              className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-slate-700 font-display text-sm font-bold text-white ring-2 ring-white/10"
-            >
-              {initials}
-            </span>
-            <span className="hidden leading-tight md:block">
-              <span className="block text-sm font-medium text-white">{userName}</span>
-              <span className="block text-slate-400">
-                {organizationName} · {userEmail}
-              </span>
-            </span>
-          </span>
-          <SignOutButton variant="inverse" />
-        </div>
-      </div>
-
-      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <nav
           aria-label="Workspace navigation"
-          className="-mx-1 mt-3 flex items-end gap-1 overflow-x-auto"
+          className="order-last -mx-3 flex w-full items-stretch gap-0.5 overflow-x-auto border-t border-ink-line lg:order-none lg:mx-0 lg:w-auto lg:flex-1 lg:border-t-0"
         >
           {items
             .filter((item) => item.show)
@@ -149,22 +117,51 @@ export function WorkspaceHeader({
                 key={item.href}
                 href={item.href}
                 aria-current={item.active ? 'page' : undefined}
-                className={`relative shrink-0 rounded-t-lg px-3.5 pt-2 pb-3 text-sm font-medium whitespace-nowrap focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-highlight ${
+                aria-label={item.accessibleName}
+                className={`relative flex shrink-0 items-center px-3 py-4 text-[15px] whitespace-nowrap focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-soft lg:h-16 lg:py-0 ${
                   item.active
-                    ? 'bg-paper text-slate-900'
-                    : 'text-slate-300 hover:bg-white/5 hover:text-white'
+                    ? 'font-semibold text-white shadow-[inset_0_-3px_0_var(--color-highlight)]'
+                    : 'text-slate-300 hover:text-white'
                 }`}
               >
-                {item.active ? (
-                  <span
-                    aria-hidden="true"
-                    className="absolute inset-x-3.5 top-0 h-[3px] rounded-b bg-highlight"
-                  />
-                ) : null}
                 {item.label}
               </Link>
             ))}
         </nav>
+
+        <div className="ml-auto flex items-center gap-4 py-3 lg:ml-0">
+          <div className="hidden text-right leading-tight sm:block lg:hidden xl:block">
+            <p className="max-w-48 truncate text-sm font-semibold text-white">{userName}</p>
+            <p className="mt-0.5 max-w-48 truncate text-[13px] text-slate-300">
+              {organizationName}, {ROLE_LABELS[role]}
+            </p>
+            <p className="sr-only">{userEmail}</p>
+          </div>
+          <Link
+            href="/mfa/setup"
+            className={`inline-flex items-center gap-1.5 rounded-md px-1 py-1 text-[13px] whitespace-nowrap ${focusRing} ${
+              mfaEnabled ? 'text-emerald-200 hover:text-white' : 'text-slate-300 hover:text-white'
+            }`}
+          >
+            <svg viewBox="0 0 16 16" aria-hidden="true" className="h-3.5 w-3.5">
+              {mfaEnabled ? (
+                <path
+                  d="M3.5 8.5l3 3 6-7"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              ) : (
+                <circle cx="8" cy="8" r="5" fill="none" stroke="currentColor" strokeWidth="1.6" />
+              )}
+            </svg>
+            <span>{mfaEnabled ? 'MFA enabled' : 'MFA optional'}</span>
+            <span className="sr-only">: MFA &amp; recovery settings</span>
+          </Link>
+          <SignOutButton variant="inverse" />
+        </div>
       </div>
     </header>
   );

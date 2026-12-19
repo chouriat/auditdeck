@@ -831,7 +831,7 @@ export function FindingsWorkspacePanel({
               type="button"
               data-testid="new-finding-btn"
               onClick={openBlankCreateForm}
-              className="rounded-lg border border-slate-900 bg-slate-900 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+              className="rounded-lg border border-slate-900 bg-brand px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-brand-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
             >
               + New finding
             </button>
@@ -862,7 +862,9 @@ export function FindingsWorkspacePanel({
             <span
               className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 font-semibold ${activeCellBannerMeta.badge.className}`}
             >
-              <span aria-hidden="true">{activeCellBannerMeta.badge.icon}</span>
+              {activeCellBannerMeta.badge.icon ? (
+                <span aria-hidden="true">{activeCellBannerMeta.badge.icon}</span>
+              ) : null}
               <span>
                 {activeCellBannerMeta.badge.label} · Score {activeCellBannerMeta.score} (Likelihood{' '}
                 {activeCellBannerMeta.likelihood} × Impact {activeCellBannerMeta.impact})
@@ -890,7 +892,7 @@ export function FindingsWorkspacePanel({
                 type="button"
                 data-testid="back-to-risk-matrix-btn"
                 onClick={onBackToRiskMatrix}
-                className="rounded-lg bg-slate-900 px-2.5 py-1 text-xs font-semibold text-white hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+                className="rounded-lg bg-brand px-2.5 py-1 text-xs font-semibold text-white hover:bg-brand-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
               >
                 ← Back to risk matrix
               </button>
@@ -931,7 +933,7 @@ export function FindingsWorkspacePanel({
                   : 'border-slate-300 bg-slate-50 text-slate-800 hover:bg-slate-100'
               }`}
             >
-              <span aria-hidden="true">{meta.icon}</span>
+              {meta.icon ? <span aria-hidden="true">{meta.icon}</span> : null}
               <span>
                 {meta.label} ({count})
               </span>
@@ -985,7 +987,7 @@ export function FindingsWorkspacePanel({
                           data-testid={`finding-row-risk-${finding.code}`}
                           className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-semibold ${sevMeta.className}`}
                         >
-                          <span aria-hidden="true">{sevMeta.icon}</span>
+                          {sevMeta.icon ? <span aria-hidden="true">{sevMeta.icon}</span> : null}
                           <span>
                             {sevMeta.label} · {finding.riskScore} ({finding.likelihood}×
                             {finding.impact})
@@ -999,7 +1001,9 @@ export function FindingsWorkspacePanel({
                         <span
                           className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-semibold ${statusMeta.className}`}
                         >
-                          <span aria-hidden="true">{statusMeta.icon}</span>
+                          {statusMeta.icon ? (
+                            <span aria-hidden="true">{statusMeta.icon}</span>
+                          ) : null}
                           <span>{statusMeta.label}</span>
                         </span>
                         <span className="rounded border border-slate-300 bg-slate-50 px-1.5 py-0.5 font-mono text-slate-800">
@@ -1130,7 +1134,9 @@ export function FindingsWorkspacePanel({
                   data-testid="finding-live-risk-badge"
                   className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1 text-xs font-semibold ${liveRiskBadgeMeta.className}`}
                 >
-                  <span aria-hidden="true">{liveRiskBadgeMeta.icon}</span>
+                  {liveRiskBadgeMeta.icon ? (
+                    <span aria-hidden="true">{liveRiskBadgeMeta.icon}</span>
+                  ) : null}
                   <span>
                     {liveRiskBadgeMeta.label} · Score {liveScore} ({likelihood}×{impact})
                   </span>
@@ -1856,7 +1862,7 @@ export function FindingsWorkspacePanel({
                         type="submit"
                         disabled={savingFinding}
                         data-testid="save-finding-btn"
-                        className="rounded-lg bg-slate-900 px-4 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+                        className="rounded-lg bg-brand px-4 py-1.5 text-xs font-semibold text-white hover:bg-brand-hover disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
                       >
                         {savingFinding
                           ? 'Saving…'
@@ -1955,7 +1961,7 @@ export function FindingsWorkspacePanel({
                                 aria-label={`Download evidence ${ev.fileName}`}
                                 data-testid={`finding-evidence-download-btn-${ev.id}`}
                                 onClick={() => void handleDownloadEvidence(ev)}
-                                className="rounded-lg bg-slate-900 px-2.5 py-1 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+                                className="rounded-lg bg-brand px-2.5 py-1 text-xs font-semibold text-white hover:bg-brand-hover disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
                               >
                                 {isDownloading ? 'Preparing…' : '↓ Download'}
                               </button>

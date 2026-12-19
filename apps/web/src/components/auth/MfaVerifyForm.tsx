@@ -148,7 +148,7 @@ export function MfaVerifyForm({ redirectTo = '/' }: MfaVerifyFormProps) {
         <button
           type="submit"
           disabled={pending}
-          className="w-full rounded-lg bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 disabled:opacity-60"
+          className="w-full rounded-lg bg-brand px-4 py-2.5 text-sm font-semibold text-white hover:bg-brand-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 disabled:opacity-60"
         >
           {pending ? 'Verifying…' : 'Verify and sign in'}
         </button>

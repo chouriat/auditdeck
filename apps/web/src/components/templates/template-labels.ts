@@ -41,22 +41,22 @@ export const SEVERITY_BADGE_META: Readonly<
   >
 > = Object.freeze({
   CRITICAL: {
-    icon: '▲',
+    icon: '',
     label: 'Critical',
     className: 'border-rose-300 bg-rose-50 text-rose-950',
   },
   HIGH: {
-    icon: '◆',
+    icon: '',
     label: 'High',
     className: 'border-amber-300 bg-amber-50 text-amber-950',
   },
   MEDIUM: {
-    icon: '●',
+    icon: '',
     label: 'Medium',
     className: 'border-yellow-300 bg-yellow-50 text-yellow-950',
   },
   LOW: {
-    icon: '▽',
+    icon: '',
     label: 'Low',
     className: 'border-slate-300 bg-slate-100 text-slate-800',
   },

@@ -173,7 +173,7 @@ export function FrameworkCatalogPanel({
               setImportFieldErrors(null);
               setShowImportPanel((prev) => !prev);
             }}
-            className="rounded-lg bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+            className="rounded-lg bg-brand px-3.5 py-2 text-xs font-semibold text-white hover:bg-brand-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
           >
             {showImportPanel ? 'Close framework import' : 'Import framework YAML'}
           </button>
@@ -267,7 +267,7 @@ export function FrameworkCatalogPanel({
               type="submit"
               disabled={importing}
               data-testid="submit-framework-import-btn"
-              className="rounded-lg bg-slate-900 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+              className="rounded-lg bg-brand px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-brand-hover disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
             >
               {importing ? 'Importing…' : 'Validate & import framework'}
             </button>

@@ -173,7 +173,7 @@ test.describe('Manual verification & publish-gate E2E (FR-43 / PLAN 5.2 Verify)'
       // 4. Assigned AUDITOR fails AC-03, creates Critical finding F-001 (5×5) & High finding F-002 (4×4), and submits for review
       await auditorPage.goto(`/audits/${auditId}`);
       await auditorPage.getByTestId('audit-transition-btn-IN_PROGRESS').click();
-      await expect(auditorPage.getByTestId('audit-status-badge')).toHaveText('IN_PROGRESS');
+      await expect(auditorPage.getByTestId('audit-status-badge')).toHaveText('In progress');
 
       await auditorPage.getByTestId('workspace-area-btn-AC').click();
       await auditorPage.getByTestId('workspace-item-row-AC-03').click();
@@ -207,18 +207,18 @@ test.describe('Manual verification & publish-gate E2E (FR-43 / PLAN 5.2 Verify)'
 
       // Move audit IN_PROGRESS -> IN_REVIEW
       await auditorPage.getByTestId('audit-transition-btn-IN_REVIEW').click();
-      await expect(auditorPage.getByTestId('audit-status-badge')).toHaveText('IN_REVIEW');
+      await expect(auditorPage.getByTestId('audit-status-badge')).toHaveText('In review');
 
       // 5. Owner reloads IN_REVIEW audit: publish is blocked by unverified F-001 & F-002
       await page.goto(`/audits/${auditId}`);
-      await expect(page.getByTestId('audit-status-badge')).toHaveText('IN_REVIEW');
+      await expect(page.getByTestId('audit-status-badge')).toHaveText('In review');
       await expect(page.getByTestId('workspace-publish-blockers-list')).toContainText(
         'High and Critical findings must be manually verified before publishing (unverified: F-001, F-002).',
       );
 
       await page.getByTestId('audit-transition-btn-PUBLISHED').click();
       await expect(page.getByTestId('audit-transition-error')).toContainText('F-001, F-002');
-      await expect(page.getByTestId('audit-status-badge')).toHaveText('IN_REVIEW');
+      await expect(page.getByTestId('audit-status-badge')).toHaveText('In review');
 
       // 6. Assigned AUDITOR selects F-001: verifying without a note is rejected; verifying WITH a note records verifiedBy & note
       await auditorPage.getByTestId('finding-row-F-001').click();
@@ -279,7 +279,7 @@ test.describe('Manual verification & publish-gate E2E (FR-43 / PLAN 5.2 Verify)'
 
       // Publish audit!
       await page.getByTestId('audit-transition-btn-PUBLISHED').click();
-      await expect(page.getByTestId('audit-status-badge')).toHaveText('PUBLISHED');
+      await expect(page.getByTestId('audit-status-badge')).toHaveText('Published');
       await expect(page.getByTestId('verify-finding-btn')).toHaveCount(0);
 
       await assertZeroCspViolations(page, ownerCspErrors);

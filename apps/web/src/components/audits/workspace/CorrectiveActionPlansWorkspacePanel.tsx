@@ -297,7 +297,9 @@ export function CorrectiveActionPlansWorkspacePanel({
             <span
               className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 font-semibold ${deadlineBadgeMeta.className}`}
             >
-              <span aria-hidden="true">{deadlineBadgeMeta.icon}</span>
+              {deadlineBadgeMeta.icon ? (
+                <span aria-hidden="true">{deadlineBadgeMeta.icon}</span>
+              ) : null}
               <span>{deadlineBadgeMeta.label}</span>
             </span>
           </div>
@@ -432,7 +434,7 @@ export function CorrectiveActionPlansWorkspacePanel({
                     <span
                       className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-semibold ${sevMeta.className}`}
                     >
-                      <span aria-hidden="true">{sevMeta.icon}</span>
+                      {sevMeta.icon ? <span aria-hidden="true">{sevMeta.icon}</span> : null}
                       <span>{sevMeta.label}</span>
                     </span>
                     <span className="font-semibold text-slate-900">{finding.title}</span>
@@ -523,14 +525,14 @@ export function CorrectiveActionPlansWorkspacePanel({
                         <span
                           className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-semibold ${classMeta.className}`}
                         >
-                          <span aria-hidden="true">{classMeta.icon}</span>
+                          {classMeta.icon ? <span aria-hidden="true">{classMeta.icon}</span> : null}
                           <span>{classMeta.label}</span>
                         </span>
                       ) : (
                         <span
                           className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-semibold ${sevMeta.className}`}
                         >
-                          <span aria-hidden="true">{sevMeta.icon}</span>
+                          {sevMeta.icon ? <span aria-hidden="true">{sevMeta.icon}</span> : null}
                           <span>{sevMeta.label}</span>
                         </span>
                       )}
@@ -595,7 +597,9 @@ export function CorrectiveActionPlansWorkspacePanel({
                                 data-testid={`cap-decision-badge-${cap.id}`}
                                 className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-semibold ${decisionMeta.className}`}
                               >
-                                <span aria-hidden="true">{decisionMeta.icon}</span>
+                                {decisionMeta.icon ? (
+                                  <span aria-hidden="true">{decisionMeta.icon}</span>
+                                ) : null}
                                 <span>{decisionMeta.label}</span>
                               </span>
                               <span className="text-slate-700">

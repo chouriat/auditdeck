@@ -154,14 +154,14 @@ test.describe('External audit conformity classification, opinion & DRAFT indepen
 
     // 3. Open workspace in DRAFT: verify missing independence banner & DRAFT -> IN_PROGRESS gate block
     await page.goto(`/audits/${auditId}`);
-    await expect(page.getByTestId('audit-status-badge')).toHaveText('DRAFT');
+    await expect(page.getByTestId('audit-status-badge')).toHaveText('Draft');
     await expect(page.getByTestId('missing-independence-declaration-banner')).toBeVisible();
     await expect(page.getByTestId('workspace-module-tab-opinion')).toBeVisible();
     await expect(page.getByTestId('workspace-tab-opinion')).toBeVisible();
 
     await page.getByTestId('audit-transition-btn-IN_PROGRESS').click();
     await expect(page.getByTestId('audit-transition-error')).toContainText('Independence');
-    await expect(page.getByTestId('audit-status-badge')).toHaveText('DRAFT');
+    await expect(page.getByTestId('audit-status-badge')).toHaveText('Draft');
 
     // 4. Complete the independence declaration step and move DRAFT -> IN_PROGRESS
     await page.getByTestId('open-independence-declaration-btn').click();
@@ -183,7 +183,7 @@ test.describe('External audit conformity classification, opinion & DRAFT indepen
     await expect(page.getByTestId('missing-independence-declaration-banner')).toHaveCount(0);
 
     await page.getByTestId('audit-transition-btn-IN_PROGRESS').click();
-    await expect(page.getByTestId('audit-status-badge')).toHaveText('IN_PROGRESS');
+    await expect(page.getByTestId('audit-status-badge')).toHaveText('In progress');
 
     // 5. Create an unclassified finding in Findings tab (CONFORMITY select visible) & move to IN_REVIEW
     await page.getByTestId('workspace-tab-findings').click();
@@ -207,7 +207,7 @@ test.describe('External audit conformity classification, opinion & DRAFT indepen
     await assertZeroAxeViolations(page);
 
     await page.getByTestId('audit-transition-btn-IN_REVIEW').click();
-    await expect(page.getByTestId('audit-status-badge')).toHaveText('IN_REVIEW');
+    await expect(page.getByTestId('audit-status-badge')).toHaveText('In review');
 
     // 6. Both all_findings_classified and opinion_recorded blockers appear and block publishing
     await expect(page.getByTestId('publish-blocker-all_findings_classified')).toContainText(
@@ -217,7 +217,7 @@ test.describe('External audit conformity classification, opinion & DRAFT indepen
 
     await page.getByTestId('audit-transition-btn-PUBLISHED').click();
     await expect(page.getByTestId('audit-transition-error')).toBeVisible();
-    await expect(page.getByTestId('audit-status-badge')).toHaveText('IN_REVIEW');
+    await expect(page.getByTestId('audit-status-badge')).toHaveText('In review');
 
     // 7. Jump from Opinion panel to F-001, classify as MINOR_NONCONFORMITY, then record formal opinion
     await page.getByTestId('workspace-tab-opinion').click();
@@ -257,7 +257,7 @@ test.describe('External audit conformity classification, opinion & DRAFT indepen
     // 8. Publish from Report tab and verify rendered report contains opinion & conformity breakdown
     await page.getByTestId('workspace-tab-report').click();
     await page.getByTestId('publish-report-btn').click();
-    await expect(page.getByTestId('audit-status-badge')).toHaveText('PUBLISHED');
+    await expect(page.getByTestId('audit-status-badge')).toHaveText('Published');
     await expect(page.getByTestId('report-section-opinion')).toContainText(
       'Conforms with Exceptions',
     );

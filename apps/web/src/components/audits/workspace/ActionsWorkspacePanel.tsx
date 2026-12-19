@@ -361,7 +361,7 @@ function ActionTableRow({
                   data-testid={`action-linked-finding-chip-${action.id}-${finding.code}`}
                   className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-semibold ${sevMeta.className}`}
                 >
-                  <span aria-hidden="true">{sevMeta.icon}</span>
+                  {sevMeta.icon ? <span aria-hidden="true">{sevMeta.icon}</span> : null}
                   <span>
                     {finding.code} · {sevMeta.label}
                   </span>
@@ -620,7 +620,7 @@ function ActionTableRow({
           data-testid={`action-status-badge-${action.id}`}
           className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-semibold ${statusMeta.className}`}
         >
-          <span aria-hidden="true">{statusMeta.icon}</span>
+          {statusMeta.icon ? <span aria-hidden="true">{statusMeta.icon}</span> : null}
           <span>{statusMeta.label}</span>
         </span>
       </td>
@@ -634,7 +634,7 @@ function ActionTableRow({
               disabled={saving || deleting || !isDirty}
               data-testid={`save-action-btn-${action.id}`}
               onClick={() => void handleSaveRow()}
-              className="rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+              className="rounded-lg bg-brand px-3 py-1.5 text-xs font-semibold text-white hover:bg-brand-hover disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
             >
               {saving ? 'Saving…' : 'Save'}
             </button>
@@ -890,7 +890,7 @@ export function ActionsWorkspacePanel({
                 disabled={generating}
                 data-testid="generate-actions-btn"
                 onClick={() => void handleGenerateNextSteps()}
-                className="rounded-lg bg-slate-900 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+                className="rounded-lg bg-brand px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-brand-hover disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
               >
                 {generating ? 'Generating…' : 'Generate next steps'}
               </button>
@@ -939,7 +939,7 @@ export function ActionsWorkspacePanel({
                 data-testid={`actions-status-count-${st}`}
                 className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 font-semibold ${meta.className}`}
               >
-                <span aria-hidden="true">{meta.icon}</span>
+                {meta.icon ? <span aria-hidden="true">{meta.icon}</span> : null}
                 <span>
                   {meta.label}: {statusCounts[st]}
                 </span>
@@ -1222,7 +1222,7 @@ export function ActionsWorkspacePanel({
               type="submit"
               disabled={creating}
               data-testid="submit-new-action-btn"
-              className="rounded-lg bg-slate-900 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+              className="rounded-lg bg-brand px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-brand-hover disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
             >
               {creating ? 'Creating…' : 'Create action'}
             </button>
