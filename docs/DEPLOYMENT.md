@@ -127,6 +127,26 @@ published report whose PDF is missing.
 - `TRUSTED_PROXY_HOPS` is `1` because Caddy is the only proxy. If you add a CDN in front of
   Caddy, raise it to `2`, or rate limits will key on the CDN's address.
 
+### Variant: a server that already runs Coolify
+
+If Coolify (and its Traefik proxy) already owns ports 80 and 443, use `docker-compose.coolify.yml`
+at the repository root instead of `deploy/vps/`. It is the same stack, except that Caddy
+(`router`, built from `deploy/coolify/`) publishes no ports and serves plain HTTP behind Traefik,
+which issues the certificates.
+
+1. Coolify: **New resource → Public repository**, build pack **Docker Compose**, base directory
+   `/`, compose file `/docker-compose.coolify.yml`.
+2. Domains: give only the `router` service both names on port 80, e.g.
+   `https://auditdeck.org:80,https://files.auditdeck.org:80`.
+3. Environment variables: the same values as `production.env.example`, without `ACME_EMAIL`.
+   `TRUSTED_PROXY_HOPS` defaults to `2` (Traefik and Caddy).
+4. Deploy. `migrate` and `minio-init` exit after their job and are excluded from Coolify's
+   health status.
+
+Backups: `deploy/vps/backup.sh` expects the `deploy/vps` compose project, so on Coolify take
+nightly dumps with Coolify's scheduled tasks or a cron `pg_dump` against the `postgres`
+container, and copy them off the server.
+
 ---
 
 ## Path B: Vercel + Neon/Supabase + Cloudflare R2 + PDF worker
