@@ -143,9 +143,25 @@ which issues the certificates.
 4. Deploy. `migrate` and `minio-init` exit after their job and are excluded from Coolify's
    health status.
 
-Backups: `deploy/vps/backup.sh` expects the `deploy/vps` compose project, so on Coolify take
-nightly dumps with Coolify's scheduled tasks or a cron `pg_dump` against the `postgres`
-container, and copy them off the server.
+Backups: use `deploy/coolify/backup.sh` and `deploy/coolify/restore-test.sh`. They find the
+running containers by the Coolify app UUID and read their settings from Coolify's environment
+(`/data/coolify/applications/<uuid>/.env`), so the off-site keys (`BACKUP_S3_URL`,
+`BACKUP_S3_BUCKET`, `BACKUP_S3_ACCESS_KEY_ID`, `BACKUP_S3_SECRET_ACCESS_KEY`) are entered in
+Coolify like every other secret. Install them as root and schedule them:
+
+```bash
+install -m 700 deploy/coolify/backup.sh /usr/local/sbin/auditdeck-backup.sh
+install -m 700 deploy/coolify/restore-test.sh /usr/local/sbin/auditdeck-restore-test.sh
+```
+
+```cron
+# /etc/cron.d/auditdeck (as root)
+15 2 * * * root /usr/local/sbin/auditdeck-backup.sh <app-uuid> >> /var/log/auditdeck-backup.log 2>&1
+30 3 1 * * root /usr/local/sbin/auditdeck-restore-test.sh <app-uuid> >> /var/log/auditdeck-restore-test.log 2>&1
+```
+
+Local copies go to `/var/backups/auditdeck` (dumps kept 14 days). Without `BACKUP_S3_URL` the
+backup logs a warning: a copy on the same disk does not survive losing the server.
 
 ---
 
