@@ -1,0 +1,177 @@
+# AuditDeck on a server that already runs Coolify (docs/DEPLOYMENT.md, "Path A on Coolify").
+#
+# Coolify: New resource -> Public repository -> Build pack "Docker Compose",
+#   Base Directory "/", Docker Compose Location "/docker-compose.coolify.yml".
+# Domains: only the "router" service gets them, both on port 80:
+#   https://auditdeck.org:80,https://files.auditdeck.org:80
+# Every ${VAR} below shows up under Environment Variables in Coolify; ${VAR:?} ones must be set.
+#
+# Coolify's Traefik terminates TLS. Nothing here publishes host ports, so this stack sits next
+# to the other Coolify sites. Memory limits keep it under ~3.5 GB on a shared server.
+
+# Only "web" builds the image; pdf-worker and migrate reuse it, so the server runs one
+# Next.js build at a time instead of three in parallel.
+x-app: &app
+  image: auditdeck-app:latest
+  restart: unless-stopped
+  environment: &app-env
+    NODE_ENV: production
+    APP_NAME: ${APP_NAME:-AuditDeck}
+    APP_URL: https://${APP_DOMAIN:?set APP_DOMAIN}
+    BETTER_AUTH_URL: https://${APP_DOMAIN}
+    BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?set BETTER_AUTH_SECRET}
+    # Traefik, then the router (Caddy): two proxies append to X-Forwarded-For.
+    TRUSTED_PROXY_HOPS: ${TRUSTED_PROXY_HOPS:-2}
+    DATABASE_URL: postgresql://${POSTGRES_USER:-auditdeck}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-auditdeck}?schema=public
+    # Browsers upload evidence straight to this URL (presigned PUT), so it is public.
+    S3_ENDPOINT: https://${FILES_DOMAIN:?set FILES_DOMAIN}
+    S3_REGION: us-east-1
+    S3_BUCKET: ${S3_BUCKET:-evidence}
+    S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:-auditdeck}
+    S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:?set S3_SECRET_ACCESS_KEY}
+    S3_FORCE_PATH_STYLE: 'true'
+    SMTP_HOST: ${SMTP_HOST:?set SMTP_HOST}
+    SMTP_PORT: ${SMTP_PORT:-587}
+    SMTP_USER: ${SMTP_USER:-}
+    SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+    EMAIL_FROM: ${EMAIL_FROM:?set EMAIL_FROM}
+  depends_on: &app-depends
+    postgres:
+      condition: service_healthy
+    minio-init:
+      condition: service_completed_successfully
+    migrate:
+      condition: service_completed_successfully
+
+services:
+  router:
+    build:
+      context: .
+      dockerfile: deploy/coolify/router.Dockerfile
+    restart: unless-stopped
+    environment:
+      APP_DOMAIN: ${APP_DOMAIN}
+      FILES_DOMAIN: ${FILES_DOMAIN}
+    expose:
+      - '80'
+    mem_limit: 128m
+    depends_on:
+      - web
+      - minio
+
+  web:
+    <<: *app
+    build:
+      context: .
+      dockerfile: Dockerfile
+    environment:
+      <<: *app-env
+      # The public web tier never launches Chromium; pdf-worker renders.
+      REPORT_PDF_MODE: deferred
+    depends_on:
+      <<: *app-depends
+    expose:
+      - '3000'
+    mem_limit: 768m
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://127.0.0.1:3000/sign-in').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+  pdf-worker:
+    <<: *app
+    pull_policy: never
+    environment:
+      <<: *app-env
+      REPORT_PDF_MODE: worker
+      # Render report HTML from this container, not through the public site.
+      REPORT_RENDER_BASE_URL: http://127.0.0.1:3000
+    depends_on:
+      <<: *app-depends
+    mem_limit: 1536m
+
+  migrate:
+    <<: *app
+    pull_policy: never
+    restart: 'no'
+    working_dir: /app/packages/db
+    command: ['node_modules/.bin/prisma', 'migrate', 'deploy']
+    depends_on:
+      postgres:
+        condition: service_healthy
+    # One-shot job: Coolify must not count its exit as an unhealthy app.
+    exclude_from_hc: true
+
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-auditdeck}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB:-auditdeck}
+    volumes:
+      - auditdeck-pgdata:/var/lib/postgresql/data
+    mem_limit: 512m
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  minio:
+    image: pgsty/silo:RELEASE.2026-12-07T07-00-00Z
+    restart: unless-stopped
+    command: server /data
+    environment:
+      MINIO_ROOT_USER: ${S3_ACCESS_KEY_ID:-auditdeck}
+      MINIO_ROOT_PASSWORD: ${S3_SECRET_ACCESS_KEY}
+      MINIO_API_CORS_ALLOW_ORIGIN: https://${APP_DOMAIN}
+      MINIO_BROWSER: 'off'
+    volumes:
+      - auditdeck-minio:/data
+    mem_limit: 512m
+    healthcheck:
+      test: ['CMD', 'curl', '-f', 'http://localhost:9000/minio/health/live']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  minio-init:
+    image: pgsty/silo:RELEASE.2026-12-07T07-00-00Z
+    depends_on:
+      minio:
+        condition: service_healthy
+    restart: 'no'
+    exclude_from_hc: true
+    environment:
+      MINIO_ROOT_USER: ${S3_ACCESS_KEY_ID:-auditdeck}
+      MINIO_ROOT_PASSWORD: ${S3_SECRET_ACCESS_KEY}
+      S3_BUCKET: ${S3_BUCKET:-evidence}
+    entrypoint: ['/bin/sh', '-c']
+    command:
+      - |
+        set -eu
+        mc alias set local http://minio:9000 "$${MINIO_ROOT_USER}" "$${MINIO_ROOT_PASSWORD}"
+        mc mb --ignore-existing "local/$${S3_BUCKET}"
+        mc anonymous set none "local/$${S3_BUCKET}"
+        mc version enable "local/$${S3_BUCKET}"
+        case "$$(mc ilm rule ls "local/$${S3_BUCKET}" 2>/dev/null || true)" in
+          *uploads/*) ;;
+          *) mc ilm rule add --prefix "uploads/" --expire-days 1 "local/$${S3_BUCKET}" ;;
+        esac
+        case "$$(mc ilm rule ls "local/$${S3_BUCKET}" 2>/dev/null || true)" in
+          *NoncurrentVersionExpiration*|*noncurrent*) ;;
+          *) mc ilm rule add --noncurrent-expire-days 30 "local/$${S3_BUCKET}" ;;
+        esac
+
+volumes:
+  auditdeck-pgdata:
+  auditdeck-minio:

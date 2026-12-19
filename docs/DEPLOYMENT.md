@@ -127,6 +127,42 @@ published report whose PDF is missing.
 - `TRUSTED_PROXY_HOPS` is `1` because Caddy is the only proxy. If you add a CDN in front of
   Caddy, raise it to `2`, or rate limits will key on the CDN's address.
 
+### Variant: a server that already runs Coolify
+
+If Coolify (and its Traefik proxy) already owns ports 80 and 443, use `docker-compose.coolify.yml`
+at the repository root instead of `deploy/vps/`. It is the same stack, except that Caddy
+(`router`, built from `deploy/coolify/`) publishes no ports and serves plain HTTP behind Traefik,
+which issues the certificates.
+
+1. Coolify: **New resource → Public repository**, build pack **Docker Compose**, base directory
+   `/`, compose file `/docker-compose.coolify.yml`.
+2. Domains: give only the `router` service both names on port 80, e.g.
+   `https://auditdeck.org:80,https://files.auditdeck.org:80`.
+3. Environment variables: the same values as `production.env.example`, without `ACME_EMAIL`.
+   `TRUSTED_PROXY_HOPS` defaults to `2` (Traefik and Caddy).
+4. Deploy. `migrate` and `minio-init` exit after their job and are excluded from Coolify's
+   health status.
+
+Backups: use `deploy/coolify/backup.sh` and `deploy/coolify/restore-test.sh`. They find the
+running containers by the Coolify app UUID and read their settings from Coolify's environment
+(`/data/coolify/applications/<uuid>/.env`), so the off-site keys (`BACKUP_S3_URL`,
+`BACKUP_S3_BUCKET`, `BACKUP_S3_ACCESS_KEY_ID`, `BACKUP_S3_SECRET_ACCESS_KEY`) are entered in
+Coolify like every other secret. Install them as root and schedule them:
+
+```bash
+install -m 700 deploy/coolify/backup.sh /usr/local/sbin/auditdeck-backup.sh
+install -m 700 deploy/coolify/restore-test.sh /usr/local/sbin/auditdeck-restore-test.sh
+```
+
+```cron
+# /etc/cron.d/auditdeck (as root)
+15 2 * * * root /usr/local/sbin/auditdeck-backup.sh <app-uuid> >> /var/log/auditdeck-backup.log 2>&1
+30 3 1 * * root /usr/local/sbin/auditdeck-restore-test.sh <app-uuid> >> /var/log/auditdeck-restore-test.log 2>&1
+```
+
+Local copies go to `/var/backups/auditdeck` (dumps kept 14 days). Without `BACKUP_S3_URL` the
+backup logs a warning: a copy on the same disk does not survive losing the server.
+
 ---
 
 ## Path B: Vercel + Neon/Supabase + Cloudflare R2 + PDF worker
