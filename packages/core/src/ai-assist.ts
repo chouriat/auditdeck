@@ -182,10 +182,7 @@ export function buildSummaryOverviewPrompt(
   });
 }
 
-export function buildRemediationPrompt(
-  audit: AiAuditContext,
-  finding: AiFindingContext,
-): AiPrompt {
+export function buildRemediationPrompt(audit: AiAuditContext, finding: AiFindingContext): AiPrompt {
   return Object.freeze({
     system: SHARED_RULES,
     prompt: [

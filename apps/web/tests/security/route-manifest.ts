@@ -272,6 +272,7 @@ export const ROUTE_MANIFEST: Readonly<Record<string, RouteSpec>> = {
   '/frameworks/[id]/controls': { kind: 'scoped', params: { id: 'framework' } },
   '/frameworks/import': { kind: 'collection' },
   '/me': { kind: 'collection' },
+  '/openapi.json': { kind: 'collection' },
   '/org/invitations/[id]': { kind: 'scoped', params: { id: 'invitation' } },
   '/org/invitations/accept': {
     kind: 'public',

@@ -833,7 +833,8 @@ function unreviewedAiDraftBlockers(data: PublishGateData): PublishBlocker[] {
     );
   }
   const draftedFindings = (data.findings ?? []).filter(
-    (finding) => finding.remediationIsAiDraft === true && finding.status !== FindingStatus.FALSE_POSITIVE,
+    (finding) =>
+      finding.remediationIsAiDraft === true && finding.status !== FindingStatus.FALSE_POSITIVE,
   );
   if (draftedFindings.length > 0) {
     const codes = draftedFindings

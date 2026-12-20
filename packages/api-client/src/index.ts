@@ -2568,3 +2568,9 @@ export function createApiClient(options?: ApiClientOptions) {
 export type { DashboardQuery, FollowUpListQuery };
 
 export const apiClient = createApiClient();
+
+/**
+ * PLAN 8.4: request types generated from `/api/v1/openapi.json`. The hand-written client above
+ * stays the supported surface; new code can type requests with `paths` and `operations`.
+ */
+export type { components, operations, paths } from './generated/openapi.js';

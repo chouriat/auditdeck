@@ -82,9 +82,7 @@ describe('AI assist prompts (FR-82)', () => {
 
 describe('AI draft input schemas', () => {
   it('accepts the documented shapes', () => {
-    expect(AiDraftGenerateInputSchema.safeParse({ target: 'summary_overview' }).success).toBe(
-      true,
-    );
+    expect(AiDraftGenerateInputSchema.safeParse({ target: 'summary_overview' }).success).toBe(true);
     expect(
       AiDraftGenerateInputSchema.safeParse({ target: 'remediation', findingId: 'f1' }).success,
     ).toBe(true);

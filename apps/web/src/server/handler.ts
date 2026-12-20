@@ -182,7 +182,7 @@ export function handler<
   const authMode = normalizeAuthMode(options.auth);
   const inputSource = options.inputSource ?? 'auto';
 
-  return async (
+  const route = async (
     request: Request,
     routeContext?: NextRouteContext<TParams>,
   ): Promise<NextResponse> => {
@@ -277,6 +277,35 @@ export function handler<
       return formatApiErrorResponse(err);
     }
   };
+
+  routeMetadata.set(route, {
+    auth: authMode,
+    permission:
+      options.permission === undefined
+        ? null
+        : typeof options.permission === 'string'
+          ? options.permission
+          : options.permission.action,
+    input: options.input ?? null,
+    inputSource,
+    allowWithoutMfa: options.allowWithoutMfa === true,
+  });
+  return route;
+}
+
+/** What `handler()` was configured with, read by the OpenAPI generator (PLAN 8.4). */
+export interface RouteMetadata {
+  readonly auth: 'required' | 'optional' | 'none';
+  readonly permission: PermissionAction | null;
+  readonly input: z.ZodType | null;
+  readonly inputSource: InputSource;
+  readonly allowWithoutMfa: boolean;
+}
+
+const routeMetadata = new WeakMap<object, RouteMetadata>();
+
+export function getRouteMetadata(route: unknown): RouteMetadata | null {
+  return typeof route === 'function' ? (routeMetadata.get(route) ?? null) : null;
 }
 
 export { zodErrorToFields };
