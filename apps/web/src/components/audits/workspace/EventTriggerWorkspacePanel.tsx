@@ -127,7 +127,7 @@ export function EventTriggerWorkspacePanel({
               onClick={onOpenTimeline}
               className="min-h-7 rounded-lg border border-slate-300 bg-white px-3.5 py-1.5 text-xs font-semibold text-slate-900 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
             >
-              Open timeline →
+              Open timeline
             </button>
           ) : null}
           <button
@@ -136,7 +136,7 @@ export function EventTriggerWorkspacePanel({
             onClick={onReturnToChecklist}
             className="min-h-7 rounded-lg bg-brand px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-brand-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
           >
-            ← Return to checklist
+            Back to checklist
           </button>
         </div>
       </div>
@@ -148,10 +148,7 @@ export function EventTriggerWorkspacePanel({
           data-testid="trigger-overdue-warning"
           className="rounded-xl border border-rose-300 bg-rose-50 px-4 py-3 text-xs text-rose-950"
         >
-          <p className="font-semibold">
-            <span aria-hidden="true">⚠ </span>
-            Completion deadline overdue ({details.deadline})
-          </p>
+          <p className="font-semibold">Completion deadline overdue ({details.deadline})</p>
           <p className="mt-0.5">
             This event-driven review has passed its target completion date. Complete remaining
             checks, record root cause findings, and publish or escalate promptly.
@@ -223,13 +220,9 @@ export function EventTriggerWorkspacePanel({
           }`}
         >
           {details.rootCause ? (
-            <p className="font-semibold">
-              <span aria-hidden="true">✓ </span>
-              Incident root cause recorded — publish gate satisfied.
-            </p>
+            <p className="font-semibold">Incident root cause recorded — publish gate satisfied.</p>
           ) : (
             <p className="font-semibold">
-              <span aria-hidden="true">⚠ </span>
               Root cause required before publishing ({details.trigger} audits cannot publish without
               a documented root cause).
             </p>

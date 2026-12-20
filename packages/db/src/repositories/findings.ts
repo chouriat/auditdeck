@@ -747,7 +747,11 @@ export function createFindingsRepository(db: PrismaClient) {
             ...(input.remediation !== undefined
               ? {
                   remediation: input.remediation?.trim() || null,
-                  remediationIsAiDraft: input.remediationIsAiDraft ?? false,
+                  // Re-saving the form with the draft unchanged keeps the mark; any edit clears it.
+                  remediationIsAiDraft:
+                    input.remediationIsAiDraft ??
+                    (existing.remediationIsAiDraft &&
+                      (input.remediation?.trim() || null) === existing.remediation),
                 }
               : input.remediationIsAiDraft !== undefined
                 ? { remediationIsAiDraft: input.remediationIsAiDraft }

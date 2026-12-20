@@ -31,7 +31,7 @@ export function AiDraftBadge() {
   return (
     <span
       data-testid="ai-draft-badge"
-      className="inline-flex rounded-full border border-violet-300 bg-violet-50 px-2.5 py-0.5 text-xs font-semibold text-violet-950"
+      className="inline-flex rounded-full border border-slate-300 bg-slate-50 px-2 py-0.5 text-xs font-semibold text-slate-700"
     >
       AI draft
     </span>

@@ -138,6 +138,14 @@ describe.skipIf(!canRunIntegration)('PLAN 8.3 AI drafts API (FR-82)', () => {
     expect(requests[1]!.prompt).not.toContain(SECRET);
     const stored = await getRepositories().findings.getById(owner.orgId, missing.id);
     expect(stored).toMatchObject({ remediationIsAiDraft: true });
+    // Re-saving the finding form without touching the draft keeps the mark.
+    await getRepositories().findings.update(owner.orgId, missing.id, {
+      remediation: stored.remediation,
+      title: 'Missing HSTS header on the portal',
+    });
+    expect(await getRepositories().findings.getById(owner.orgId, missing.id)).toMatchObject({
+      remediationIsAiDraft: true,
+    });
 
     // A person's text is never overwritten.
     const overwrite = await post(audit.auditId, owner.jar, {

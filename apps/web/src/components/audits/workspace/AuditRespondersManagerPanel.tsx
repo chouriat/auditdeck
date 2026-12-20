@@ -218,7 +218,6 @@ export function AuditRespondersManagerPanel({
               </div>
               <div className="flex shrink-0 items-center gap-2">
                 <span className="inline-flex items-center gap-1 rounded-full border border-emerald-300 bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-950">
-                  <span aria-hidden="true">✓</span>
                   <span>Active</span>
                 </span>
                 {canEdit ? (
@@ -250,7 +249,6 @@ export function AuditRespondersManagerPanel({
               </div>
               <div className="flex shrink-0 items-center gap-2">
                 <span className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-xs font-semibold text-amber-950">
-                  <span aria-hidden="true">○</span>
                   <span>Invited</span>
                 </span>
                 {canEdit ? (

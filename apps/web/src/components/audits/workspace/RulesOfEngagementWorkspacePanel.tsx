@@ -350,7 +350,6 @@ export function RulesOfEngagementWorkspacePanel({
                   : 'border-amber-300 bg-amber-50 text-amber-950'
               }`}
             >
-              <span aria-hidden="true">{roeSigned ? '✓' : '⚠'}</span>
               <span>{roeSigned ? 'Signed & verified' : 'Unsigned — blocks start'}</span>
             </span>
           </div>
@@ -365,7 +364,7 @@ export function RulesOfEngagementWorkspacePanel({
           onClick={onReturnToChecklist}
           className="min-h-8 rounded-lg bg-brand px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-brand-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
         >
-          ← Return to checklist
+          Back to checklist
         </button>
       </div>
 

@@ -327,7 +327,7 @@ export function AttackNarrativeWorkspacePanel({
           onClick={onReturnToChecklist}
           className="min-h-8 rounded-lg bg-brand px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-brand-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
         >
-          ← Return to checklist
+          Back to checklist
         </button>
       </div>
 
@@ -581,7 +581,7 @@ export function AttackNarrativeWorkspacePanel({
                         onClick={() => void handleMoveStep(step, 'up')}
                         className="min-h-7 min-w-7 rounded-lg border border-slate-300 bg-slate-50 px-2.5 py-1 text-xs font-semibold text-slate-800 hover:bg-slate-100 disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
                       >
-                        ↑ Up
+                        Up
                       </button>
                       <button
                         type="button"
@@ -591,7 +591,7 @@ export function AttackNarrativeWorkspacePanel({
                         onClick={() => void handleMoveStep(step, 'down')}
                         className="min-h-7 min-w-7 rounded-lg border border-slate-300 bg-slate-50 px-2.5 py-1 text-xs font-semibold text-slate-800 hover:bg-slate-100 disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
                       >
-                        ↓ Down
+                        Down
                       </button>
                       <button
                         type="button"
@@ -637,7 +637,6 @@ export function AttackNarrativeWorkspacePanel({
                         key={ev.id}
                         className="inline-flex min-h-7 items-center gap-1.5 rounded-lg border border-slate-300 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-800"
                       >
-                        <span aria-hidden="true">📎</span>
                         <span>{ev.fileName}</span>
                       </span>
                     ))}
