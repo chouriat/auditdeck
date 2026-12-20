@@ -19,6 +19,7 @@ import {
   parseSetCookieAttributes,
   type PassiveHostObservation,
   type PassiveHttpResponse,
+  type PassiveTlsObservation,
 } from '../src/index.js';
 
 const NOW = new Date('2026-12-20T12:00:00.000Z');
@@ -324,7 +325,7 @@ describe('evaluation of observations', () => {
         tls: {
           ok: true,
           value: {
-            ...(base.tls as { value: never }).value,
+            ...(base.tls as { ok: true; value: PassiveTlsObservation }).value,
             authorized: false,
             authorizationError: 'SELF_SIGNED',
           } as never,
@@ -353,7 +354,7 @@ describe('evaluation of observations', () => {
         tls: {
           ok: true,
           value: {
-            ...(base.tls as { value: never }).value,
+            ...(base.tls as { ok: true; value: PassiveTlsObservation }).value,
             validTo: '2026-01-01T00:00:00.000Z',
           } as never,
         },
