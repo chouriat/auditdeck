@@ -23,3 +23,4 @@ export * from './share-links.js';
 export * from './dashboard.js';
 export * from './risk-register.js';
 export * from './event-driven.js';
+export * from './passive-checks.js';

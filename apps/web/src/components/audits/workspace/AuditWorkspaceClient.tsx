@@ -1727,13 +1727,20 @@ export function AuditWorkspaceClient({
 
   return (
     <div className="space-y-4">
-      <div>
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <Link
           href="/"
           className="inline-flex items-center gap-1 text-sm font-medium text-slate-700 hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
         >
           <span aria-hidden="true">←</span>
           <span>Back to dashboard</span>
+        </Link>
+        <Link
+          href={`/audits/${encodeURIComponent(currentAudit.id)}/automation`}
+          data-testid="audit-automation-link"
+          className="inline-flex items-center rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-semibold text-slate-900 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+        >
+          Automation
         </Link>
       </div>
 

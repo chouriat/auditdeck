@@ -192,6 +192,7 @@ export const ROUTE_MANIFEST: Readonly<Record<string, RouteSpec>> = {
     params: { id: 'audit', itemId: 'item' },
     bodies: { PATCH: () => ({ result: 'PASS' }) },
   },
+  '/audits/[id]/passive-checks': { kind: 'scoped', params: audit, bodies: { POST: () => ({}) } },
   '/audits/[id]/opinion': {
     kind: 'scoped',
     params: audit,

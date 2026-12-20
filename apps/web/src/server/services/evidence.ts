@@ -901,3 +901,96 @@ export async function createEvidenceDownloadUrlForOrg(options: {
     expiresInSeconds: presigned.expiresInSeconds,
   };
 }
+
+/**
+ * Stores a JSON document the server generated itself (passive-check results, an imported scanner
+ * file) as evidence on an audit, item or finding (PLAN 8.1 / 8.2). The bytes never pass through a
+ * client, so there is no staging key; the final key is written once with `If-None-Match: *`.
+ */
+export async function storeGeneratedJsonEvidenceForOrg(options: {
+  readonly orgId: string;
+  readonly auditId: string;
+  readonly auditItemId?: string | null;
+  readonly findingId?: string | null;
+  readonly fileName: string;
+  readonly bytes: Uint8Array;
+  readonly internalOnly: boolean;
+  readonly uploadedById: string;
+  readonly clientIp: string | null;
+  readonly source: 'passive_checks' | 'scanner_import';
+}): Promise<AuditEvidenceDto> {
+  const verification = verifyEvidenceMagicBytesAndContent({
+    bytes: options.bytes,
+    fileName: options.fileName,
+    declaredContentType: 'application/json',
+  });
+  if (!verification.ok) {
+    throw new ApiError({
+      code: 'VALIDATION_ERROR',
+      status: 422,
+      message: verification.message,
+      fields: { [verification.field]: verification.message },
+    });
+  }
+  const sha256 = createHash('sha256').update(options.bytes).digest('hex');
+  const storageKey = `orgs/${options.orgId}/audits/${options.auditId}/evidence/${randomUUID()}/${verification.sanitizedFileName}`;
+  const put = await putStoredObject({
+    storageKey,
+    bytes: options.bytes,
+    contentType: verification.canonicalContentType,
+    sha256Hex: sha256,
+    ifNoneMatchStar: true,
+  });
+  if (put.status === 'already_exists') {
+    throw new ApiError({ code: 'CONFLICT', status: 409, message: 'Evidence already exists' });
+  }
+
+  let created;
+  try {
+    created = await getRepositories().evidence.create(
+      options.orgId,
+      options.auditId,
+      {
+        auditItemId: options.auditItemId ?? null,
+        findingId: options.findingId ?? null,
+        evidenceRequestId: null,
+        storageKey,
+        fileName: verification.sanitizedFileName,
+        contentType: verification.canonicalContentType,
+        size: verification.size,
+        sha256,
+        internalOnly: options.internalOnly,
+        uploadedById: options.uploadedById,
+      },
+      { requireEditableAudit: true },
+    );
+  } catch (err) {
+    await deleteStoredObjectBestEffort(storageKey);
+    throw err;
+  }
+
+  await recordOrgActivity({
+    orgId: options.orgId,
+    actorId: options.uploadedById,
+    action: ActivityAction.EVIDENCE_UPLOADED,
+    entityType: ActivityEntityType.EVIDENCE,
+    entityId: created.id,
+    clientIp: options.clientIp,
+    meta: {
+      auditId: options.auditId,
+      fileName: created.fileName,
+      contentType: created.contentType,
+      size: created.size,
+      internalOnly: created.internalOnly,
+      source: options.source,
+      ...(created.auditItem
+        ? { auditItemId: created.auditItem.id, itemKey: created.auditItem.itemKey }
+        : {}),
+      ...(created.finding
+        ? { findingId: created.finding.id, findingCode: created.finding.code }
+        : {}),
+    },
+  });
+
+  return toAuditEvidenceDto(created);
+}

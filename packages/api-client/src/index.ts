@@ -107,6 +107,10 @@ import {
   type UpdateSeCampaignRequestInput,
   type UpdateTimelineEntryRequestInput,
   type VerifyFindingRequestInput,
+  type PassiveCheckOutcome,
+  type PassiveCheckResult,
+  type PassiveHostRefusal,
+  type RunPassiveChecksInput,
 } from '@auditdeck/core';
 
 export const API_BASE_PATH = '/api/v1';
@@ -1289,6 +1293,22 @@ export interface ApiClientOptions {
   readonly getAuthToken?: () => string | null | Promise<string | null>;
 }
 
+export interface PassiveCheckRunResponse {
+  readonly ranAt: string;
+  readonly hosts: readonly string[];
+  readonly refusedHosts: readonly PassiveHostRefusal[];
+  readonly results: readonly PassiveCheckResult[];
+  readonly items: ReadonlyArray<{
+    readonly itemId: string;
+    readonly itemKey: string;
+    readonly previousResult: ItemResult;
+    readonly result: ItemResult;
+    readonly evidenceId: string;
+    readonly counts: Readonly<Record<PassiveCheckOutcome, number>>;
+  }>;
+  readonly unmatchedItemKeys: readonly string[];
+}
+
 export function createApiClient(options?: ApiClientOptions) {
   const baseUrl = (options?.baseUrl ?? API_BASE_PATH).replace(/\/+$/, '');
   const fetchImpl = options?.fetchImpl ?? ((...args: Parameters<typeof fetch>) => fetch(...args));
@@ -2443,6 +2463,17 @@ export function createApiClient(options?: ApiClientOptions) {
         }
         const qs = params.toString();
         return request<DashboardSummaryResponse>(qs.length > 0 ? `/dashboard?${qs}` : '/dashboard');
+      },
+    },
+    automation: {
+      runPassiveChecks(
+        auditId: string,
+        input?: RunPassiveChecksInput,
+      ): Promise<{ readonly run: PassiveCheckRunResponse }> {
+        return request<{ readonly run: PassiveCheckRunResponse }>(
+          `/audits/${encodeURIComponent(auditId)}/passive-checks`,
+          { method: 'POST', body: input ?? {} },
+        );
       },
     },
   };
