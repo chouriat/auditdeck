@@ -107,6 +107,16 @@ import {
   type UpdateSeCampaignRequestInput,
   type UpdateTimelineEntryRequestInput,
   type VerifyFindingRequestInput,
+  type PassiveCheckOutcome,
+  type PassiveCheckResult,
+  type PassiveHostRefusal,
+  type RunPassiveChecksInput,
+  type ScannerFormat,
+  type ScannerImportRequestInput,
+  type AiDraftGenerateInput,
+  type AiDraftReviewInput,
+  type ScannerImportSkipReason,
+  type ScannerSeverity,
 } from '@auditdeck/core';
 
 export const API_BASE_PATH = '/api/v1';
@@ -587,6 +597,8 @@ export interface AuditFindingResponse {
   readonly sharedWithAuditee: boolean;
   readonly stepsToReproduce: string | null;
   readonly remediation: string | null;
+  /** FR-82: remediation is an unreviewed AI draft (absent from servers before 8.3). */
+  readonly remediationIsAiDraft?: boolean;
   readonly references: readonly string[];
   readonly status: FindingStatus;
   readonly manuallyVerified: boolean;
@@ -1287,6 +1299,68 @@ export interface ApiClientOptions {
   readonly baseUrl?: string;
   readonly fetchImpl?: typeof fetch;
   readonly getAuthToken?: () => string | null | Promise<string | null>;
+}
+
+export interface ScannerImportEntryResponse {
+  readonly fingerprint: string;
+  readonly scanner: 'zap' | 'nuclei' | 'trivy';
+  readonly ruleId: string;
+  readonly title: string;
+  readonly severity: ScannerSeverity;
+  readonly instanceCount: number;
+  readonly areaKey: string | null;
+  readonly riskLevel: RiskLevel | null;
+  readonly skip: ScannerImportSkipReason | 'not_selected' | null;
+  readonly duplicateOf: string | null;
+  readonly createdFindingCode: string | null;
+}
+
+export interface ScannerImportResponse {
+  readonly format: ScannerFormat;
+  readonly scanner: string;
+  readonly dryRun: boolean;
+  readonly entries: readonly ScannerImportEntryResponse[];
+  readonly createdCount: number;
+  readonly skippedCount: number;
+  readonly evidenceId: string | null;
+}
+
+export interface AiDraftFindingResponse {
+  readonly id: string;
+  readonly code: string;
+  readonly title: string;
+  readonly riskLevel: RiskLevel;
+  readonly status: string;
+  readonly remediation: string | null;
+  readonly remediationIsAiDraft: boolean;
+}
+
+/** FR-82: AI-drafted report text for one audit. */
+export interface AiDraftStateResponse {
+  readonly available: boolean;
+  readonly unavailableReason: 'org_setting_off' | 'not_configured' | null;
+  readonly editable: boolean;
+  readonly canEditSummary: boolean;
+  readonly canEditRemediation: boolean;
+  readonly summaryOverview: string | null;
+  readonly summaryOverviewIsAiDraft: boolean;
+  readonly findings: readonly AiDraftFindingResponse[];
+}
+
+export interface PassiveCheckRunResponse {
+  readonly ranAt: string;
+  readonly hosts: readonly string[];
+  readonly refusedHosts: readonly PassiveHostRefusal[];
+  readonly results: readonly PassiveCheckResult[];
+  readonly items: ReadonlyArray<{
+    readonly itemId: string;
+    readonly itemKey: string;
+    readonly previousResult: ItemResult;
+    readonly result: ItemResult;
+    readonly evidenceId: string;
+    readonly counts: Readonly<Record<PassiveCheckOutcome, number>>;
+  }>;
+  readonly unmatchedItemKeys: readonly string[];
 }
 
 export function createApiClient(options?: ApiClientOptions) {
@@ -2445,9 +2519,58 @@ export function createApiClient(options?: ApiClientOptions) {
         return request<DashboardSummaryResponse>(qs.length > 0 ? `/dashboard?${qs}` : '/dashboard');
       },
     },
+    automation: {
+      getAiDrafts(auditId: string): Promise<{ readonly aiDrafts: AiDraftStateResponse }> {
+        return request<{ readonly aiDrafts: AiDraftStateResponse }>(
+          `/audits/${encodeURIComponent(auditId)}/ai-drafts`,
+        );
+      },
+      generateAiDraft(
+        auditId: string,
+        input: AiDraftGenerateInput,
+      ): Promise<{ readonly aiDrafts: AiDraftStateResponse }> {
+        return request<{ readonly aiDrafts: AiDraftStateResponse }>(
+          `/audits/${encodeURIComponent(auditId)}/ai-drafts`,
+          { method: 'POST', body: input },
+        );
+      },
+      reviewAiDraft(
+        auditId: string,
+        input: AiDraftReviewInput,
+      ): Promise<{ readonly aiDrafts: AiDraftStateResponse }> {
+        return request<{ readonly aiDrafts: AiDraftStateResponse }>(
+          `/audits/${encodeURIComponent(auditId)}/ai-drafts`,
+          { method: 'PATCH', body: input },
+        );
+      },
+      importScannerOutput(
+        auditId: string,
+        input: ScannerImportRequestInput,
+      ): Promise<{ readonly import: ScannerImportResponse }> {
+        return request<{ readonly import: ScannerImportResponse }>(
+          `/audits/${encodeURIComponent(auditId)}/scanner-imports`,
+          { method: 'POST', body: input },
+        );
+      },
+      runPassiveChecks(
+        auditId: string,
+        input?: RunPassiveChecksInput,
+      ): Promise<{ readonly run: PassiveCheckRunResponse }> {
+        return request<{ readonly run: PassiveCheckRunResponse }>(
+          `/audits/${encodeURIComponent(auditId)}/passive-checks`,
+          { method: 'POST', body: input ?? {} },
+        );
+      },
+    },
   };
 }
 
 export type { DashboardQuery, FollowUpListQuery };
 
 export const apiClient = createApiClient();
+
+/**
+ * PLAN 8.4: request types generated from `/api/v1/openapi.json`. The hand-written client above
+ * stays the supported surface; new code can type requests with `paths` and `operations`.
+ */
+export type { components, operations, paths } from './generated/openapi.js';

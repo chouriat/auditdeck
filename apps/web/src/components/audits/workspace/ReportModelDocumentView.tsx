@@ -1345,6 +1345,17 @@ export function ReportModelDocumentView({ model }: { readonly model: ReportModel
           ))}
         </div>
 
+        {model.summary.overview ? (
+          <div data-testid="report-summary-overview" className="space-y-2 text-sm text-slate-900">
+            {model.summary.overview
+              .split(/\n\s*\n/)
+              .filter((paragraph) => paragraph.trim().length > 0)
+              .map((paragraph, idx) => (
+                <p key={`${idx}-${paragraph.slice(0, 24)}`}>{paragraph.trim()}</p>
+              ))}
+          </div>
+        ) : null}
+
         <div className="space-y-1.5">
           <h4 className="text-sm font-bold text-slate-900">Most Critical Vulnerabilities</h4>
           {model.summary.topFindings.length === 0 ? (

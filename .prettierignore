@@ -13,3 +13,5 @@ content/**/*.yaml
 docs/HANDOFF.md
 docs/PLAN.md
 docs/SPEC.md
+apps/web/openapi/openapi.json
+packages/api-client/src/generated/

@@ -1,0 +1,84 @@
+{
+  "@programName": "ZAP",
+  "@version": "2.16.0",
+  "@generated": "Sat, 19 Dec 2026 10:00:00",
+  "site": [
+    {
+      "@name": "https://portal.example.com",
+      "@host": "portal.example.com",
+      "@port": "443",
+      "@ssl": "true",
+      "alerts": [
+        {
+          "pluginid": "40012",
+          "alertRef": "40012",
+          "alert": "Cross Site Scripting (Reflected)",
+          "name": "Cross Site Scripting (Reflected)",
+          "riskcode": "3",
+          "confidence": "2",
+          "riskdesc": "High (Medium)",
+          "desc": "<p>Cross-site Scripting (XSS) is an attack technique &amp; more.</p>",
+          "instances": [
+            { "uri": "https://portal.example.com/search?q=x", "method": "GET", "param": "q" },
+            { "uri": "https://portal.example.com/search?q=y", "method": "GET", "param": "q" }
+          ],
+          "count": "2",
+          "solution": "<p>Encode output.</p><p>Validate input.</p>",
+          "reference": "<p>https://owasp.org/www-community/attacks/xss/</p><p>https://cwe.mitre.org/data/definitions/79.html</p>",
+          "cweid": "79",
+          "wascid": "8"
+        },
+        {
+          "pluginid": "10038",
+          "alert": "Content Security Policy (CSP) Header Not Set",
+          "name": "Content Security Policy (CSP) Header Not Set",
+          "riskcode": "2",
+          "confidence": "3",
+          "desc": "<p>CSP is missing.</p>",
+          "instances": [{ "uri": "https://portal.example.com/" }],
+          "solution": "<p>Set the header.</p>",
+          "reference": "",
+          "cweid": "693"
+        },
+        {
+          "pluginid": "10096",
+          "name": "Timestamp Disclosure - Unix",
+          "riskcode": "0",
+          "confidence": "1",
+          "desc": "<p>A timestamp was disclosed.</p>",
+          "instances": [{ "uri": "https://portal.example.com/app.js" }],
+          "solution": "",
+          "reference": "",
+          "cweid": "200"
+        },
+        {
+          "pluginid": "90000",
+          "name": "Marked as false positive",
+          "riskcode": "3",
+          "confidence": "0",
+          "desc": "",
+          "instances": [],
+          "solution": "",
+          "reference": "",
+          "cweid": "-1"
+        }
+      ]
+    },
+    {
+      "@name": "https://api.example.com",
+      "alerts": [
+        {
+          "pluginid": "10038",
+          "name": "Content Security Policy (CSP) Header Not Set",
+          "riskcode": "2",
+          "confidence": "3",
+          "desc": "<p>CSP is missing.</p>",
+          "instances": [{ "uri": "https://api.example.com/" }],
+          "solution": "<p>Set the header.</p>",
+          "reference": "",
+          "cweid": "693"
+        }
+      ]
+    }
+  ]
+}

@@ -198,6 +198,7 @@ export async function updateOrganizationSettings(options: {
       requireMfaForAllMembers: settings.requireMfaForAllMembers,
       reauditMonths: settings.reauditMonths,
       evidenceRetentionDays: settings.evidenceRetentionDays,
+      aiAssistEnabled: settings.aiAssistEnabled,
     },
   });
 

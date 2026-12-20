@@ -2228,6 +2228,13 @@ export function AuditWorkspaceClient({
                   ) : null}
                 </button>
               ))}
+              <Link
+                href={`/audits/${encodeURIComponent(currentAudit.id)}/automation`}
+                data-testid="audit-automation-link"
+                className={`border-b-[3px] border-transparent py-3 text-sm font-medium text-slate-300 hover:border-slate-500 hover:text-white ${FOCUS_RING_ON_DARK}`}
+              >
+                Automation
+              </Link>
             </nav>
             <p
               data-testid="workspace-publish-blockers-summary"

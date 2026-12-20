@@ -95,6 +95,11 @@ export const ActivityAction = Object.freeze({
   EVIDENCE_UPLOADED: 'evidence.uploaded',
   EVIDENCE_UPDATED: 'evidence.updated',
   EVIDENCE_DOWNLOADED: 'evidence.downloaded',
+
+  // Phase 2 automation (Milestone 8)
+  PASSIVE_CHECKS_RUN: 'passive_checks.run',
+  SCANNER_IMPORTED: 'scanner.imported',
+  AI_DRAFT_GENERATED: 'ai_draft.generated',
 } as const);
 
 export const ActivityActionValues = Object.values(ActivityAction) as [

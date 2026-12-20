@@ -1567,6 +1567,7 @@ exports[`buildReportModel — six PLAN 1.7 fixture audits > matches snapshot for
       "MEDIUM": 1,
     },
     "openFindings": 5,
+    "overview": null,
     "riskMatrix": [
       [
         0,
@@ -2777,6 +2778,7 @@ exports[`buildReportModel — six PLAN 1.7 fixture audits > matches snapshot for
       "MEDIUM": 1,
     },
     "openFindings": 3,
+    "overview": null,
     "riskMatrix": [
       [
         0,
@@ -3539,6 +3541,7 @@ exports[`buildReportModel — six PLAN 1.7 fixture audits > matches snapshot for
       "MEDIUM": 0,
     },
     "openFindings": 2,
+    "overview": null,
     "riskMatrix": [
       [
         0,
@@ -5357,6 +5360,7 @@ exports[`buildReportModel — six PLAN 1.7 fixture audits > matches snapshot for
       "MEDIUM": 0,
     },
     "openFindings": 3,
+    "overview": null,
     "riskMatrix": [
       [
         0,
@@ -6011,6 +6015,7 @@ exports[`buildReportModel — six PLAN 1.7 fixture audits > matches snapshot for
       "MEDIUM": 0,
     },
     "openFindings": 1,
+    "overview": null,
     "riskMatrix": [
       [
         0,
@@ -6489,6 +6494,7 @@ exports[`buildReportModel — six PLAN 1.7 fixture audits > matches snapshot for
       "MEDIUM": 0,
     },
     "openFindings": 1,
+    "overview": null,
     "riskMatrix": [
       [
         0,

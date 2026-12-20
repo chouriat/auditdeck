@@ -235,6 +235,15 @@ Same as path A, step 4.
 
 ---
 
+## AI drafts (optional)
+
+AI drafts of the summary overview and remediation text are off by default. To offer them, set
+`AI_PROVIDER=anthropic` and `ANTHROPIC_API_KEY` on the web tier (optionally `AI_MODEL`; the default
+is `claude-opus-5-5`), then an Owner switches on "Let AI draft summary and remediation text" in
+Settings. Only finding text is sent to the Claude API, never evidence files. The web tier needs
+outbound HTTPS to `api.anthropic.com`. Drafts are labelled until a person edits or approves them, and
+a report cannot be published while any draft is unreviewed.
+
 ## Before go-live checklist
 
 - [ ] `.env` / Vercel variables filled, no development values, `.env` mode 600

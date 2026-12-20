@@ -29,6 +29,7 @@ export function OrgSettingsForm({ initialSettings, canEdit }: OrgSettingsFormPro
   const [requireMfaForAllMembers, setRequireMfaForAllMembers] = useState(
     initialSettings.requireMfaForAllMembers,
   );
+  const [aiAssistEnabled, setAiAssistEnabled] = useState(initialSettings.aiAssistEnabled);
   const [pending, setPending] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [savedMessage, setSavedMessage] = useState<string | null>(null);
@@ -87,6 +88,7 @@ export function OrgSettingsForm({ initialSettings, canEdit }: OrgSettingsFormPro
         reauditMonths: parsedReaudit,
         evidenceRetentionDays: resolvedRetention,
         requireMfaForAllMembers,
+        aiAssistEnabled,
       });
 
       setCriticalDays(String(updated.settings.slaDays.CRITICAL));
@@ -99,6 +101,7 @@ export function OrgSettingsForm({ initialSettings, canEdit }: OrgSettingsFormPro
         setRetentionDays(String(updated.settings.evidenceRetentionDays));
       }
       setRequireMfaForAllMembers(updated.settings.requireMfaForAllMembers);
+      setAiAssistEnabled(updated.settings.aiAssistEnabled);
       setSavedMessage('Organization settings saved.');
       router.refresh();
     } catch (err) {
@@ -310,6 +313,29 @@ export function OrgSettingsForm({ initialSettings, canEdit }: OrgSettingsFormPro
                 <p className="mt-0.5 text-xs text-slate-600">
                   Owner and Lead Auditor accounts always require TOTP MFA. Enable this policy to
                   enforce MFA for Auditors and Viewers as well.
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <div className="rounded-lg border border-slate-200 bg-slate-50 p-4">
+            <div className="flex items-start gap-3">
+              <input
+                id="org-ai-assist"
+                type="checkbox"
+                checked={aiAssistEnabled}
+                onChange={(e) => setAiAssistEnabled(e.target.checked)}
+                data-testid="org-ai-assist-toggle"
+                className="mt-0.5 h-4 w-4 rounded border-slate-300 text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+              />
+              <div>
+                <label htmlFor="org-ai-assist" className="block text-sm font-medium text-slate-900">
+                  Let AI draft summary and remediation text
+                </label>
+                <p className="mt-0.5 text-xs text-slate-600">
+                  Sends finding titles, descriptions and risk levels to the AI service. Evidence
+                  files are never sent. Drafts are labelled until someone edits or approves them,
+                  and a report can't be published while any draft is unreviewed.
                 </p>
               </div>
             </div>

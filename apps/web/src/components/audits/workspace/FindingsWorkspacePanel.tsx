@@ -1602,12 +1602,24 @@ export function FindingsWorkspacePanel({
                   </div>
 
                   <div>
-                    <label
-                      htmlFor="finding-remediation-input"
-                      className="block text-xs font-semibold text-slate-800"
-                    >
-                      Remediation recommendation (optional)
-                    </label>
+                    <div className="flex items-center gap-2">
+                      <label
+                        htmlFor="finding-remediation-input"
+                        className="block text-xs font-semibold text-slate-800"
+                      >
+                        Remediation recommendation (optional)
+                      </label>
+                      {editorMode === 'edit' &&
+                      selectedFinding?.remediationIsAiDraft === true &&
+                      remediation.trim() === (selectedFinding.remediation ?? '') ? (
+                        <span
+                          data-testid="finding-remediation-ai-draft"
+                          className="rounded-full border border-slate-300 bg-slate-50 px-2 py-0.5 text-xs font-semibold text-slate-700"
+                        >
+                          AI draft
+                        </span>
+                      ) : null}
+                    </div>
                     <textarea
                       id="finding-remediation-input"
                       rows={3}

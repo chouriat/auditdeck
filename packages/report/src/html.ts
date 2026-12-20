@@ -976,8 +976,19 @@ export function toHtml(model: ReportModel, options?: ToHtmlOptions): string {
       (lvl) =>
         `${riskBadgeHtml(lvl, `${model.summary.countsByRiskLevel[lvl]} total / ${model.summary.openCountsByRiskLevel[lvl]} open`)}`,
     ).join(' ')}</p>`,
-    '<h3>Most Critical Vulnerabilities</h3>',
   ];
+
+  // FR-82: reviewed narrative overview (older snapshots have no `overview` key).
+  if (model.summary.overview) {
+    for (const paragraph of model.summary.overview.split(/\n\s*\n/)) {
+      const text = paragraph.trim();
+      if (text.length > 0) {
+        summaryHtmlParts.push(`<p class="summary-overview">${escapeHtml(text)}</p>`);
+      }
+    }
+  }
+
+  summaryHtmlParts.push('<h3>Most Critical Vulnerabilities</h3>');
 
   if (model.summary.topFindings.length === 0) {
     summaryHtmlParts.push('<p class="empty-note">No reportable findings recorded.</p>');
