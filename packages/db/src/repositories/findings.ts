@@ -57,6 +57,8 @@ export interface CreateFindingRepoInput {
   readonly remediation?: string | null;
   readonly references?: readonly string[];
   readonly internalOnly?: boolean;
+  /** Scanner rule that produced the finding (PLAN 8.2). */
+  readonly scannerFingerprint?: string | null;
 }
 
 export interface UpdateFindingRepoInput {
@@ -272,6 +274,17 @@ function computeNextFindingCode(existingCodes: readonly string[]): string {
 
 export function createFindingsRepository(db: PrismaClient) {
   return {
+    /** Codes, titles and scanner fingerprints of an audit's findings, for import de-duplication. */
+    async listDedupKeysByAudit(orgId: string, auditId: string) {
+      const cleanOrgId = requireOrgId(orgId);
+      const audit = await requireAuditInOrg(db, cleanOrgId, auditId);
+      return db.finding.findMany({
+        where: { orgId: cleanOrgId, auditId: audit.id },
+        select: { code: true, title: true, scannerFingerprint: true },
+        orderBy: { code: 'asc' },
+      });
+    },
+
     async listByAudit(
       orgId: string,
       auditId: string,
@@ -467,6 +480,7 @@ export function createFindingsRepository(db: PrismaClient) {
               status: 'OPEN',
               manuallyVerified: false,
               internalOnly: parsed.data.internalOnly,
+              scannerFingerprint: input.scannerFingerprint?.trim().slice(0, 200) || null,
               ...(validItemIds.length > 0
                 ? {
                     findingItems: {

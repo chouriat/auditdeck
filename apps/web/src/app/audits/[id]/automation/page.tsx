@@ -1,7 +1,10 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 
+import { can, isAuditChecklistEditable } from '@auditdeck/core';
+
 import { PassiveChecksPanel } from '../../../../components/audits/automation/PassiveChecksPanel';
+import { ScannerImportPanel } from '../../../../components/audits/automation/ScannerImportPanel';
 import { WorkspaceHeader } from '../../../../components/workspace/WorkspaceHeader';
 import { env } from '../../../../env';
 import {
@@ -35,6 +38,9 @@ export default async function AuditAutomationPage({ params }: AuditAutomationPag
     getPassiveCheckReadinessForOrg(session),
   ]);
   const itemTitles = Object.fromEntries(items.map((item) => [item.itemKey, item.title]));
+  const isAssignedToAudit = detail.audit.assignees.some((a) => a.id === actor.user.id);
+  const editable = isAuditChecklistEditable(detail.audit.status);
+  const canCreateFindings = can(actor.membership.role, 'finding.create', { isAssignedToAudit });
   const auditHref = `/audits/${encodeURIComponent(detail.audit.id)}`;
 
   return (
@@ -72,6 +78,12 @@ export default async function AuditAutomationPage({ params }: AuditAutomationPag
           auditId={detail.audit.id}
           readiness={passiveReadiness}
           itemTitles={itemTitles}
+        />
+
+        <ScannerImportPanel
+          auditId={detail.audit.id}
+          canImport={canCreateFindings}
+          editable={editable}
         />
       </main>
     </div>

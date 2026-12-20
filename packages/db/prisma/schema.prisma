@@ -193,26 +193,26 @@ model User {
   createdAt     DateTime @default(now())
   updatedAt     DateTime @default(now()) @updatedAt
 
-  memberships                Membership[]
-  sessions                   Session[]
-  accounts                   Account[]
-  twoFactors                 TwoFactor[]
-  sentInvitations            Invitation[]           @relation("InvitationInviter")
-  ledAudits                  Audit[]                @relation("AuditLead")
-  assignedAudits             AuditAssignee[]        @relation("AuditAssignees")
-  responderAudits            AuditResponder[]       @relation("AuditResponders")
-  testedItems                AuditItem[]            @relation("ItemTestedBy")
-  verifiedFindings           Finding[]              @relation("FindingVerifiedBy")
-  uploadedEvidence           Evidence[]             @relation("EvidenceUploadedBy")
-  ownedActions               Action[]               @relation("ActionOwner")
-  publishedReports           ReportSnapshot[]       @relation("ReportPublishedBy")
-  overriddenControls         AuditControlStatus[]   @relation("ControlOverriddenBy")
-  requestedEvidence          EvidenceRequest[]      @relation("EvidenceRequestedFrom")
-  submittedCaps              CorrectiveActionPlan[] @relation("CapSubmittedBy")
-  decidedCaps                CorrectiveActionPlan[] @relation("CapDecidedBy")
-  acceptedRisks              RiskEntry[]            @relation("RiskAcceptedBy")
-  authoredComments           Comment[]              @relation("CommentAuthor")
-  activityLogs               ActivityLog[]          @relation("ActivityActor")
+  memberships        Membership[]
+  sessions           Session[]
+  accounts           Account[]
+  twoFactors         TwoFactor[]
+  sentInvitations    Invitation[]           @relation("InvitationInviter")
+  ledAudits          Audit[]                @relation("AuditLead")
+  assignedAudits     AuditAssignee[]        @relation("AuditAssignees")
+  responderAudits    AuditResponder[]       @relation("AuditResponders")
+  testedItems        AuditItem[]            @relation("ItemTestedBy")
+  verifiedFindings   Finding[]              @relation("FindingVerifiedBy")
+  uploadedEvidence   Evidence[]             @relation("EvidenceUploadedBy")
+  ownedActions       Action[]               @relation("ActionOwner")
+  publishedReports   ReportSnapshot[]       @relation("ReportPublishedBy")
+  overriddenControls AuditControlStatus[]   @relation("ControlOverriddenBy")
+  requestedEvidence  EvidenceRequest[]      @relation("EvidenceRequestedFrom")
+  submittedCaps      CorrectiveActionPlan[] @relation("CapSubmittedBy")
+  decidedCaps        CorrectiveActionPlan[] @relation("CapDecidedBy")
+  acceptedRisks      RiskEntry[]            @relation("RiskAcceptedBy")
+  authoredComments   Comment[]              @relation("CommentAuthor")
+  activityLogs       ActivityLog[]          @relation("ActivityActor")
 }
 
 model Membership {
@@ -303,27 +303,27 @@ model TemplateVersion {
 // ---- Audits, checklists, findings, evidence, actions & reports ----
 
 model Audit {
-  id               String           @id @default(cuid())
-  orgId            String
-  auditeeId        String
-  title            String
-  status           AuditStatus      @default(DRAFT)
-  leadId           String
-  party            AuditParty
-  objectives       AuditObjective[]
-  partyDetails     Json
-  objectiveDetails Json
-  opinion          Json?
-  scope            Json
-  authorization    Json?
+  id                  String           @id @default(cuid())
+  orgId               String
+  auditeeId           String
+  title               String
+  status              AuditStatus      @default(DRAFT)
+  leadId              String
+  party               AuditParty
+  objectives          AuditObjective[]
+  partyDetails        Json
+  objectiveDetails    Json
+  opinion             Json?
+  scope               Json
+  authorization       Json?
   methodology         String?
   toolsUsed           String[]         @default([])
   sharedWithViewerIds String[]         @default([])
   createdAt           DateTime         @default(now())
-  startedAt        DateTime?
-  publishedAt      DateTime?
-  closedAt         DateTime?
-  deletedAt        DateTime?
+  startedAt           DateTime?
+  publishedAt         DateTime?
+  closedAt            DateTime?
+  deletedAt           DateTime?
 
   org                        Organization                @relation(fields: [orgId], references: [id], onDelete: Cascade)
   auditee                    Auditee                     @relation(fields: [auditeeId], references: [id], onDelete: Restrict)
@@ -432,30 +432,32 @@ model AuditItem {
 }
 
 model Finding {
-  id                String                 @id @default(cuid())
-  orgId             String
-  auditId           String
-  code              String
-  title             String
-  description       String
-  affectedAsset     String?
-  areaKey           String
-  likelihood        Int
-  impact            Int
-  riskScore         Int
-  riskLevel         RiskLevel
-  cvssVector        String?
-  cvssScore         Float?
-  classification    FindingClassification?
-  sharedWithAuditee Boolean                @default(false)
-  stepsToReproduce  String?
-  remediation       String?
-  references        String[]               @default([])
-  status            FindingStatus          @default(OPEN)
-  manuallyVerified  Boolean                @default(false)
-  verifiedById      String?
-  internalOnly      Boolean                @default(false)
-  createdAt         DateTime               @default(now())
+  id                 String                 @id @default(cuid())
+  orgId              String
+  auditId            String
+  code               String
+  title              String
+  description        String
+  affectedAsset      String?
+  areaKey            String
+  likelihood         Int
+  impact             Int
+  riskScore          Int
+  riskLevel          RiskLevel
+  cvssVector         String?
+  cvssScore          Float?
+  classification     FindingClassification?
+  sharedWithAuditee  Boolean                @default(false)
+  stepsToReproduce   String?
+  remediation        String?
+  references         String[]               @default([])
+  status             FindingStatus          @default(OPEN)
+  manuallyVerified   Boolean                @default(false)
+  verifiedById       String?
+  internalOnly       Boolean                @default(false)
+  /// Scanner rule that produced this finding (PLAN 8.2), used to skip it on re-import.
+  scannerFingerprint String?
+  createdAt          DateTime               @default(now())
 
   org                   Organization           @relation(fields: [orgId], references: [id], onDelete: Cascade)
   audit                 Audit                  @relation(fields: [auditId], references: [id], onDelete: Cascade)
@@ -470,6 +472,7 @@ model Finding {
   @@index([orgId])
   @@index([orgId, status, riskLevel])
   @@index([auditId])
+  @@index([auditId, scannerFingerprint])
   @@index([verifiedById])
 }
 

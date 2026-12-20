@@ -1,0 +1,162 @@
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+
+import { ActivityAction } from '@auditdeck/core';
+import { disconnectDatabase, getRepositories } from '@auditdeck/db';
+
+import { POST as scannerImportRoute } from '../src/app/api/v1/audits/[id]/scanner-imports/route';
+import {
+  buildRequest,
+  canRunIntegration,
+  createHarness,
+  createOwnerWithMfa,
+  createWebsiteAudit,
+  errorCode,
+  inviteMember,
+  params,
+  type TestCookieJar,
+} from './helpers/integration-harness';
+
+const fixturesDir = path.resolve(
+  path.dirname(fileURLToPath(import.meta.url)),
+  '../../../packages/core/tests/fixtures/scanners',
+);
+const fixture = (name: string) => readFileSync(path.join(fixturesDir, name), 'utf8');
+
+interface ImportResponse {
+  import: {
+    format: string;
+    dryRun: boolean;
+    createdCount: number;
+    skippedCount: number;
+    evidenceId: string | null;
+    entries: {
+      fingerprint: string;
+      skip: string | null;
+      duplicateOf: string | null;
+      createdFindingCode: string | null;
+      areaKey: string | null;
+    }[];
+  };
+}
+
+describe.skipIf(!canRunIntegration)('PLAN 8.2 scanner import API (FR-81)', () => {
+  const harness = createHarness({ withS3: true });
+
+  beforeAll(async () => {
+    await harness.setUp();
+  });
+
+  afterAll(async () => {
+    await harness.tearDown();
+    await disconnectDatabase();
+  });
+
+  const post = (auditId: string, jar: TestCookieJar | undefined, body: unknown) =>
+    scannerImportRoute(
+      buildRequest(`/api/v1/audits/${auditId}/scanner-imports`, { method: 'POST', jar, body }),
+      params({ id: auditId }),
+    );
+
+  it('previews, imports internal draft findings and skips them on re-import', async () => {
+    const owner = await createOwnerWithMfa('si-happy');
+    const audit = await createWebsiteAudit(owner);
+    const body = { fileName: 'zap.json', content: fixture('zap.json') };
+
+    const preview = await post(audit.auditId, owner.jar, { ...body, dryRun: true });
+    expect(preview.status).toBe(200);
+    const previewJson = (await preview.json()) as ImportResponse;
+    expect(previewJson.import).toMatchObject({ format: 'zap_json', dryRun: true, createdCount: 0 });
+    expect(previewJson.import.entries.map((e) => [e.fingerprint, e.skip, e.areaKey])).toEqual([
+      ['zap:40012', null, 'IV'],
+      ['zap:10038', null, 'SC'],
+      ['zap:10096', 'informational', null],
+    ]);
+    expect(
+      await getRepositories().findings.listDedupKeysByAudit(owner.orgId, audit.auditId),
+    ).toEqual([]);
+
+    const imported = await post(audit.auditId, owner.jar, body);
+    expect(imported.status).toBe(200);
+    const importJson = (await imported.json()) as ImportResponse;
+    expect(importJson.import.createdCount).toBe(2);
+    expect(importJson.import.evidenceId).not.toBeNull();
+
+    const findings = await getRepositories().findings.listByAudit(owner.orgId, audit.auditId);
+    expect(findings).toHaveLength(2);
+    const xss = findings.find((f) => f.title.startsWith('Cross Site Scripting'))!;
+    expect(xss).toMatchObject({
+      riskLevel: 'HIGH',
+      status: 'OPEN',
+      internalOnly: true,
+      manuallyVerified: false,
+      areaKey: 'IV',
+    });
+    expect(xss.description).toContain('Imported from OWASP ZAP (40012, CWE-79)');
+
+    const again = (await (await post(audit.auditId, owner.jar, body)).json()) as ImportResponse;
+    expect(again.import.createdCount).toBe(0);
+    expect(again.import.entries.slice(0, 2).map((e) => e.skip)).toEqual([
+      'already_imported',
+      'already_imported',
+    ]);
+    expect(again.import.evidenceId).toBeNull();
+
+    const activity = await getRepositories().activity.list(owner.orgId, { limit: 50 });
+    expect(activity.filter((a) => a.action === ActivityAction.SCANNER_IMPORTED)).toHaveLength(2);
+  });
+
+  it('imports only the selected fingerprints and detects nuclei and Trivy files', async () => {
+    const owner = await createOwnerWithMfa('si-select');
+    const audit = await createWebsiteAudit(owner);
+    const nuclei = (await (
+      await post(audit.auditId, owner.jar, {
+        fileName: 'nuclei.jsonl',
+        content: fixture('nuclei.jsonl'),
+        fingerprints: ['nuclei:CVE-2021-44228'],
+      })
+    ).json()) as ImportResponse;
+    expect(nuclei.import.format).toBe('nuclei_jsonl');
+    expect(nuclei.import.createdCount).toBe(1);
+    expect(nuclei.import.entries.find((e) => e.fingerprint === 'nuclei:git-config')!.skip).toBe(
+      'not_selected',
+    );
+
+    const trivy = (await (
+      await post(audit.auditId, owner.jar, {
+        fileName: 'trivy.json',
+        content: fixture('trivy.json'),
+      })
+    ).json()) as ImportResponse;
+    expect(trivy.import.format).toBe('trivy_json');
+    expect(trivy.import.entries[0]).toMatchObject({ areaKey: 'TP', createdFindingCode: 'F-002' });
+  });
+
+  it('returns 401, 403, 404 and 422 per the API contract', async () => {
+    const owner = await createOwnerWithMfa('si-authz');
+    const other = await createOwnerWithMfa('si-other');
+    const audit = await createWebsiteAudit(owner);
+    const viewer = await inviteMember(harness, owner, 'VIEWER', 'si-viewer');
+    const auditor = await inviteMember(harness, owner, 'AUDITOR', 'si-auditor');
+    const body = { fileName: 'zap.json', content: fixture('zap.json'), dryRun: true };
+
+    expect((await post(audit.auditId, undefined, body)).status).toBe(401);
+    expect((await post(audit.auditId, viewer.jar, body)).status).toBe(403);
+    expect((await post(audit.auditId, auditor.jar, body)).status).toBe(403);
+    expect((await post(audit.auditId, other.jar, body)).status).toBe(404);
+
+    const unknown = await post(audit.auditId, owner.jar, { fileName: 'a.txt', content: 'hello' });
+    expect(unknown.status).toBe(422);
+    expect(await errorCode(unknown)).toBe('VALIDATION_ERROR');
+    const broken = await post(audit.auditId, owner.jar, {
+      fileName: 'a.json',
+      content: '{',
+      format: 'zap_json',
+    });
+    expect(broken.status).toBe(422);
+    expect((await post(audit.auditId, owner.jar, { fileName: 'a.json' })).status).toBe(422);
+  });
+});

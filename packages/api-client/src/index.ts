@@ -111,6 +111,10 @@ import {
   type PassiveCheckResult,
   type PassiveHostRefusal,
   type RunPassiveChecksInput,
+  type ScannerFormat,
+  type ScannerImportRequestInput,
+  type ScannerImportSkipReason,
+  type ScannerSeverity,
 } from '@auditdeck/core';
 
 export const API_BASE_PATH = '/api/v1';
@@ -1293,6 +1297,30 @@ export interface ApiClientOptions {
   readonly getAuthToken?: () => string | null | Promise<string | null>;
 }
 
+export interface ScannerImportEntryResponse {
+  readonly fingerprint: string;
+  readonly scanner: 'zap' | 'nuclei' | 'trivy';
+  readonly ruleId: string;
+  readonly title: string;
+  readonly severity: ScannerSeverity;
+  readonly instanceCount: number;
+  readonly areaKey: string | null;
+  readonly riskLevel: RiskLevel | null;
+  readonly skip: ScannerImportSkipReason | 'not_selected' | null;
+  readonly duplicateOf: string | null;
+  readonly createdFindingCode: string | null;
+}
+
+export interface ScannerImportResponse {
+  readonly format: ScannerFormat;
+  readonly scanner: string;
+  readonly dryRun: boolean;
+  readonly entries: readonly ScannerImportEntryResponse[];
+  readonly createdCount: number;
+  readonly skippedCount: number;
+  readonly evidenceId: string | null;
+}
+
 export interface PassiveCheckRunResponse {
   readonly ranAt: string;
   readonly hosts: readonly string[];
@@ -2466,6 +2494,15 @@ export function createApiClient(options?: ApiClientOptions) {
       },
     },
     automation: {
+      importScannerOutput(
+        auditId: string,
+        input: ScannerImportRequestInput,
+      ): Promise<{ readonly import: ScannerImportResponse }> {
+        return request<{ readonly import: ScannerImportResponse }>(
+          `/audits/${encodeURIComponent(auditId)}/scanner-imports`,
+          { method: 'POST', body: input },
+        );
+      },
       runPassiveChecks(
         auditId: string,
         input?: RunPassiveChecksInput,

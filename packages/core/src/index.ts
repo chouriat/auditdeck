@@ -24,3 +24,4 @@ export * from './dashboard.js';
 export * from './risk-register.js';
 export * from './event-driven.js';
 export * from './passive-checks.js';
+export * from './scanner-import.js';
