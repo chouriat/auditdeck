@@ -72,6 +72,13 @@ See docs/PLAN.md for tasks. Mark each task done here when its PR merges.
 - [x] 7.2 Deployment (docs/DEPLOYMENT.md; live header check on a fresh VPS-stack deploy: grade A)
 - [x] 7.3 MVP acceptance (walkthrough below)
 
+## Milestone 8 — Phase 2
+
+- [ ] 8.1 Passive checks with SSRF guard (in review)
+- [ ] 8.2 Scanner import: ZAP JSON and XML, nuclei JSONL, Trivy JSON (in review)
+- [ ] 8.3 AI assist behind an org setting (in review)
+- [ ] 8.4 OpenAPI document and generated client types (in review)
+
 ## MVP acceptance walkthrough (Task 7.3, 2026-12-18)
 
 Walked through SPEC §11 on the `claude/project-thread-oz4pjt` branch (Tasks 7.1 and 7.2 applied).
