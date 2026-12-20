@@ -113,6 +113,8 @@ import {
   type RunPassiveChecksInput,
   type ScannerFormat,
   type ScannerImportRequestInput,
+  type AiDraftGenerateInput,
+  type AiDraftReviewInput,
   type ScannerImportSkipReason,
   type ScannerSeverity,
 } from '@auditdeck/core';
@@ -595,6 +597,8 @@ export interface AuditFindingResponse {
   readonly sharedWithAuditee: boolean;
   readonly stepsToReproduce: string | null;
   readonly remediation: string | null;
+  /** FR-82: remediation is an unreviewed AI draft (absent from servers before 8.3). */
+  readonly remediationIsAiDraft?: boolean;
   readonly references: readonly string[];
   readonly status: FindingStatus;
   readonly manuallyVerified: boolean;
@@ -1319,6 +1323,28 @@ export interface ScannerImportResponse {
   readonly createdCount: number;
   readonly skippedCount: number;
   readonly evidenceId: string | null;
+}
+
+export interface AiDraftFindingResponse {
+  readonly id: string;
+  readonly code: string;
+  readonly title: string;
+  readonly riskLevel: RiskLevel;
+  readonly status: string;
+  readonly remediation: string | null;
+  readonly remediationIsAiDraft: boolean;
+}
+
+/** FR-82: AI-drafted report text for one audit. */
+export interface AiDraftStateResponse {
+  readonly available: boolean;
+  readonly unavailableReason: 'org_setting_off' | 'not_configured' | null;
+  readonly editable: boolean;
+  readonly canEditSummary: boolean;
+  readonly canEditRemediation: boolean;
+  readonly summaryOverview: string | null;
+  readonly summaryOverviewIsAiDraft: boolean;
+  readonly findings: readonly AiDraftFindingResponse[];
 }
 
 export interface PassiveCheckRunResponse {
@@ -2494,6 +2520,29 @@ export function createApiClient(options?: ApiClientOptions) {
       },
     },
     automation: {
+      getAiDrafts(auditId: string): Promise<{ readonly aiDrafts: AiDraftStateResponse }> {
+        return request<{ readonly aiDrafts: AiDraftStateResponse }>(
+          `/audits/${encodeURIComponent(auditId)}/ai-drafts`,
+        );
+      },
+      generateAiDraft(
+        auditId: string,
+        input: AiDraftGenerateInput,
+      ): Promise<{ readonly aiDrafts: AiDraftStateResponse }> {
+        return request<{ readonly aiDrafts: AiDraftStateResponse }>(
+          `/audits/${encodeURIComponent(auditId)}/ai-drafts`,
+          { method: 'POST', body: input },
+        );
+      },
+      reviewAiDraft(
+        auditId: string,
+        input: AiDraftReviewInput,
+      ): Promise<{ readonly aiDrafts: AiDraftStateResponse }> {
+        return request<{ readonly aiDrafts: AiDraftStateResponse }>(
+          `/audits/${encodeURIComponent(auditId)}/ai-drafts`,
+          { method: 'PATCH', body: input },
+        );
+      },
       importScannerOutput(
         auditId: string,
         input: ScannerImportRequestInput,

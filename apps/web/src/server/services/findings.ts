@@ -56,6 +56,8 @@ export interface AuditFindingDto {
   readonly sharedWithAuditee: boolean;
   readonly stepsToReproduce: string | null;
   readonly remediation: string | null;
+  /** FR-82: remediation is an AI draft nobody has edited or approved yet. */
+  readonly remediationIsAiDraft: boolean;
   readonly references: readonly string[];
   readonly status: FindingStatus;
   readonly manuallyVerified: boolean;
@@ -109,6 +111,7 @@ function toAuditFindingDto(
     sharedWithAuditee: row.sharedWithAuditee,
     stepsToReproduce: row.stepsToReproduce,
     remediation: row.remediation,
+    remediationIsAiDraft: row.remediationIsAiDraft,
     references: [...row.references],
     status: row.status,
     manuallyVerified: row.manuallyVerified,

@@ -3,10 +3,12 @@ import { notFound } from 'next/navigation';
 
 import { can, isAuditChecklistEditable } from '@auditdeck/core';
 
+import { AiDraftsPanel } from '../../../../components/audits/automation/AiDraftsPanel';
 import { PassiveChecksPanel } from '../../../../components/audits/automation/PassiveChecksPanel';
 import { ScannerImportPanel } from '../../../../components/audits/automation/ScannerImportPanel';
 import { WorkspaceHeader } from '../../../../components/workspace/WorkspaceHeader';
 import { env } from '../../../../env';
+import { getAiDraftStateForOrg } from '../../../../server/services/ai-drafts';
 import {
   getAuditDetailOrNullForOrg,
   listAuditItemsForOrg,
@@ -33,9 +35,14 @@ export default async function AuditAutomationPage({ params }: AuditAutomationPag
   if (!detail) {
     notFound();
   }
-  const [{ items }, passiveReadiness] = await Promise.all([
+  const [{ items }, passiveReadiness, aiDrafts] = await Promise.all([
     listAuditItemsForOrg(session),
     getPassiveCheckReadinessForOrg(session),
+    // Hidden from people who can't see the checklist (Viewers on a shared report).
+    getAiDraftStateForOrg(session).then(
+      (result) => result.aiDrafts,
+      () => null,
+    ),
   ]);
   const itemTitles = Object.fromEntries(items.map((item) => [item.itemKey, item.title]));
   const isAssignedToAudit = detail.audit.assignees.some((a) => a.id === actor.user.id);
@@ -85,6 +92,14 @@ export default async function AuditAutomationPage({ params }: AuditAutomationPag
           canImport={canCreateFindings}
           editable={editable}
         />
+
+        {aiDrafts ? (
+          <AiDraftsPanel
+            auditId={detail.audit.id}
+            initialState={aiDrafts}
+            canManageSettings={can(actor.membership.role, 'org.settings.update')}
+          />
+        ) : null}
       </main>
     </div>
   );

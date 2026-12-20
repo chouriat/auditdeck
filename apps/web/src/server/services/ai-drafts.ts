@@ -86,7 +86,10 @@ function auditContext(audit: AuditRow): AiAuditContext {
 }
 
 /** Only the text fields FR-82 allows: no evidence, steps to reproduce, references or names. */
-function findingContext(finding: FindingRow, titles: ReadonlyMap<string, string>): AiFindingContext {
+function findingContext(
+  finding: FindingRow,
+  titles: ReadonlyMap<string, string>,
+): AiFindingContext {
   return {
     code: finding.code,
     title: finding.title,
@@ -226,7 +229,8 @@ export async function generateAiDraftForOrg(options: {
       throw new ApiError({
         code: 'CONFLICT',
         status: 409,
-        message: 'The summary overview was written by a person. Clear it before drafting a new one.',
+        message:
+          'The summary overview was written by a person. Clear it before drafting a new one.',
       });
     }
     prompt = buildSummaryOverviewPrompt(
@@ -338,7 +342,8 @@ export async function reviewAiDraftForOrg(options: {
   const audit = await repos.audits.getById(options.orgId, options.auditId);
   const perms = permissions(audit, options.actorRole, options.actorUserId);
   const input = options.input;
-  const allowed = input.target === 'summary_overview' ? perms.canEditSummary : perms.canEditRemediation;
+  const allowed =
+    input.target === 'summary_overview' ? perms.canEditSummary : perms.canEditRemediation;
   if (!allowed) {
     throw new ForbiddenError();
   }
