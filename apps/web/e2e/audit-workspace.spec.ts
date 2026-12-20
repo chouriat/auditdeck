@@ -129,7 +129,7 @@ test.describe('Audit workspace three-pane layout, item results, autosave, and ac
     await expect(page.getByTestId('detail-tested-by')).toContainText(ownerName);
 
     const item1Note = 'Verified TLS certificate, DNS records, and public metadata.';
-    await page.getByLabel('Auditor notes (Markdown)').fill(item1Note);
+    await page.getByLabel('Auditor notes').fill(item1Note);
     // Blur notes textarea so single-key navigation shortcuts are active again
     await page.getByTestId('detail-item-key').click();
 
@@ -169,7 +169,7 @@ test.describe('Audit workspace three-pane layout, item results, autosave, and ac
     await expect(page.getByTestId('workspace-overall-progress')).toContainText('3/');
 
     await expect(page.getByTestId('detail-item-key')).toHaveText(item1Key);
-    await expect(page.getByLabel('Auditor notes (Markdown)')).toHaveValue(item1Note);
+    await expect(page.getByLabel('Auditor notes')).toHaveValue(item1Note);
     await expect(page.getByTestId('detail-tested-by')).toContainText(ownerName);
 
     // 5. Verify item filter (`Failed` shows only Item 2, `All` restores full area list)
@@ -210,11 +210,17 @@ test.describe('Audit workspace three-pane layout, item results, autosave, and ac
     // 8. Verify narrow-screen responsive stacked fallback (< 1024px mobile web fallback per PLAN 4.2)
     await page.setViewportSize({ width: 375, height: 812 });
     await expect(page.getByTestId('mobile-pane-switcher')).toBeVisible();
-    await page.getByRole('button', { name: '1. Areas & filters' }).click();
+    await page
+      .getByTestId('mobile-pane-switcher')
+      .getByRole('button', { name: 'Checklist' })
+      .click();
     await expect(page.getByTestId('workspace-left-pane')).toBeVisible();
     await expect(page.getByTestId('workspace-right-pane')).toBeHidden();
 
-    await page.getByRole('button', { name: '3. Item detail' }).click();
+    await page
+      .getByTestId('mobile-pane-switcher')
+      .getByRole('button', { name: 'Check detail' })
+      .click();
     await expect(page.getByTestId('workspace-right-pane')).toBeVisible();
     await expect(page.getByTestId('workspace-left-pane')).toBeHidden();
 

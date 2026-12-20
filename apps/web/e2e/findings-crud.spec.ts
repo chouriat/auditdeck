@@ -124,7 +124,7 @@ test.describe('Findings CRUD, AC-03 CRITICAL 5×5 pre-fill, live risk badge, CVS
 
       const auditId = await createInternalWebsiteAuditFromWizard(page);
       await page.goto(`/audits/${auditId}`);
-      await expect(page.getByTestId('workspace-tab-findings')).toHaveText('Findings (0)');
+      await expect(page.getByTestId('workspace-tab-findings')).toHaveText('Findings 0');
 
       // 3. Navigate to Area AC, select AC-03, mark FAIL, and click "Create finding"
       await page.getByTestId('workspace-area-btn-AC').click();
@@ -194,7 +194,7 @@ test.describe('Findings CRUD, AC-03 CRITICAL 5×5 pre-fill, live risk badge, CVS
       await expect(page.getByTestId('editor-finding-code')).toHaveText('F-001');
       await expect(page.getByTestId('finding-row-F-001')).toBeVisible();
       await expect(page.getByTestId('finding-row-risk-F-001')).toContainText('Critical · 25 (5×5)');
-      await expect(page.getByTestId('workspace-tab-findings')).toHaveText('Findings (1)');
+      await expect(page.getByTestId('workspace-tab-findings')).toHaveText('Findings 1');
 
       // Live publish-gate sync: unverified Critical finding F-001 immediately appears in publish blockers
       await expect(page.getByTestId('workspace-publish-blockers-list')).toContainText(
@@ -226,7 +226,7 @@ test.describe('Findings CRUD, AC-03 CRITICAL 5×5 pre-fill, live risk badge, CVS
       await page.reload();
       await page.getByTestId('workspace-area-btn-AC').click();
       await page.getByTestId('workspace-item-row-AC-03').click();
-      await expect(page.getByTestId('workspace-item-findings-AC-03')).toHaveText('Findings: 1');
+      await expect(page.getByTestId('workspace-item-findings-AC-03')).toHaveText('1 finding');
       await expect(page.getByTestId('item-finding-link-F-001')).toContainText(
         'F-001 · Critical (5×5)',
       );
@@ -255,13 +255,13 @@ test.describe('Findings CRUD, AC-03 CRITICAL 5×5 pre-fill, live risk badge, CVS
       await page.getByTestId('save-finding-btn').click();
 
       await expect(page.getByTestId('editor-finding-code')).toHaveText('F-002');
-      await expect(page.getByTestId('workspace-tab-findings')).toHaveText('Findings (2)');
+      await expect(page.getByTestId('workspace-tab-findings')).toHaveText('Findings 2');
 
       await page.getByTestId('delete-finding-btn').click();
       await page.getByTestId('confirm-delete-finding-btn').click();
       await expect(page.getByTestId('finding-form-notice')).toContainText('Deleted finding F-002.');
       await expect(page.getByTestId('finding-row-F-002')).toHaveCount(0);
-      await expect(page.getByTestId('workspace-tab-findings')).toHaveText('Findings (1)');
+      await expect(page.getByTestId('workspace-tab-findings')).toHaveText('Findings 1');
 
       await assertZeroCspViolations(page, cspErrors);
     } finally {

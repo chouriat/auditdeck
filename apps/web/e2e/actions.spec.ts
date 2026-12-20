@@ -150,7 +150,7 @@ test.describe('Next steps & remediation actions inline table & generation (FR-50
       await expect(page.getByTestId('actions-uncovered-summary')).toHaveText(
         'All 2 open findings covered',
       );
-      await expect(page.getByTestId('workspace-tab-next-steps')).toHaveText('Next steps (2)');
+      await expect(page.getByTestId('workspace-tab-next-steps')).toHaveText('Next steps 2');
 
       const rows = page.locator('[data-testid^="action-row-"]');
       await expect(rows).toHaveCount(2);
@@ -223,7 +223,7 @@ test.describe('Next steps & remediation actions inline table & generation (FR-50
       await page.getByTestId('new-action-finding-checkbox-F-001').check();
       await page.getByTestId('submit-new-action-btn').click();
 
-      await expect(page.getByTestId('workspace-tab-next-steps')).toHaveText('Next steps (3)');
+      await expect(page.getByTestId('workspace-tab-next-steps')).toHaveText('Next steps 3');
       await expect(rows).toHaveCount(3);
 
       // Delete the newly created 3rd action
@@ -238,7 +238,7 @@ test.describe('Next steps & remediation actions inline table & generation (FR-50
         }
       }
       await expect(rows).toHaveCount(2);
-      await expect(page.getByTestId('workspace-tab-next-steps')).toHaveText('Next steps (2)');
+      await expect(page.getByTestId('workspace-tab-next-steps')).toHaveText('Next steps 2');
 
       await assertZeroCspViolations(page, cspErrors);
     } finally {

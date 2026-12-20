@@ -283,7 +283,7 @@ export function TimelineWorkspacePanel({
               onClick={onOpenTriggerPanel}
               className="min-h-7 rounded-lg border border-slate-300 bg-white px-3.5 py-1.5 text-xs font-semibold text-slate-900 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
             >
-              ← Trigger &amp; root cause
+              Trigger and root cause
             </button>
           ) : null}
           <button
@@ -292,7 +292,7 @@ export function TimelineWorkspacePanel({
             onClick={onReturnToChecklist}
             className="min-h-7 rounded-lg bg-brand px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-brand-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
           >
-            ← Return to checklist
+            Back to checklist
           </button>
         </div>
       </div>
@@ -408,7 +408,7 @@ export function TimelineWorkspacePanel({
                     htmlFor="timeline-upload-evidence-input"
                     className="inline-flex min-h-7 cursor-pointer items-center rounded-lg border border-slate-300 bg-slate-50 px-3 py-1 text-xs font-semibold text-slate-900 hover:bg-slate-100"
                   >
-                    {uploadingEvidence ? 'Uploading…' : '+ Upload evidence file'}
+                    {uploadingEvidence ? 'Uploading…' : 'Upload evidence file'}
                   </label>
                   <input
                     ref={fileInputRef}

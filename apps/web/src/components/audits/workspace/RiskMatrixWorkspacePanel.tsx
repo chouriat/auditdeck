@@ -118,7 +118,7 @@ export function RiskMatrixWorkspacePanel({
             onClick={onReturnToChecklist}
             className="rounded-lg border border-slate-300 bg-slate-50 px-3.5 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
           >
-            ← Return to checklist
+            Back to checklist
           </button>
         </div>
       </div>
@@ -158,7 +158,7 @@ export function RiskMatrixWorkspacePanel({
       <div className="overflow-x-auto">
         <div data-testid="risk-matrix-grid" className="min-w-[44rem] space-y-2">
           <div className="grid grid-cols-[11rem_repeat(5,minmax(0,1fr))] items-end gap-2">
-            <div className="px-2 py-1 text-xs font-semibold text-slate-700">Likelihood (Y) ↑</div>
+            <div className="px-2 py-1 text-xs font-semibold text-slate-700">Likelihood</div>
             {IMPACT_SCALE_OPTIONS.map((impactOpt) => (
               <div
                 key={impactOpt.value}
@@ -239,7 +239,7 @@ export function RiskMatrixWorkspacePanel({
           <div className="grid grid-cols-[11rem_repeat(5,minmax(0,1fr))] gap-2 pt-1">
             <div />
             <div className="col-span-5 text-center text-xs font-semibold text-slate-700">
-              Impact (X) →
+              Impact
             </div>
           </div>
         </div>

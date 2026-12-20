@@ -290,7 +290,7 @@ test.describe('Risk register & auditee asset inventory (FR-100 / PLAN 5.10)', ()
       await expect(page.getByTestId('risk-register-notice')).toContainText(
         'Created 1 remediation action',
       );
-      await expect(page.getByTestId('workspace-tab-next-steps')).toContainText('Next steps (1)');
+      await expect(page.getByTestId('workspace-tab-next-steps')).toContainText('Next steps 1');
 
       // Publish report and verify markdown contains risk register & matrices
       const previewRes = await page.request.get(`/api/v1/audits/${auditId}/report/preview`);

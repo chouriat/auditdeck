@@ -707,7 +707,6 @@ export function EvidenceRequestsWorkspacePanel({
                       </span>
                       {overdue ? (
                         <span className="inline-flex items-center gap-1 rounded-full border border-rose-300 bg-rose-50 px-2.5 py-0.5 text-xs font-semibold text-rose-950">
-                          <span aria-hidden="true">⚠</span>
                           <span>Overdue</span>
                         </span>
                       ) : null}
@@ -731,7 +730,6 @@ export function EvidenceRequestsWorkspacePanel({
                       {req.requestedFromUserId !== null &&
                       !responders.some((r) => r.userId === req.requestedFromUserId) ? (
                         <span className="ml-1.5 inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-xs font-semibold text-amber-950">
-                          <span aria-hidden="true">⚠</span>
                           <span>Access revoked — hidden until re-addressed</span>
                         </span>
                       ) : null}

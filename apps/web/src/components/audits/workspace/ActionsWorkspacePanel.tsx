@@ -559,7 +559,6 @@ function ActionTableRow({
 
         {isOverdue ? (
           <span className="inline-flex items-center gap-1 rounded-full border border-rose-300 bg-rose-50 px-2 py-0.5 text-xs font-semibold text-rose-950">
-            <span aria-hidden="true">⚠</span>
             <span>Overdue</span>
           </span>
         ) : null}
@@ -661,7 +660,7 @@ function ActionTableRow({
             data-testid={`action-saved-badge-${action.id}`}
             className="text-xs font-semibold text-emerald-900"
           >
-            <span aria-hidden="true">✓ </span>Saved
+            Saved
           </p>
         ) : null}
       </td>
@@ -920,7 +919,7 @@ export function ActionsWorkspacePanel({
             onClick={onReturnToChecklist}
             className="rounded-lg border border-slate-300 bg-slate-50 px-3.5 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
           >
-            ← Return to checklist
+            Back to checklist
           </button>
         </div>
       </div>

@@ -182,7 +182,7 @@ test.describe('Compliance control mapping, framework YAML import & coverage % (F
     // 4. Open workspace -> verify Controls tab is present and initial status is Not assessed (0%)
     await page.goto(`/audits/${auditId}`);
     await expect(page.getByTestId('workspace-module-tab-control_mapping')).toBeVisible();
-    await expect(page.getByTestId('workspace-tab-controls')).toContainText('Controls (0%)');
+    await expect(page.getByTestId('workspace-tab-controls')).toContainText('Controls 0%');
 
     await page.getByTestId('workspace-tab-controls').click();
     await expect(page.getByTestId('workspace-module-panel-control_mapping')).toBeVisible();

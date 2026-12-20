@@ -432,7 +432,7 @@ export function SeCampaignsWorkspacePanel({
           onClick={onReturnToChecklist}
           className="min-h-8 rounded-lg bg-brand px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-brand-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
         >
-          ← Return to checklist
+          Back to checklist
         </button>
       </div>
 
@@ -440,9 +440,7 @@ export function SeCampaignsWorkspacePanel({
         data-testid="se-aggregate-only-notice"
         className="rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-3 text-xs text-indigo-950"
       >
-        <p className="font-semibold">
-          <span aria-hidden="true">🛡 </span>Aggregate-only storage &amp; reporting
-        </p>
+        <p className="font-semibold">Aggregate-only storage &amp; reporting</p>
         <p className="mt-0.5 text-indigo-900">
           AuditDeck stores and reports population counts and funnel percentages only. Individual
           recipient names, email addresses, or phone numbers cannot be entered.
@@ -744,7 +742,6 @@ export function SeCampaignsWorkspacePanel({
                             : 'border-amber-300 bg-amber-50 text-amber-950'
                         }`}
                       >
-                        <span aria-hidden="true">{campaign.isApproved ? '✓' : '⚠'}</span>
                         <span>
                           {campaign.isApproved
                             ? `Approved by ${campaign.approval?.name ?? ''}`
@@ -839,7 +836,6 @@ export function SeCampaignsWorkspacePanel({
                     data-testid={`se-metrics-locked-${campaign.id}`}
                     className="rounded-lg border border-amber-300 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-950"
                   >
-                    <span aria-hidden="true">🔒 </span>
                     <strong>Aggregate metrics locked:</strong> Record written approval and signed
                     approval evidence before entering sent, delivered, clicked, or submitted counts.
                   </div>
