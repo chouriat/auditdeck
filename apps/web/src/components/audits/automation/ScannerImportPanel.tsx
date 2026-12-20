@@ -13,7 +13,6 @@ import { AutomationCard, buttonPrimary, buttonSecondary } from './automation-ui'
 
 import type { ScannerFormat, ScannerSeverity } from '@auditdeck/core';
 
-
 export interface ScannerImportPanelProps {
   readonly auditId: string;
   readonly canImport: boolean;
