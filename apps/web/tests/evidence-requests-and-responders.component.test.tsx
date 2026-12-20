@@ -200,7 +200,7 @@ describe('Evidence requests & auditee responders SSR markup (Task 5.6 / FR-94, F
       />,
     );
     expect(complianceHtml).toContain('data-testid="workspace-tab-evidence-requests"');
-    expect(complianceHtml).toContain('Evidence requests (1)');
+    expect(complianceHtml).toMatch(/Evidence requests(?:<!-- -->)? <span[^>]*>1<\/span>/);
     expect(complianceHtml).toContain('data-testid="audit-responders-summary"');
 
     const secondPartyHtml = renderToStaticMarkup(

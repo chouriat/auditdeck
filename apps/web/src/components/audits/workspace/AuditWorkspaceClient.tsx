@@ -77,7 +77,6 @@ import {
   type ItemPatchQueueEntry,
   type ItemResult,
   type ModuleKey,
-  type ProgressSummary,
   type QueuedItemPatch,
   type ResolvedProfile,
   type RiskLevel,
@@ -87,7 +86,7 @@ import {
   type WorkspaceItemFilter,
 } from '@auditdeck/core';
 
-import { TARGET_TYPE_ICONS, TARGET_TYPE_LABELS } from '../../targets/TargetFormFields';
+import { TARGET_TYPE_LABELS } from '../../targets/TargetFormFields';
 import {
   AUDIT_OBJECTIVE_LABELS,
   AUDIT_PARTY_LABELS,
@@ -181,7 +180,16 @@ export interface AuditWorkspaceClientProps {
 
 type WorkspaceTopView =
   'checklist' | 'findings' | 'risk-matrix' | 'next-steps' | 'opinion' | 'report' | 'activity';
-type MobilePaneKey = 'areas' | 'items' | 'detail';
+type MobilePaneKey = 'areas' | 'detail';
+
+const RESULT_TEXT_CLASS: Readonly<Record<ItemResult, string>> = {
+  PASS: 'text-emerald-800',
+  FAIL: 'text-rose-800',
+  PARTIAL: 'text-amber-900',
+  NA: 'text-slate-600',
+  NEEDS_REVIEW: 'text-brand',
+  NOT_STARTED: 'text-slate-600',
+};
 
 const NOTES_AUTOSAVE_DEBOUNCE_MS = 500;
 const OFFLINE_AUTO_RETRY_MS = 2_500;
@@ -194,30 +202,6 @@ async function computeBrowserSha256Hex(buffer: ArrayBuffer): Promise<string> {
     hex += byte.toString(16).padStart(2, '0');
   }
   return hex;
-}
-
-function AreaProgressRing({ percent }: { readonly percent: number }) {
-  const radius = 11;
-  const circumference = 2 * Math.PI * radius;
-  const clamped = Math.max(0, Math.min(100, percent));
-  const strokeDashoffset = circumference - (clamped / 100) * circumference;
-
-  return (
-    <svg aria-hidden="true" viewBox="0 0 28 28" className="h-7 w-7 shrink-0 -rotate-90">
-      <circle cx="14" cy="14" r={radius} fill="none" strokeWidth="3" className="stroke-slate-200" />
-      <circle
-        cx="14"
-        cy="14"
-        r={radius}
-        fill="none"
-        strokeWidth="3"
-        strokeDasharray={circumference}
-        strokeDashoffset={strokeDashoffset}
-        strokeLinecap="round"
-        className={clamped === 100 ? 'stroke-emerald-700' : 'stroke-slate-900'}
-      />
-    </svg>
-  );
 }
 
 function formatTestedTimestamp(isoTimestamp: string | null): string | null {
@@ -384,7 +368,7 @@ export function AuditWorkspaceClient({
   const [activeTopView, setActiveTopView] = useState<WorkspaceTopView>('checklist');
   const [activeModuleKey, setActiveModuleKey] = useState<ModuleKey | null>(null);
   const [activeFilter, setActiveFilter] = useState<WorkspaceItemFilter>('ALL');
-  const [mobilePane, setMobilePane] = useState<MobilePaneKey>('items');
+  const [mobilePane, setMobilePane] = useState<MobilePaneKey>('areas');
   const [findingPromptDismissedForItem, setFindingPromptDismissedForItem] = useState<string | null>(
     null,
   );
@@ -801,7 +785,7 @@ export function AuditWorkspaceClient({
       setActiveTopView('checklist');
       setActiveModuleKey(null);
       setSelectedAreaCompositeId(compositeId);
-      setMobilePane('items');
+      setMobilePane('areas');
     },
     [flushDebouncedNotesForItem, selectedItemId],
   );
@@ -1711,226 +1695,456 @@ export function AuditWorkspaceClient({
     !isOfflineState && (isFlushing || pendingNotesItemIds.length > 0 || patchQueue.length > 0);
 
   const statusMeta = AUDIT_STATUS_META[currentAudit.status];
-  const selectedAreaProgress: ProgressSummary = useMemo(() => {
-    if (!selectedAreaEntry) {
-      return { completed: 0, total: 0, percent: 0 };
-    }
-    const byTpl = checklistProgress.byTemplateArea[selectedAreaEntry.templateKey];
-    return (
-      byTpl?.[selectedAreaEntry.area.areaKey] ?? {
-        completed: 0,
-        total: 0,
-        percent: 0,
-      }
-    );
-  }, [selectedAreaEntry, checklistProgress]);
+
+  const FOCUS_RING =
+    'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900';
+  const FOCUS_RING_ON_DARK =
+    'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white';
+
+  const resultTally = items.reduce(
+    (acc, item) => {
+      acc[item.result] += 1;
+      return acc;
+    },
+    { PASS: 0, FAIL: 0, PARTIAL: 0, NA: 0, NEEDS_REVIEW: 0, NOT_STARTED: 0 } as Record<
+      ItemResult,
+      number
+    >,
+  );
+  const openFindingsCount = findings.filter(
+    (finding) => finding.status === 'OPEN' || finding.status === 'IN_REMEDIATION',
+  ).length;
+  const resultSegments = (
+    [
+      { key: 'PASS', className: 'bg-emerald-400' },
+      { key: 'FAIL', className: 'bg-rose-400' },
+      { key: 'PARTIAL', className: 'bg-amber-300' },
+      { key: 'NEEDS_REVIEW', className: 'bg-brand-sky' },
+      { key: 'NA', className: 'bg-slate-400' },
+    ] as const
+  ).map((segment) => ({
+    ...segment,
+    percent: items.length === 0 ? 0 : (resultTally[segment.key] / items.length) * 100,
+  }));
+
+  const showPublishBlockersPanel =
+    isAuditChecklistEditable(currentAudit.status) && currentPublishBlockers.length > 0;
+
+  const visibleItemIds = visibleAreaItems.map((item) => item.id);
+  const selectedItemIndex = selectedItemId ? visibleItemIds.indexOf(selectedItemId) : -1;
+  const previousItem = selectedItemIndex > 0 ? visibleAreaItems[selectedItemIndex - 1] : undefined;
+  const nextItem =
+    selectedItemIndex >= 0 && selectedItemIndex < visibleAreaItems.length - 1
+      ? visibleAreaItems[selectedItemIndex + 1]
+      : undefined;
+
+  const primaryObjectiveLabels = currentAudit.objectives.map((obj) => AUDIT_OBJECTIVE_LABELS[obj]);
+
+  const workspaceTabs: ReadonlyArray<{
+    readonly testId: string;
+    readonly label: string;
+    readonly count?: string | number | undefined;
+    readonly isActive: boolean;
+    readonly onSelect: () => void;
+  }> = [
+    {
+      testId: 'workspace-tab-checklist',
+      label: 'Checklist',
+      isActive: activeTopView === 'checklist' && activeModuleKey === null,
+      onSelect: () => {
+        setActiveTopView('checklist');
+        setActiveModuleKey(null);
+      },
+    },
+    {
+      testId: 'workspace-tab-findings',
+      label: 'Findings',
+      count: findings.length,
+      isActive: activeTopView === 'findings' && activeModuleKey === null,
+      onSelect: () => {
+        setActiveTopView('findings');
+        setActiveModuleKey(null);
+        setMatrixCellFilter(null);
+      },
+    },
+    {
+      testId: 'workspace-tab-risk-matrix',
+      label: 'Risk matrix',
+      isActive: activeTopView === 'risk-matrix' && activeModuleKey === null,
+      onSelect: () => {
+        setActiveTopView('risk-matrix');
+        setActiveModuleKey(null);
+      },
+    },
+    {
+      testId: 'workspace-tab-next-steps',
+      label: 'Next steps',
+      count: actions.length,
+      isActive: activeTopView === 'next-steps' && activeModuleKey === null,
+      onSelect: () => {
+        setActiveTopView('next-steps');
+        setActiveModuleKey(null);
+      },
+    },
+    ...(showOpinionWorkspaceModule
+      ? [
+          {
+            testId: 'workspace-tab-opinion',
+            label: currentAudit.opinion ? 'Opinion (recorded)' : 'Opinion',
+            isActive: activeTopView === 'opinion' && activeModuleKey === null,
+            onSelect: () => {
+              setActiveTopView('opinion');
+              setActiveModuleKey(null);
+            },
+          },
+        ]
+      : []),
+    {
+      testId: 'workspace-tab-report',
+      label: 'Report',
+      isActive: activeTopView === 'report' && activeModuleKey === null,
+      onSelect: () => {
+        setActiveTopView('report');
+        setActiveModuleKey(null);
+      },
+    },
+    {
+      testId: 'workspace-tab-activity',
+      label: 'Activity',
+      count: activityEntries.length,
+      isActive: activeTopView === 'activity' && activeModuleKey === null,
+      onSelect: () => {
+        setActiveTopView('activity');
+        setActiveModuleKey(null);
+        void refreshActivityFeed();
+      },
+    },
+    ...(showControlsWorkspaceModule
+      ? [
+          {
+            testId: 'workspace-tab-controls',
+            label: 'Controls',
+            count: liveComplianceControls
+              ? `${liveComplianceControls.overallCoverage.percent}%`
+              : undefined,
+            isActive: activeModuleKey === 'control_mapping',
+            onSelect: () => setActiveModuleKey('control_mapping'),
+          },
+        ]
+      : []),
+    ...(showEvidenceRequestsWorkspaceModule
+      ? [
+          {
+            testId: 'workspace-tab-evidence-requests',
+            label: 'Evidence requests',
+            count: evidenceRequests.length,
+            isActive: activeModuleKey === 'evidence_requests',
+            onSelect: () => setActiveModuleKey('evidence_requests'),
+          },
+        ]
+      : []),
+    ...(showAuditeeResponsesWorkspaceModule
+      ? [
+          {
+            testId: 'workspace-tab-auditee-responses',
+            label: 'Corrective action plans',
+            count: correctiveActionPlans.length,
+            isActive: activeModuleKey === 'auditee_responses',
+            onSelect: () => setActiveModuleKey('auditee_responses'),
+          },
+        ]
+      : []),
+    ...(showRulesOfEngagementWorkspaceModule
+      ? [
+          {
+            testId: 'workspace-tab-rules-of-engagement',
+            label: hasSignedRulesOfEngagement
+              ? 'Rules of engagement (signed)'
+              : 'Rules of engagement',
+            isActive: activeModuleKey === 'rules_of_engagement',
+            onSelect: () => setActiveModuleKey('rules_of_engagement'),
+          },
+        ]
+      : []),
+    ...(showAttackNarrativeWorkspaceModule
+      ? [
+          {
+            testId: 'workspace-tab-attack-narrative',
+            label: 'Attack narrative',
+            count: attackSteps.length,
+            isActive: activeModuleKey === 'attack_narrative',
+            onSelect: () => setActiveModuleKey('attack_narrative'),
+          },
+        ]
+      : []),
+    ...(showSeCampaignsWorkspaceModule
+      ? [
+          {
+            testId: 'workspace-tab-se-campaigns',
+            label: 'SE campaigns',
+            count: seCampaigns.length,
+            isActive: activeModuleKey === 'social_engineering_campaigns',
+            onSelect: () => setActiveModuleKey('social_engineering_campaigns'),
+          },
+        ]
+      : []),
+    ...(showAssetRegisterWorkspaceModule
+      ? [
+          {
+            testId: 'workspace-tab-assets',
+            label: 'Assets',
+            count: assets.length,
+            isActive: activeModuleKey === 'asset_register',
+            onSelect: () => setActiveModuleKey('asset_register'),
+          },
+        ]
+      : []),
+    ...(showRiskRegisterWorkspaceModule
+      ? [
+          {
+            testId: 'workspace-tab-risk-register',
+            label: 'Risk register',
+            count: risks.length,
+            isActive: activeModuleKey === 'risk_register',
+            onSelect: () => setActiveModuleKey('risk_register'),
+          },
+        ]
+      : []),
+    ...(showTriggerEventWorkspaceModule
+      ? [
+          {
+            testId: 'workspace-tab-trigger-event',
+            label: 'Trigger and root cause',
+            isActive: activeModuleKey === 'trigger_event',
+            onSelect: () => setActiveModuleKey('trigger_event'),
+          },
+        ]
+      : []),
+    ...(showTimelineWorkspaceModule
+      ? [
+          {
+            testId: 'workspace-tab-timeline',
+            label: 'Timeline',
+            count: timelineEntries.length,
+            isActive: activeModuleKey === 'timeline',
+            onSelect: () => setActiveModuleKey('timeline'),
+          },
+        ]
+      : []),
+  ];
 
   return (
-    <div className="space-y-4">
-      <div>
-        <Link
-          href="/"
-          className="inline-flex items-center gap-1 text-sm font-medium text-slate-700 hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
-        >
-          <span aria-hidden="true">←</span>
-          <span>Back to dashboard</span>
-        </Link>
-      </div>
-
-      {/* TOP BAR (SPEC §9.5) */}
+    <div className="pb-12">
+      {/* AUDIT HEADER BAND (SPEC §9.5) */}
       <section
         aria-label="Audit overview"
         data-testid="audit-detail-header"
-        className="space-y-5 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm"
+        className="border-t border-ink-line bg-ink text-white"
       >
-        <div className="flex flex-col gap-6 lg:flex-row lg:items-start lg:justify-between">
-          <div className="min-w-0 flex-1 space-y-3">
-            <div className="flex flex-wrap items-center gap-2.5">
-              <h1 className="text-2xl leading-tight text-slate-900 sm:text-3xl">
-                {currentAudit.title}
-              </h1>
-              <span
-                className={`inline-flex items-center gap-1 rounded-full border px-3 py-0.5 text-xs font-semibold ${statusMeta.className}`}
-              >
-                {statusMeta.icon ? <span aria-hidden="true">{statusMeta.icon}</span> : null}
-                <span data-testid="audit-status-badge">{statusMeta.label}</span>
-              </span>
-            </div>
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+          <nav aria-label="Breadcrumb" className="pt-6 text-sm text-slate-300">
+            <Link
+              href="/"
+              className={`font-medium text-slate-200 underline-offset-4 hover:text-white hover:underline ${FOCUS_RING_ON_DARK}`}
+            >
+              Audits
+            </Link>
+            <span aria-hidden="true" className="px-2 text-slate-400">
+              /
+            </span>
+            <span>{currentAudit.auditee.name}</span>
+          </nav>
 
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span className="rounded-md border border-slate-300 bg-slate-50 px-2.5 py-0.5 text-xs font-medium text-slate-800">
-                {AUDIT_PARTY_LABELS[currentAudit.party]}
-              </span>
-              {currentAudit.objectives.map((obj, idx) => (
+          <div className="flex flex-col gap-6 pb-6 pt-3 lg:flex-row lg:items-end lg:justify-between">
+            <div className="min-w-0 flex-1 space-y-3">
+              <div className="flex flex-wrap items-center gap-3">
+                <h1 className="text-2xl font-bold leading-tight tracking-tight text-white sm:text-[1.9rem]">
+                  {currentAudit.title}
+                </h1>
                 <span
-                  key={obj}
-                  className="rounded-md border border-indigo-200 bg-indigo-50 px-2.5 py-0.5 text-xs font-medium text-indigo-950"
+                  className={`inline-flex items-center rounded-full border px-3 py-0.5 text-xs font-semibold ${statusMeta.className}`}
                 >
-                  {idx === 0 ? '★ ' : ''}
-                  {AUDIT_OBJECTIVE_LABELS[obj]}
+                  <span data-testid="audit-status-badge">{statusMeta.label}</span>
                 </span>
-              ))}
-              {deadlineInfo ? (
-                <span
-                  data-testid="workspace-deadline-badge"
-                  className={`inline-flex items-center gap-1 rounded-md border px-2.5 py-0.5 text-xs font-semibold ${DEADLINE_STATUS_META[deadlineInfo.status].className}`}
-                >
-                  {DEADLINE_STATUS_META[deadlineInfo.status].icon ? (
-                    <span aria-hidden="true">{DEADLINE_STATUS_META[deadlineInfo.status].icon}</span>
-                  ) : null}
-                  <span>
+                {deadlineInfo ? (
+                  <span
+                    data-testid="workspace-deadline-badge"
+                    className={`inline-flex items-center rounded-full border px-3 py-0.5 text-xs font-semibold ${DEADLINE_STATUS_META[deadlineInfo.status].className}`}
+                  >
                     Deadline {deadlineInfo.deadline} ·{' '}
                     {DEADLINE_STATUS_META[deadlineInfo.status].label}
                   </span>
-                </span>
-              ) : null}
-            </div>
-
-            <p className="text-sm text-slate-700">
-              Auditee: <strong className="text-slate-900">{currentAudit.auditee.name}</strong> ·
-              Lead: <strong className="text-slate-900">{currentAudit.lead.name}</strong> ·{' '}
-              <span data-testid="audit-item-count">{items.length} checklist items</span>
-            </p>
-
-            {currentAudit.followUpOrigin ? (
-              <div
-                data-testid="workspace-followup-origin-banner"
-                className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-950"
-              >
-                <p className="font-semibold">
-                  <span aria-hidden="true">↻ </span>
-                  {currentAudit.followUpOrigin.kind === 'RETEST'
-                    ? 'Re-test follow-up audit'
-                    : 'Periodic follow-up audit'}
-                  {currentAudit.followUpOrigin.sourceAuditTitle
-                    ? ` from "${currentAudit.followUpOrigin.sourceAuditTitle}"`
-                    : ''}
-                </p>
-                {currentAudit.followUpOrigin.priorFailedItemKeys.length > 0 ? (
-                  <p className="mt-0.5 text-amber-900">
-                    Highlighted prior failed checks (
-                    {currentAudit.followUpOrigin.priorFailedItemKeys.length}):{' '}
-                    <code className="font-mono font-semibold">
-                      {currentAudit.followUpOrigin.priorFailedItemKeys.join(', ')}
-                    </code>
-                  </p>
                 ) : null}
               </div>
-            ) : null}
 
-            {/* Assigned auditors summary & toggle (FR-31 / PLAN 4.5) */}
-            <div
-              data-testid="audit-assignees-summary"
-              className="flex flex-wrap items-center gap-1.5 text-xs text-slate-700"
-            >
-              <span className="font-semibold text-slate-800">Assigned auditors:</span>
-              {currentAudit.assignees.length === 0 ? (
-                <span className="text-slate-700">None assigned</span>
-              ) : (
-                currentAudit.assignees.map((assignee) => (
-                  <span
-                    key={assignee.id}
-                    data-testid={`audit-assignee-chip-${assignee.id}`}
-                    className="rounded-full border border-slate-300 bg-slate-100 px-2.5 py-0.5 font-medium text-slate-900"
-                  >
-                    {assignee.name}
-                  </span>
-                ))
-              )}
-              {canEditAssignees ? (
-                <button
-                  type="button"
-                  data-testid="toggle-assignees-panel-btn"
-                  aria-expanded={assigneesPanelOpen}
-                  onClick={handleToggleAssigneesPanel}
-                  className="rounded-md border border-slate-300 bg-white px-2.5 py-0.5 text-xs font-semibold text-slate-900 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
-                >
-                  {assigneesPanelOpen ? 'Close assignees' : 'Manage assignees'}
-                </button>
-              ) : null}
-            </div>
-
-            {showAuditRespondersSupport ? (
-              <div
-                data-testid="audit-responders-summary"
-                className="flex flex-wrap items-center gap-1.5 text-xs text-slate-700"
-              >
-                <span className="font-semibold text-slate-800">Auditee responders:</span>
-                {auditResponders.length === 0 && pendingResponderInvitations.length === 0 ? (
-                  <span className="text-slate-700">None invited</span>
-                ) : (
+              <p className="text-[0.95rem] leading-relaxed text-slate-300">
+                Auditee{' '}
+                <strong className="font-semibold text-white">{currentAudit.auditee.name}</strong>
+                <span aria-hidden="true" className="px-1.5 text-slate-400">
+                  ·
+                </span>
+                Lead <strong className="font-semibold text-white">{currentAudit.lead.name}</strong>
+                <span aria-hidden="true" className="px-1.5 text-slate-400">
+                  ·
+                </span>
+                {AUDIT_PARTY_LABELS[currentAudit.party]}
+                {primaryObjectiveLabels.length > 0 ? (
                   <>
-                    {auditResponders.map((responder) => (
-                      <span
-                        key={responder.userId}
-                        data-testid={`audit-responder-chip-${responder.userId}`}
-                        className="rounded-full border border-emerald-300 bg-emerald-50 px-2.5 py-0.5 font-medium text-emerald-950"
-                      >
-                        {responder.name}
-                      </span>
-                    ))}
+                    <span aria-hidden="true" className="px-1.5 text-slate-400">
+                      ·
+                    </span>
+                    {primaryObjectiveLabels.join(', ')}
+                  </>
+                ) : null}
+                <span aria-hidden="true" className="px-1.5 text-slate-400">
+                  ·
+                </span>
+                <span data-testid="audit-item-count">{items.length} checklist items</span>
+              </p>
+
+              {currentAudit.targets.length > 0 || currentAudit.frameworks.length > 0 ? (
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-sm text-slate-300">
+                  {currentAudit.targets.map((target) => (
+                    <span key={target.id}>
+                      <span className="font-semibold text-white">{target.name}</span>,{' '}
+                      {TARGET_TYPE_LABELS[target.type].toLowerCase()}, {target.environment}
+                    </span>
+                  ))}
+                  {currentAudit.frameworks.map((fw) => (
+                    <code
+                      key={fw.id}
+                      className="rounded border border-ink-line bg-ink-deep px-2 py-0.5 font-mono text-xs text-slate-100"
+                    >
+                      {fw.key}
+                    </code>
+                  ))}
+                </div>
+              ) : null}
+
+              <div className="flex flex-wrap items-center gap-x-6 gap-y-1.5 text-sm text-slate-300">
+                <div
+                  data-testid="audit-assignees-summary"
+                  className="flex flex-wrap items-center gap-x-2 gap-y-1"
+                >
+                  <span>Auditors</span>
+                  <span className="font-semibold text-white">
+                    {currentAudit.assignees.length === 0
+                      ? 'None assigned'
+                      : currentAudit.assignees.map((assignee) => (
+                          <span
+                            key={assignee.id}
+                            data-testid={`audit-assignee-chip-${assignee.id}`}
+                            className="after:font-normal after:text-slate-300 after:content-[',_'] last:after:content-['']"
+                          >
+                            {assignee.name}
+                          </span>
+                        ))}
+                  </span>
+                  {canEditAssignees ? (
+                    <button
+                      type="button"
+                      data-testid="toggle-assignees-panel-btn"
+                      aria-expanded={assigneesPanelOpen}
+                      onClick={handleToggleAssigneesPanel}
+                      className={`rounded font-semibold text-brand-sky underline-offset-4 hover:text-white hover:underline ${FOCUS_RING_ON_DARK}`}
+                    >
+                      {assigneesPanelOpen ? 'Close' : 'Manage assignees'}
+                    </button>
+                  ) : null}
+                </div>
+
+                {showAuditRespondersSupport ? (
+                  <div
+                    data-testid="audit-responders-summary"
+                    className="flex flex-wrap items-center gap-x-2 gap-y-1"
+                  >
+                    <span>Auditee responders</span>
+                    <span className="font-semibold text-white">
+                      {auditResponders.length === 0 && pendingResponderInvitations.length === 0
+                        ? 'None invited'
+                        : auditResponders.map((responder) => (
+                            <span
+                              key={responder.userId}
+                              data-testid={`audit-responder-chip-${responder.userId}`}
+                              className="after:font-normal after:text-slate-300 after:content-[',_'] last:after:content-['']"
+                            >
+                              {responder.name}
+                            </span>
+                          ))}
+                    </span>
                     {pendingResponderInvitations.length > 0 ? (
-                      <span className="rounded-full border border-amber-300 bg-amber-50 px-2.5 py-0.5 font-medium text-amber-950">
+                      <span className="text-amber-200">
                         {pendingResponderInvitations.length} pending invite
                         {pendingResponderInvitations.length === 1 ? '' : 's'}
                       </span>
                     ) : null}
-                  </>
-                )}
-                {canAssignAuditors ? (
-                  <button
-                    type="button"
-                    data-testid="toggle-responders-panel-btn"
-                    aria-expanded={respondersPanelOpen}
-                    onClick={() => setRespondersPanelOpen((prev) => !prev)}
-                    className="rounded-md border border-slate-300 bg-white px-2.5 py-0.5 text-xs font-semibold text-slate-900 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
-                  >
-                    {respondersPanelOpen ? 'Close responders' : 'Manage responders'}
-                  </button>
+                    {canAssignAuditors ? (
+                      <button
+                        type="button"
+                        data-testid="toggle-responders-panel-btn"
+                        aria-expanded={respondersPanelOpen}
+                        onClick={() => setRespondersPanelOpen((prev) => !prev)}
+                        className={`rounded font-semibold text-brand-sky underline-offset-4 hover:text-white hover:underline ${FOCUS_RING_ON_DARK}`}
+                      >
+                        {respondersPanelOpen ? 'Close' : 'Manage responders'}
+                      </button>
+                    ) : null}
+                  </div>
                 ) : null}
               </div>
-            ) : null}
-
-            <div className="flex flex-wrap items-center gap-1.5">
-              {currentAudit.targets.map((target) => (
-                <span
-                  key={target.id}
-                  className="inline-flex items-center gap-1 rounded border border-slate-300 bg-slate-50 px-2 py-0.5 text-xs text-slate-800"
-                >
-                  <span aria-hidden="true">{TARGET_TYPE_ICONS[target.type]}</span>
-                  <span>
-                    {target.name} ({TARGET_TYPE_LABELS[target.type]} · {target.environment})
-                  </span>
-                </span>
-              ))}
-              {currentAudit.frameworks.map((fw) => (
-                <code
-                  key={fw.id}
-                  className="rounded border border-emerald-300 bg-emerald-50 px-2 py-0.5 font-mono text-xs text-emerald-950"
-                >
-                  {fw.key}
-                </code>
-              ))}
             </div>
-          </div>
 
-          <div className="flex w-full shrink-0 flex-col items-start gap-2.5 lg:w-80 lg:items-end">
-            {/* Autosave / Offline indicator (FR-37 & PLAN 4.2) */}
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex w-full shrink-0 flex-col gap-4 lg:w-[23rem]">
+              <dl className="grid grid-cols-3 gap-4">
+                <div>
+                  <dt className="text-xs text-slate-300">Checked</dt>
+                  <dd
+                    data-testid="workspace-overall-progress"
+                    className="mt-0.5 text-2xl font-bold tabular-nums text-white"
+                  >
+                    {checklistProgress.overall.completed}/{checklistProgress.overall.total}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-xs text-slate-300">Failed</dt>
+                  <dd className="mt-0.5 text-2xl font-bold tabular-nums text-white">
+                    {resultTally.FAIL}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-xs text-slate-300">Open findings</dt>
+                  <dd className="mt-0.5 text-2xl font-bold tabular-nums text-white">
+                    {openFindingsCount}
+                  </dd>
+                </div>
+              </dl>
               <div
-                role="status"
-                aria-live="polite"
-                data-testid="workspace-save-indicator"
-                className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold ${
-                  isOfflineState
-                    ? 'border-amber-300 bg-amber-50 text-amber-950'
-                    : isSavingState
-                      ? 'border-indigo-300 bg-indigo-50 text-indigo-950'
-                      : 'border-emerald-300 bg-emerald-50 text-emerald-950'
-                }`}
+                role="progressbar"
+                aria-label="Overall checklist completion"
+                aria-valuenow={checklistProgress.overall.percent}
+                aria-valuemin={0}
+                aria-valuemax={100}
+                className="flex h-1.5 w-full overflow-hidden rounded-full bg-ink-line"
               >
-                <span aria-hidden="true">{isOfflineState ? '⚠' : isSavingState ? '⟳' : '✓'}</span>
-                <span>
+                {resultSegments.map((segment) =>
+                  segment.percent > 0 ? (
+                    <div
+                      key={segment.key}
+                      className={`h-full ${segment.className}`}
+                      style={{ width: `${segment.percent}%` }}
+                    />
+                  ) : null,
+                )}
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <div
+                  role="status"
+                  aria-live="polite"
+                  data-testid="workspace-save-indicator"
+                  className={`mr-auto text-xs font-medium ${
+                    isOfflineState ? 'text-amber-200' : 'text-slate-300'
+                  }`}
+                >
                   {isOfflineState
                     ? patchQueue.length > 0
                       ? `Offline (${patchQueue.length} queued)`
@@ -1938,88 +2152,132 @@ export function AuditWorkspaceClient({
                     : isSavingState
                       ? 'Saving…'
                       : 'Saved'}
-                </span>
+                </div>
+                {isOfflineState && patchQueue.length > 0 ? (
+                  <button
+                    type="button"
+                    onClick={() => void flushPatchQueue()}
+                    className={`rounded-lg border border-amber-200 px-2.5 py-1 text-xs font-semibold text-amber-100 hover:bg-white/10 ${FOCUS_RING_ON_DARK}`}
+                  >
+                    Retry sync
+                  </button>
+                ) : null}
+                {permittedNextStatuses.length > 0 ? (
+                  <div
+                    data-testid="audit-status-actions"
+                    className="flex flex-wrap items-center gap-2"
+                  >
+                    {permittedNextStatuses.map((nextStatus) => {
+                      const isPrimary =
+                        nextStatus === 'PUBLISHED' ||
+                        (currentAudit.status === 'DRAFT' && nextStatus === 'IN_PROGRESS') ||
+                        (currentAudit.status === 'IN_PROGRESS' && nextStatus === 'IN_REVIEW') ||
+                        nextStatus === 'CLOSED';
+                      const isBusy = transitioningToStatus === nextStatus;
+                      return (
+                        <button
+                          key={nextStatus}
+                          type="button"
+                          disabled={transitioningToStatus !== null}
+                          data-testid={`audit-transition-btn-${nextStatus}`}
+                          onClick={() => void handleTransitionStatus(nextStatus)}
+                          className={`rounded-lg px-3.5 py-2 text-sm font-semibold disabled:opacity-60 ${FOCUS_RING_ON_DARK} ${
+                            isPrimary
+                              ? 'bg-brand text-white hover:bg-brand-hover'
+                              : 'border border-slate-500 text-white hover:bg-white/10'
+                          }`}
+                        >
+                          {isBusy
+                            ? 'Updating…'
+                            : getAuditTransitionButtonLabel(currentAudit.status, nextStatus)}
+                        </button>
+                      );
+                    })}
+                  </div>
+                ) : null}
               </div>
+            </div>
+          </div>
 
-              {isOfflineState && patchQueue.length > 0 ? (
+          <div className="flex flex-col gap-2 lg:flex-row lg:items-end lg:justify-between">
+            <nav
+              aria-label="Audit workspace views"
+              className="-mb-px flex flex-wrap gap-x-6 gap-y-1"
+            >
+              {workspaceTabs.map((tab) => (
                 <button
+                  key={tab.testId}
                   type="button"
-                  onClick={() => void flushPatchQueue()}
-                  className="rounded-lg border border-amber-400 bg-white px-2.5 py-1 text-xs font-semibold text-amber-950 hover:bg-amber-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+                  data-testid={tab.testId}
+                  aria-current={tab.isActive ? 'true' : undefined}
+                  onClick={tab.onSelect}
+                  className={`border-b-[3px] py-3 text-sm ${FOCUS_RING_ON_DARK} ${
+                    tab.isActive
+                      ? 'border-highlight font-semibold text-white'
+                      : 'border-transparent font-medium text-slate-300 hover:border-slate-500 hover:text-white'
+                  }`}
                 >
-                  Retry sync
+                  {tab.label}
+                  {tab.count !== undefined ? (
+                    <>
+                      {' '}
+                      <span className={tab.isActive ? 'text-slate-200' : 'text-slate-400'}>
+                        {tab.count}
+                      </span>
+                    </>
+                  ) : null}
                 </button>
-              ) : null}
+              ))}
+            </nav>
+            <p
+              data-testid="workspace-publish-blockers-summary"
+              className={`shrink-0 pb-3 text-xs font-semibold ${
+                currentPublishBlockers.length > 0 ? 'text-amber-200' : 'text-emerald-200'
+              }`}
+            >
+              {currentPublishBlockers.length > 0
+                ? `${currentPublishBlockers.length} ${currentPublishBlockers.length === 1 ? 'publish blocker' : 'publish blockers'}`
+                : 'No publish blockers'}
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <div className="mx-auto max-w-7xl space-y-4 px-4 pt-6 sm:px-6 lg:px-8">
+        {/* NOTICES: authorization, independence, follow-up origin, publish gate */}
+        {!currentAudit.authorization || showPublishBlockersPanel ? (
+          <div className="flex flex-col gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950 sm:flex-row sm:items-center">
+            <div className="min-w-0 flex-1">
+              {showPublishBlockersPanel ? (
+                <div data-testid="workspace-publish-blockers-panel">
+                  <p className="font-semibold">
+                    {currentPublishBlockers.length === 1
+                      ? 'One thing blocks publishing'
+                      : `${currentPublishBlockers.length} things block publishing`}
+                  </p>
+                  <ul
+                    data-testid="workspace-publish-blockers-list"
+                    className="mt-1 list-disc space-y-0.5 pl-5"
+                  >
+                    {currentPublishBlockers.map((blocker, idx) => (
+                      <li
+                        key={`${blocker.code}-${idx}`}
+                        data-testid={`publish-blocker-${blocker.code}`}
+                      >
+                        {blocker.message}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ) : (
+                <p>
+                  <strong className="font-semibold">Authorization not recorded.</strong> Record who
+                  approved the engagement before starting or publishing the audit.
+                </p>
+              )}
             </div>
-
-            {/* Overall progress bar (FR-32) */}
-            <div className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3">
-              <div className="flex items-center justify-between text-xs font-semibold text-slate-800">
-                <span>Overall progress</span>
-                <span data-testid="workspace-overall-progress">
-                  {checklistProgress.overall.completed}/{checklistProgress.overall.total} (
-                  {checklistProgress.overall.percent}%)
-                </span>
-              </div>
-              <div
-                role="progressbar"
-                aria-label="Overall checklist completion"
-                aria-valuenow={checklistProgress.overall.percent}
-                aria-valuemin={0}
-                aria-valuemax={100}
-                className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-slate-200"
-              >
-                <div
-                  className="h-full rounded-full bg-slate-900 transition-all"
-                  style={{ width: `${checklistProgress.overall.percent}%` }}
-                />
-              </div>
-            </div>
-
-            {/* Audit status transition actions (FR-31 / PLAN 4.5) */}
-            {permittedNextStatuses.length > 0 ? (
-              <div
-                data-testid="audit-status-actions"
-                className="flex flex-wrap items-center gap-2 sm:justify-end"
-              >
-                {permittedNextStatuses.map((nextStatus) => {
-                  const isPrimary =
-                    nextStatus === 'PUBLISHED' ||
-                    (currentAudit.status === 'DRAFT' && nextStatus === 'IN_PROGRESS') ||
-                    (currentAudit.status === 'IN_PROGRESS' && nextStatus === 'IN_REVIEW') ||
-                    nextStatus === 'CLOSED';
-                  const isBusy = transitioningToStatus === nextStatus;
-                  return (
-                    <button
-                      key={nextStatus}
-                      type="button"
-                      disabled={transitioningToStatus !== null}
-                      data-testid={`audit-transition-btn-${nextStatus}`}
-                      onClick={() => void handleTransitionStatus(nextStatus)}
-                      className={`rounded-lg px-3 py-1.5 text-xs font-semibold disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 ${
-                        isPrimary
-                          ? 'bg-brand text-white hover:bg-brand-hover'
-                          : 'border border-slate-300 bg-white text-slate-900 hover:bg-slate-100'
-                      }`}
-                    >
-                      {isBusy
-                        ? 'Updating…'
-                        : getAuditTransitionButtonLabel(currentAudit.status, nextStatus)}
-                    </button>
-                  );
-                })}
-              </div>
-            ) : null}
-
             {!currentAudit.authorization ? (
-              <div
-                data-testid="missing-authorization-banner"
-                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs text-amber-950"
-              >
-                <span>
-                  <span aria-hidden="true">⚠ </span>
-                  Authorization pending — required before moving past DRAFT or publishing.
-                </span>
+              <div data-testid="missing-authorization-banner" className="shrink-0">
                 {canRecordAuthorization ? (
                   <button
                     type="button"
@@ -2029,40 +2287,86 @@ export function AuditWorkspaceClient({
                       setAuthorizationError(null);
                       setAuthFormOpen((prev) => !prev);
                     }}
-                    className="rounded-md border border-amber-400 bg-white px-2.5 py-1 text-xs font-semibold text-amber-950 hover:bg-amber-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+                    className={`rounded-lg border border-amber-300 bg-white px-3 py-1.5 text-sm font-semibold text-amber-950 hover:bg-amber-100 ${FOCUS_RING}`}
                   >
                     {authFormOpen ? 'Cancel' : 'Record authorization'}
                   </button>
-                ) : null}
-              </div>
-            ) : null}
-
-            {doesProfileRequireIndependenceDeclaration(profile) && !hasIndependenceDeclaration ? (
-              <div
-                data-testid="missing-independence-declaration-banner"
-                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs text-amber-950"
-              >
-                <span>
-                  <span aria-hidden="true">⚠ </span>
-                  Independence declaration pending — required before moving past DRAFT.
-                </span>
-                <button
-                  type="button"
-                  data-testid="open-independence-declaration-btn"
-                  onClick={() => {
-                    setActiveModuleKey(null);
-                    setActiveTopView('opinion');
-                  }}
-                  className="rounded-md border border-amber-400 bg-white px-2.5 py-1 text-xs font-semibold text-amber-950 hover:bg-amber-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
-                >
-                  {canUpdateAudit && isAuditChecklistEditable(currentAudit.status)
-                    ? 'Record independence declaration'
-                    : 'View attestation'}
-                </button>
+                ) : (
+                  <span className="text-sm font-semibold">Authorization pending</span>
+                )}
               </div>
             ) : null}
           </div>
-        </div>
+        ) : null}
+
+        {doesProfileRequireIndependenceDeclaration(profile) && !hasIndependenceDeclaration ? (
+          <div
+            data-testid="missing-independence-declaration-banner"
+            className="flex flex-wrap items-center gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950"
+          >
+            <p className="min-w-0 flex-1">
+              <strong className="font-semibold">Independence declaration pending.</strong> It is
+              required before the audit can start.
+            </p>
+            <button
+              type="button"
+              data-testid="open-independence-declaration-btn"
+              onClick={() => {
+                setActiveModuleKey(null);
+                setActiveTopView('opinion');
+              }}
+              className={`rounded-lg border border-amber-300 bg-white px-3 py-1.5 text-sm font-semibold text-amber-950 hover:bg-amber-100 ${FOCUS_RING}`}
+            >
+              {canUpdateAudit && isAuditChecklistEditable(currentAudit.status)
+                ? 'Record independence declaration'
+                : 'View attestation'}
+            </button>
+          </div>
+        ) : null}
+
+        {currentAudit.followUpOrigin ? (
+          <div
+            data-testid="workspace-followup-origin-banner"
+            className="rounded-xl border border-brand-soft bg-mist px-4 py-3 text-sm text-slate-900"
+          >
+            <p className="font-semibold">
+              {currentAudit.followUpOrigin.kind === 'RETEST'
+                ? 'Re-test follow-up audit'
+                : 'Periodic follow-up audit'}
+              {currentAudit.followUpOrigin.sourceAuditTitle
+                ? ` from "${currentAudit.followUpOrigin.sourceAuditTitle}"`
+                : ''}
+            </p>
+            {currentAudit.followUpOrigin.priorFailedItemKeys.length > 0 ? (
+              <p className="mt-0.5 text-slate-700">
+                Checks that failed last time (
+                {currentAudit.followUpOrigin.priorFailedItemKeys.length}):{' '}
+                <code className="font-mono font-semibold text-slate-900">
+                  {currentAudit.followUpOrigin.priorFailedItemKeys.join(', ')}
+                </code>
+              </p>
+            ) : null}
+          </div>
+        ) : null}
+
+        {currentAudit.status === 'IN_REVIEW' && currentPublishWarnings.length > 0 ? (
+          <div
+            data-testid="workspace-publish-warnings-panel"
+            className="rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-800"
+          >
+            <p className="font-semibold text-slate-900">
+              Warnings that do not block publishing ({currentPublishWarnings.length})
+            </p>
+            <ul
+              data-testid="workspace-publish-warnings-list"
+              className="mt-1 list-disc space-y-0.5 pl-5"
+            >
+              {currentPublishWarnings.map((warning) => (
+                <li key={warning.code}>{warning.message}</li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
 
         {/* Inline Manage Assignees form (FR-31 / PLAN 4.5) */}
         {assigneesPanelOpen && canEditAssignees ? (
@@ -2174,7 +2478,7 @@ export function AuditWorkspaceClient({
                 Record engagement authorization
               </h2>
               <p className="text-xs text-slate-700">
-                Required before moving this audit from DRAFT to IN_PROGRESS or publishing.
+                Needed before the audit can start or be published.
               </p>
             </div>
 
@@ -2310,1263 +2614,934 @@ export function AuditWorkspaceClient({
           </div>
         ) : null}
 
-        {/* Top bar workspace navigation & publish blockers summary (SPEC §9.5) */}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 pt-3">
-          <nav aria-label="Audit workspace views" className="flex flex-wrap items-center gap-2">
-            {(
-              [
-                { key: 'checklist' as const, label: 'Checklist' },
-                { key: 'findings' as const, label: `Findings (${findings.length})` },
-                { key: 'risk-matrix' as const, label: 'Risk matrix' },
-                { key: 'next-steps' as const, label: `Next steps (${actions.length})` },
-                ...(showOpinionWorkspaceModule
-                  ? [
-                      {
-                        key: 'opinion' as const,
-                        label: currentAudit.opinion ? 'Opinion ✓' : 'Opinion',
-                      },
-                    ]
-                  : []),
-                { key: 'report' as const, label: 'Report' },
-                { key: 'activity' as const, label: `Activity (${activityEntries.length})` },
-              ] satisfies ReadonlyArray<{ readonly key: WorkspaceTopView; readonly label: string }>
-            ).map((tab) => {
-              const isActive = activeTopView === tab.key && activeModuleKey === null;
-              return (
-                <button
-                  key={tab.key}
-                  type="button"
-                  data-testid={`workspace-tab-${tab.key}`}
-                  aria-current={isActive ? 'true' : undefined}
-                  onClick={() => {
-                    setActiveTopView(tab.key);
-                    setActiveModuleKey(null);
-                    if (tab.key === 'findings') {
-                      setMatrixCellFilter(null);
-                    }
-                    if (tab.key === 'activity') {
-                      void refreshActivityFeed();
-                    }
-                  }}
-                  className={`rounded-lg px-3 py-1.5 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 ${
-                    isActive
-                      ? 'bg-slate-900 text-white'
-                      : 'border border-slate-300 bg-slate-50 text-slate-800 hover:bg-slate-100'
-                  }`}
-                >
-                  {tab.label}
-                </button>
+        {/* Secondary workspace view (Findings / Risk matrix / Next steps / Report / Modules) */}
+        {activeModuleKey === 'control_mapping' ? (
+          <ControlsWorkspacePanel
+            auditId={currentAudit.id}
+            auditStatus={currentAudit.status}
+            frameworks={liveComplianceControls?.frameworks ?? []}
+            overallCoverage={liveComplianceControls?.overallCoverage ?? coverage([])}
+            loading={loadingControls}
+            loadError={controlsLoadError}
+            canOverrideControls={effectiveCanOverrideControls}
+            onOverrideSaved={handleControlOverrideSaved}
+            onJumpToChecklistItem={handleJumpToChecklistItemFromControls}
+            onReturnToChecklist={() => setActiveModuleKey(null)}
+          />
+        ) : activeModuleKey === 'evidence_requests' ? (
+          <EvidenceRequestsWorkspacePanel
+            auditId={currentAudit.id}
+            auditStatus={currentAudit.status}
+            requests={evidenceRequests}
+            responders={auditResponders}
+            pendingInvitations={pendingResponderInvitations}
+            items={items}
+            availableControlRefs={availableControlRefsForRequests}
+            canManageEvidenceRequests={effectiveCanManageEvidenceRequests}
+            canManageResponders={canAssignAuditors}
+            onRequestsChange={(next) => {
+              setEvidenceRequests(next);
+              void refreshActivityFeed();
+            }}
+            onRespondersChange={handleRespondersStateChange}
+            onJumpToChecklistItem={handleJumpToChecklistItemById}
+            onReturnToChecklist={() => setActiveModuleKey(null)}
+          />
+        ) : activeModuleKey === 'auditee_responses' ? (
+          <CorrectiveActionPlansWorkspacePanel
+            auditId={currentAudit.id}
+            auditStatus={currentAudit.status}
+            auditeeName={currentAudit.auditee.name}
+            publishedAt={currentAudit.publishedAt}
+            partyDetails={currentAudit.partyDetails}
+            findings={findings}
+            correctiveActionPlans={correctiveActionPlans}
+            responders={auditResponders}
+            pendingInvitations={pendingResponderInvitations}
+            canShareFindingsWithAuditee={effectiveCanShareFindingsWithAuditee}
+            canDecideCaps={effectiveCanDecideCaps}
+            canManageResponders={canAssignAuditors}
+            onCapsChange={(nextCaps) => {
+              setCorrectiveActionPlans(nextCaps);
+              void refreshActivityFeed();
+            }}
+            onFindingUpdated={(updatedFinding) => {
+              setFindings((prev) =>
+                prev.map((existing) =>
+                  existing.id === updatedFinding.id ? updatedFinding : existing,
+                ),
               );
-            })}
-            {showControlsWorkspaceModule ? (
-              <button
-                type="button"
-                data-testid="workspace-tab-controls"
-                aria-current={activeModuleKey === 'control_mapping' ? 'true' : undefined}
-                onClick={() => {
-                  setActiveModuleKey('control_mapping');
-                }}
-                className={`rounded-lg px-3 py-1.5 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 ${
-                  activeModuleKey === 'control_mapping'
-                    ? 'bg-slate-900 text-white'
-                    : 'border border-slate-300 bg-slate-50 text-slate-800 hover:bg-slate-100'
-                }`}
-              >
-                {liveComplianceControls
-                  ? `Controls (${liveComplianceControls.overallCoverage.percent}%)`
-                  : 'Controls'}
-              </button>
-            ) : null}
-            {showEvidenceRequestsWorkspaceModule ? (
-              <button
-                type="button"
-                data-testid="workspace-tab-evidence-requests"
-                aria-current={activeModuleKey === 'evidence_requests' ? 'true' : undefined}
-                onClick={() => {
-                  setActiveModuleKey('evidence_requests');
-                }}
-                className={`rounded-lg px-3 py-1.5 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 ${
-                  activeModuleKey === 'evidence_requests'
-                    ? 'bg-slate-900 text-white'
-                    : 'border border-slate-300 bg-slate-50 text-slate-800 hover:bg-slate-100'
-                }`}
-              >
-                {`Evidence requests (${evidenceRequests.length})`}
-              </button>
-            ) : null}
-            {showAuditeeResponsesWorkspaceModule ? (
-              <button
-                type="button"
-                data-testid="workspace-tab-auditee-responses"
-                aria-current={activeModuleKey === 'auditee_responses' ? 'true' : undefined}
-                onClick={() => {
-                  setActiveModuleKey('auditee_responses');
-                }}
-                className={`rounded-lg px-3 py-1.5 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 ${
-                  activeModuleKey === 'auditee_responses'
-                    ? 'bg-slate-900 text-white'
-                    : 'border border-slate-300 bg-slate-50 text-slate-800 hover:bg-slate-100'
-                }`}
-              >
-                {`Corrective action plans (${correctiveActionPlans.length})`}
-              </button>
-            ) : null}
-            {showRulesOfEngagementWorkspaceModule ? (
-              <button
-                type="button"
-                data-testid="workspace-tab-rules-of-engagement"
-                aria-current={activeModuleKey === 'rules_of_engagement' ? 'true' : undefined}
-                onClick={() => {
-                  setActiveModuleKey('rules_of_engagement');
-                }}
-                className={`rounded-lg px-3 py-1.5 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 ${
-                  activeModuleKey === 'rules_of_engagement'
-                    ? 'bg-slate-900 text-white'
-                    : 'border border-slate-300 bg-slate-50 text-slate-800 hover:bg-slate-100'
-                }`}
-              >
-                {hasSignedRulesOfEngagement ? 'Rules of engagement ✓' : 'Rules of engagement'}
-              </button>
-            ) : null}
-            {showAttackNarrativeWorkspaceModule ? (
-              <button
-                type="button"
-                data-testid="workspace-tab-attack-narrative"
-                aria-current={activeModuleKey === 'attack_narrative' ? 'true' : undefined}
-                onClick={() => {
-                  setActiveModuleKey('attack_narrative');
-                }}
-                className={`rounded-lg px-3 py-1.5 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 ${
-                  activeModuleKey === 'attack_narrative'
-                    ? 'bg-slate-900 text-white'
-                    : 'border border-slate-300 bg-slate-50 text-slate-800 hover:bg-slate-100'
-                }`}
-              >
-                {`Attack narrative (${attackSteps.length})`}
-              </button>
-            ) : null}
-            {showSeCampaignsWorkspaceModule ? (
-              <button
-                type="button"
-                data-testid="workspace-tab-se-campaigns"
-                aria-current={
-                  activeModuleKey === 'social_engineering_campaigns' ? 'true' : undefined
-                }
-                onClick={() => {
-                  setActiveModuleKey('social_engineering_campaigns');
-                }}
-                className={`rounded-lg px-3 py-1.5 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 ${
-                  activeModuleKey === 'social_engineering_campaigns'
-                    ? 'bg-slate-900 text-white'
-                    : 'border border-slate-300 bg-slate-50 text-slate-800 hover:bg-slate-100'
-                }`}
-              >
-                {`SE campaigns (${seCampaigns.length})`}
-              </button>
-            ) : null}
-            {showAssetRegisterWorkspaceModule ? (
-              <button
-                type="button"
-                data-testid="workspace-tab-assets"
-                aria-current={activeModuleKey === 'asset_register' ? 'true' : undefined}
-                onClick={() => {
-                  setActiveModuleKey('asset_register');
-                }}
-                className={`rounded-lg px-3 py-1.5 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 ${
-                  activeModuleKey === 'asset_register'
-                    ? 'bg-slate-900 text-white'
-                    : 'border border-slate-300 bg-slate-50 text-slate-800 hover:bg-slate-100'
-                }`}
-              >
-                {`Assets (${assets.length})`}
-              </button>
-            ) : null}
-            {showRiskRegisterWorkspaceModule ? (
-              <button
-                type="button"
-                data-testid="workspace-tab-risk-register"
-                aria-current={activeModuleKey === 'risk_register' ? 'true' : undefined}
-                onClick={() => {
-                  setActiveModuleKey('risk_register');
-                }}
-                className={`rounded-lg px-3 py-1.5 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 ${
-                  activeModuleKey === 'risk_register'
-                    ? 'bg-slate-900 text-white'
-                    : 'border border-slate-300 bg-slate-50 text-slate-800 hover:bg-slate-100'
-                }`}
-              >
-                {`Risk register (${risks.length})`}
-              </button>
-            ) : null}
-            {showTriggerEventWorkspaceModule ? (
-              <button
-                type="button"
-                data-testid="workspace-tab-trigger-event"
-                aria-current={activeModuleKey === 'trigger_event' ? 'true' : undefined}
-                onClick={() => {
-                  setActiveModuleKey('trigger_event');
-                }}
-                className={`rounded-lg px-3 py-1.5 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 ${
-                  activeModuleKey === 'trigger_event'
-                    ? 'bg-slate-900 text-white'
-                    : 'border border-slate-300 bg-slate-50 text-slate-800 hover:bg-slate-100'
-                }`}
-              >
-                Trigger &amp; root cause
-              </button>
-            ) : null}
-            {showTimelineWorkspaceModule ? (
-              <button
-                type="button"
-                data-testid="workspace-tab-timeline"
-                aria-current={activeModuleKey === 'timeline' ? 'true' : undefined}
-                onClick={() => {
-                  setActiveModuleKey('timeline');
-                }}
-                className={`rounded-lg px-3 py-1.5 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 ${
-                  activeModuleKey === 'timeline'
-                    ? 'bg-slate-900 text-white'
-                    : 'border border-slate-300 bg-slate-50 text-slate-800 hover:bg-slate-100'
-                }`}
-              >
-                {`Timeline (${timelineEntries.length})`}
-              </button>
-            ) : null}
-          </nav>
-
-          <div
-            data-testid="workspace-publish-blockers-summary"
-            className={`rounded-lg border px-3 py-1 text-xs font-medium ${
-              currentPublishBlockers.length > 0
-                ? 'border-amber-300 bg-amber-50 text-amber-950'
-                : 'border-emerald-300 bg-emerald-50 text-emerald-950'
-            }`}
-          >
-            {currentPublishBlockers.length > 0 ? (
-              <span>
-                <span aria-hidden="true">⚠ </span>
-                {currentPublishBlockers.length}{' '}
-                {currentPublishBlockers.length === 1 ? 'publish blocker' : 'publish blockers'}
-              </span>
-            ) : (
-              <span>
-                <span aria-hidden="true">✓ </span>No publish blockers
-              </span>
-            )}
-          </div>
-        </div>
-
-        {/* Itemized publish blockers & warnings list (FR-31, FR-43 / PLAN 4.5) */}
-        {isAuditChecklistEditable(currentAudit.status) && currentPublishBlockers.length > 0 ? (
-          <div
-            data-testid="workspace-publish-blockers-panel"
-            className="rounded-lg border border-amber-300 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-950"
-          >
-            <p className="font-semibold text-amber-950">
-              Publish blockers ({currentPublishBlockers.length})
-            </p>
-            <ul
-              data-testid="workspace-publish-blockers-list"
-              className="mt-1 list-disc space-y-0.5 pl-4"
-            >
-              {currentPublishBlockers.map((blocker, idx) => (
-                <li key={`${blocker.code}-${idx}`} data-testid={`publish-blocker-${blocker.code}`}>
-                  {blocker.message}
-                </li>
-              ))}
-            </ul>
-          </div>
-        ) : null}
-
-        {currentAudit.status === 'IN_REVIEW' && currentPublishWarnings.length > 0 ? (
-          <div
-            data-testid="workspace-publish-warnings-panel"
-            className="rounded-lg border border-slate-300 bg-slate-50 px-3.5 py-2 text-xs text-slate-800"
-          >
-            <p className="font-semibold text-slate-900">
-              Non-blocking publish warnings ({currentPublishWarnings.length})
-            </p>
-            <ul
-              data-testid="workspace-publish-warnings-list"
-              className="mt-1 list-disc space-y-0.5 pl-4"
-            >
-              {currentPublishWarnings.map((warning) => (
-                <li key={warning.code}>{warning.message}</li>
-              ))}
-            </ul>
-          </div>
-        ) : null}
-      </section>
-
-      {/* Secondary workspace view (Findings / Risk matrix / Next steps / Report / Modules) */}
-      {activeModuleKey === 'control_mapping' ? (
-        <ControlsWorkspacePanel
-          auditId={currentAudit.id}
-          auditStatus={currentAudit.status}
-          frameworks={liveComplianceControls?.frameworks ?? []}
-          overallCoverage={liveComplianceControls?.overallCoverage ?? coverage([])}
-          loading={loadingControls}
-          loadError={controlsLoadError}
-          canOverrideControls={effectiveCanOverrideControls}
-          onOverrideSaved={handleControlOverrideSaved}
-          onJumpToChecklistItem={handleJumpToChecklistItemFromControls}
-          onReturnToChecklist={() => setActiveModuleKey(null)}
-        />
-      ) : activeModuleKey === 'evidence_requests' ? (
-        <EvidenceRequestsWorkspacePanel
-          auditId={currentAudit.id}
-          auditStatus={currentAudit.status}
-          requests={evidenceRequests}
-          responders={auditResponders}
-          pendingInvitations={pendingResponderInvitations}
-          items={items}
-          availableControlRefs={availableControlRefsForRequests}
-          canManageEvidenceRequests={effectiveCanManageEvidenceRequests}
-          canManageResponders={canAssignAuditors}
-          onRequestsChange={(next) => {
-            setEvidenceRequests(next);
-            void refreshActivityFeed();
-          }}
-          onRespondersChange={handleRespondersStateChange}
-          onJumpToChecklistItem={handleJumpToChecklistItemById}
-          onReturnToChecklist={() => setActiveModuleKey(null)}
-        />
-      ) : activeModuleKey === 'auditee_responses' ? (
-        <CorrectiveActionPlansWorkspacePanel
-          auditId={currentAudit.id}
-          auditStatus={currentAudit.status}
-          auditeeName={currentAudit.auditee.name}
-          publishedAt={currentAudit.publishedAt}
-          partyDetails={currentAudit.partyDetails}
-          findings={findings}
-          correctiveActionPlans={correctiveActionPlans}
-          responders={auditResponders}
-          pendingInvitations={pendingResponderInvitations}
-          canShareFindingsWithAuditee={effectiveCanShareFindingsWithAuditee}
-          canDecideCaps={effectiveCanDecideCaps}
-          canManageResponders={canAssignAuditors}
-          onCapsChange={(nextCaps) => {
-            setCorrectiveActionPlans(nextCaps);
-            void refreshActivityFeed();
-          }}
-          onFindingUpdated={(updatedFinding) => {
-            setFindings((prev) =>
-              prev.map((existing) =>
-                existing.id === updatedFinding.id ? updatedFinding : existing,
-              ),
-            );
-            void refreshActivityFeed();
-          }}
-          onActionCreatedFromCap={handleActionCreated}
-          onRespondersChange={handleRespondersStateChange}
-          onJumpToFinding={(findingId) => {
-            setFocusedFindingId(findingId);
-            setActiveModuleKey(null);
-            setActiveTopView('findings');
-          }}
-          onJumpToNextSteps={() => {
-            setActiveModuleKey(null);
-            setActiveTopView('next-steps');
-          }}
-          onReturnToChecklist={() => setActiveModuleKey(null)}
-        />
-      ) : activeModuleKey === 'rules_of_engagement' ? (
-        <RulesOfEngagementWorkspacePanel
-          audit={currentAudit}
-          evidenceList={evidenceList}
-          isEditableAudit={isAuditChecklistEditable(currentAudit.status)}
-          canUpdateAudit={canUpdateAudit}
-          canManageEvidence={canManageEvidence}
-          onAuditEnvelopeUpdated={handleAuditEnvelopeUpdated}
-          onEvidenceCreated={handleFindingEvidenceCreated}
-          onReturnToChecklist={() => setActiveModuleKey(null)}
-        />
-      ) : activeModuleKey === 'attack_narrative' ? (
-        <AttackNarrativeWorkspacePanel
-          auditId={currentAudit.id}
-          auditStatus={currentAudit.status}
-          steps={attackSteps}
-          findings={findings}
-          evidenceList={evidenceList}
-          isEditableAudit={isAuditChecklistEditable(currentAudit.status)}
-          canManageAttackSteps={effectiveCanManageAttackSteps}
-          canManageEvidence={canManageEvidence}
-          onStepsChange={(nextSteps) => {
-            setAttackSteps(nextSteps);
-            void refreshActivityFeed();
-          }}
-          onEvidenceCreated={handleFindingEvidenceCreated}
-          onJumpToFinding={handleOpenFindingDetail}
-          onReturnToChecklist={() => setActiveModuleKey(null)}
-        />
-      ) : activeModuleKey === 'social_engineering_campaigns' ? (
-        <SeCampaignsWorkspacePanel
-          auditId={currentAudit.id}
-          auditStatus={currentAudit.status}
-          campaigns={seCampaigns}
-          evidenceList={evidenceList}
-          isEditableAudit={isAuditChecklistEditable(currentAudit.status)}
-          canManageSeCampaigns={effectiveCanManageSeCampaigns}
-          canManageEvidence={canManageEvidence}
-          onCampaignsChange={(nextCampaigns, nextGateSeCampaigns) => {
-            setSeCampaigns(nextCampaigns);
-            setGateSnapshot((prev) => ({
-              ...prev,
-              seCampaigns: nextGateSeCampaigns,
-            }));
-            void refreshActivityFeed();
-          }}
-          onEvidenceCreated={handleFindingEvidenceCreated}
-          onReturnToChecklist={() => setActiveModuleKey(null)}
-        />
-      ) : activeModuleKey === 'asset_register' ? (
-        <AssetsWorkspacePanel
-          auditeeId={currentAudit.auditee.id}
-          auditeeName={currentAudit.auditee.name}
-          assets={assets}
-          canManageAssets={effectiveCanManageAssets}
-          onAssetsChange={(nextAssets) => {
-            setAssets(nextAssets);
-            const assetById = new Map(nextAssets.map((a) => [a.id, a] as const));
-            setRisks((prev) =>
-              prev.map((r) => ({
-                ...r,
-                assets: r.assetIds
-                  .map((id) => assetById.get(id))
-                  .filter((a): a is AssetResponse => a !== undefined),
-              })),
-            );
-            void refreshActivityFeed();
-          }}
-          onOpenRiskRegister={
-            showRiskRegisterWorkspaceModule ? () => setActiveModuleKey('risk_register') : undefined
-          }
-          onReturnToChecklist={() => setActiveModuleKey(null)}
-        />
-      ) : activeModuleKey === 'risk_register' ? (
-        <RiskRegisterWorkspacePanel
-          auditId={currentAudit.id}
-          auditStatus={currentAudit.status}
-          riskAppetite={riskAppetite}
-          risks={risks}
-          assets={assets}
-          findings={findings}
-          canManageRisks={effectiveCanManageRisks}
-          canAcceptRisks={effectiveCanAcceptRisks}
-          canManageActions={canManageActions}
-          onRisksChange={(
-            nextRisks: readonly RiskEntryResponse[],
-            nextGateRisks: readonly GateRiskEntryInput[],
-          ) => {
-            setRisks(nextRisks);
-            setGateSnapshot((prev) => ({
-              ...prev,
-              riskEntries: nextGateRisks,
-            }));
-            setTransitionError(null);
-            void refreshActivityFeed();
-          }}
-          onActionsReplaced={handleActionsReplaced}
-          onOpenAssets={
-            showAssetRegisterWorkspaceModule
-              ? () => setActiveModuleKey('asset_register')
-              : undefined
-          }
-          onOpenNextSteps={() => {
-            setActiveModuleKey(null);
-            setActiveTopView('next-steps');
-          }}
-          onReturnToChecklist={() => setActiveModuleKey(null)}
-        />
-      ) : activeModuleKey === 'trigger_event' ? (
-        <EventTriggerWorkspacePanel
-          audit={currentAudit}
-          profile={profile}
-          canUpdateAudit={canUpdateAudit}
-          onAuditEnvelopeUpdated={handleAuditEnvelopeUpdated}
-          onOpenTimeline={
-            showTimelineWorkspaceModule ? () => setActiveModuleKey('timeline') : undefined
-          }
-          onReturnToChecklist={() => setActiveModuleKey(null)}
-        />
-      ) : activeModuleKey === 'timeline' ? (
-        <TimelineWorkspacePanel
-          auditId={currentAudit.id}
-          auditStatus={currentAudit.status}
-          entries={timelineEntries}
-          evidenceList={evidenceList}
-          canManageTimeline={effectiveCanManageTimeline}
-          canUploadEvidence={canUploadEvidence}
-          onEntriesChange={(nextEntries) => {
-            setTimelineEntries(nextEntries);
-            void refreshActivityFeed();
-          }}
-          onEvidenceCreated={(confirmed) => {
-            setEvidenceList((prev) => [...prev, confirmed]);
-            void refreshActivityFeed();
-          }}
-          onOpenTriggerPanel={
-            showTriggerEventWorkspaceModule ? () => setActiveModuleKey('trigger_event') : undefined
-          }
-          onReturnToChecklist={() => setActiveModuleKey(null)}
-        />
-      ) : activeModuleKey !== null ? (
-        <section
-          aria-label="Audit profile module"
-          data-testid={`workspace-module-panel-${activeModuleKey}`}
-          className="rounded-xl border border-slate-200 bg-white p-6 shadow-xs"
-        >
-          <h2 className="text-lg font-semibold text-slate-900">
-            {MODULE_KEY_DESCRIPTORS[activeModuleKey].label}
-          </h2>
-          <p className="mt-1 text-sm text-slate-700">
-            {MODULE_KEY_DESCRIPTORS[activeModuleKey].summary}
-          </p>
-          <div className="mt-4">
-            <button
-              type="button"
-              onClick={() => setActiveModuleKey(null)}
-              className="rounded-lg bg-brand px-3.5 py-2 text-xs font-semibold text-white hover:bg-brand-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
-            >
-              ← Return to checklist areas
-            </button>
-          </div>
-        </section>
-      ) : activeTopView === 'activity' ? (
-        <section
-          aria-label="Audit activity feed"
-          data-testid="workspace-activity-feed"
-          className="space-y-4 rounded-xl border border-slate-200 bg-white p-6 shadow-xs"
-        >
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-4">
-            <div>
-              <h2 className="text-lg font-semibold text-slate-900">
-                Audit activity feed ({activityEntries.length})
-              </h2>
-              <p className="mt-0.5 text-xs text-slate-700">
-                Append-only log of audit creation, item result and notes updates, custom items, and
-                comments.
-              </p>
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                disabled={refreshingActivity}
-                onClick={() => void refreshActivityFeed()}
-                className="rounded-lg border border-slate-300 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-100 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
-              >
-                {refreshingActivity ? 'Refreshing…' : 'Refresh activity'}
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveTopView('checklist')}
-                className="rounded-lg bg-brand px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-brand-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
-              >
-                ← Return to checklist
-              </button>
-            </div>
-          </div>
-
-          {activityEntries.length === 0 ? (
-            <p className="py-6 text-center text-sm text-slate-700">
-              No activity recorded on this audit yet.
-            </p>
-          ) : (
-            <ul data-testid="workspace-activity-list" className="divide-y divide-slate-200">
-              {activityEntries.map((entry) => (
-                <li
-                  key={entry.id}
-                  data-testid={`activity-entry-${entry.action}`}
-                  className="flex flex-wrap items-center justify-between gap-2 py-3 text-sm"
-                >
-                  <div className="space-y-0.5">
-                    <p className="font-medium text-slate-900">
-                      {describeAuditActivityEntry({
-                        action: entry.action,
-                        entityType: entry.entityType,
-                        actorName: entry.actor?.name ?? null,
-                        meta: entry.meta,
-                      })}
-                    </p>
-                    <p className="text-xs text-slate-700">
-                      <code className="rounded border border-slate-300 bg-slate-50 px-1.5 py-0.5 font-mono text-xs text-slate-800">
-                        {entry.action}
-                      </code>
-                      {' · '}
-                      <span>{entry.entityType}</span>
-                    </p>
-                  </div>
-                  <span className="text-xs font-medium text-slate-700">
-                    {formatTestedTimestamp(entry.createdAt) ?? entry.createdAt}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
-      ) : activeTopView === 'findings' ? (
-        <FindingsWorkspacePanel
-          audit={currentAudit}
-          profile={profile}
-          items={items}
-          findings={findings}
-          comments={comments}
-          evidenceList={evidenceList}
-          actorRole={actorRole}
-          isEditableAudit={isAuditChecklistEditable(currentAudit.status)}
-          canCreateFindings={canCreateFindings}
-          canUpdateFindings={canUpdateFindings}
-          canDeleteFindings={canDeleteFindings}
-          canVerifyFindings={canVerifyFindings}
-          canManageEvidence={canManageEvidence}
-          pendingDraft={pendingFindingDraft}
-          focusedFindingId={focusedFindingId}
-          matrixCellFilter={matrixCellFilter}
-          onConsumePendingDraft={handleConsumePendingDraft}
-          onConsumeFocusedFinding={handleConsumeFocusedFinding}
-          onClearMatrixCellFilter={() => setMatrixCellFilter(null)}
-          onBackToRiskMatrix={() => setActiveTopView('risk-matrix')}
-          onFindingCreated={handleFindingCreated}
-          onFindingUpdated={handleFindingUpdated}
-          onFindingDeleted={handleFindingDeleted}
-          onFindingVerified={handleFindingVerified}
-          onEvidenceCreated={handleFindingEvidenceCreated}
-          onEvidenceUpdated={handleFindingEvidenceUpdated}
-          onEvidenceDownloaded={() => void refreshActivityFeed()}
-          onReturnToChecklist={() => setActiveTopView('checklist')}
-        />
-      ) : activeTopView === 'risk-matrix' ? (
-        <RiskMatrixWorkspacePanel
-          findings={findings}
-          onSelectCell={handleSelectRiskMatrixCell}
-          onOpenAllFindings={() => {
-            setMatrixCellFilter(null);
-            setActiveTopView('findings');
-          }}
-          onReturnToChecklist={() => setActiveTopView('checklist')}
-        />
-      ) : activeTopView === 'next-steps' ? (
-        <ActionsWorkspacePanel
-          auditId={currentAudit.id}
-          auditStatus={currentAudit.status}
-          actions={actions}
-          findings={findings}
-          ownerMembers={actionOwnerMembers}
-          slaDays={slaDays}
-          reauditMonths={reauditMonths}
-          followUps={followUps}
-          canManageActions={canManageActions}
-          canUpdateActionStatus={canUpdateActionStatus}
-          canManageFollowUps={canManageFollowUps}
-          canCreateAudit={canCreateAudit}
-          onActionsReplaced={handleActionsReplaced}
-          onActionCreated={handleActionCreated}
-          onActionUpdated={handleActionUpdated}
-          onActionDeleted={handleActionDeleted}
-          onFollowUpUpdated={(updated) => {
-            setFollowUps((prev) => prev.map((item) => (item.id === updated.id ? updated : item)));
-            void refreshActivityFeed();
-          }}
-          onReturnToChecklist={() => setActiveTopView('checklist')}
-        />
-      ) : activeTopView === 'opinion' && showOpinionWorkspaceModule ? (
-        <ExternalAuditOpinionWorkspacePanel
-          audit={currentAudit}
-          profile={profile}
-          findings={findings}
-          isEditableAudit={isAuditChecklistEditable(currentAudit.status)}
-          canRecordOpinion={effectiveCanRecordOpinion}
-          canUpdateAudit={canUpdateAudit}
-          onAuditEnvelopeUpdated={handleAuditEnvelopeUpdated}
-          onOpenFinding={handleOpenFindingDetail}
-          onOpenAllFindings={() => {
-            setMatrixCellFilter(null);
-            setActiveTopView('findings');
-          }}
-          onReturnToChecklist={() => setActiveTopView('checklist')}
-        />
-      ) : activeTopView !== 'checklist' ? (
-        <ReportWorkspacePanel
-          auditId={currentAudit.id}
-          auditStatus={currentAudit.status}
-          canPublishRole={can(actorRole, 'audit.publish')}
-          canManageSharing={can(actorRole, 'shareLink.manage')}
-          canManageFollowUps={canManageFollowUps}
-          canCreateAudit={canCreateAudit}
-          onSharingChanged={() => void refreshActivityFeed()}
-          onAuditPublished={(published: PublishAuditReportResponse) => {
-            setCurrentAudit((prev) => ({
-              ...prev,
-              status: published.auditStatus,
-              publishedAt: published.publishedAt,
-            }));
-            if (published.followUps) {
-              setFollowUps(published.followUps);
+              void refreshActivityFeed();
+            }}
+            onActionCreatedFromCap={handleActionCreated}
+            onRespondersChange={handleRespondersStateChange}
+            onJumpToFinding={(findingId) => {
+              setFocusedFindingId(findingId);
+              setActiveModuleKey(null);
+              setActiveTopView('findings');
+            }}
+            onJumpToNextSteps={() => {
+              setActiveModuleKey(null);
+              setActiveTopView('next-steps');
+            }}
+            onReturnToChecklist={() => setActiveModuleKey(null)}
+          />
+        ) : activeModuleKey === 'rules_of_engagement' ? (
+          <RulesOfEngagementWorkspacePanel
+            audit={currentAudit}
+            evidenceList={evidenceList}
+            isEditableAudit={isAuditChecklistEditable(currentAudit.status)}
+            canUpdateAudit={canUpdateAudit}
+            canManageEvidence={canManageEvidence}
+            onAuditEnvelopeUpdated={handleAuditEnvelopeUpdated}
+            onEvidenceCreated={handleFindingEvidenceCreated}
+            onReturnToChecklist={() => setActiveModuleKey(null)}
+          />
+        ) : activeModuleKey === 'attack_narrative' ? (
+          <AttackNarrativeWorkspacePanel
+            auditId={currentAudit.id}
+            auditStatus={currentAudit.status}
+            steps={attackSteps}
+            findings={findings}
+            evidenceList={evidenceList}
+            isEditableAudit={isAuditChecklistEditable(currentAudit.status)}
+            canManageAttackSteps={effectiveCanManageAttackSteps}
+            canManageEvidence={canManageEvidence}
+            onStepsChange={(nextSteps) => {
+              setAttackSteps(nextSteps);
+              void refreshActivityFeed();
+            }}
+            onEvidenceCreated={handleFindingEvidenceCreated}
+            onJumpToFinding={handleOpenFindingDetail}
+            onReturnToChecklist={() => setActiveModuleKey(null)}
+          />
+        ) : activeModuleKey === 'social_engineering_campaigns' ? (
+          <SeCampaignsWorkspacePanel
+            auditId={currentAudit.id}
+            auditStatus={currentAudit.status}
+            campaigns={seCampaigns}
+            evidenceList={evidenceList}
+            isEditableAudit={isAuditChecklistEditable(currentAudit.status)}
+            canManageSeCampaigns={effectiveCanManageSeCampaigns}
+            canManageEvidence={canManageEvidence}
+            onCampaignsChange={(nextCampaigns, nextGateSeCampaigns) => {
+              setSeCampaigns(nextCampaigns);
+              setGateSnapshot((prev) => ({
+                ...prev,
+                seCampaigns: nextGateSeCampaigns,
+              }));
+              void refreshActivityFeed();
+            }}
+            onEvidenceCreated={handleFindingEvidenceCreated}
+            onReturnToChecklist={() => setActiveModuleKey(null)}
+          />
+        ) : activeModuleKey === 'asset_register' ? (
+          <AssetsWorkspacePanel
+            auditeeId={currentAudit.auditee.id}
+            auditeeName={currentAudit.auditee.name}
+            assets={assets}
+            canManageAssets={effectiveCanManageAssets}
+            onAssetsChange={(nextAssets) => {
+              setAssets(nextAssets);
+              const assetById = new Map(nextAssets.map((a) => [a.id, a] as const));
+              setRisks((prev) =>
+                prev.map((r) => ({
+                  ...r,
+                  assets: r.assetIds
+                    .map((id) => assetById.get(id))
+                    .filter((a): a is AssetResponse => a !== undefined),
+                })),
+              );
+              void refreshActivityFeed();
+            }}
+            onOpenRiskRegister={
+              showRiskRegisterWorkspaceModule
+                ? () => setActiveModuleKey('risk_register')
+                : undefined
             }
-            setCustomItemFormOpen(false);
-            setAuthFormOpen(false);
-            void refreshActivityFeed();
-          }}
-          onFollowUpUpdated={(updated) => {
-            setFollowUps((prev) => prev.map((item) => (item.id === updated.id ? updated : item)));
-            void refreshActivityFeed();
-          }}
-          onReturnToChecklist={() => setActiveTopView('checklist')}
-        />
-      ) : (
-        <>
-          {/* MOBILE WEB FALLBACK SWITCHER (< 1024px stacked pane navigation per PLAN 4.2) */}
-          <nav
-            aria-label="Mobile workspace pane switcher"
-            data-testid="mobile-pane-switcher"
-            className="grid grid-cols-3 gap-2 rounded-xl border border-slate-200 bg-white p-2 shadow-xs lg:hidden"
+            onReturnToChecklist={() => setActiveModuleKey(null)}
+          />
+        ) : activeModuleKey === 'risk_register' ? (
+          <RiskRegisterWorkspacePanel
+            auditId={currentAudit.id}
+            auditStatus={currentAudit.status}
+            riskAppetite={riskAppetite}
+            risks={risks}
+            assets={assets}
+            findings={findings}
+            canManageRisks={effectiveCanManageRisks}
+            canAcceptRisks={effectiveCanAcceptRisks}
+            canManageActions={canManageActions}
+            onRisksChange={(
+              nextRisks: readonly RiskEntryResponse[],
+              nextGateRisks: readonly GateRiskEntryInput[],
+            ) => {
+              setRisks(nextRisks);
+              setGateSnapshot((prev) => ({
+                ...prev,
+                riskEntries: nextGateRisks,
+              }));
+              setTransitionError(null);
+              void refreshActivityFeed();
+            }}
+            onActionsReplaced={handleActionsReplaced}
+            onOpenAssets={
+              showAssetRegisterWorkspaceModule
+                ? () => setActiveModuleKey('asset_register')
+                : undefined
+            }
+            onOpenNextSteps={() => {
+              setActiveModuleKey(null);
+              setActiveTopView('next-steps');
+            }}
+            onReturnToChecklist={() => setActiveModuleKey(null)}
+          />
+        ) : activeModuleKey === 'trigger_event' ? (
+          <EventTriggerWorkspacePanel
+            audit={currentAudit}
+            profile={profile}
+            canUpdateAudit={canUpdateAudit}
+            onAuditEnvelopeUpdated={handleAuditEnvelopeUpdated}
+            onOpenTimeline={
+              showTimelineWorkspaceModule ? () => setActiveModuleKey('timeline') : undefined
+            }
+            onReturnToChecklist={() => setActiveModuleKey(null)}
+          />
+        ) : activeModuleKey === 'timeline' ? (
+          <TimelineWorkspacePanel
+            auditId={currentAudit.id}
+            auditStatus={currentAudit.status}
+            entries={timelineEntries}
+            evidenceList={evidenceList}
+            canManageTimeline={effectiveCanManageTimeline}
+            canUploadEvidence={canUploadEvidence}
+            onEntriesChange={(nextEntries) => {
+              setTimelineEntries(nextEntries);
+              void refreshActivityFeed();
+            }}
+            onEvidenceCreated={(confirmed) => {
+              setEvidenceList((prev) => [...prev, confirmed]);
+              void refreshActivityFeed();
+            }}
+            onOpenTriggerPanel={
+              showTriggerEventWorkspaceModule
+                ? () => setActiveModuleKey('trigger_event')
+                : undefined
+            }
+            onReturnToChecklist={() => setActiveModuleKey(null)}
+          />
+        ) : activeModuleKey !== null ? (
+          <section
+            aria-label="Audit profile module"
+            data-testid={`workspace-module-panel-${activeModuleKey}`}
+            className="rounded-xl border border-slate-200 bg-white p-6 shadow-xs"
           >
-            {(
-              [
-                { key: 'areas', label: '1. Areas & filters' },
-                { key: 'items', label: '2. Area items' },
-                { key: 'detail', label: '3. Item detail' },
-              ] as const
-            ).map((pane) => {
-              const isCurrent = mobilePane === pane.key;
-              return (
-                <button
-                  key={pane.key}
-                  type="button"
-                  aria-current={isCurrent ? 'true' : undefined}
-                  onClick={() => setMobilePane(pane.key)}
-                  className={`rounded-lg px-2.5 py-2 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 ${
-                    isCurrent
-                      ? 'bg-slate-900 text-white'
-                      : 'border border-slate-300 bg-slate-50 text-slate-800 hover:bg-slate-100'
-                  }`}
-                >
-                  {pane.label}
-                </button>
-              );
-            })}
-          </nav>
-
-          {/* THREE-PANE WORKSPACE LAYOUT (SPEC §9.5 & PLAN 4.2) */}
-          <div
-            data-testid="audit-workspace-grid"
-            className="grid items-start gap-4 lg:grid-cols-[17.5rem_minmax(0,1fr)_25rem]"
+            <h2 className="text-lg font-semibold text-slate-900">
+              {MODULE_KEY_DESCRIPTORS[activeModuleKey].label}
+            </h2>
+            <p className="mt-1 text-sm text-slate-700">
+              {MODULE_KEY_DESCRIPTORS[activeModuleKey].summary}
+            </p>
+            <div className="mt-4">
+              <button
+                type="button"
+                onClick={() => setActiveModuleKey(null)}
+                className="rounded-lg bg-brand px-3.5 py-2 text-xs font-semibold text-white hover:bg-brand-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+              >
+                Back to checklist
+              </button>
+            </div>
+          </section>
+        ) : activeTopView === 'activity' ? (
+          <section
+            aria-label="Audit activity feed"
+            data-testid="workspace-activity-feed"
+            className="space-y-4 rounded-xl border border-slate-200 bg-white p-6 shadow-xs"
           >
-            {/* LEFT PANE: Filters, Templates & Areas with Progress Rings, and Profile Modules */}
-            <section
-              aria-label="Checklist areas and filters"
-              data-testid="workspace-left-pane"
-              className={`${mobilePane === 'areas' ? 'block' : 'hidden'} space-y-5 rounded-xl border border-slate-200 bg-white p-4 shadow-xs lg:block`}
-            >
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-4">
               <div>
-                <h2 className="text-sm font-semibold text-slate-900">Filter items</h2>
-                <div className="mt-2 flex flex-wrap gap-1.5">
-                  {WORKSPACE_FILTER_OPTIONS.map((opt) => {
-                    const isActive = activeFilter === opt.key;
-                    const count = filterCounts[opt.key];
+                <h2 className="text-lg font-semibold text-slate-900">
+                  Audit activity feed ({activityEntries.length})
+                </h2>
+                <p className="mt-0.5 text-xs text-slate-700">
+                  Append-only log of audit creation, item result and notes updates, custom items,
+                  and comments.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  disabled={refreshingActivity}
+                  onClick={() => void refreshActivityFeed()}
+                  className="rounded-lg border border-slate-300 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-100 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+                >
+                  {refreshingActivity ? 'Refreshing…' : 'Refresh activity'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveTopView('checklist')}
+                  className="rounded-lg bg-brand px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-brand-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+                >
+                  Back to checklist
+                </button>
+              </div>
+            </div>
+
+            {activityEntries.length === 0 ? (
+              <p className="py-6 text-center text-sm text-slate-700">
+                No activity recorded on this audit yet.
+              </p>
+            ) : (
+              <ul data-testid="workspace-activity-list" className="divide-y divide-slate-200">
+                {activityEntries.map((entry) => (
+                  <li
+                    key={entry.id}
+                    data-testid={`activity-entry-${entry.action}`}
+                    className="flex flex-wrap items-center justify-between gap-2 py-3 text-sm"
+                  >
+                    <div className="space-y-0.5">
+                      <p className="font-medium text-slate-900">
+                        {describeAuditActivityEntry({
+                          action: entry.action,
+                          entityType: entry.entityType,
+                          actorName: entry.actor?.name ?? null,
+                          meta: entry.meta,
+                        })}
+                      </p>
+                      <p className="text-xs text-slate-700">
+                        <code className="rounded border border-slate-300 bg-slate-50 px-1.5 py-0.5 font-mono text-xs text-slate-800">
+                          {entry.action}
+                        </code>
+                        {' · '}
+                        <span>{entry.entityType}</span>
+                      </p>
+                    </div>
+                    <span className="text-xs font-medium text-slate-700">
+                      {formatTestedTimestamp(entry.createdAt) ?? entry.createdAt}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        ) : activeTopView === 'findings' ? (
+          <FindingsWorkspacePanel
+            audit={currentAudit}
+            profile={profile}
+            items={items}
+            findings={findings}
+            comments={comments}
+            evidenceList={evidenceList}
+            actorRole={actorRole}
+            isEditableAudit={isAuditChecklistEditable(currentAudit.status)}
+            canCreateFindings={canCreateFindings}
+            canUpdateFindings={canUpdateFindings}
+            canDeleteFindings={canDeleteFindings}
+            canVerifyFindings={canVerifyFindings}
+            canManageEvidence={canManageEvidence}
+            pendingDraft={pendingFindingDraft}
+            focusedFindingId={focusedFindingId}
+            matrixCellFilter={matrixCellFilter}
+            onConsumePendingDraft={handleConsumePendingDraft}
+            onConsumeFocusedFinding={handleConsumeFocusedFinding}
+            onClearMatrixCellFilter={() => setMatrixCellFilter(null)}
+            onBackToRiskMatrix={() => setActiveTopView('risk-matrix')}
+            onFindingCreated={handleFindingCreated}
+            onFindingUpdated={handleFindingUpdated}
+            onFindingDeleted={handleFindingDeleted}
+            onFindingVerified={handleFindingVerified}
+            onEvidenceCreated={handleFindingEvidenceCreated}
+            onEvidenceUpdated={handleFindingEvidenceUpdated}
+            onEvidenceDownloaded={() => void refreshActivityFeed()}
+            onReturnToChecklist={() => setActiveTopView('checklist')}
+          />
+        ) : activeTopView === 'risk-matrix' ? (
+          <RiskMatrixWorkspacePanel
+            findings={findings}
+            onSelectCell={handleSelectRiskMatrixCell}
+            onOpenAllFindings={() => {
+              setMatrixCellFilter(null);
+              setActiveTopView('findings');
+            }}
+            onReturnToChecklist={() => setActiveTopView('checklist')}
+          />
+        ) : activeTopView === 'next-steps' ? (
+          <ActionsWorkspacePanel
+            auditId={currentAudit.id}
+            auditStatus={currentAudit.status}
+            actions={actions}
+            findings={findings}
+            ownerMembers={actionOwnerMembers}
+            slaDays={slaDays}
+            reauditMonths={reauditMonths}
+            followUps={followUps}
+            canManageActions={canManageActions}
+            canUpdateActionStatus={canUpdateActionStatus}
+            canManageFollowUps={canManageFollowUps}
+            canCreateAudit={canCreateAudit}
+            onActionsReplaced={handleActionsReplaced}
+            onActionCreated={handleActionCreated}
+            onActionUpdated={handleActionUpdated}
+            onActionDeleted={handleActionDeleted}
+            onFollowUpUpdated={(updated) => {
+              setFollowUps((prev) => prev.map((item) => (item.id === updated.id ? updated : item)));
+              void refreshActivityFeed();
+            }}
+            onReturnToChecklist={() => setActiveTopView('checklist')}
+          />
+        ) : activeTopView === 'opinion' && showOpinionWorkspaceModule ? (
+          <ExternalAuditOpinionWorkspacePanel
+            audit={currentAudit}
+            profile={profile}
+            findings={findings}
+            isEditableAudit={isAuditChecklistEditable(currentAudit.status)}
+            canRecordOpinion={effectiveCanRecordOpinion}
+            canUpdateAudit={canUpdateAudit}
+            onAuditEnvelopeUpdated={handleAuditEnvelopeUpdated}
+            onOpenFinding={handleOpenFindingDetail}
+            onOpenAllFindings={() => {
+              setMatrixCellFilter(null);
+              setActiveTopView('findings');
+            }}
+            onReturnToChecklist={() => setActiveTopView('checklist')}
+          />
+        ) : activeTopView !== 'checklist' ? (
+          <ReportWorkspacePanel
+            auditId={currentAudit.id}
+            auditStatus={currentAudit.status}
+            canPublishRole={can(actorRole, 'audit.publish')}
+            canManageSharing={can(actorRole, 'shareLink.manage')}
+            canManageFollowUps={canManageFollowUps}
+            canCreateAudit={canCreateAudit}
+            onSharingChanged={() => void refreshActivityFeed()}
+            onAuditPublished={(published: PublishAuditReportResponse) => {
+              setCurrentAudit((prev) => ({
+                ...prev,
+                status: published.auditStatus,
+                publishedAt: published.publishedAt,
+              }));
+              if (published.followUps) {
+                setFollowUps(published.followUps);
+              }
+              setCustomItemFormOpen(false);
+              setAuthFormOpen(false);
+              void refreshActivityFeed();
+            }}
+            onFollowUpUpdated={(updated) => {
+              setFollowUps((prev) => prev.map((item) => (item.id === updated.id ? updated : item)));
+              void refreshActivityFeed();
+            }}
+            onReturnToChecklist={() => setActiveTopView('checklist')}
+          />
+        ) : (
+          <>
+            {/* MOBILE WEB FALLBACK SWITCHER (< 1024px stacked pane navigation per PLAN 4.2) */}
+            <nav
+              aria-label="Mobile workspace pane switcher"
+              data-testid="mobile-pane-switcher"
+              className="grid grid-cols-2 gap-1 rounded-xl border border-slate-200 bg-white p-1 lg:hidden"
+            >
+              {(
+                [
+                  { key: 'areas', label: 'Checklist' },
+                  { key: 'detail', label: 'Check detail' },
+                ] as const
+              ).map((pane) => {
+                const isCurrent = mobilePane === pane.key;
+                return (
+                  <button
+                    key={pane.key}
+                    type="button"
+                    aria-current={isCurrent ? 'true' : undefined}
+                    onClick={() => setMobilePane(pane.key)}
+                    className={`rounded-lg px-3 py-2 text-sm font-semibold ${FOCUS_RING} ${
+                      isCurrent ? 'bg-ink text-white' : 'text-slate-700 hover:bg-slate-100'
+                    }`}
+                  >
+                    {pane.label}
+                  </button>
+                );
+              })}
+            </nav>
+
+            {/* TWO-PANE WORKSPACE: area and check tree, then the selected check (SPEC §9.5 & PLAN 4.2) */}
+            <div
+              data-testid="audit-workspace-grid"
+              className="grid items-start gap-5 lg:grid-cols-[21rem_minmax(0,1fr)]"
+            >
+              <section
+                aria-label="Checklist areas and checks"
+                data-testid="workspace-left-pane"
+                className={`${mobilePane === 'areas' ? 'block' : 'hidden'} rounded-xl border border-slate-200 bg-white lg:sticky lg:top-4 lg:block lg:max-h-[calc(100vh-2rem)] lg:overflow-y-auto`}
+              >
+                <div className="border-b border-slate-200 p-3">
+                  <h2 className="sr-only">Filter checks</h2>
+                  <div className="flex flex-wrap gap-1.5">
+                    {WORKSPACE_FILTER_OPTIONS.map((opt) => {
+                      const isActive = activeFilter === opt.key;
+                      return (
+                        <button
+                          key={opt.key}
+                          type="button"
+                          data-testid={`workspace-filter-${opt.key}`}
+                          aria-pressed={isActive}
+                          onClick={() => setActiveFilter(opt.key)}
+                          className={`rounded-md border px-2 py-1 text-xs font-medium ${FOCUS_RING} ${
+                            isActive
+                              ? 'border-ink bg-ink text-white'
+                              : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                          }`}
+                        >
+                          {opt.label}{' '}
+                          <span className={isActive ? 'text-slate-200' : 'text-slate-500'}>
+                            {filterCounts[opt.key]}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="space-y-4 p-2">
+                  {sections.templates.map((tplSection) => {
+                    const tplProg = checklistProgress.byTemplate[tplSection.templateKey] ?? {
+                      completed: 0,
+                      total: 0,
+                      percent: 0,
+                    };
                     return (
-                      <button
-                        key={opt.key}
-                        type="button"
-                        data-testid={`workspace-filter-${opt.key}`}
-                        aria-pressed={isActive}
-                        onClick={() => setActiveFilter(opt.key)}
-                        className={`rounded-lg border px-2.5 py-1 text-xs font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 ${
-                          isActive
-                            ? 'border-slate-900 bg-slate-900 text-white'
-                            : 'border-slate-300 bg-slate-50 text-slate-800 hover:bg-slate-100'
-                        }`}
-                      >
-                        {opt.label} ({count})
-                      </button>
+                      <div key={tplSection.templateKey}>
+                        <div className="flex items-center justify-between gap-2 px-2 pb-1 pt-2">
+                          <h2 className="text-xs font-semibold text-slate-600">
+                            {tplSection.templateName}
+                          </h2>
+                          <span className="text-xs font-medium tabular-nums text-slate-600">
+                            {tplProg.percent}%
+                          </span>
+                        </div>
+                        <ul>
+                          {tplSection.areas.map((area) => {
+                            const compId = compositeAreaId(tplSection.templateKey, area.areaKey);
+                            const isSelected = selectedAreaEntry?.compositeId === compId;
+                            const areaProg = checklistProgress.byTemplateArea[
+                              tplSection.templateKey
+                            ]?.[area.areaKey] ?? {
+                              completed: 0,
+                              total: 0,
+                              percent: 0,
+                            };
+                            const isDone = area.hasApplicableItems && areaProg.percent === 100;
+
+                            return (
+                              <li key={compId}>
+                                <button
+                                  type="button"
+                                  data-testid={`workspace-area-btn-${area.areaKey}`}
+                                  aria-current={isSelected ? 'true' : undefined}
+                                  aria-expanded={isSelected}
+                                  onClick={() => handleSelectArea(compId)}
+                                  className={`flex w-full items-baseline gap-2.5 rounded-lg px-2 py-2.5 text-left text-sm ${FOCUS_RING} ${
+                                    isSelected
+                                      ? 'font-semibold text-slate-900'
+                                      : 'text-slate-800 hover:bg-slate-50'
+                                  }`}
+                                >
+                                  <span className="w-5 shrink-0 font-mono text-xs tabular-nums text-slate-500">
+                                    {String(area.number).padStart(2, '0')}
+                                  </span>
+                                  <span className="min-w-0 flex-1 leading-snug">{area.title}</span>
+                                  <span
+                                    data-testid={
+                                      isSelected ? 'workspace-area-progress-text' : undefined
+                                    }
+                                    className={`shrink-0 text-xs tabular-nums ${
+                                      isDone
+                                        ? 'font-semibold text-emerald-800'
+                                        : 'font-medium text-slate-600'
+                                    }`}
+                                  >
+                                    {area.hasApplicableItems
+                                      ? isDone
+                                        ? `Done ${areaProg.completed}/${areaProg.total}`
+                                        : `${areaProg.completed}/${areaProg.total}`
+                                      : 'n/a'}
+                                  </span>
+                                </button>
+
+                                {isSelected ? (
+                                  <div
+                                    data-testid="workspace-center-pane"
+                                    className="mb-2 ml-[1.15rem] border-l border-slate-200"
+                                  >
+                                    {!area.hasApplicableItems ? (
+                                      <p className="px-3 py-2 text-xs text-slate-600">
+                                        {area.emptyStateLabel}
+                                      </p>
+                                    ) : visibleAreaItems.length === 0 ? (
+                                      <p className="px-3 py-2 text-xs text-slate-600">
+                                        No checks in this area match the filter.
+                                      </p>
+                                    ) : (
+                                      <ul data-testid="workspace-area-items-list">
+                                        {visibleAreaItems.map((item) => {
+                                          const isItemSelected = item.id === selectedItemId;
+                                          const resultMeta = ITEM_RESULT_META[item.result];
+                                          const wasPriorFailed =
+                                            currentAudit.followUpOrigin?.priorFailedItemKeys.includes(
+                                              item.itemKey,
+                                            ) ?? false;
+                                          return (
+                                            <li key={item.id}>
+                                              <button
+                                                type="button"
+                                                data-testid={`workspace-item-row-${item.itemKey}`}
+                                                aria-current={isItemSelected ? 'true' : undefined}
+                                                onClick={() => handleSelectItem(item.id)}
+                                                className={`-ml-px grid w-full grid-cols-[3.25rem_minmax(0,1fr)] gap-x-2 border-l-2 py-2 pl-3 pr-2 text-left text-[0.8125rem] ${FOCUS_RING} ${
+                                                  isItemSelected
+                                                    ? 'rounded-r-lg border-brand bg-mist'
+                                                    : 'border-transparent hover:bg-slate-50'
+                                                }`}
+                                              >
+                                                <code className="pt-px font-mono text-xs text-slate-600">
+                                                  {item.itemKey}
+                                                </code>
+                                                <span className="min-w-0">
+                                                  <span
+                                                    className={`block leading-snug ${
+                                                      isItemSelected
+                                                        ? 'font-semibold text-slate-900'
+                                                        : 'text-slate-800'
+                                                    }`}
+                                                  >
+                                                    {item.title}
+                                                  </span>
+                                                  <span className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs">
+                                                    <span
+                                                      data-testid={`workspace-item-chip-${item.itemKey}`}
+                                                      className={
+                                                        item.result === 'NOT_STARTED'
+                                                          ? 'sr-only'
+                                                          : `font-semibold ${RESULT_TEXT_CLASS[item.result]}`
+                                                      }
+                                                    >
+                                                      {resultMeta.label}
+                                                    </span>
+                                                    {item.isCustom ? (
+                                                      <span className="text-slate-600">Custom</span>
+                                                    ) : null}
+                                                    {wasPriorFailed ? (
+                                                      <span
+                                                        data-testid={`workspace-prior-failed-badge-${item.itemKey}`}
+                                                        className="font-medium text-amber-900"
+                                                      >
+                                                        Failed last time
+                                                      </span>
+                                                    ) : null}
+                                                    <span
+                                                      data-testid={`workspace-item-evidence-${item.itemKey}`}
+                                                      className="sr-only"
+                                                    >
+                                                      Evidence: {item.evidenceCount}
+                                                    </span>
+                                                    {item.findingCount > 0 ? (
+                                                      <span
+                                                        data-testid={`workspace-item-findings-${item.itemKey}`}
+                                                        className="text-slate-600"
+                                                      >
+                                                        {item.findingCount}{' '}
+                                                        {item.findingCount === 1
+                                                          ? 'finding'
+                                                          : 'findings'}
+                                                      </span>
+                                                    ) : null}
+                                                  </span>
+                                                </span>
+                                              </button>
+                                            </li>
+                                          );
+                                        })}
+                                      </ul>
+                                    )}
+                                    {canAddCustomItems ? (
+                                      <button
+                                        type="button"
+                                        data-testid="open-custom-item-form-btn"
+                                        aria-expanded={customItemFormOpen}
+                                        onClick={() => {
+                                          setCustomItemError(null);
+                                          setCustomItemFormOpen((prev) => !prev);
+                                          setMobilePane('detail');
+                                        }}
+                                        className={`ml-3 mt-1 rounded text-xs font-semibold text-brand underline-offset-4 hover:underline ${FOCUS_RING}`}
+                                      >
+                                        {customItemFormOpen
+                                          ? 'Close custom check form'
+                                          : 'Add custom check'}
+                                      </button>
+                                    ) : null}
+                                  </div>
+                                ) : null}
+                              </li>
+                            );
+                          })}
+                        </ul>
+                      </div>
                     );
                   })}
                 </div>
-              </div>
 
-              <div className="space-y-4 border-t border-slate-200 pt-4">
-                <h2 className="text-sm font-semibold text-slate-900">Templates &amp; areas</h2>
-                {sections.templates.map((tplSection) => {
-                  const tplProg = checklistProgress.byTemplate[tplSection.templateKey] ?? {
-                    completed: 0,
-                    total: 0,
-                    percent: 0,
-                  };
-                  return (
-                    <div key={tplSection.templateKey} className="space-y-2">
-                      <div className="flex items-center justify-between gap-2">
-                        <h3 className="text-xs font-semibold text-slate-700">
-                          {tplSection.templateName}
-                        </h3>
-                        <span className="text-xs font-semibold text-slate-700">
-                          {tplProg.percent}%
-                        </span>
-                      </div>
-
-                      <ul className="space-y-1.5">
-                        {tplSection.areas.map((area) => {
-                          const compId = compositeAreaId(tplSection.templateKey, area.areaKey);
-                          const isSelected = selectedAreaEntry?.compositeId === compId;
-                          const areaProg = checklistProgress.byTemplateArea[
-                            tplSection.templateKey
-                          ]?.[area.areaKey] ?? {
-                            completed: 0,
-                            total: 0,
-                            percent: 0,
-                          };
-
-                          return (
-                            <li key={compId}>
-                              <button
-                                type="button"
-                                data-testid={`workspace-area-btn-${area.areaKey}`}
-                                aria-current={isSelected ? 'true' : undefined}
-                                onClick={() => handleSelectArea(compId)}
-                                className={`flex w-full items-center gap-2.5 rounded-lg border p-2.5 text-left transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 ${
-                                  isSelected
-                                    ? 'border-slate-900 bg-slate-100 text-slate-950'
-                                    : 'border-slate-200 bg-white text-slate-800 hover:border-slate-300 hover:bg-slate-50'
-                                }`}
-                              >
-                                <AreaProgressRing percent={areaProg.percent} />
-                                <div className="min-w-0 flex-1">
-                                  <p className="truncate text-xs font-semibold text-slate-900">
-                                    {area.number}. {area.title} ({area.areaKey})
-                                  </p>
-                                  <p className="mt-0.5 text-xs text-slate-700">
-                                    {area.hasApplicableItems
-                                      ? `${areaProg.completed}/${areaProg.total} · ${areaProg.percent}%`
-                                      : area.emptyStateLabel}
-                                  </p>
-                                </div>
-                              </button>
-                            </li>
-                          );
-                        })}
-                      </ul>
-                    </div>
-                  );
-                })}
-              </div>
-
-              {enabledModuleTabs.length > 0 || showOpinionWorkspaceModule ? (
-                <div
-                  data-testid="workspace-profile-modules"
-                  className="space-y-2 border-t border-slate-200 pt-4"
-                >
-                  <h2 className="text-sm font-semibold text-slate-900">Audit modules</h2>
-                  <ul className="space-y-1.5">
-                    {showOpinionWorkspaceModule ? (
-                      <li>
-                        <button
-                          type="button"
-                          data-testid="workspace-module-tab-opinion"
-                          onClick={() => {
-                            setActiveModuleKey(null);
-                            setActiveTopView('opinion');
-                          }}
-                          className="flex w-full items-center justify-between rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-left text-xs font-semibold text-slate-800 hover:border-slate-300 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
-                        >
-                          <span>Opinion &amp; attestation{currentAudit.opinion ? ' (✓)' : ''}</span>
-                          <span aria-hidden="true">→</span>
-                        </button>
-                      </li>
-                    ) : null}
-                    {enabledModuleTabs.map((mod) => (
-                      <li key={mod.key}>
-                        <button
-                          type="button"
-                          data-testid={`workspace-module-tab-${mod.key}`}
-                          onClick={() => setActiveModuleKey(mod.key)}
-                          className="flex w-full items-center justify-between rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-left text-xs font-semibold text-slate-800 hover:border-slate-300 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
-                        >
-                          <span>{mod.label}</span>
-                          <span aria-hidden="true">→</span>
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              ) : null}
-            </section>
-
-            {/* CENTER PANE: Selected Area Item List */}
-            <section
-              aria-label="Selected area checklist items"
-              data-testid="workspace-center-pane"
-              className={`${mobilePane === 'items' ? 'block' : 'hidden'} space-y-4 rounded-xl border border-slate-200 bg-white p-5 shadow-xs lg:block`}
-            >
-              {selectedAreaEntry ? (
-                <>
-                  <div className="space-y-2 border-b border-slate-200 pb-4">
-                    <div className="flex flex-wrap items-start justify-between gap-2">
-                      <div>
-                        <p className="text-xs font-semibold text-slate-700">
-                          {selectedAreaEntry.templateName} (v{selectedAreaEntry.version})
-                        </p>
-                        <h2 className="text-lg font-semibold text-slate-900">
-                          Area {selectedAreaEntry.area.number} ({selectedAreaEntry.area.areaKey}):{' '}
-                          {selectedAreaEntry.area.title}
-                        </h2>
-                      </div>
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span
-                          data-testid="workspace-area-progress-text"
-                          className="rounded-full border border-slate-300 bg-slate-100 px-3 py-0.5 text-xs font-semibold text-slate-800"
-                        >
-                          {selectedAreaProgress.completed}/{selectedAreaProgress.total} (
-                          {selectedAreaProgress.percent}%)
-                        </span>
-                        {canAddCustomItems ? (
+                {enabledModuleTabs.length > 0 || showOpinionWorkspaceModule ? (
+                  <div
+                    data-testid="workspace-profile-modules"
+                    className="border-t border-slate-200 p-2"
+                  >
+                    <h2 className="px-2 pb-1 pt-2 text-xs font-semibold text-slate-600">
+                      Audit modules
+                    </h2>
+                    <ul>
+                      {showOpinionWorkspaceModule ? (
+                        <li>
                           <button
                             type="button"
-                            data-testid="open-custom-item-form-btn"
-                            aria-expanded={customItemFormOpen}
+                            data-testid="workspace-module-tab-opinion"
                             onClick={() => {
-                              setCustomItemError(null);
-                              setCustomItemFormOpen((prev) => !prev);
+                              setActiveModuleKey(null);
+                              setActiveTopView('opinion');
                             }}
-                            className="rounded-lg border border-slate-900 bg-brand px-3 py-1 text-xs font-semibold text-white hover:bg-brand-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+                            className={`flex w-full items-center justify-between rounded-lg px-2 py-2 text-left text-sm text-slate-800 hover:bg-slate-50 ${FOCUS_RING}`}
                           >
-                            {customItemFormOpen ? 'Close custom item form' : '+ Add custom item'}
+                            <span>Opinion and attestation</span>
+                            {currentAudit.opinion ? (
+                              <span className="text-xs font-semibold text-emerald-800">
+                                Recorded
+                              </span>
+                            ) : null}
                           </button>
-                        ) : null}
+                        </li>
+                      ) : null}
+                      {enabledModuleTabs.map((mod) => (
+                        <li key={mod.key}>
+                          <button
+                            type="button"
+                            data-testid={`workspace-module-tab-${mod.key}`}
+                            onClick={() => setActiveModuleKey(mod.key)}
+                            className={`flex w-full items-center rounded-lg px-2 py-2 text-left text-sm text-slate-800 hover:bg-slate-50 ${FOCUS_RING}`}
+                          >
+                            {mod.label}
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                ) : null}
+              </section>
+
+              {/* SELECTED CHECK DETAIL */}
+              <section
+                aria-label="Selected checklist item detail"
+                data-testid="workspace-right-pane"
+                className={`${mobilePane === 'detail' ? 'block' : 'hidden'} min-w-0 space-y-6 rounded-xl border border-slate-200 bg-white p-5 sm:p-7 lg:block`}
+              >
+                <div className="lg:hidden">
+                  <button
+                    type="button"
+                    onClick={() => setMobilePane('areas')}
+                    className={`rounded-lg border border-slate-200 px-3 py-1.5 text-sm font-semibold text-slate-800 hover:bg-slate-50 ${FOCUS_RING}`}
+                  >
+                    Back to checklist
+                  </button>
+                </div>
+
+                {customItemFormOpen && canAddCustomItems && selectedAreaEntry ? (
+                  <form
+                    data-testid="custom-item-form"
+                    onSubmit={(e) => void handleCreateCustomItem(e)}
+                    className="mt-3 space-y-3 rounded-xl border border-slate-300 bg-slate-50 p-4"
+                  >
+                    <div className="flex items-center justify-between">
+                      <h3 className="text-xs font-semibold text-slate-800">
+                        Add custom check to Area {selectedAreaEntry.area.areaKey} (this audit only)
+                      </h3>
+                    </div>
+
+                    {customItemError ? (
+                      <p
+                        role="alert"
+                        className="rounded-lg border border-rose-300 bg-rose-50 px-3 py-1.5 text-xs font-medium text-rose-950"
+                      >
+                        {customItemError}
+                      </p>
+                    ) : null}
+
+                    <div className="grid gap-3 sm:grid-cols-3">
+                      <div className="sm:col-span-2">
+                        <label
+                          htmlFor="custom-item-title"
+                          className="block text-xs font-semibold text-slate-800"
+                        >
+                          Custom check title *
+                        </label>
+                        <input
+                          id="custom-item-title"
+                          type="text"
+                          required
+                          value={customTitle}
+                          onChange={(event) => setCustomTitle(event.target.value)}
+                          placeholder="e.g. Verify GraphQL introspection disabled in production"
+                          className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-900 placeholder:text-slate-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+                        />
+                      </div>
+
+                      <div>
+                        <label
+                          htmlFor="custom-item-severity"
+                          className="block text-xs font-semibold text-slate-800"
+                        >
+                          Default severity
+                        </label>
+                        <select
+                          id="custom-item-severity"
+                          value={customSeverity}
+                          onChange={(event) => setCustomSeverity(event.target.value as RiskLevel)}
+                          className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+                        >
+                          {RiskLevelValues.map((lvl) => (
+                            <option key={lvl} value={lvl}>
+                              {lvl}
+                            </option>
+                          ))}
+                        </select>
                       </div>
                     </div>
 
-                    {customItemFormOpen && canAddCustomItems ? (
-                      <form
-                        data-testid="custom-item-form"
-                        onSubmit={(e) => void handleCreateCustomItem(e)}
-                        className="mt-3 space-y-3 rounded-xl border border-slate-300 bg-slate-50 p-4"
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <div>
+                        <label
+                          htmlFor="custom-item-why"
+                          className="block text-xs font-semibold text-slate-800"
+                        >
+                          Why it matters (optional)
+                        </label>
+                        <textarea
+                          id="custom-item-why"
+                          rows={2}
+                          value={customWhy}
+                          onChange={(event) => setCustomWhy(event.target.value)}
+                          className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+                        />
+                      </div>
+
+                      <div>
+                        <label
+                          htmlFor="custom-item-pass-criteria"
+                          className="block text-xs font-semibold text-slate-800"
+                        >
+                          Pass criteria (optional)
+                        </label>
+                        <textarea
+                          id="custom-item-pass-criteria"
+                          rows={2}
+                          value={customPassCriteria}
+                          onChange={(event) => setCustomPassCriteria(event.target.value)}
+                          className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+                        />
+                      </div>
+                    </div>
+
+                    <div>
+                      <label
+                        htmlFor="custom-item-how"
+                        className="block text-xs font-semibold text-slate-800"
                       >
-                        <div className="flex items-center justify-between">
-                          <h3 className="text-xs font-semibold text-slate-800">
-                            Add custom check to Area {selectedAreaEntry.area.areaKey} (this audit
-                            only)
-                          </h3>
-                        </div>
-
-                        {customItemError ? (
-                          <p
-                            role="alert"
-                            className="rounded-lg border border-rose-300 bg-rose-50 px-3 py-1.5 text-xs font-medium text-rose-950"
-                          >
-                            {customItemError}
-                          </p>
-                        ) : null}
-
-                        <div className="grid gap-3 sm:grid-cols-3">
-                          <div className="sm:col-span-2">
-                            <label
-                              htmlFor="custom-item-title"
-                              className="block text-xs font-semibold text-slate-800"
-                            >
-                              Custom check title *
-                            </label>
-                            <input
-                              id="custom-item-title"
-                              type="text"
-                              required
-                              value={customTitle}
-                              onChange={(event) => setCustomTitle(event.target.value)}
-                              placeholder="e.g. Verify GraphQL introspection disabled in production"
-                              className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-900 placeholder:text-slate-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
-                            />
-                          </div>
-
-                          <div>
-                            <label
-                              htmlFor="custom-item-severity"
-                              className="block text-xs font-semibold text-slate-800"
-                            >
-                              Default severity
-                            </label>
-                            <select
-                              id="custom-item-severity"
-                              value={customSeverity}
-                              onChange={(event) =>
-                                setCustomSeverity(event.target.value as RiskLevel)
-                              }
-                              className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
-                            >
-                              {RiskLevelValues.map((lvl) => (
-                                <option key={lvl} value={lvl}>
-                                  {lvl}
-                                </option>
-                              ))}
-                            </select>
-                          </div>
-                        </div>
-
-                        <div className="grid gap-3 sm:grid-cols-2">
-                          <div>
-                            <label
-                              htmlFor="custom-item-why"
-                              className="block text-xs font-semibold text-slate-800"
-                            >
-                              Why it matters (optional)
-                            </label>
-                            <textarea
-                              id="custom-item-why"
-                              rows={2}
-                              value={customWhy}
-                              onChange={(event) => setCustomWhy(event.target.value)}
-                              className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
-                            />
-                          </div>
-
-                          <div>
-                            <label
-                              htmlFor="custom-item-pass-criteria"
-                              className="block text-xs font-semibold text-slate-800"
-                            >
-                              Pass criteria (optional)
-                            </label>
-                            <textarea
-                              id="custom-item-pass-criteria"
-                              rows={2}
-                              value={customPassCriteria}
-                              onChange={(event) => setCustomPassCriteria(event.target.value)}
-                              className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
-                            />
-                          </div>
-                        </div>
-
-                        <div>
-                          <label
-                            htmlFor="custom-item-how"
-                            className="block text-xs font-semibold text-slate-800"
-                          >
-                            How to test (one step per line, optional)
-                          </label>
-                          <textarea
-                            id="custom-item-how"
-                            rows={2}
-                            value={customHowToTest}
-                            onChange={(event) => setCustomHowToTest(event.target.value)}
-                            className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
-                          />
-                        </div>
-
-                        <div className="flex flex-wrap items-center justify-end gap-2">
-                          <button
-                            type="button"
-                            onClick={() => setCustomItemFormOpen(false)}
-                            className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
-                          >
-                            Cancel
-                          </button>
-                          <button
-                            type="submit"
-                            disabled={creatingCustomItem}
-                            data-testid="submit-custom-item-btn"
-                            className="rounded-lg bg-brand px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-brand-hover disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
-                          >
-                            {creatingCustomItem ? 'Adding…' : 'Create custom item'}
-                          </button>
-                        </div>
-                      </form>
-                    ) : null}
-
-                    <p className="text-xs text-slate-700">{selectedAreaEntry.area.objective}</p>
-
-                    <div
-                      role="progressbar"
-                      aria-label={`Area ${selectedAreaEntry.area.areaKey} checklist completion`}
-                      aria-valuenow={selectedAreaProgress.percent}
-                      aria-valuemin={0}
-                      aria-valuemax={100}
-                      className="h-2 w-full overflow-hidden rounded-full bg-slate-200"
-                    >
-                      <div
-                        className="h-full rounded-full bg-slate-900 transition-all"
-                        style={{ width: `${selectedAreaProgress.percent}%` }}
+                        How to test (one step per line, optional)
+                      </label>
+                      <textarea
+                        id="custom-item-how"
+                        rows={2}
+                        value={customHowToTest}
+                        onChange={(event) => setCustomHowToTest(event.target.value)}
+                        className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
                       />
                     </div>
 
-                    <p className="text-xs text-slate-700">
-                      Keyboard shortcuts:{' '}
-                      <kbd className="rounded border border-slate-300 bg-slate-100 px-1.5 py-0.5 font-mono">
-                        P
-                      </kbd>{' '}
-                      Pass ·{' '}
-                      <kbd className="rounded border border-slate-300 bg-slate-100 px-1.5 py-0.5 font-mono">
-                        F
-                      </kbd>{' '}
-                      Fail ·{' '}
-                      <kbd className="rounded border border-slate-300 bg-slate-100 px-1.5 py-0.5 font-mono">
-                        R
-                      </kbd>{' '}
-                      Partial ·{' '}
-                      <kbd className="rounded border border-slate-300 bg-slate-100 px-1.5 py-0.5 font-mono">
-                        N
-                      </kbd>{' '}
-                      N/A ·{' '}
-                      <kbd className="rounded border border-slate-300 bg-slate-100 px-1.5 py-0.5 font-mono">
-                        J
-                      </kbd>
-                      /
-                      <kbd className="rounded border border-slate-300 bg-slate-100 px-1.5 py-0.5 font-mono">
-                        K
-                      </kbd>{' '}
-                      Next/Prev
-                    </p>
-                  </div>
-
-                  {!selectedAreaEntry.area.hasApplicableItems ? (
-                    <div className="rounded-lg border border-dashed border-slate-300 bg-slate-50 p-6 text-center text-sm text-slate-700">
-                      {selectedAreaEntry.area.emptyStateLabel}
+                    <div className="flex flex-wrap items-center justify-end gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setCustomItemFormOpen(false)}
+                        className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="submit"
+                        disabled={creatingCustomItem}
+                        data-testid="submit-custom-item-btn"
+                        className="rounded-lg bg-brand px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-brand-hover disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+                      >
+                        {creatingCustomItem ? 'Adding…' : 'Create custom item'}
+                      </button>
                     </div>
-                  ) : visibleAreaItems.length === 0 ? (
-                    <div className="rounded-lg border border-dashed border-slate-300 bg-slate-50 p-6 text-center text-sm text-slate-700">
-                      No items in this area match the selected filter.
-                    </div>
-                  ) : (
-                    <ul data-testid="workspace-area-items-list" className="space-y-2">
-                      {visibleAreaItems.map((item) => {
-                        const isSelected = item.id === selectedItemId;
-                        const resultMeta = ITEM_RESULT_META[item.result];
+                  </form>
+                ) : null}
 
-                        return (
-                          <li key={item.id}>
-                            <button
-                              type="button"
-                              data-testid={`workspace-item-row-${item.itemKey}`}
-                              aria-current={isSelected ? 'true' : undefined}
-                              onClick={() => handleSelectItem(item.id)}
-                              className={`flex w-full flex-wrap items-center justify-between gap-3 rounded-xl border p-3.5 text-left transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 ${
-                                isSelected
-                                  ? 'border-slate-900 bg-slate-100 ring-1 ring-slate-900'
-                                  : 'border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50'
-                              }`}
-                            >
-                              <div className="min-w-0 flex-1 space-y-1">
-                                <div className="flex flex-wrap items-center gap-2">
-                                  <code className="rounded border border-slate-300 bg-slate-50 px-1.5 py-0.5 font-mono text-xs font-semibold text-slate-900">
-                                    {item.itemKey}
-                                  </code>
-                                  {item.isCustom ? (
-                                    <span className="rounded-full border border-indigo-300 bg-indigo-50 px-2 py-0.5 text-xs font-semibold text-indigo-950">
-                                      ◆ Custom
-                                    </span>
-                                  ) : null}
-                                  {currentAudit.followUpOrigin?.priorFailedItemKeys.includes(
-                                    item.itemKey,
-                                  ) ? (
-                                    <span
-                                      data-testid={`workspace-prior-failed-badge-${item.itemKey}`}
-                                      className="rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-xs font-semibold text-amber-950"
-                                    >
-                                      ↺ Failed in prior audit
-                                    </span>
-                                  ) : null}
-                                  <span className="text-sm font-semibold text-slate-900">
-                                    {item.title}
-                                  </span>
-                                </div>
-                                <div className="flex flex-wrap items-center gap-3 text-xs text-slate-700">
-                                  <span data-testid={`workspace-item-evidence-${item.itemKey}`}>
-                                    Evidence: {item.evidenceCount}
-                                  </span>
-                                  {item.findingCount > 0 ? (
-                                    <span data-testid={`workspace-item-findings-${item.itemKey}`}>
-                                      Findings: {item.findingCount}
-                                    </span>
-                                  ) : null}
-                                  {item.commentCount > 0 ? (
-                                    <span>Comments: {item.commentCount}</span>
-                                  ) : null}
-                                  {item.notes && item.notes.trim().length > 0 ? (
-                                    <span>Notes recorded</span>
-                                  ) : null}
-                                  {item.testedBy ? (
-                                    <span>Tested by {item.testedBy.name}</span>
-                                  ) : null}
-                                </div>
-                              </div>
-
-                              <span
-                                data-testid={`workspace-item-chip-${item.itemKey}`}
-                                className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-semibold ${resultMeta.chipClassName}`}
-                              >
-                                {resultMeta.icon ? (
-                                  <span aria-hidden="true">{resultMeta.icon}</span>
-                                ) : null}
-                                <span>{resultMeta.label}</span>
+                {selectedItem ? (
+                  <>
+                    <header className="space-y-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-slate-600">
+                        <p className="flex flex-wrap items-center gap-x-2">
+                          {selectedAreaEntry ? <span>{selectedAreaEntry.area.title}</span> : null}
+                          <span aria-hidden="true">·</span>
+                          <code
+                            data-testid="detail-item-key"
+                            className="font-mono text-[0.8125rem] font-medium text-slate-800"
+                          >
+                            {selectedItem.itemKey}
+                          </code>
+                          {selectedItemIndex >= 0 ? (
+                            <>
+                              <span aria-hidden="true">·</span>
+                              <span>
+                                {selectedItemIndex + 1} of {visibleAreaItems.length}
                               </span>
-                            </button>
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  )}
-                </>
-              ) : null}
-            </section>
-
-            {/* RIGHT DRAWER / PANE: Selected Item Detail */}
-            <section
-              aria-label="Selected checklist item detail"
-              data-testid="workspace-right-pane"
-              className={`${mobilePane === 'detail' ? 'block' : 'hidden'} space-y-5 rounded-xl border border-slate-200 bg-white p-5 shadow-xs lg:block`}
-            >
-              <div className="lg:hidden">
-                <button
-                  type="button"
-                  onClick={() => setMobilePane('items')}
-                  className="rounded-lg border border-slate-300 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
-                >
-                  ← Back to area items
-                </button>
-              </div>
-
-              {selectedItem ? (
-                <>
-                  <div className="space-y-2 border-b border-slate-200 pb-4">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <code
-                        data-testid="detail-item-key"
-                        className="rounded border border-slate-300 bg-slate-100 px-2 py-0.5 font-mono text-xs font-semibold text-slate-900"
-                      >
-                        {selectedItem.itemKey}
-                      </code>
-                      <span
-                        className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-semibold ${SEVERITY_BADGE_META[selectedItem.guidance.defaultSeverity].className}`}
-                      >
-                        <span aria-hidden="true">
-                          {SEVERITY_BADGE_META[selectedItem.guidance.defaultSeverity].icon}
+                            </>
+                          ) : null}
+                        </p>
+                        <span
+                          className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold ${SEVERITY_BADGE_META[selectedItem.guidance.defaultSeverity].className}`}
+                        >
+                          {SEVERITY_BADGE_META[selectedItem.guidance.defaultSeverity].label} by
+                          default
                         </span>
-                        <span>
-                          Default severity:{' '}
-                          {SEVERITY_BADGE_META[selectedItem.guidance.defaultSeverity].label}
-                        </span>
-                      </span>
-                    </div>
+                      </div>
 
-                    <h2 className="text-base font-semibold text-slate-900">{selectedItem.title}</h2>
+                      <h2 className="text-xl font-bold leading-snug tracking-tight text-slate-900 sm:text-2xl">
+                        {selectedItem.title}
+                      </h2>
+                      {selectedItem.guidance.why ? (
+                        <p className="max-w-3xl text-[0.95rem] leading-relaxed text-slate-700">
+                          {selectedItem.guidance.why}
+                        </p>
+                      ) : null}
+                      {selectedItem.testedBy ? (
+                        <p data-testid="detail-tested-by" className="text-xs text-slate-600">
+                          Tested by{' '}
+                          <strong className="font-semibold text-slate-800">
+                            {selectedItem.testedBy.name}
+                          </strong>
+                          {formatTestedTimestamp(selectedItem.testedAt)
+                            ? `, ${formatTestedTimestamp(selectedItem.testedAt)}`
+                            : ''}
+                        </p>
+                      ) : (
+                        <p className="text-xs text-slate-600">Not tested yet</p>
+                      )}
+                    </header>
 
-                    {selectedItem.testedBy ? (
-                      <p
-                        data-testid="detail-tested-by"
-                        className="text-xs font-medium text-slate-700"
-                      >
-                        Tested by{' '}
-                        <strong className="text-slate-900">{selectedItem.testedBy.name}</strong>
-                        {formatTestedTimestamp(selectedItem.testedAt)
-                          ? ` · ${formatTestedTimestamp(selectedItem.testedAt)}`
-                          : ''}
-                      </p>
-                    ) : (
-                      <p className="text-xs text-slate-700">Not tested yet</p>
-                    )}
-                  </div>
-
-                  {/* Result buttons (P / F / R / N + Needs review + Reset) */}
-                  <div className="space-y-2.5">
-                    <h3 className="text-xs font-semibold text-slate-700">Result</h3>
-                    <div className="grid grid-cols-2 gap-2">
-                      {PRIMARY_RESULT_SHORTCUT_BUTTONS.map((resKey) => {
+                    <div role="group" aria-label="Result" className="flex flex-wrap gap-2">
+                      {(
+                        [...PRIMARY_RESULT_SHORTCUT_BUTTONS, 'NEEDS_REVIEW', 'NOT_STARTED'] as const
+                      ).map((resKey) => {
                         const meta = ITEM_RESULT_META[resKey];
                         const isSelected = selectedItem.result === resKey;
                         return (
@@ -3577,24 +3552,17 @@ export function AuditWorkspaceClient({
                             data-testid={`item-result-btn-${resKey}`}
                             aria-pressed={isSelected}
                             onClick={() => handleSetItemResult(selectedItem.id, resKey)}
-                            className={`flex items-center justify-between rounded-lg border px-3 py-2 text-xs font-semibold transition disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 ${
+                            className={`inline-flex items-center gap-2.5 rounded-lg border px-3.5 py-2 text-sm font-semibold transition disabled:opacity-50 ${FOCUS_RING} ${
                               isSelected
                                 ? meta.activeButtonClassName
-                                : 'border-slate-300 bg-white text-slate-900 hover:bg-slate-50'
+                                : resKey === 'NOT_STARTED'
+                                  ? 'border-transparent text-slate-600 hover:bg-slate-50'
+                                  : 'border-slate-200 bg-white text-slate-900 hover:bg-slate-50'
                             }`}
                           >
-                            <span className="inline-flex items-center gap-1.5">
-                              {meta.icon ? <span aria-hidden="true">{meta.icon}</span> : null}
-                              <span>{meta.label}</span>
-                            </span>
+                            <span>{meta.label}</span>
                             {meta.shortcut ? (
-                              <kbd
-                                className={`rounded px-1.5 py-0.5 font-mono text-xs ${
-                                  isSelected
-                                    ? 'bg-black/20 text-white'
-                                    : 'border border-slate-300 bg-slate-100 text-slate-800'
-                                }`}
-                              >
+                              <kbd className="rounded border border-slate-200 border-b-2 bg-white px-1.5 font-mono text-[0.6875rem] font-medium text-slate-700">
                                 {meta.shortcut}
                               </kbd>
                             ) : null}
@@ -3603,441 +3571,465 @@ export function AuditWorkspaceClient({
                       })}
                     </div>
 
-                    <div className="flex flex-wrap gap-2">
-                      {(['NEEDS_REVIEW', 'NOT_STARTED'] as const).map((secondaryKey) => {
-                        const meta = ITEM_RESULT_META[secondaryKey];
-                        const isSelected = selectedItem.result === secondaryKey;
-                        return (
-                          <button
-                            key={secondaryKey}
-                            type="button"
-                            disabled={!canEditChecklist}
-                            data-testid={`item-result-btn-${secondaryKey}`}
-                            aria-pressed={isSelected}
-                            onClick={() => handleSetItemResult(selectedItem.id, secondaryKey)}
-                            className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-semibold disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 ${
-                              isSelected
-                                ? meta.activeButtonClassName
-                                : 'border-slate-300 bg-slate-50 text-slate-800 hover:bg-slate-100'
-                            }`}
-                          >
-                            {meta.icon ? <span aria-hidden="true">{meta.icon}</span> : null}
-                            <span>{meta.label}</span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-
-                  {/* Create finding prompt when FAIL or PARTIAL (FR-34 / SPEC §9.5) */}
-                  {(selectedItem.result === 'FAIL' || selectedItem.result === 'PARTIAL') &&
-                  canCreateFindings &&
-                  isAuditChecklistEditable(currentAudit.status) &&
-                  findingPromptDismissedForItem !== selectedItem.id ? (
-                    <div
-                      data-testid="create-finding-prompt"
-                      className="rounded-xl border border-rose-300 bg-rose-50 p-3.5 text-xs text-rose-950"
-                    >
-                      <p className="font-semibold">
-                        Item marked {ITEM_RESULT_META[selectedItem.result].label} — record a
-                        finding?
-                      </p>
-                      <p className="mt-1 text-rose-900">
-                        Pre-fills {selectedItem.guidance.defaultSeverity} risk and remediation
-                        guidance from {selectedItem.itemKey}.
-                      </p>
-                      <div className="mt-2.5 flex flex-wrap items-center gap-2">
-                        <button
-                          type="button"
-                          data-testid="create-finding-prompt-btn"
-                          onClick={() => handleStartCreateFindingFromItem(selectedItem)}
-                          className="rounded-lg bg-rose-800 px-3 py-1.5 text-xs font-semibold text-white hover:bg-rose-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
-                        >
-                          Create finding
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setFindingPromptDismissedForItem(selectedItem.id)}
-                          className="rounded-lg border border-rose-300 bg-white px-2.5 py-1.5 text-xs font-medium text-rose-950 hover:bg-rose-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
-                        >
-                          Dismiss
-                        </button>
-                      </div>
-                    </div>
-                  ) : null}
-
-                  {/* Linked findings & direct Create finding trigger (FR-34 / SPEC §9.5) */}
-                  {selectedItemFindings.length > 0 ||
-                  (canCreateFindings && isAuditChecklistEditable(currentAudit.status)) ? (
-                    <div
-                      data-testid="item-linked-findings-panel"
-                      className="space-y-2 rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs text-slate-800"
-                    >
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <h3 className="font-semibold text-slate-900">
-                          Linked findings ({selectedItemFindings.length})
-                        </h3>
-                        {canCreateFindings && isAuditChecklistEditable(currentAudit.status) ? (
+                    {/* Create finding prompt when FAIL or PARTIAL (FR-34 / SPEC §9.5) */}
+                    {(selectedItem.result === 'FAIL' || selectedItem.result === 'PARTIAL') &&
+                    canCreateFindings &&
+                    isAuditChecklistEditable(currentAudit.status) &&
+                    findingPromptDismissedForItem !== selectedItem.id ? (
+                      <div
+                        data-testid="create-finding-prompt"
+                        className="flex flex-wrap items-center gap-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-950"
+                      >
+                        <div className="min-w-0 flex-1">
+                          <p className="font-semibold">
+                            Marked as {ITEM_RESULT_META[selectedItem.result].label.toLowerCase()}.
+                            Record a finding?
+                          </p>
+                          <p className="mt-0.5 text-rose-900">
+                            The finding starts with{' '}
+                            {SEVERITY_BADGE_META[
+                              selectedItem.guidance.defaultSeverity
+                            ].label.toLowerCase()}{' '}
+                            risk and this check&apos;s remediation guidance.
+                          </p>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-2">
                           <button
                             type="button"
-                            data-testid="item-create-finding-btn"
+                            data-testid="create-finding-prompt-btn"
                             onClick={() => handleStartCreateFindingFromItem(selectedItem)}
-                            className="rounded-lg border border-slate-900 bg-white px-2.5 py-1 text-xs font-semibold text-slate-900 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+                            className="rounded-lg bg-rose-800 px-3 py-1.5 text-sm font-semibold text-white hover:bg-rose-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
                           >
-                            + Create finding from {selectedItem.itemKey}
+                            Create finding
                           </button>
-                        ) : null}
-                      </div>
-
-                      {selectedItemFindings.length > 0 ? (
-                        <div className="flex flex-wrap gap-1.5">
-                          {selectedItemFindings.map((finding) => {
-                            const sevMeta = SEVERITY_BADGE_META[finding.riskLevel];
-                            return (
-                              <button
-                                key={finding.id}
-                                type="button"
-                                data-testid={`item-finding-link-${finding.code}`}
-                                onClick={() => handleOpenFindingDetail(finding.id)}
-                                className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-semibold hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 ${sevMeta.className}`}
-                              >
-                                {sevMeta.icon ? (
-                                  <span aria-hidden="true">{sevMeta.icon}</span>
-                                ) : null}
-                                <span>
-                                  {finding.code} · {sevMeta.label} ({finding.likelihood}×
-                                  {finding.impact})
-                                </span>
-                              </button>
-                            );
-                          })}
-                        </div>
-                      ) : (
-                        <p className="text-slate-700">No findings linked to this item yet.</p>
-                      )}
-                    </div>
-                  ) : null}
-
-                  {/* Notes editor with debounced autosave (FR-33 & FR-37) */}
-                  <div>
-                    <label
-                      htmlFor="workspace-item-notes"
-                      className="block text-xs font-semibold text-slate-700"
-                    >
-                      Auditor notes (Markdown)
-                    </label>
-                    <textarea
-                      id="workspace-item-notes"
-                      rows={4}
-                      disabled={!canEditChecklist}
-                      value={selectedItem.notes ?? ''}
-                      onChange={(event) => handleNotesChange(selectedItem.id, event.target.value)}
-                      onBlur={() => flushDebouncedNotesForItem(selectedItem.id)}
-                      placeholder="Record observations, tested endpoints, configurations, or rationale…"
-                      className="mt-1.5 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-500 disabled:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
-                    />
-                  </div>
-
-                  {/* Guidance details: Why, How to test (numbered), Pass criteria, Tools, References */}
-                  <div className="space-y-4 border-t border-slate-200 pt-4 text-xs text-slate-800">
-                    <div>
-                      <h3 className="font-semibold text-slate-700">Why it matters</h3>
-                      <p className="mt-1 leading-relaxed text-slate-800">
-                        {selectedItem.guidance.why}
-                      </p>
-                    </div>
-
-                    <div>
-                      <h3 className="font-semibold text-slate-700">How to test</h3>
-                      <ol className="mt-1.5 list-decimal space-y-1 pl-5 leading-relaxed text-slate-800">
-                        {selectedItem.guidance.howToTest.map((step, idx) => (
-                          <li key={idx}>{step}</li>
-                        ))}
-                      </ol>
-                    </div>
-
-                    <div>
-                      <h3 className="font-semibold text-slate-700">Pass criteria</h3>
-                      <p className="mt-1 leading-relaxed text-slate-800">
-                        {selectedItem.guidance.passCriteria}
-                      </p>
-                    </div>
-
-                    {selectedItem.guidance.remediationHint ? (
-                      <div>
-                        <h3 className="font-semibold text-slate-700">Remediation hint</h3>
-                        <p className="mt-1 leading-relaxed text-slate-800">
-                          {selectedItem.guidance.remediationHint}
-                        </p>
-                      </div>
-                    ) : null}
-
-                    {selectedItem.guidance.tools.length > 0 ? (
-                      <div>
-                        <h3 className="font-semibold text-slate-700">Suggested tools</h3>
-                        <div className="mt-1.5 flex flex-wrap gap-1.5">
-                          {selectedItem.guidance.tools.map((tool) => (
-                            <code
-                              key={tool}
-                              className="rounded border border-slate-300 bg-slate-50 px-2 py-0.5 font-mono text-xs text-slate-800"
-                            >
-                              {tool}
-                            </code>
-                          ))}
+                          <button
+                            type="button"
+                            onClick={() => setFindingPromptDismissedForItem(selectedItem.id)}
+                            className="rounded-lg border border-rose-200 bg-white px-3 py-1.5 text-sm font-medium text-rose-950 hover:bg-rose-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+                          >
+                            Dismiss
+                          </button>
                         </div>
                       </div>
                     ) : null}
 
-                    {selectedItem.guidance.references.length > 0 ? (
-                      <div>
-                        <h3 className="font-semibold text-slate-700">References</h3>
-                        <div className="mt-1.5 flex flex-wrap gap-1.5">
-                          {selectedItem.guidance.references.map((ref) => (
-                            <span
-                              key={ref}
-                              className="rounded border border-slate-300 bg-slate-50 px-2 py-0.5 text-xs text-slate-800"
-                            >
-                              {ref}
-                            </span>
-                          ))}
-                        </div>
-                      </div>
-                    ) : null}
-
-                    {selectedItem.guidance.controls.length > 0 ? (
-                      <div>
-                        <h3 className="font-semibold text-slate-700">Mapped framework controls</h3>
-                        <div className="mt-1.5 flex flex-wrap gap-1.5">
-                          {selectedItem.guidance.controls.map((ctrl) => (
-                            <code
-                              key={ctrl}
-                              className="rounded border border-emerald-300 bg-emerald-50 px-2 py-0.5 font-mono text-xs text-emerald-950"
-                            >
-                              {ctrl}
-                            </code>
-                          ))}
-                        </div>
-                      </div>
-                    ) : null}
-                  </div>
-
-                  {/* Evidence & Comments summary regions (SPEC §9.5, FR-33, PLAN 4.4) */}
-                  <div className="space-y-3 border-t border-slate-200 pt-4 text-xs">
-                    <div
-                      data-testid="item-evidence-panel"
-                      className="space-y-3 rounded-lg border border-slate-200 bg-slate-50 p-3.5 text-slate-800"
-                    >
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <h3 className="font-semibold text-slate-900">
-                          Evidence ({selectedItemEvidence.length})
-                        </h3>
-                        <span className="text-slate-700">
-                          PNG, JPEG, WebP, PDF, TXT, JSON, HAR · max 25 MB
-                        </span>
-                      </div>
-
-                      {evidenceError ? (
-                        <p
-                          role="alert"
-                          data-testid="item-evidence-error"
-                          className="rounded border border-rose-300 bg-rose-50 px-2.5 py-1.5 text-xs font-medium text-rose-950"
-                        >
-                          {evidenceError}
-                        </p>
-                      ) : null}
-
-                      {selectedItemEvidence.length === 0 ? (
-                        <p className="text-slate-700">No evidence attached to this item yet.</p>
-                      ) : (
-                        <ul data-testid="item-evidence-list" className="space-y-2">
-                          {selectedItemEvidence.map((ev) => {
-                            const isToggling = togglingEvidenceId === ev.id;
-                            const isDownloading = downloadingEvidenceId === ev.id;
-                            return (
-                              <li
-                                key={ev.id}
-                                data-testid={`item-evidence-row-${ev.id}`}
-                                className="space-y-2 rounded-lg border border-slate-200 bg-white p-2.5"
-                              >
-                                <div className="flex flex-wrap items-start justify-between gap-2">
-                                  <div className="min-w-0 flex-1">
-                                    <p className="truncate font-semibold text-slate-900">
-                                      {ev.fileName}
-                                    </p>
-                                    <p className="mt-0.5 text-slate-700">
-                                      {formatEvidenceByteSize(ev.size)} · {ev.contentType} · by{' '}
-                                      {ev.uploadedBy.name}
-                                    </p>
-                                  </div>
-                                  <span
-                                    data-testid={`evidence-visibility-badge-${ev.id}`}
-                                    className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-semibold ${
-                                      ev.internalOnly
-                                        ? 'border-amber-300 bg-amber-50 text-amber-950'
-                                        : 'border-emerald-300 bg-emerald-50 text-emerald-950'
-                                    }`}
-                                  >
-                                    <span aria-hidden="true">{ev.internalOnly ? '🔒' : '🌐'}</span>
-                                    <span>
-                                      {ev.internalOnly ? 'Internal only' : 'External-safe'}
-                                    </span>
-                                  </span>
-                                </div>
-
-                                <div className="flex flex-wrap items-center justify-end gap-2 border-t border-slate-100 pt-2">
-                                  {canManageEvidence ? (
-                                    <button
-                                      type="button"
-                                      disabled={isToggling}
-                                      aria-pressed={ev.internalOnly}
-                                      data-testid={`evidence-toggle-internal-${ev.id}`}
-                                      onClick={() => void handleToggleEvidenceInternalOnly(ev)}
-                                      className="rounded-lg border border-slate-300 bg-slate-50 px-2.5 py-1 text-xs font-semibold text-slate-800 hover:bg-slate-100 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
-                                    >
-                                      {isToggling
-                                        ? 'Updating…'
-                                        : ev.internalOnly
-                                          ? 'Allow external view'
-                                          : 'Mark internal only'}
-                                    </button>
-                                  ) : null}
-
-                                  <button
-                                    type="button"
-                                    disabled={isDownloading}
-                                    aria-label={`Download evidence ${ev.fileName}`}
-                                    data-testid={`evidence-download-btn-${ev.id}`}
-                                    onClick={() => void handleDownloadEvidence(ev)}
-                                    className="rounded-lg bg-brand px-2.5 py-1 text-xs font-semibold text-white hover:bg-brand-hover disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
-                                  >
-                                    {isDownloading ? 'Preparing…' : '↓ Download'}
-                                  </button>
-                                </div>
-                              </li>
-                            );
-                          })}
-                        </ul>
-                      )}
-
-                      {canManageEvidence ? (
-                        <div className="space-y-2 border-t border-slate-200 pt-2.5">
-                          <label className="flex cursor-pointer items-center gap-2 text-xs font-medium text-slate-800">
-                            <input
-                              type="checkbox"
-                              checked={uploadInternalOnly}
-                              disabled={uploadingEvidence}
-                              data-testid="evidence-upload-internal-checkbox"
-                              onChange={(event) => setUploadInternalOnly(event.target.checked)}
-                            />
-                            <span>Internal only (hide from external viewers &amp; responders)</span>
-                          </label>
-
-                          <div>
+                    <div className="grid gap-x-8 gap-y-6 border-t border-slate-200 pt-6 xl:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
+                      <div className="min-w-0 space-y-6">
+                        <div>
+                          <div className="flex items-baseline justify-between gap-2">
                             <label
-                              htmlFor="workspace-item-evidence-file"
-                              className="block text-xs font-semibold text-slate-800"
+                              htmlFor="workspace-item-notes"
+                              className="block text-sm font-semibold text-slate-900"
                             >
-                              {uploadingEvidence
-                                ? 'Uploading & verifying magic bytes…'
-                                : `Attach evidence file on ${selectedItem.itemKey}`}
+                              Auditor notes
                             </label>
-                            <input
-                              ref={evidenceFileInputRef}
-                              id="workspace-item-evidence-file"
-                              type="file"
-                              accept={EVIDENCE_FILE_INPUT_ACCEPT}
-                              disabled={uploadingEvidence}
-                              data-testid="workspace-item-evidence-file"
-                              onChange={(event) => void handleEvidenceFileChange(event)}
-                              className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900 file:mr-2.5 file:rounded-md file:border-0 file:bg-slate-900 file:px-2.5 file:py-1 file:text-xs file:font-semibold file:text-white hover:file:bg-slate-800 disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
-                            />
+                            <span className="text-xs text-slate-600">Markdown supported</span>
                           </div>
+                          <textarea
+                            id="workspace-item-notes"
+                            rows={5}
+                            disabled={!canEditChecklist}
+                            value={selectedItem.notes ?? ''}
+                            onChange={(event) =>
+                              handleNotesChange(selectedItem.id, event.target.value)
+                            }
+                            onBlur={() => flushDebouncedNotesForItem(selectedItem.id)}
+                            placeholder="Observations, tested endpoints, configuration, or your reasoning"
+                            className={`mt-2 block w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm leading-relaxed text-slate-900 placeholder:text-slate-500 disabled:bg-slate-50 ${FOCUS_RING}`}
+                          />
                         </div>
-                      ) : null}
-                    </div>
 
-                    <div className="space-y-3 rounded-lg border border-slate-200 bg-slate-50 p-3.5 text-slate-800">
-                      <h3 className="font-semibold text-slate-900">
-                        Comments ({selectedItemComments.length})
-                      </h3>
-
-                      {selectedItemComments.length === 0 ? (
-                        <p className="text-slate-700">No item comments recorded yet.</p>
-                      ) : (
-                        <ul data-testid="item-comments-list" className="space-y-2.5">
-                          {selectedItemComments.map((comment) => (
-                            <li
-                              key={comment.id}
-                              className="rounded-lg border border-slate-200 bg-white p-2.5"
-                            >
-                              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-700">
-                                <strong className="font-semibold text-slate-900">
-                                  {comment.author.name}
-                                </strong>
-                                <span>
-                                  {formatTestedTimestamp(comment.createdAt) ?? comment.createdAt}
+                        {/* Linked findings & direct Create finding trigger (FR-34 / SPEC §9.5) */}
+                        {selectedItemFindings.length > 0 ||
+                        (canCreateFindings && isAuditChecklistEditable(currentAudit.status)) ? (
+                          <div
+                            data-testid="item-linked-findings-panel"
+                            className="space-y-2.5 text-sm text-slate-800"
+                          >
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <h3 className="font-semibold text-slate-900">
+                                Linked findings{' '}
+                                <span className="font-medium text-slate-500">
+                                  {selectedItemFindings.length}
                                 </span>
-                              </div>
-                              <p className="mt-1 whitespace-pre-wrap text-xs text-slate-900">
-                                {comment.body}
-                              </p>
-                            </li>
-                          ))}
-                        </ul>
-                      )}
+                              </h3>
+                              {canCreateFindings &&
+                              isAuditChecklistEditable(currentAudit.status) ? (
+                                <button
+                                  type="button"
+                                  data-testid="item-create-finding-btn"
+                                  onClick={() => handleStartCreateFindingFromItem(selectedItem)}
+                                  className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm font-semibold text-slate-900 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+                                >
+                                  Create finding
+                                </button>
+                              ) : null}
+                            </div>
 
-                      {canPostComments ? (
-                        <form
-                          onSubmit={(e) => void handlePostItemComment(e)}
-                          className="space-y-2 border-t border-slate-200 pt-2.5"
+                            {selectedItemFindings.length > 0 ? (
+                              <div className="flex flex-wrap gap-1.5">
+                                {selectedItemFindings.map((finding) => {
+                                  const sevMeta = SEVERITY_BADGE_META[finding.riskLevel];
+                                  return (
+                                    <button
+                                      key={finding.id}
+                                      type="button"
+                                      data-testid={`item-finding-link-${finding.code}`}
+                                      onClick={() => handleOpenFindingDetail(finding.id)}
+                                      className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-semibold hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 ${sevMeta.className}`}
+                                    >
+                                      {sevMeta.icon ? (
+                                        <span aria-hidden="true">{sevMeta.icon}</span>
+                                      ) : null}
+                                      <span>
+                                        {finding.code} · {sevMeta.label} ({finding.likelihood}×
+                                        {finding.impact})
+                                      </span>
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            ) : (
+                              <p className="text-slate-600">
+                                No findings linked to this check yet.
+                              </p>
+                            )}
+                          </div>
+                        ) : null}
+
+                        <div
+                          data-testid="item-evidence-panel"
+                          className="space-y-3 text-sm text-slate-800"
                         >
-                          {commentError ? (
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <h3 className="font-semibold text-slate-900">
+                              Evidence{' '}
+                              <span className="font-medium text-slate-500">
+                                {selectedItemEvidence.length}
+                              </span>
+                            </h3>
+                            <span className="text-xs text-slate-600">
+                              PNG, JPEG, WebP, PDF, TXT, JSON or HAR, up to 25 MB
+                            </span>
+                          </div>
+
+                          {evidenceError ? (
                             <p
                               role="alert"
-                              className="rounded border border-rose-300 bg-rose-50 px-2.5 py-1 text-xs font-medium text-rose-950"
+                              data-testid="item-evidence-error"
+                              className="rounded border border-rose-300 bg-rose-50 px-2.5 py-1.5 text-xs font-medium text-rose-950"
                             >
-                              {commentError}
+                              {evidenceError}
                             </p>
                           ) : null}
 
-                          <label
-                            htmlFor="workspace-item-comment-input"
-                            className="block text-xs font-semibold text-slate-800"
-                          >
-                            Add comment on {selectedItem.itemKey}
-                          </label>
-                          <textarea
-                            id="workspace-item-comment-input"
-                            rows={2}
-                            value={commentDraft}
-                            onChange={(event) => setCommentDraft(event.target.value)}
-                            placeholder="Share verification context or questions with assigned auditors…"
-                            className="block w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900 placeholder:text-slate-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
-                          />
-                          <div className="flex justify-end">
-                            <button
-                              type="submit"
-                              disabled={postingComment}
-                              data-testid="post-item-comment-btn"
-                              className="rounded-lg bg-brand px-3 py-1.5 text-xs font-semibold text-white hover:bg-brand-hover disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
-                            >
-                              {postingComment ? 'Posting…' : 'Post comment'}
-                            </button>
+                          {selectedItemEvidence.length === 0 ? (
+                            <p className="text-slate-600">
+                              No evidence attached to this check yet.
+                            </p>
+                          ) : (
+                            <ul data-testid="item-evidence-list" className="space-y-2">
+                              {selectedItemEvidence.map((ev) => {
+                                const isToggling = togglingEvidenceId === ev.id;
+                                const isDownloading = downloadingEvidenceId === ev.id;
+                                return (
+                                  <li
+                                    key={ev.id}
+                                    data-testid={`item-evidence-row-${ev.id}`}
+                                    className="space-y-2 rounded-lg border border-slate-200 bg-white p-3"
+                                  >
+                                    <div className="flex flex-wrap items-start justify-between gap-2">
+                                      <div className="min-w-0 flex-1">
+                                        <p className="truncate font-semibold text-slate-900">
+                                          {ev.fileName}
+                                        </p>
+                                        <p className="mt-0.5 text-slate-700">
+                                          {formatEvidenceByteSize(ev.size)} · {ev.contentType} · by{' '}
+                                          {ev.uploadedBy.name}
+                                        </p>
+                                      </div>
+                                      <span
+                                        data-testid={`evidence-visibility-badge-${ev.id}`}
+                                        className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-semibold ${
+                                          ev.internalOnly
+                                            ? 'border-amber-300 bg-amber-50 text-amber-950'
+                                            : 'border-emerald-300 bg-emerald-50 text-emerald-950'
+                                        }`}
+                                      >
+                                        <span>
+                                          {ev.internalOnly ? 'Internal only' : 'External-safe'}
+                                        </span>
+                                      </span>
+                                    </div>
+
+                                    <div className="flex flex-wrap items-center justify-end gap-2 border-t border-slate-100 pt-2">
+                                      {canManageEvidence ? (
+                                        <button
+                                          type="button"
+                                          disabled={isToggling}
+                                          aria-pressed={ev.internalOnly}
+                                          data-testid={`evidence-toggle-internal-${ev.id}`}
+                                          onClick={() => void handleToggleEvidenceInternalOnly(ev)}
+                                          className="rounded-lg border border-slate-300 bg-slate-50 px-2.5 py-1 text-xs font-semibold text-slate-800 hover:bg-slate-100 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+                                        >
+                                          {isToggling
+                                            ? 'Updating…'
+                                            : ev.internalOnly
+                                              ? 'Allow external view'
+                                              : 'Mark internal only'}
+                                        </button>
+                                      ) : null}
+
+                                      <button
+                                        type="button"
+                                        disabled={isDownloading}
+                                        aria-label={`Download evidence ${ev.fileName}`}
+                                        data-testid={`evidence-download-btn-${ev.id}`}
+                                        onClick={() => void handleDownloadEvidence(ev)}
+                                        className="rounded-lg bg-brand px-2.5 py-1 text-xs font-semibold text-white hover:bg-brand-hover disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+                                      >
+                                        {isDownloading ? 'Preparing…' : 'Download'}
+                                      </button>
+                                    </div>
+                                  </li>
+                                );
+                              })}
+                            </ul>
+                          )}
+
+                          {canManageEvidence ? (
+                            <div className="space-y-2 border-t border-slate-200 pt-2.5">
+                              <label className="flex cursor-pointer items-center gap-2 text-xs font-medium text-slate-800">
+                                <input
+                                  type="checkbox"
+                                  checked={uploadInternalOnly}
+                                  disabled={uploadingEvidence}
+                                  data-testid="evidence-upload-internal-checkbox"
+                                  onChange={(event) => setUploadInternalOnly(event.target.checked)}
+                                />
+                                <span>
+                                  Internal only (hide from external viewers &amp; responders)
+                                </span>
+                              </label>
+
+                              <div>
+                                <label
+                                  htmlFor="workspace-item-evidence-file"
+                                  className="block text-xs font-semibold text-slate-800"
+                                >
+                                  {uploadingEvidence
+                                    ? 'Uploading & verifying magic bytes…'
+                                    : `Attach evidence file on ${selectedItem.itemKey}`}
+                                </label>
+                                <input
+                                  ref={evidenceFileInputRef}
+                                  id="workspace-item-evidence-file"
+                                  type="file"
+                                  accept={EVIDENCE_FILE_INPUT_ACCEPT}
+                                  disabled={uploadingEvidence}
+                                  data-testid="workspace-item-evidence-file"
+                                  onChange={(event) => void handleEvidenceFileChange(event)}
+                                  className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900 file:mr-2.5 file:rounded-md file:border-0 file:bg-slate-900 file:px-2.5 file:py-1 file:text-xs file:font-semibold file:text-white hover:file:bg-slate-800 disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+                                />
+                              </div>
+                            </div>
+                          ) : null}
+                        </div>
+                      </div>
+
+                      <div className="min-w-0 space-y-6">
+                        <div className="space-y-4 text-sm">
+                          <h3 className="text-sm font-semibold text-slate-900">Guidance</h3>
+                          <div>
+                            <h4 className="font-semibold text-slate-800">How to test</h4>
+                            <ol className="mt-1 list-decimal space-y-1 pl-5 leading-relaxed text-slate-700">
+                              {selectedItem.guidance.howToTest.map((step, idx) => (
+                                <li key={idx}>{step}</li>
+                              ))}
+                            </ol>
                           </div>
-                        </form>
-                      ) : null}
+                          <div>
+                            <h4 className="font-semibold text-slate-800">Pass criteria</h4>
+                            <p className="mt-1 leading-relaxed text-slate-700">
+                              {selectedItem.guidance.passCriteria}
+                            </p>
+                          </div>
+                          {selectedItem.guidance.remediationHint ? (
+                            <div>
+                              <h4 className="font-semibold text-slate-800">Remediation hint</h4>
+                              <p className="mt-1 leading-relaxed text-slate-700">
+                                {selectedItem.guidance.remediationHint}
+                              </p>
+                            </div>
+                          ) : null}
+                          {selectedItem.guidance.tools.length > 0 ? (
+                            <div>
+                              <h4 className="font-semibold text-slate-800">Suggested tools</h4>
+                              <p className="mt-1 leading-relaxed text-slate-700">
+                                {selectedItem.guidance.tools.join(', ')}
+                              </p>
+                            </div>
+                          ) : null}
+                          {selectedItem.guidance.references.length > 0 ? (
+                            <div>
+                              <h4 className="font-semibold text-slate-800">References</h4>
+                              <div className="mt-1.5 flex flex-wrap gap-1.5">
+                                {selectedItem.guidance.references.map((ref) => (
+                                  <code
+                                    key={ref}
+                                    className="rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 font-mono text-xs text-slate-700"
+                                  >
+                                    {ref}
+                                  </code>
+                                ))}
+                              </div>
+                            </div>
+                          ) : null}
+                          {selectedItem.guidance.controls.length > 0 ? (
+                            <div>
+                              <h4 className="font-semibold text-slate-800">
+                                Mapped framework controls
+                              </h4>
+                              <div className="mt-1.5 flex flex-wrap gap-1.5">
+                                {selectedItem.guidance.controls.map((ctrl) => (
+                                  <code
+                                    key={ctrl}
+                                    className="rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 font-mono text-xs text-slate-700"
+                                  >
+                                    {ctrl}
+                                  </code>
+                                ))}
+                              </div>
+                            </div>
+                          ) : null}
+                        </div>
+
+                        <div className="space-y-3 border-t border-slate-200 pt-6 text-sm text-slate-800">
+                          <h3 className="font-semibold text-slate-900">
+                            Comments{' '}
+                            <span className="font-medium text-slate-500">
+                              {selectedItemComments.length}
+                            </span>
+                          </h3>
+
+                          {selectedItemComments.length === 0 ? (
+                            <p className="text-slate-600">No comments yet.</p>
+                          ) : (
+                            <ul data-testid="item-comments-list" className="space-y-2.5">
+                              {selectedItemComments.map((comment) => (
+                                <li
+                                  key={comment.id}
+                                  className="rounded-lg border border-slate-200 bg-white p-2.5"
+                                >
+                                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-700">
+                                    <strong className="font-semibold text-slate-900">
+                                      {comment.author.name}
+                                    </strong>
+                                    <span>
+                                      {formatTestedTimestamp(comment.createdAt) ??
+                                        comment.createdAt}
+                                    </span>
+                                  </div>
+                                  <p className="mt-1 whitespace-pre-wrap text-xs text-slate-900">
+                                    {comment.body}
+                                  </p>
+                                </li>
+                              ))}
+                            </ul>
+                          )}
+
+                          {canPostComments ? (
+                            <form
+                              onSubmit={(e) => void handlePostItemComment(e)}
+                              className="space-y-2 border-t border-slate-200 pt-2.5"
+                            >
+                              {commentError ? (
+                                <p
+                                  role="alert"
+                                  className="rounded border border-rose-300 bg-rose-50 px-2.5 py-1 text-xs font-medium text-rose-950"
+                                >
+                                  {commentError}
+                                </p>
+                              ) : null}
+
+                              <label
+                                htmlFor="workspace-item-comment-input"
+                                className="block text-xs font-semibold text-slate-800"
+                              >
+                                Add comment on {selectedItem.itemKey}
+                              </label>
+                              <textarea
+                                id="workspace-item-comment-input"
+                                rows={2}
+                                value={commentDraft}
+                                onChange={(event) => setCommentDraft(event.target.value)}
+                                placeholder="Ask a question or add context for the team"
+                                className="block w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900 placeholder:text-slate-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+                              />
+                              <div className="flex justify-end">
+                                <button
+                                  type="submit"
+                                  disabled={postingComment}
+                                  data-testid="post-item-comment-btn"
+                                  className="rounded-lg bg-brand px-3 py-1.5 text-xs font-semibold text-white hover:bg-brand-hover disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+                                >
+                                  {postingComment ? 'Posting…' : 'Post comment'}
+                                </button>
+                              </div>
+                            </form>
+                          ) : null}
+                        </div>
+                      </div>
                     </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 pt-5">
+                      <button
+                        type="button"
+                        disabled={!previousItem}
+                        onClick={() => previousItem && handleSelectItem(previousItem.id)}
+                        className={`rounded-lg border border-slate-200 px-3 py-1.5 text-sm font-semibold text-slate-800 hover:bg-slate-50 disabled:invisible ${FOCUS_RING}`}
+                      >
+                        {previousItem ? `Previous: ${previousItem.itemKey}` : 'Previous'}
+                      </button>
+                      <p className="hidden text-xs text-slate-600 sm:block">
+                        Shortcuts{' '}
+                        {(['P', 'F', 'R', 'N'] as const).map((key) => (
+                          <kbd
+                            key={key}
+                            className="mx-0.5 rounded border border-slate-200 border-b-2 bg-white px-1.5 font-mono text-[0.6875rem] text-slate-700"
+                          >
+                            {key}
+                          </kbd>
+                        ))}{' '}
+                        set the result,{' '}
+                        <kbd className="mx-0.5 rounded border border-slate-200 border-b-2 bg-white px-1.5 font-mono text-[0.6875rem] text-slate-700">
+                          J
+                        </kbd>
+                        <kbd className="mx-0.5 rounded border border-slate-200 border-b-2 bg-white px-1.5 font-mono text-[0.6875rem] text-slate-700">
+                          K
+                        </kbd>{' '}
+                        move between checks
+                      </p>
+                      <button
+                        type="button"
+                        disabled={!nextItem}
+                        onClick={() => nextItem && handleSelectItem(nextItem.id)}
+                        className={`rounded-lg border border-slate-200 px-3 py-1.5 text-sm font-semibold text-slate-800 hover:bg-slate-50 disabled:invisible ${FOCUS_RING}`}
+                      >
+                        {nextItem ? `Next: ${nextItem.itemKey}` : 'Next'}
+                      </button>
+                    </div>
+                  </>
+                ) : (
+                  <div className="py-16 text-center text-sm text-slate-600">
+                    Select a check to see its guidance, record a result and take notes.
                   </div>
-                </>
-              ) : (
-                <div className="py-10 text-center text-sm text-slate-700">
-                  Select a checklist item to view test guidance, mark results, and record notes.
-                </div>
-              )}
-            </section>
-          </div>
-        </>
-      )}
+                )}
+              </section>
+            </div>
+          </>
+        )}
+      </div>
     </div>
   );
 }

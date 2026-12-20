@@ -843,7 +843,7 @@ export function FindingsWorkspacePanel({
             onClick={onReturnToChecklist}
             className="rounded-lg border border-slate-300 bg-slate-50 px-3.5 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
           >
-            ← Return to checklist
+            Back to checklist
           </button>
         </div>
       </div>
@@ -894,7 +894,7 @@ export function FindingsWorkspacePanel({
                 onClick={onBackToRiskMatrix}
                 className="rounded-lg bg-brand px-2.5 py-1 text-xs font-semibold text-white hover:bg-brand-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
               >
-                ← Back to risk matrix
+                Back to risk matrix
               </button>
             ) : null}
           </div>
@@ -1019,14 +1019,13 @@ export function FindingsWorkspacePanel({
                         ))}
                         {finding.internalOnly ? (
                           <span className="rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 font-semibold text-amber-950">
-                            🔒 Internal
+                            Internal
                           </span>
                         ) : supportsAuditeeSharing && isFindingSharedWithAuditee(finding) ? (
                           <span
                             data-testid={`finding-row-shared-${finding.code}`}
                             className="inline-flex items-center gap-1 rounded-full border border-indigo-300 bg-indigo-50 px-2 py-0.5 font-semibold text-indigo-950"
                           >
-                            <span aria-hidden="true">↗</span>
                             <span>Shared with auditee</span>
                           </span>
                         ) : null}
@@ -1035,7 +1034,6 @@ export function FindingsWorkspacePanel({
                             data-testid={`finding-row-verified-${finding.code}`}
                             className="inline-flex items-center gap-1 rounded-full border border-emerald-300 bg-emerald-50 px-2 py-0.5 font-semibold text-emerald-950"
                           >
-                            <span aria-hidden="true">✓</span>
                             <span>
                               Verified
                               {finding.verifiedBy ? ` · ${finding.verifiedBy.name}` : ''}
@@ -1047,7 +1045,6 @@ export function FindingsWorkspacePanel({
                             data-testid={`finding-row-unverified-${finding.code}`}
                             className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 font-semibold text-amber-950"
                           >
-                            <span aria-hidden="true">⚠</span>
                             <span>Needs verification</span>
                           </span>
                         ) : null}
@@ -1069,7 +1066,6 @@ export function FindingsWorkspacePanel({
                               data-testid={`finding-row-unclassified-${finding.code}`}
                               className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 font-semibold text-amber-950"
                             >
-                              <span aria-hidden="true">⚠</span>
                               <span>Unclassified</span>
                             </span>
                           ) : null
@@ -1198,15 +1194,6 @@ export function FindingsWorkspacePanel({
                             : 'border-slate-300 bg-white text-slate-800'
                       }`}
                     >
-                      <span aria-hidden="true">
-                        {selectedFinding.manuallyVerified
-                          ? '✓'
-                          : (selectedFinding.riskLevel === 'HIGH' ||
-                                selectedFinding.riskLevel === 'CRITICAL') &&
-                              selectedFinding.status !== 'FALSE_POSITIVE'
-                            ? '⚠'
-                            : '○'}
-                      </span>
                       <span>
                         {selectedFinding.manuallyVerified
                           ? 'Manually verified'
@@ -1328,13 +1315,6 @@ export function FindingsWorkspacePanel({
                               : 'border-slate-300 bg-white text-slate-800'
                         }`}
                       >
-                        <span aria-hidden="true">
-                          {selectedFinding.internalOnly
-                            ? '🔒'
-                            : isFindingSharedWithAuditee(selectedFinding)
-                              ? '↗'
-                              : '○'}
-                        </span>
                         <span>
                           {selectedFinding.internalOnly
                             ? 'Internal only (hidden)'
@@ -1574,7 +1554,7 @@ export function FindingsWorkspacePanel({
                       }`}
                     >
                       {classification === ''
-                        ? '⚠ Every reportable finding requires a conformity classification before publishing.'
+                        ? 'Every reportable finding requires a conformity classification before publishing.'
                         : (classificationOptions.find((opt) => opt.key === classification)?.help ??
                           FINDING_CLASSIFICATION_META[classification].help)}
                     </p>
@@ -1932,7 +1912,6 @@ export function FindingsWorkspacePanel({
                                     : 'border-emerald-300 bg-emerald-50 text-emerald-950'
                                 }`}
                               >
-                                <span aria-hidden="true">{ev.internalOnly ? '🔒' : '🌐'}</span>
                                 <span>{ev.internalOnly ? 'Internal only' : 'External-safe'}</span>
                               </span>
                             </div>
@@ -1963,7 +1942,7 @@ export function FindingsWorkspacePanel({
                                 onClick={() => void handleDownloadEvidence(ev)}
                                 className="rounded-lg bg-brand px-2.5 py-1 text-xs font-semibold text-white hover:bg-brand-hover disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
                               >
-                                {isDownloading ? 'Preparing…' : '↓ Download'}
+                                {isDownloading ? 'Preparing…' : 'Download'}
                               </button>
                             </div>
                           </li>

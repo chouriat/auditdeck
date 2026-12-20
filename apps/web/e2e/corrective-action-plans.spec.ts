@@ -306,11 +306,9 @@ test.describe('Second-party corrective action plans (FR-94 / PLAN 5.7)', () => {
       // 6. Lead reloads Audit A -> opens "Corrective action plans (1)" -> accepts CAP -> verifies Next Steps action owned by auditee with CAP date!
       await leadPage.goto(`/audits/${auditAId}`);
       await expect(leadPage.getByTestId('workspace-tab-auditee-responses')).toContainText(
-        'Corrective action plans (1)',
+        'Corrective action plans 1',
       );
-      await expect(leadPage.getByTestId('workspace-tab-next-steps')).toContainText(
-        'Next steps (0)',
-      );
+      await expect(leadPage.getByTestId('workspace-tab-next-steps')).toContainText('Next steps 0');
 
       await leadPage.getByTestId('workspace-tab-auditee-responses').click();
       await expect(leadPage.getByTestId('workspace-cap-panel')).toBeVisible();
@@ -326,9 +324,7 @@ test.describe('Second-party corrective action plans (FR-94 / PLAN 5.7)', () => {
         'Accepted corrective action plan for F-001 and created Next Steps action',
       );
       await expect(leadPage.getByTestId('cap-summary-accepted-count')).toHaveText('1');
-      await expect(leadPage.getByTestId('workspace-tab-next-steps')).toContainText(
-        'Next steps (1)',
-      );
+      await expect(leadPage.getByTestId('workspace-tab-next-steps')).toContainText('Next steps 1');
       await assertZeroAxeViolations(leadPage);
 
       // Jump directly to Next Steps and verify the auditee-owned action with CAP target date

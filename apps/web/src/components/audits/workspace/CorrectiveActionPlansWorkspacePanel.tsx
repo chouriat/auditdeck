@@ -268,7 +268,7 @@ export function CorrectiveActionPlansWorkspacePanel({
             onClick={onJumpToNextSteps}
             className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
           >
-            View Next steps →
+            View Next steps
           </button>
           <button
             type="button"
@@ -276,7 +276,7 @@ export function CorrectiveActionPlansWorkspacePanel({
             onClick={onReturnToChecklist}
             className="rounded-lg border border-slate-300 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
           >
-            ← Back to checklist
+            Back to checklist
           </button>
         </div>
       </div>
@@ -342,7 +342,7 @@ export function CorrectiveActionPlansWorkspacePanel({
           </p>
         </div>
         <div className="rounded-lg border border-emerald-200 bg-emerald-50/70 px-3 py-2">
-          <p className="text-xs font-medium text-emerald-950">Accepted → Next steps</p>
+          <p className="text-xs font-medium text-emerald-950">Accepted, added to next steps</p>
           <p
             data-testid="cap-summary-accepted-count"
             className="mt-0.5 text-lg font-semibold text-emerald-950"
@@ -396,7 +396,7 @@ export function CorrectiveActionPlansWorkspacePanel({
               onClick={onJumpToNextSteps}
               className="rounded-lg bg-emerald-800 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
             >
-              Open Next steps →
+              Open Next steps
             </button>
           ) : null}
         </div>
@@ -537,7 +537,6 @@ export function CorrectiveActionPlansWorkspacePanel({
                         </span>
                       )}
                       <span className="inline-flex items-center gap-1 rounded-full border border-indigo-300 bg-indigo-50 px-2.5 py-0.5 text-xs font-semibold text-indigo-950">
-                        <span aria-hidden="true">↗</span>
                         <span>Shared with auditee</span>
                       </span>
                     </div>

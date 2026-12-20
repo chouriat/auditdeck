@@ -253,7 +253,7 @@ export function ExternalAuditOpinionWorkspacePanel({
           onClick={onReturnToChecklist}
           className="rounded-lg border border-slate-300 bg-slate-50 px-3.5 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
         >
-          ← Return to checklist
+          Back to checklist
         </button>
       </div>
 
@@ -283,7 +283,6 @@ export function ExternalAuditOpinionWorkspacePanel({
                     : 'border-amber-300 bg-amber-50 text-amber-950'
                 }`}
               >
-                <span aria-hidden="true">{hasRecordedIndependence ? '✓' : '⚠'}</span>
                 <span>
                   {hasRecordedIndependence
                     ? 'Independence recorded'
@@ -431,7 +430,6 @@ export function ExternalAuditOpinionWorkspacePanel({
                 data-testid="all-findings-classified-badge"
                 className="inline-flex items-center gap-1 rounded-full border border-emerald-300 bg-emerald-50 px-3 py-0.5 text-xs font-semibold text-emerald-950"
               >
-                <span aria-hidden="true">✓</span>
                 <span>
                   All reportable findings classified ({classificationSummary.classifiedCount}/
                   {classificationSummary.reportableCount})
@@ -442,7 +440,6 @@ export function ExternalAuditOpinionWorkspacePanel({
                 data-testid="unclassified-findings-badge"
                 className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-50 px-3 py-0.5 text-xs font-semibold text-amber-950"
               >
-                <span aria-hidden="true">⚠</span>
                 <span>
                   {classificationSummary.unclassifiedCount} unclassified{' '}
                   {classificationSummary.unclassifiedCount === 1 ? 'finding' : 'findings'}
@@ -481,7 +478,6 @@ export function ExternalAuditOpinionWorkspacePanel({
               className="space-y-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-xs text-amber-950"
             >
               <p className="font-semibold">
-                <span aria-hidden="true">⚠ </span>
                 Classify the following findings to clear the publish gate:
               </p>
               <ul className="flex flex-wrap gap-2">
@@ -495,7 +491,6 @@ export function ExternalAuditOpinionWorkspacePanel({
                     >
                       <code className="font-mono">{finding.code}</code>
                       <span className="max-w-52 truncate">{finding.title}</span>
-                      <span aria-hidden="true">→</span>
                     </button>
                   </li>
                 ))}
@@ -508,7 +503,7 @@ export function ExternalAuditOpinionWorkspacePanel({
                 onClick={onOpenAllFindings}
                 className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
               >
-                Open findings ({findings.length}) →
+                Open findings ({findings.length})
               </button>
             </div>
           )}
@@ -549,7 +544,6 @@ export function ExternalAuditOpinionWorkspacePanel({
                 data-testid="audit-opinion-status"
                 className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-50 px-3 py-0.5 text-xs font-semibold text-amber-950"
               >
-                <span aria-hidden="true">⚠</span>
                 <span>Opinion pending — required before publishing</span>
               </span>
             )}

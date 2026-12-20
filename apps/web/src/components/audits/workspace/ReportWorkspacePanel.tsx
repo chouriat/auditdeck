@@ -156,7 +156,7 @@ export function ReportWorkspacePanel({
               data-testid="back-to-audit-workspace-link"
               className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-900 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
             >
-              ← Return to audit workspace
+              Back to audit workspace
             </Link>
           )}
 
@@ -198,7 +198,7 @@ export function ReportWorkspacePanel({
               onClick={onReturnToChecklist}
               className="rounded-lg border border-slate-300 bg-white px-3.5 py-1.5 text-xs font-semibold text-slate-900 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
             >
-              ← Return to checklist
+              Back to checklist
             </button>
           ) : null}
         </div>
@@ -231,7 +231,7 @@ export function ReportWorkspacePanel({
           data-testid="report-publish-success"
           className="rounded-lg border border-emerald-300 bg-emerald-50 px-3.5 py-2 text-xs font-semibold text-emerald-950"
         >
-          ✓ {publishNotice}
+          {publishNotice}
         </p>
       ) : null}
 
@@ -241,7 +241,6 @@ export function ReportWorkspacePanel({
           data-testid="report-publish-status-gate"
           className="rounded-lg border border-amber-300 bg-amber-50 px-4 py-2.5 text-xs font-semibold text-amber-950"
         >
-          <span aria-hidden="true">⚠ </span>
           Audit must move through IN_PROGRESS to IN_REVIEW before publishing (current status:{' '}
           {effectiveStatus}).
         </div>
@@ -254,7 +253,6 @@ export function ReportWorkspacePanel({
             className="rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-950"
           >
             <p className="font-semibold">
-              <span aria-hidden="true">⚠ </span>
               Publishing blocked — resolve {blockers.length}{' '}
               {blockers.length === 1 ? 'requirement' : 'requirements'} before publishing:
             </p>
@@ -269,7 +267,6 @@ export function ReportWorkspacePanel({
             data-testid="report-publish-ready"
             className="rounded-lg border border-emerald-300 bg-emerald-50 px-4 py-2.5 text-xs font-semibold text-emerald-950"
           >
-            <span aria-hidden="true">✓ </span>
             All publish gates satisfied. Ready to freeze a published report snapshot.
           </div>
         ) : null

@@ -156,7 +156,7 @@ function RiskMatrixCard({
       >
         <div className="min-w-[26rem] space-y-1.5">
           <div className="grid grid-cols-[5.5rem_repeat(5,minmax(0,1fr))] items-end gap-1.5">
-            <div className="px-1.5 py-1 text-xs font-semibold text-slate-700">L ↑ / I →</div>
+            <div className="px-1.5 py-1 text-xs font-semibold text-slate-700">L / I</div>
             {IMPACT_SCALE_OPTIONS.map((opt) => (
               <div
                 key={opt.value}
@@ -564,7 +564,7 @@ export function RiskRegisterWorkspacePanel({
               onClick={onOpenNextSteps}
               className="min-h-7 rounded-lg border border-slate-300 bg-white px-3.5 py-1.5 text-xs font-semibold text-slate-900 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
             >
-              View Next steps →
+              View Next steps
             </button>
           ) : null}
 
@@ -574,7 +574,7 @@ export function RiskRegisterWorkspacePanel({
             onClick={onReturnToChecklist}
             className="min-h-7 rounded-lg bg-brand px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-brand-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
           >
-            ← Return to checklist
+            Back to checklist
           </button>
         </div>
       </div>
@@ -589,10 +589,7 @@ export function RiskRegisterWorkspacePanel({
         }`}
       >
         <div className="space-y-0.5">
-          <p className="font-semibold">
-            <span aria-hidden="true">{untreatedAboveAppetiteCount > 0 ? '⚠ ' : '✓ '}</span>
-            Risk appetite threshold: {riskAppetite} / 25
-          </p>
+          <p className="font-semibold">Risk appetite threshold: {riskAppetite} / 25</p>
           <p>
             Residual risks above appetite:{' '}
             <strong data-testid="risk-above-appetite-count">
@@ -817,7 +814,6 @@ export function RiskRegisterWorkspacePanel({
                   </span>
                   {draftPreview.aboveAppetite ? (
                     <span className="inline-flex items-center gap-1 rounded-full border border-amber-400 bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-950">
-                      <span aria-hidden="true">⚠</span>
                       <span>Above appetite</span>
                     </span>
                   ) : null}
@@ -1173,7 +1169,6 @@ export function RiskRegisterWorkspacePanel({
                             data-testid={`risk-above-appetite-badge-${risk.code}`}
                             className="inline-flex items-center gap-1 rounded-full border border-amber-400 bg-amber-50 px-2 py-0.5 font-semibold text-amber-950"
                           >
-                            <span aria-hidden="true">⚠</span>
                             <span>Above appetite</span>
                           </span>
                         </div>
@@ -1196,7 +1191,7 @@ export function RiskRegisterWorkspacePanel({
                               data-testid={`risk-approver-${risk.code}`}
                               className="text-emerald-900"
                             >
-                              ✓ Accepted by {approverName}
+                              Accepted by {approverName}
                             </p>
                           ) : null}
                         </div>

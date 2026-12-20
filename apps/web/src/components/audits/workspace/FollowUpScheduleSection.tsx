@@ -183,7 +183,7 @@ function FollowUpTableRow({
                 data-testid={`follow-up-saved-notice-${followUp.kind}`}
                 className="text-[11px] font-semibold text-emerald-900"
               >
-                ✓ Schedule date saved
+                Schedule date saved
               </p>
             ) : null}
 
@@ -211,7 +211,6 @@ function FollowUpTableRow({
         {followUp.createdAudit ? (
           <div className="space-y-1">
             <span className="inline-flex items-center gap-1 rounded-full border border-emerald-300 bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-950">
-              <span aria-hidden="true">✓</span>
               <span>Follow-up started ({followUp.createdAudit.status})</span>
             </span>
             <div>
@@ -220,7 +219,7 @@ function FollowUpTableRow({
                 data-testid={`view-follow-up-audit-link-${followUp.kind}`}
                 className="inline-flex items-center text-xs font-semibold text-slate-900 underline hover:text-slate-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
               >
-                View follow-up audit →
+                View follow-up audit
               </Link>
             </div>
           </div>
@@ -230,7 +229,7 @@ function FollowUpTableRow({
             data-testid={`start-follow-up-btn-${followUp.kind}`}
             className="inline-flex items-center justify-center rounded-lg bg-brand px-3 py-1.5 text-xs font-semibold text-white hover:bg-brand-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
           >
-            Start follow-up audit →
+            Start follow-up audit
           </Link>
         ) : (
           <span className="text-xs text-slate-700">Scheduled</span>

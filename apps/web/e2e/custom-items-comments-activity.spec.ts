@@ -177,7 +177,7 @@ test.describe('Custom items, item comments, and audit activity feed (FR-35, FR-3
       await page.getByTestId('submit-custom-item-btn').click();
 
       await expect(page.getByTestId('workspace-item-row-CUST-01')).toBeVisible();
-      await expect(page.getByTestId('workspace-item-row-CUST-01')).toContainText('◆ Custom');
+      await expect(page.getByTestId('workspace-item-row-CUST-01')).toContainText('Custom');
       await expect(page.getByTestId('workspace-item-row-CUST-01')).toContainText(customCheckTitle);
       await expect(page.getByTestId('detail-item-key')).toHaveText('CUST-01');
 

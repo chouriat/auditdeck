@@ -236,7 +236,7 @@ describe('Social engineering campaigns SSR markup (Task 5.9 / FR-99)', () => {
       />,
     );
     expect(pentestHtml).toContain('workspace-tab-se-campaigns');
-    expect(pentestHtml).toContain('SE campaigns (1)');
+    expect(pentestHtml).toMatch(/SE campaigns(?:<!-- -->)? <span[^>]*>1<\/span>/);
 
     const vulnHtml = renderToStaticMarkup(
       <AuditWorkspaceClient

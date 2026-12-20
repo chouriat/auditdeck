@@ -222,7 +222,7 @@ describe('Second-party corrective action plans SSR markup (Task 5.7 / FR-94)', (
       />,
     );
     expect(secondPartyHtml).toContain('workspace-tab-auditee-responses');
-    expect(secondPartyHtml).toContain('Corrective action plans (1)');
+    expect(secondPartyHtml).toMatch(/Corrective action plans(?:<!-- -->)? <span[^>]*>1<\/span>/);
     expect(secondPartyHtml).toContain('data-testid="audit-responders-summary"');
 
     const internalHtml = renderToStaticMarkup(
