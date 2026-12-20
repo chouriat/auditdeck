@@ -236,8 +236,8 @@ export function AiDraftsPanel({ auditId, initialState, canManageSettings }: AiDr
         <h3 className="text-sm font-semibold text-slate-900">Remediation text</h3>
         <p className="text-sm text-slate-700">
           {draftable.length === 0
-            ? 'Every finding already has remediation text written by a person.'
-            : `Findings without remediation, or with a draft to review.${writtenCount > 0 ? ` ${writtenCount} more already have text written by a person.` : ''}`}
+            ? 'Every finding already has remediation text.'
+            : `Findings without remediation, or with a draft to review.${writtenCount > 0 ? ` ${writtenCount} more already have remediation text.` : ''}`}
         </p>
         {draftable.length > 0 ? (
           <ul className="divide-y divide-slate-200 rounded-lg border border-slate-200">

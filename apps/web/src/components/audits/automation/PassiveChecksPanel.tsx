@@ -94,7 +94,11 @@ export function PassiveChecksPanel({ auditId, readiness, itemTitles }: PassiveCh
         <div className="space-y-2">
           <h3 className="text-sm font-semibold text-slate-900">Hosts</h3>
           {hosts.length === 0 && refused.length === 0 ? (
-            <p className="text-sm text-slate-700">No website or web API host on this audit.</p>
+            <p className="text-sm text-slate-700">
+              {readiness.ready
+                ? 'No website or web API host on this audit.'
+                : 'In-scope hosts appear here once the step below is done.'}
+            </p>
           ) : (
             <ul className="space-y-1.5 text-sm" data-testid="passive-check-hosts">
               {hosts.map((host) => (

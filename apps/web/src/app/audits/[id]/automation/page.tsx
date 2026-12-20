@@ -68,8 +68,7 @@ export default async function AuditAutomationPage({ params }: AuditAutomationPag
             href={auditHref}
             className="inline-flex items-center gap-1 text-sm font-medium text-slate-700 hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
           >
-            <span aria-hidden="true">←</span>
-            <span>Back to the audit</span>
+            Back to the audit
           </Link>
           <div className="space-y-1">
             <p className="text-sm font-medium text-slate-700">{detail.audit.title}</p>
