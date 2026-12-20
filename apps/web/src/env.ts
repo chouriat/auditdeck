@@ -87,6 +87,15 @@ const baseEnvSchema = z.object({
   REPORT_RENDER_BASE_URL: optionalNonEmptyString.pipe(
     z.url({ error: 'REPORT_RENDER_BASE_URL must be a valid URL' }).optional(),
   ),
+
+  /**
+   * AI assist (FR-82). `none` (default) turns it off for every org; `anthropic` sends finding text
+   * (never evidence) to the Claude API for orgs that switch AI assist on in their settings.
+   */
+  AI_PROVIDER: z.enum(['none', 'anthropic']).default('none'),
+  ANTHROPIC_API_KEY: optionalNonEmptyString,
+  /** Model id for AI assist drafts. Defaults to the provider's default model. */
+  AI_MODEL: optionalNonEmptyString,
 });
 
 export const envKeys = Object.keys(baseEnvSchema.shape) as ReadonlyArray<
@@ -94,6 +103,14 @@ export const envKeys = Object.keys(baseEnvSchema.shape) as ReadonlyArray<
 >;
 
 export const envSchema = baseEnvSchema.superRefine((data, ctx) => {
+  if (data.AI_PROVIDER === 'anthropic' && data.ANTHROPIC_API_KEY === undefined) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['ANTHROPIC_API_KEY'],
+      message: 'ANTHROPIC_API_KEY is required when AI_PROVIDER is anthropic',
+    });
+  }
+
   if (data.NODE_ENV !== 'production') {
     return;
   }

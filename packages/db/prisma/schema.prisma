@@ -303,27 +303,31 @@ model TemplateVersion {
 // ---- Audits, checklists, findings, evidence, actions & reports ----
 
 model Audit {
-  id                  String           @id @default(cuid())
-  orgId               String
-  auditeeId           String
-  title               String
-  status              AuditStatus      @default(DRAFT)
-  leadId              String
-  party               AuditParty
-  objectives          AuditObjective[]
-  partyDetails        Json
-  objectiveDetails    Json
-  opinion             Json?
-  scope               Json
-  authorization       Json?
-  methodology         String?
-  toolsUsed           String[]         @default([])
-  sharedWithViewerIds String[]         @default([])
-  createdAt           DateTime         @default(now())
-  startedAt           DateTime?
-  publishedAt         DateTime?
-  closedAt            DateTime?
-  deletedAt           DateTime?
+  id                       String           @id @default(cuid())
+  orgId                    String
+  auditeeId                String
+  title                    String
+  status                   AuditStatus      @default(DRAFT)
+  leadId                   String
+  party                    AuditParty
+  objectives               AuditObjective[]
+  partyDetails             Json
+  objectiveDetails         Json
+  opinion                  Json?
+  scope                    Json
+  authorization            Json?
+  methodology              String?
+  /// Narrative paragraph for the report's Audit Summary (FR-82).
+  summaryOverview          String?
+  /// True while summaryOverview is an AI draft no person has edited or approved (FR-82).
+  summaryOverviewIsAiDraft Boolean          @default(false)
+  toolsUsed                String[]         @default([])
+  sharedWithViewerIds      String[]         @default([])
+  createdAt                DateTime         @default(now())
+  startedAt                DateTime?
+  publishedAt              DateTime?
+  closedAt                 DateTime?
+  deletedAt                DateTime?
 
   org                        Organization                @relation(fields: [orgId], references: [id], onDelete: Cascade)
   auditee                    Auditee                     @relation(fields: [auditeeId], references: [id], onDelete: Restrict)
@@ -432,32 +436,34 @@ model AuditItem {
 }
 
 model Finding {
-  id                 String                 @id @default(cuid())
-  orgId              String
-  auditId            String
-  code               String
-  title              String
-  description        String
-  affectedAsset      String?
-  areaKey            String
-  likelihood         Int
-  impact             Int
-  riskScore          Int
-  riskLevel          RiskLevel
-  cvssVector         String?
-  cvssScore          Float?
-  classification     FindingClassification?
-  sharedWithAuditee  Boolean                @default(false)
-  stepsToReproduce   String?
-  remediation        String?
-  references         String[]               @default([])
-  status             FindingStatus          @default(OPEN)
-  manuallyVerified   Boolean                @default(false)
-  verifiedById       String?
-  internalOnly       Boolean                @default(false)
+  id                   String                 @id @default(cuid())
+  orgId                String
+  auditId              String
+  code                 String
+  title                String
+  description          String
+  affectedAsset        String?
+  areaKey              String
+  likelihood           Int
+  impact               Int
+  riskScore            Int
+  riskLevel            RiskLevel
+  cvssVector           String?
+  cvssScore            Float?
+  classification       FindingClassification?
+  sharedWithAuditee    Boolean                @default(false)
+  stepsToReproduce     String?
+  remediation          String?
+  /// True while remediation is an AI draft no person has edited or approved (FR-82).
+  remediationIsAiDraft Boolean                @default(false)
+  references           String[]               @default([])
+  status               FindingStatus          @default(OPEN)
+  manuallyVerified     Boolean                @default(false)
+  verifiedById         String?
+  internalOnly         Boolean                @default(false)
   /// Scanner rule that produced this finding (PLAN 8.2), used to skip it on re-import.
-  scannerFingerprint String?
-  createdAt          DateTime               @default(now())
+  scannerFingerprint   String?
+  createdAt            DateTime               @default(now())
 
   org                   Organization           @relation(fields: [orgId], references: [id], onDelete: Cascade)
   audit                 Audit                  @relation(fields: [auditId], references: [id], onDelete: Cascade)

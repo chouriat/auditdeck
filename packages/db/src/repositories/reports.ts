@@ -313,6 +313,8 @@ export interface LoadedAuditReportSource {
     readonly scope: unknown;
     readonly authorization: unknown;
     readonly methodology: string | null;
+    /** Audit Summary narrative (FR-82); null while unset or still an unreviewed AI draft. */
+    readonly summaryOverview: string | null;
     readonly toolsUsed: readonly string[];
     readonly startedAt: Date | null;
     readonly publishedAt: Date | null;
@@ -956,6 +958,7 @@ async function loadReportSourceTx(
   }));
 
   const gateData: PublishGateData = {
+    summaryOverviewIsAiDraft: auditRow.summaryOverviewIsAiDraft,
     items: itemRows.map((row) => ({
       itemKey: row.itemKey,
       result: row.result,
@@ -972,6 +975,7 @@ async function loadReportSourceTx(
       cvssVector: row.cvssVector,
       classification: row.classification,
       remediation: row.remediation,
+      remediationIsAiDraft: row.remediationIsAiDraft,
     })),
     controlStatuses: gateControlStatuses,
     riskEntries: riskRows.map((row) => ({
@@ -1022,6 +1026,7 @@ async function loadReportSourceTx(
       scope: auditRow.scope,
       authorization: auditRow.authorization,
       methodology: auditRow.methodology,
+      summaryOverview: auditRow.summaryOverviewIsAiDraft ? null : auditRow.summaryOverview,
       toolsUsed: auditRow.toolsUsed,
       startedAt: auditRow.startedAt,
       publishedAt: auditRow.publishedAt,

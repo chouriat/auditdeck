@@ -589,9 +589,19 @@ export function toMarkdown(model: ReportModel): string {
           `**${RISK_LEVEL_LABELS[lvl]}:** ${model.summary.countsByRiskLevel[lvl]} (${model.summary.openCountsByRiskLevel[lvl]} open)`,
       ).join(' · '),
     '',
-    '### Most Critical Vulnerabilities',
-    '',
   ];
+
+  // FR-82: reviewed narrative overview (older snapshots have no `overview` key).
+  if (model.summary.overview) {
+    for (const paragraph of model.summary.overview.split(/\n\s*\n/)) {
+      const text = paragraph.replace(/\s+/g, ' ').trim();
+      if (text.length > 0) {
+        summaryLines.push(mdInline(text), '');
+      }
+    }
+  }
+
+  summaryLines.push('### Most Critical Vulnerabilities', '');
 
   if (model.summary.topFindings.length === 0) {
     summaryLines.push('_No reportable findings recorded._');

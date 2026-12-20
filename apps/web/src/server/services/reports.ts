@@ -295,6 +295,7 @@ function buildReportModelAndReadinessFromSource(
         }
       : null,
     methodology: source.audit.methodology,
+    summaryOverview: source.audit.summaryOverview,
     toolsUsed: source.audit.toolsUsed,
     leadName: source.audit.lead.name,
     auditorNames: source.audit.auditorNames,

@@ -75,6 +75,8 @@ export interface UpdateFindingRepoInput {
   readonly sharedWithAuditee?: boolean;
   readonly stepsToReproduce?: string | null;
   readonly remediation?: string | null;
+  /** Marks `remediation` as an AI draft (FR-82). A remediation edit without it clears the mark. */
+  readonly remediationIsAiDraft?: boolean;
   readonly references?: readonly string[];
   readonly status?: FindingStatus;
   readonly manuallyVerified?: boolean;
@@ -743,8 +745,13 @@ export function createFindingsRepository(db: PrismaClient) {
               : {}),
             stepsToReproduce: nextStepsToReproduce,
             ...(input.remediation !== undefined
-              ? { remediation: input.remediation?.trim() || null }
-              : {}),
+              ? {
+                  remediation: input.remediation?.trim() || null,
+                  remediationIsAiDraft: input.remediationIsAiDraft ?? false,
+                }
+              : input.remediationIsAiDraft !== undefined
+                ? { remediationIsAiDraft: input.remediationIsAiDraft }
+                : {}),
             ...(input.references !== undefined
               ? { references: input.references.map((r) => r.trim()).filter((r) => r.length > 0) }
               : {}),

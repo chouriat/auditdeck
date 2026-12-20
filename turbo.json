@@ -32,7 +32,10 @@
         "SMTP_PASSWORD",
         "EMAIL_FROM",
         "REPORT_PDF_MODE",
-        "REPORT_RENDER_BASE_URL"
+        "REPORT_RENDER_BASE_URL",
+        "AI_PROVIDER",
+        "ANTHROPIC_API_KEY",
+        "AI_MODEL"
       ]
     },
     "lint": {
@@ -69,7 +72,10 @@
         "SMTP_PASSWORD",
         "EMAIL_FROM",
         "REPORT_PDF_MODE",
-        "REPORT_RENDER_BASE_URL"
+        "REPORT_RENDER_BASE_URL",
+        "AI_PROVIDER",
+        "ANTHROPIC_API_KEY",
+        "AI_MODEL"
       ]
     },
     "db:migrate": {

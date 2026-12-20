@@ -108,6 +108,8 @@ export interface GateFindingInput {
   readonly cvssVector?: string | null;
   readonly classification?: FindingClassification | null;
   readonly remediation?: string | null;
+  /** True while `remediation` is an unreviewed AI draft (FR-82). */
+  readonly remediationIsAiDraft?: boolean;
 }
 
 export interface GateControlStatusInput {
@@ -144,10 +146,16 @@ export interface PublishGateData {
   readonly controlStatuses?: readonly GateControlStatusInput[];
   readonly riskEntries?: readonly GateRiskEntryInput[];
   readonly seCampaigns?: readonly GateSeCampaignInput[];
+  /** True while the audit's summary overview is an unreviewed AI draft (FR-82). */
+  readonly summaryOverviewIsAiDraft?: boolean;
 }
 
 export type PublishBlockerCode =
-  'missing_authorization' | 'invalid_scope' | 'invalid_audit_details' | GateKeyType;
+  | 'missing_authorization'
+  | 'invalid_scope'
+  | 'invalid_audit_details'
+  | 'unreviewed_ai_draft'
+  | GateKeyType;
 
 export interface PublishBlocker {
   readonly code: PublishBlockerCode;
@@ -803,7 +811,44 @@ export function publishBlockers(
     }
   }
 
+  blockers.push(...unreviewedAiDraftBlockers(data));
+
   return Object.freeze(blockers);
+}
+
+/**
+ * FR-82: AI-drafted text stays marked until a person edits or approves it, and a report is never
+ * published with text nobody has reviewed.
+ */
+function unreviewedAiDraftBlockers(data: PublishGateData): PublishBlocker[] {
+  const blockers: PublishBlocker[] = [];
+  if (data.summaryOverviewIsAiDraft === true) {
+    blockers.push(
+      Object.freeze({
+        code: 'unreviewed_ai_draft',
+        severity: 'blocker',
+        field: 'summaryOverview',
+        message: 'The audit summary overview is an AI draft. Edit or approve it before publishing.',
+      }),
+    );
+  }
+  const draftedFindings = (data.findings ?? []).filter(
+    (finding) => finding.remediationIsAiDraft === true && finding.status !== FindingStatus.FALSE_POSITIVE,
+  );
+  if (draftedFindings.length > 0) {
+    const codes = draftedFindings
+      .map((finding) => finding.code ?? finding.id ?? '')
+      .filter((code) => code.length > 0);
+    blockers.push(
+      Object.freeze({
+        code: 'unreviewed_ai_draft',
+        severity: 'blocker',
+        field: 'remediation',
+        message: `Remediation text is still an AI draft for ${codes.length > 0 ? codes.join(', ') : `${draftedFindings.length} findings`}. Edit or approve it before publishing.`,
+      }),
+    );
+  }
+  return blockers;
 }
 
 /**

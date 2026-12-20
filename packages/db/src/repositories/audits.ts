@@ -85,6 +85,9 @@ export interface UpdateAuditRepoInput {
   readonly startedAt?: Date | null;
   readonly publishedAt?: Date | null;
   readonly closedAt?: Date | null;
+  /** Audit Summary narrative (FR-82). Setting it without `summaryOverviewIsAiDraft` marks it human-written. */
+  readonly summaryOverview?: string | null;
+  readonly summaryOverviewIsAiDraft?: boolean;
 }
 
 export interface OverrideAuditControlRepoInput {
@@ -331,6 +334,7 @@ async function loadPublishGateDataTx(
           cvssVector: true,
           classification: true,
           remediation: true,
+          remediationIsAiDraft: true,
         },
         orderBy: [{ code: 'asc' }],
       }),
@@ -485,7 +489,13 @@ async function loadPublishGateDataTx(
     });
   }
 
+  const auditFlags = await tx.audit.findFirst({
+    where: { id: auditId, orgId: cleanOrgId, deletedAt: null },
+    select: { summaryOverviewIsAiDraft: true },
+  });
+
   return {
+    summaryOverviewIsAiDraft: auditFlags?.summaryOverviewIsAiDraft ?? false,
     items: itemRows.map((row) => ({
       itemKey: row.itemKey,
       result: row.result,
@@ -502,6 +512,7 @@ async function loadPublishGateDataTx(
       cvssVector: row.cvssVector,
       classification: row.classification,
       remediation: row.remediation,
+      remediationIsAiDraft: row.remediationIsAiDraft,
     })),
     controlStatuses: mergedControlStatuses,
     riskEntries: riskRows.map((row) => ({
@@ -1305,6 +1316,14 @@ export function createAuditsRepository(db: PrismaClient) {
             ...(effectiveInput.methodology !== undefined
               ? { methodology: effectiveInput.methodology?.trim() || null }
               : {}),
+            ...(effectiveInput.summaryOverview !== undefined
+              ? {
+                  summaryOverview: effectiveInput.summaryOverview?.trim() || null,
+                  summaryOverviewIsAiDraft: effectiveInput.summaryOverviewIsAiDraft ?? false,
+                }
+              : effectiveInput.summaryOverviewIsAiDraft !== undefined
+                ? { summaryOverviewIsAiDraft: effectiveInput.summaryOverviewIsAiDraft }
+                : {}),
             ...(effectiveInput.toolsUsed !== undefined
               ? {
                   toolsUsed: effectiveInput.toolsUsed

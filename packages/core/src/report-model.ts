@@ -154,6 +154,8 @@ export interface ReportAuditInput {
     readonly decidedAt?: Date | string | null;
   } | null;
   readonly methodology?: string | null;
+  /** Reviewed narrative paragraph for the Audit Summary (FR-82). */
+  readonly summaryOverview?: string | null;
   readonly toolsUsed?: readonly string[];
   readonly leadName?: string | null;
   readonly auditorNames?: readonly string[];
@@ -445,6 +447,8 @@ export interface ReportFindingRow {
 }
 
 export interface ReportSummaryBlock {
+  /** Reviewed narrative paragraph (FR-82); null when the audit has none. */
+  readonly overview: string | null;
   readonly totalFindings: number;
   readonly openFindings: number;
   readonly countsByRiskLevel: Readonly<Record<RiskLevelType, number>>;
@@ -1362,6 +1366,7 @@ export function buildReportModel(
   }
 
   const summary: ReportSummaryBlock = Object.freeze({
+    overview: cleanStringOrNull(audit.summaryOverview),
     totalFindings: sortedFindings.length,
     openFindings: openFindingsCount,
     countsByRiskLevel: Object.freeze({ ...countsByRiskLevel }),

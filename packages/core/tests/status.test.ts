@@ -405,6 +405,37 @@ describe('Task 1.4: publishBlockers, all 13 GateKeys, and publishWarnings', () =
     expect(vulnBlockers[0]?.code).toBe('high_findings_manually_verified');
   });
 
+  it('blocks publishing while AI-drafted text is unreviewed (FR-82)', () => {
+    const internalVuln = resolveProfile(config, 'INTERNAL', ['VULNERABILITY_CONFIGURATION']);
+    const audit: AuditForStatusCheck = {
+      authorization: VALID_AUTH,
+      partyDetails: baseInternalParty,
+      objectiveDetails: {},
+    };
+    const blockers = publishBlockers(audit, internalVuln, {
+      summaryOverviewIsAiDraft: true,
+      findings: [
+        { code: 'F-001', riskLevel: 'LOW', remediationIsAiDraft: true },
+        { code: 'F-002', riskLevel: 'LOW', remediationIsAiDraft: false },
+        { code: 'F-003', riskLevel: 'LOW', status: 'FALSE_POSITIVE', remediationIsAiDraft: true },
+      ],
+    });
+    expect(blockers.map((b) => [b.code, b.field])).toEqual([
+      ['unreviewed_ai_draft', 'summaryOverview'],
+      ['unreviewed_ai_draft', 'remediation'],
+    ]);
+    expect(blockers[1]?.message).toContain('F-001');
+    expect(blockers[1]?.message).not.toContain('F-002');
+    expect(blockers[1]?.message).not.toContain('F-003');
+
+    expect(
+      publishBlockers(audit, internalVuln, {
+        summaryOverviewIsAiDraft: false,
+        findings: [{ code: 'F-001', riskLevel: 'LOW', remediationIsAiDraft: false }],
+      }),
+    ).toEqual([]);
+  });
+
   it('enforces party gates: independence_note_present, contract_reference_present, independence_declaration_present', () => {
     const internalVuln = resolveProfile(config, 'INTERNAL', ['VULNERABILITY_CONFIGURATION']);
     const b1 = publishBlockers(

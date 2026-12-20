@@ -12,6 +12,7 @@
     "test:e2e": "playwright test"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.23.0",
     "@auditdeck/api-client": "workspace:*",
     "@auditdeck/core": "workspace:*",
     "@auditdeck/db": "workspace:*",
