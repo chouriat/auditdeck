@@ -86,6 +86,14 @@ See docs/PLAN.md for tasks. Mark each task done here when its PR merges.
 - [ ] 9.3 Offline queue in SQLite for results, notes and photos; FR-37 sync rule (in review)
 - [ ] 9.4 Keychain/Keystore token storage, encrypted database, SC-07 and EH-06 checks (in review; device checks in docs/MOBILE.md)
 
+## Milestone 10 — Penetration test module (docs/PENTEST-SPEC.md)
+
+- [ ] 10.1 OWASP WSTG 4.2 template
+- [ ] 10.2 Signed scope and rules of engagement
+- [ ] 10.3 CVSS 4.0 scoring and finding proof
+- [ ] 10.4 Re-test flow
+- [ ] 10.5 Pen test report
+
 ## MVP acceptance walkthrough (Task 7.3, 2026-12-18)
 
 Walked through SPEC §11 on the `claude/project-thread-oz4pjt` branch (Tasks 7.1 and 7.2 applied).

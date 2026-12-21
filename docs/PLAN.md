@@ -265,6 +265,16 @@ Each task adds one module tab to the workspace, shown only when the resolved pro
 - 9.3 Offline queue (SQLite) for item results and evidence uploads; sync with conflict rule from FR-37.
 - 9.4 Secure storage of tokens (Keychain/Keystore via `expo-secure-store`); the app must pass areas SC-07 and EH-06 of its own checklist.
 
+## Milestone 10 — Penetration test module
+
+Full requirements, rules and "Verify" steps are in `docs/PENTEST-SPEC.md`. Build in order, one PR at a time.
+
+- 10.1 OWASP WSTG 4.2 template (FR-110).
+- 10.2 Signed scope and rules of engagement (FR-111).
+- 10.3 CVSS 4.0 scoring and finding proof (FR-112).
+- 10.4 Re-test flow (FR-113).
+- 10.5 Pen test report (FR-114).
+
 ---
 
 ## Suggested order and rough size
