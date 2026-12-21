@@ -31,6 +31,8 @@ describe('deployment assets (PLAN 7.2)', () => {
     );
     expect(dockerfile).toMatch(/^USER pwuser$/m);
     expect(dockerfile).toContain('pnpm install --frozen-lockfile');
+    // The Expo app ships through EAS: its native toolchain must stay out of the server image.
+    expect(dockerfile).toContain("--filter '!@auditdeck/mobile'");
   });
 
   it('keeps secrets and local state out of the Docker build context', () => {

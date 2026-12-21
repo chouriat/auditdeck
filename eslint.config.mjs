@@ -232,5 +232,31 @@ export default tseslint.config(
       ],
     },
   },
+  {
+    // Metro loads its config as CommonJS.
+    files: ['apps/mobile/metro.config.js'],
+    languageOptions: {
+      sourceType: 'commonjs',
+      globals: { require: 'readonly', module: 'writable', __dirname: 'readonly' },
+    },
+    rules: { '@typescript-eslint/no-require-imports': 'off' },
+  },
+  {
+    // The mobile app reaches the server only through @auditdeck/api-client (SPEC §7.2, NFR-3).
+    files: ['apps/mobile/**/*.{ts,tsx}'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: ['@auditdeck/db', '@auditdeck/db/**', '**/packages/db/**', '**/apps/web/**'],
+              message: 'The mobile app uses @auditdeck/core and @auditdeck/api-client only.',
+            },
+          ],
+        },
+      ],
+    },
+  },
   eslintConfigPrettier,
 );

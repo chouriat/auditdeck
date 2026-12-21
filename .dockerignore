@@ -13,3 +13,6 @@ test-results
 .git
 deploy/vps/*.env
 deploy/vps/backups
+apps/mobile/.expo
+apps/mobile/dist
+apps/mobile/assets

@@ -1,11 +1,12 @@
 # AuditDeck
 
-A web app (mobile app later) that security auditors use to run checklist-based audits of websites, APIs and mobile apps.
+A web app and an iOS/Android app that security auditors use to run checklist-based audits of websites, APIs and mobile apps.
 
 - [Product spec](docs/SPEC.md)
 - [Implementation plan](docs/PLAN.md)
 - [Handoff: build and review process](docs/HANDOFF.md)
 - [Deployment guide](docs/DEPLOYMENT.md)
+- [Mobile app](docs/MOBILE.md)
 - [Checklist templates (seed content)](content/templates/) and [audit types](content/audit-profiles.yaml)
 
 ## Getting started
