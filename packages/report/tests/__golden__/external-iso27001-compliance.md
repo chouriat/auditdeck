@@ -50,39 +50,103 @@
 | `9.3` | Management review | Met | — | **Met** | GOV-04 | — |
 | `A.5.1` | Information security policies | Met | — | **Met** | GOV-01 | — |
 | `A.5.2` | Security roles and responsibilities | Met | — | **Met** | GOV-02 | — |
+| `A.5.3` | Separation of conflicting duties | Not Covered by This Audit | — | **Not Covered by This Audit** | — | — |
+| `A.5.4` | Management supports security | Not Covered by This Audit | — | **Not Covered by This Audit** | — | — |
+| `A.5.5` | Contact with authorities | Not Covered by This Audit | — | **Not Covered by This Audit** | — | — |
+| `A.5.6` | Contact with security communities | Not Covered by This Audit | — | **Not Covered by This Audit** | — | — |
+| `A.5.7` | Threat intelligence | Not Covered by This Audit | — | **Not Covered by This Audit** | — | — |
+| `A.5.8` | Security in projects | Not Covered by This Audit | — | **Not Covered by This Audit** | — | — |
 | `A.5.9` | Inventory of information and assets | Met | — | **Met** | AST-01 | — |
+| `A.5.10` | Acceptable use of information and assets | Not Covered by This Audit | — | **Not Covered by This Audit** | — | — |
+| `A.5.11` | Return of assets | Not Covered by This Audit | — | **Not Covered by This Audit** | — | — |
+| `A.5.12` | Classification of information | Not Covered by This Audit | — | **Not Covered by This Audit** | — | — |
+| `A.5.13` | Labelling of information | Not Covered by This Audit | — | **Not Covered by This Audit** | — | — |
+| `A.5.14` | Secure information transfer | Not Covered by This Audit | — | **Not Covered by This Audit** | — | — |
 | `A.5.15` | Access control rules | Not Covered by This Audit | Met | **Met** | — | Access control rulebook approved in ISMS-POL-04 v3.2 and verified via compensating IAM policy export. |
+| `A.5.16` | Identity management | Not Covered by This Audit | — | **Not Covered by This Audit** | — | — |
+| `A.5.17` | Authentication information | Not Covered by This Audit | — | **Not Covered by This Audit** | — | — |
 | `A.5.18` | Granting, reviewing and removing access rights | Partially Met | — | **Partially Met** | AST-02, AST-03 | — |
 | `A.5.19` | Security in supplier relationships | Met | — | **Met** | SUP-01 | — |
 | `A.5.20` | Security requirements in supplier agreements | Partially Met | — | **Partially Met** | SUP-02 | — |
+| `A.5.21` | Security in the ICT supply chain | Not Covered by This Audit | — | **Not Covered by This Audit** | — | — |
+| `A.5.22` | Monitoring of supplier services | Not Covered by This Audit | — | **Not Covered by This Audit** | — | — |
 | `A.5.23` | Security of cloud services | Met | — | **Met** | SUP-01 | — |
 | `A.5.24` | Incident management planning | Met | — | **Met** | RES-01 | — |
+| `A.5.25` | Assessment of security events | Not Covered by This Audit | — | **Not Covered by This Audit** | — | — |
 | `A.5.26` | Responding to incidents | Met | — | **Met** | RES-01 | — |
 | `A.5.27` | Learning from incidents | Met | — | **Met** | RES-02 | — |
+| `A.5.28` | Collection of evidence | Not Covered by This Audit | — | **Not Covered by This Audit** | — | — |
 | `A.5.29` | Security during disruption | Met | — | **Met** | RES-03 | — |
 | `A.5.30` | ICT readiness for business continuity | Met | — | **Met** | RES-03 | — |
 | `A.5.31` | Legal, regulatory and contractual requirements | Met | — | **Met** | GOV-03 | — |
+| `A.5.32` | Intellectual property rights | Not Covered by This Audit | — | **Not Covered by This Audit** | — | — |
+| `A.5.33` | Protection of records | Not Covered by This Audit | — | **Not Covered by This Audit** | — | — |
 | `A.5.34` | Privacy and protection of personal data | Met | — | **Met** | PRV-01 | — |
 | `A.5.35` | Independent review of information security | Met | — | **Met** | GOV-04 | — |
+| `A.5.36` | Compliance with policies and standards | Not Covered by This Audit | — | **Not Covered by This Audit** | — | — |
+| `A.5.37` | Documented operating procedures | Not Covered by This Audit | — | **Not Covered by This Audit** | — | — |
 | `A.6.1` | Personnel screening | Met | — | **Met** | PPL-01 | — |
+| `A.6.2` | Terms and conditions of employment | Not Covered by This Audit | — | **Not Covered by This Audit** | — | — |
 | `A.6.3` | Security awareness and training | Met | — | **Met** | PPL-02 | — |
+| `A.6.4` | Disciplinary process | Not Covered by This Audit | — | **Not Covered by This Audit** | — | — |
 | `A.6.5` | Responsibilities after termination or change of employment | Met | — | **Met** | AST-02 | — |
+| `A.6.6` | Confidentiality agreements | Not Covered by This Audit | — | **Not Covered by This Audit** | — | — |
+| `A.6.7` | Remote working | Not Covered by This Audit | — | **Not Covered by This Audit** | — | — |
+| `A.6.8` | Reporting of security events | Not Covered by This Audit | — | **Not Covered by This Audit** | — | — |
+| `A.7.1` | Physical security perimeters | Not Covered by This Audit | — | **Not Covered by This Audit** | — | — |
+| `A.7.2` | Physical entry controls | Not Covered by This Audit | — | **Not Covered by This Audit** | — | — |
+| `A.7.3` | Secure offices, rooms and facilities | Not Covered by This Audit | — | **Not Covered by This Audit** | — | — |
+| `A.7.4` | Physical security monitoring | Not Covered by This Audit | — | **Not Covered by This Audit** | — | — |
+| `A.7.5` | Protection from physical and environmental threats | Not Covered by This Audit | — | **Not Covered by This Audit** | — | — |
+| `A.7.6` | Working in secure areas | Not Covered by This Audit | — | **Not Covered by This Audit** | — | — |
+| `A.7.7` | Clear desk and clear screen | Not Covered by This Audit | — | **Not Covered by This Audit** | — | — |
+| `A.7.8` | Equipment placement and protection | Not Covered by This Audit | — | **Not Covered by This Audit** | — | — |
+| `A.7.9` | Security of assets off site | Not Covered by This Audit | — | **Not Covered by This Audit** | — | — |
+| `A.7.10` | Storage media | Not Covered by This Audit | — | **Not Covered by This Audit** | — | — |
+| `A.7.11` | Supporting utilities | Not Covered by This Audit | — | **Not Covered by This Audit** | — | — |
+| `A.7.12` | Cabling security | Not Covered by This Audit | — | **Not Covered by This Audit** | — | — |
+| `A.7.13` | Equipment maintenance | Not Covered by This Audit | — | **Not Covered by This Audit** | — | — |
+| `A.7.14` | Secure disposal or reuse of equipment | Not Covered by This Audit | — | **Not Covered by This Audit** | — | — |
+| `A.8.1` | User endpoint devices | Not Covered by This Audit | — | **Not Covered by This Audit** | — | — |
 | `A.8.2` | Privileged access rights | Partially Met | — | **Partially Met** | AST-03 | — |
+| `A.8.3` | Restriction of access to information | Not Covered by This Audit | — | **Not Covered by This Audit** | — | — |
+| `A.8.4` | Access to source code | Not Covered by This Audit | — | **Not Covered by This Audit** | — | — |
 | `A.8.5` | Secure authentication | Met | — | **Met** | AST-04 | — |
+| `A.8.6` | Capacity management | Not Covered by This Audit | — | **Not Covered by This Audit** | — | — |
+| `A.8.7` | Protection against malware | Not Covered by This Audit | — | **Not Covered by This Audit** | — | — |
 | `A.8.8` | Technical vulnerability management | Not Met | — | **Not Met** | OPS-01 | — |
 | `A.8.9` | Configuration management | Met | — | **Met** | OPS-02 | — |
+| `A.8.10` | Deletion of information | Not Covered by This Audit | — | **Not Covered by This Audit** | — | — |
+| `A.8.11` | Data masking | Not Covered by This Audit | — | **Not Covered by This Audit** | — | — |
+| `A.8.12` | Data leakage prevention | Not Covered by This Audit | — | **Not Covered by This Audit** | — | — |
 | `A.8.13` | Information backup | Met | — | **Met** | RES-03 | — |
+| `A.8.14` | Redundancy of facilities | Not Covered by This Audit | — | **Not Covered by This Audit** | — | — |
 | `A.8.15` | Logging | Met | — | **Met** | OPS-04 | — |
 | `A.8.16` | Monitoring activities | Met | — | **Met** | OPS-04 | — |
+| `A.8.17` | Clock synchronization | Not Covered by This Audit | — | **Not Covered by This Audit** | — | — |
+| `A.8.18` | Privileged utility programs | Not Covered by This Audit | — | **Not Covered by This Audit** | — | — |
+| `A.8.19` | Software installation on live systems | Not Covered by This Audit | — | **Not Covered by This Audit** | — | — |
+| `A.8.20` | Network security | Not Covered by This Audit | — | **Not Covered by This Audit** | — | — |
+| `A.8.21` | Security of network services | Not Covered by This Audit | — | **Not Covered by This Audit** | — | — |
+| `A.8.22` | Separation of networks | Not Covered by This Audit | — | **Not Covered by This Audit** | — | — |
+| `A.8.23` | Web filtering | Not Covered by This Audit | — | **Not Covered by This Audit** | — | — |
 | `A.8.24` | Use of cryptography | Met | — | **Met** | OPS-05 | — |
 | `A.8.25` | Secure development life cycle | Met | — | **Met** | OPS-06 | — |
+| `A.8.26` | Application security requirements | Not Covered by This Audit | — | **Not Covered by This Audit** | — | — |
+| `A.8.27` | Secure architecture and engineering principles | Not Covered by This Audit | — | **Not Covered by This Audit** | — | — |
+| `A.8.28` | Secure coding | Not Covered by This Audit | — | **Not Covered by This Audit** | — | — |
+| `A.8.29` | Security testing in development and acceptance | Not Covered by This Audit | — | **Not Covered by This Audit** | — | — |
+| `A.8.30` | Outsourced development | Not Covered by This Audit | — | **Not Covered by This Audit** | — | — |
+| `A.8.31` | Separate development, test and production | Not Covered by This Audit | — | **Not Covered by This Audit** | — | — |
 | `A.8.32` | Change management | Met | — | **Met** | OPS-03 | — |
+| `A.8.33` | Test information | Not Covered by This Audit | — | **Not Covered by This Audit** | — | — |
+| `A.8.34` | Protection of systems during audits | Not Covered by This Audit | — | **Not Covered by This Audit** | — | — |
 
 ## Compliance Framework Coverage
 
 | Framework | In Scope | Assessed | Met | Partially Met | Not Met | Not Assessed | Not Covered | Coverage |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| ISO/IEC 27001:2022 (`ISO27001-2022`) | 33 | 33 | 29 | 3 | 1 | 0 | 0 | **100.0%** |
+| ISO/IEC 27001:2022 (`ISO27001-2022`) | 97 | 33 | 29 | 3 | 1 | 0 | 64 | **34.0%** |
 
 ## Audit Checklists
 

@@ -572,6 +572,17 @@ describe('Task 1.4: publishBlockers, all 13 GateKeys, and publishWarnings', () =
     expect(blocked[0]?.message).toContain('ISO27001-2022/A.5.1');
     expect(blocked[1]?.message).toContain('ISO27001-2022/A.8.8');
 
+    // Large catalogs name the first 10 controls and count the rest
+    const manyUnassessed = publishBlockers(audit, internalCompliance, {
+      controlStatuses: Array.from({ length: 253 }, (_, idx) => ({
+        controlRef: `C-${idx + 1}`,
+        derivedStatus: 'NOT_ASSESSED' as const,
+      })),
+    });
+    expect(manyUnassessed[0]?.message).toContain('253 unassessed: C-1, ');
+    expect(manyUnassessed[0]?.message).toContain('C-10 and 243 more)');
+    expect(manyUnassessed[0]?.message).not.toContain('C-11');
+
     // MET, PARTIALLY_MET, NOT_MET, NOT_COVERED, and justified override all pass
     const passed = publishBlockers(audit, internalCompliance, {
       controlStatuses: [

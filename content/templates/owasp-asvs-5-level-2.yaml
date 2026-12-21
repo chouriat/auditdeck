@@ -1,0 +1,3414 @@
+# AuditDeck system template: OWASP ASVS 5.0, Level 2 (the requirements Level 2 adds to Level 1).
+# Pass criteria are quoted from the OWASP Application Security Verification Standard 5.0.0, (c) OWASP Foundation,
+# licensed under CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/). Source: https://github.com/OWASP/ASVS.
+# Titles, reasons, test steps and remediation hints were added for AuditDeck. This file is shared under the same license.
+# Schema: docs/SPEC.md §8.1.
+
+key: owasp-asvs-5-level-2
+name: OWASP ASVS 5.0 Level 2 (adds to Level 1)
+version: 1
+description: The 183 requirements that Level 2 adds to Level 1, for sites that handle personal or business data. Select it together with OWASP ASVS 5.0 Level 1 for a complete Level 2 audit (253 checks). Requirement text (c) OWASP Foundation, CC BY-SA 4.0.
+objectives:
+  - VULNERABILITY_CONFIGURATION
+  - COMPLIANCE
+recommendedParties:
+  - INTERNAL
+  - SECOND_PARTY
+  - EXTERNAL
+reportTitle: OWASP ASVS 5.0 Verification Report for {target}
+areas:
+  - key: ASVS2-V1
+    number: 1
+    title: V1 Encoding and Sanitization
+    objective: Untrusted data cannot change the meaning of a query, command, page or document.
+    items:
+      - key: ASVS-1.1.1
+        title: Input is decoded once, before validation
+        why: Injection flaws let attackers steal data or take control of the server or a visitor's browser.
+        howToTest:
+          - Send double-encoded payloads (for example %253Cscript%253E) and check they are not decoded a second time after validation.
+          - In code, find decode and unescape calls and confirm each runs once, ahead of validation.
+        passCriteria: Verify that input is decoded or unescaped into a canonical form only once, it is only decoded when encoded data in that form is expected, and that this is done before processing the input further, for example it is not performed after input validation or sanitization.
+        tools:
+          - Burp Suite
+          - OWASP ZAP
+          - code review
+        references:
+          - OWASP ASVS v5.0.0-1.1.1
+        controls:
+          - ASVS-5.0-L2/1.1.1
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Move decoding to one place at the edge of the application and validate only the decoded value.
+      - key: ASVS-1.1.2
+        title: Output encoding is the last step before the interpreter
+        why: Injection flaws let attackers steal data or take control of the server or a visitor's browser.
+        howToTest:
+          - Trace several values from storage to output and check encoding happens at render or query time, not when the data is saved.
+        passCriteria: Verify that the application performs output encoding and escaping either as a final step before being used by the interpreter for which it is intended or by the interpreter itself.
+        tools:
+          - Burp Suite
+          - OWASP ZAP
+          - code review
+        references:
+          - OWASP ASVS v5.0.0-1.1.2
+        controls:
+          - ASVS-5.0-L2/1.1.2
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Store raw data and encode it at the point of output, using the template engine or driver.
+      - key: ASVS-1.2.6
+        title: LDAP injection prevented
+        why: Injection flaws let attackers steal data or take control of the server or a visitor's browser.
+        howToTest:
+          - If the application queries a directory, submit *, ( and ) in login and search fields and look for changed results.
+        passCriteria: Verify that the application protects against LDAP injection vulnerabilities, or that specific security controls to prevent LDAP injection have been implemented.
+        tools:
+          - Burp Suite
+          - OWASP ZAP
+          - code review
+        references:
+          - OWASP ASVS v5.0.0-1.2.6
+        controls:
+          - ASVS-5.0-L2/1.2.6
+        defaultSeverity: HIGH
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Escape LDAP filter values with the directory library's own functions.
+      - key: ASVS-1.2.7
+        title: XPath injection prevented
+        why: Injection flaws let attackers steal data or take control of the server or a visitor's browser.
+        howToTest:
+          - If XML is queried, submit quotes and ' or '1'='1 and compare responses; review how XPath expressions are built.
+        passCriteria: Verify that the application is protected against XPath injection attacks by using query parameterization or precompiled queries.
+        tools:
+          - Burp Suite
+          - OWASP ZAP
+          - code review
+        references:
+          - OWASP ASVS v5.0.0-1.2.7
+        controls:
+          - ASVS-5.0-L2/1.2.7
+        defaultSeverity: HIGH
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Use precompiled XPath expressions with variables.
+      - key: ASVS-1.2.8
+        title: LaTeX processing configured securely
+        why: Injection flaws let attackers steal data or take control of the server or a visitor's browser.
+        howToTest:
+          - If documents are produced with LaTeX, check shell escape is off and try \input and \write18 in user content.
+        passCriteria: Verify that LaTeX processors are configured securely (such as not using the "--shell-escape" flag) and an allowlist of commands is used to prevent LaTeX injection attacks.
+        tools:
+          - Burp Suite
+          - OWASP ZAP
+          - code review
+        references:
+          - OWASP ASVS v5.0.0-1.2.8
+        controls:
+          - ASVS-5.0-L2/1.2.8
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Disable shell escape and allow only the commands the document needs.
+      - key: ASVS-1.2.9
+        title: Regular expression input escaped
+        why: Injection flaws let attackers steal data or take control of the server or a visitor's browser.
+        howToTest:
+          - Find user input placed into regular expressions and submit metacharacters such as .* and unbalanced brackets.
+        passCriteria: Verify that the application escapes special characters in regular expressions (typically using a backslash) to prevent them from being misinterpreted as metacharacters.
+        tools:
+          - Burp Suite
+          - OWASP ZAP
+          - code review
+        references:
+          - OWASP ASVS v5.0.0-1.2.9
+        controls:
+          - ASVS-5.0-L2/1.2.9
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Escape input with the language's regex quoting function before use.
+      - key: ASVS-1.3.3
+        title: Data sanitized before dangerous contexts
+        why: Injection flaws let attackers steal data or take control of the server or a visitor's browser.
+        howToTest:
+          - List dangerous sinks (shell, file system, templates, headers) and check each has character and length limits in front of it.
+        passCriteria: Verify that data being passed to a potentially dangerous context is sanitized beforehand to enforce safety measures, such as only allowing characters which are safe for this context and trimming input which is too long.
+        tools:
+          - Burp Suite
+          - OWASP ZAP
+          - code review
+        references:
+          - OWASP ASVS v5.0.0-1.3.3
+        controls:
+          - ASVS-5.0-L2/1.3.3
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Add an allowlist of characters and a maximum length for each sink.
+      - key: ASVS-1.3.4
+        title: User-supplied SVG files sanitized
+        why: Injection flaws let attackers steal data or take control of the server or a visitor's browser.
+        howToTest:
+          - Upload an SVG containing script, foreignObject and event handlers, then open it directly in a browser.
+        passCriteria: Verify that user-supplied Scalable Vector Graphics (SVG) scriptable content is validated or sanitized to contain only tags and attributes (such as draw graphics) that are safe for the application, e.g., do not contain scripts and foreignObject.
+        tools:
+          - Burp Suite
+          - OWASP ZAP
+          - code review
+        references:
+          - OWASP ASVS v5.0.0-1.3.4
+        controls:
+          - ASVS-5.0-L2/1.3.4
+        defaultSeverity: HIGH
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Sanitize SVG to safe drawing elements, convert it to a bitmap, or refuse the format.
+      - key: ASVS-1.3.5
+        title: Markdown, CSS and similar content sanitized
+        why: Injection flaws let attackers steal data or take control of the server or a visitor's browser.
+        howToTest:
+          - "Submit javascript: links, raw HTML and CSS url() or expression payloads in Markdown, BBCode and style fields."
+        passCriteria: Verify that the application sanitizes or disables user-supplied scriptable or expression template language content, such as Markdown, CSS or XSL stylesheets, BBCode, or similar.
+        tools:
+          - Burp Suite
+          - OWASP ZAP
+          - code review
+        references:
+          - OWASP ASVS v5.0.0-1.3.5
+        controls:
+          - ASVS-5.0-L2/1.3.5
+        defaultSeverity: HIGH
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Disable raw HTML in the renderer and sanitize the rendered output.
+      - key: ASVS-1.3.6
+        title: Server-side request forgery prevented
+        why: Injection flaws let attackers steal data or take control of the server or a visitor's browser.
+        howToTest:
+          - Find features that fetch URLs and point them at internal addresses, cloud metadata (169.254.169.254) and a collaborator host.
+          - Repeat with redirects, alternative IP formats and other schemes.
+        passCriteria: Verify that the application protects against Server-side Request Forgery (SSRF) attacks, by validating untrusted data against an allowlist of protocols, domains, paths and ports and sanitizing potentially dangerous characters before using the data to call another service.
+        tools:
+          - Burp Suite
+          - OWASP ZAP
+          - code review
+        references:
+          - OWASP ASVS v5.0.0-1.3.6
+        controls:
+          - ASVS-5.0-L2/1.3.6
+        defaultSeverity: CRITICAL
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Allow only listed protocols, hosts and ports, block private ranges after DNS resolution, and filter egress.
+      - key: ASVS-1.3.7
+        title: Template injection prevented
+        why: Injection flaws let attackers steal data or take control of the server or a visitor's browser.
+        howToTest:
+          - Submit {{7*7}}, ${7*7} and <%= 7*7 %> in fields that end up in emails, pages or reports and look for 49.
+        passCriteria: Verify that the application protects against template injection attacks by not allowing templates to be built based on untrusted input. Where there is no alternative, any untrusted input being included dynamically during template creation must be sanitized or strictly validated.
+        tools:
+          - Burp Suite
+          - OWASP ZAP
+          - code review
+        references:
+          - OWASP ASVS v5.0.0-1.3.7
+        controls:
+          - ASVS-5.0-L2/1.3.7
+        defaultSeverity: CRITICAL
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Never build templates from user input; pass user values as template variables.
+      - key: ASVS-1.3.8
+        title: JNDI injection prevented
+        why: Injection flaws let attackers steal data or take control of the server or a visitor's browser.
+        howToTest:
+          - For Java applications, submit ${jndi:ldap://collaborator} in logged and processed fields; check library versions and JNDI settings.
+        passCriteria: Verify that the application appropriately sanitizes untrusted input before use in Java Naming and Directory Interface (JNDI) queries and that JNDI is configured securely to prevent JNDI injection attacks.
+        tools:
+          - Burp Suite
+          - OWASP ZAP
+          - code review
+        references:
+          - OWASP ASVS v5.0.0-1.3.8
+        controls:
+          - ASVS-5.0-L2/1.3.8
+        defaultSeverity: HIGH
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Update logging libraries, disable remote JNDI lookups and validate lookup names.
+      - key: ASVS-1.3.9
+        title: Memcache injection prevented
+        why: Injection flaws let attackers steal data or take control of the server or a visitor's browser.
+        howToTest:
+          - If memcache is used, check that user data in keys and values is stripped of control characters such as CR and LF.
+        passCriteria: Verify that the application sanitizes content before it is sent to memcache to prevent injection attacks.
+        tools:
+          - Burp Suite
+          - OWASP ZAP
+          - code review
+        references:
+          - OWASP ASVS v5.0.0-1.3.9
+        controls:
+          - ASVS-5.0-L2/1.3.9
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Hash or sanitize cache keys and use a client that validates them.
+      - key: ASVS-1.3.10
+        title: Format strings protected
+        why: Injection flaws let attackers steal data or take control of the server or a visitor's browser.
+        howToTest:
+          - Submit %s, %x, %n and {0} in text fields and check they are treated as plain text; review format calls in code.
+        passCriteria: Verify that format strings which might resolve in an unexpected or malicious way when used are sanitized before being processed.
+        tools:
+          - Burp Suite
+          - OWASP ZAP
+          - code review
+        references:
+          - OWASP ASVS v5.0.0-1.3.10
+        controls:
+          - ASVS-5.0-L2/1.3.10
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Use constant format strings and pass user data only as arguments.
+      - key: ASVS-1.3.11
+        title: Mail header and command injection prevented
+        why: Injection flaws let attackers steal data or take control of the server or a visitor's browser.
+        howToTest:
+          - "Submit CR and LF followed by Bcc: in contact, invite and subject fields and check the mail that is sent."
+        passCriteria: Verify that the application sanitizes user input before passing to mail systems to protect against SMTP or IMAP injection.
+        tools:
+          - Burp Suite
+          - OWASP ZAP
+          - code review
+        references:
+          - OWASP ASVS v5.0.0-1.3.11
+        controls:
+          - ASVS-5.0-L2/1.3.11
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Use a mail library that validates headers and strip line breaks from user values.
+      - key: ASVS-1.4.1
+        title: Memory-safe string and pointer handling
+        why: Injection flaws let attackers steal data or take control of the server or a visitor's browser.
+        howToTest:
+          - Identify native or unmanaged code and review it for unsafe copy functions; run a static analyzer or fuzz test.
+        passCriteria: Verify that the application uses memory-safe string, safer memory copy and pointer arithmetic to detect or prevent stack, buffer, or heap overflows.
+        tools:
+          - Burp Suite
+          - OWASP ZAP
+          - code review
+        references:
+          - OWASP ASVS v5.0.0-1.4.1
+        controls:
+          - ASVS-5.0-L2/1.4.1
+        defaultSeverity: HIGH
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Use memory-safe languages or safe library functions and compile with hardening flags.
+      - key: ASVS-1.4.2
+        title: Integer overflows prevented
+        why: Injection flaws let attackers steal data or take control of the server or a visitor's browser.
+        howToTest:
+          - Submit very large, negative and boundary values in quantities, sizes and amounts and check the calculated result.
+        passCriteria: Verify that sign, range, and input validation techniques are used to prevent integer overflows.
+        tools:
+          - Burp Suite
+          - OWASP ZAP
+          - code review
+        references:
+          - OWASP ASVS v5.0.0-1.4.2
+        controls:
+          - ASVS-5.0-L2/1.4.2
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Validate ranges and use checked arithmetic.
+      - key: ASVS-1.4.3
+        title: Memory and resources released safely
+        why: Injection flaws let attackers steal data or take control of the server or a visitor's browser.
+        howToTest:
+          - Review native code for use-after-free and double-free with a sanitizer build; check handles are closed on errors.
+        passCriteria: Verify that dynamically allocated memory and resources are released, and that references or pointers to freed memory are removed or set to null to prevent dangling pointers and use-after-free vulnerabilities.
+        tools:
+          - Burp Suite
+          - OWASP ZAP
+          - code review
+        references:
+          - OWASP ASVS v5.0.0-1.4.3
+        controls:
+          - ASVS-5.0-L2/1.4.3
+        defaultSeverity: HIGH
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Use automatic resource management and clear references once freed.
+      - key: ASVS-1.5.2
+        title: Untrusted data deserialized safely
+        why: Injection flaws let attackers steal data or take control of the server or a visitor's browser.
+        howToTest:
+          - Look for serialized objects in cookies, parameters and messages and identify the format.
+          - Review deserialization calls for type allowlists.
+        passCriteria: Verify that deserialization of untrusted data enforces safe input handling, such as using an allowlist of object types or restricting client-defined object types, to prevent deserialization attacks. Deserialization mechanisms that are explicitly defined as insecure must not be used with untrusted input.
+        tools:
+          - Burp Suite
+          - OWASP ZAP
+          - code review
+        references:
+          - OWASP ASVS v5.0.0-1.5.2
+        controls:
+          - ASVS-5.0-L2/1.5.2
+        defaultSeverity: CRITICAL
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Use plain JSON with schema validation; where typed deserialization is needed, allowlist the types.
+  - key: ASVS2-V2
+    number: 2
+    title: V2 Validation and Business Logic
+    objective: The application accepts only sensible input and follows its own business rules.
+    items:
+      - key: ASVS-2.1.2
+        title: Rules for related data items documented
+        why: Weak validation and skipped business rules lead to fraud, corrupted data and abuse at scale.
+        howToTest:
+          - Check that the documentation covers fields that must agree, such as country with postal code or start with end date.
+        passCriteria: Verify that the application's documentation defines how to validate the logical and contextual consistency of combined data items, such as checking that suburb and ZIP code match.
+        tools:
+          - Burp Suite
+          - code review
+        references:
+          - OWASP ASVS v5.0.0-2.1.2
+        controls:
+          - ASVS-5.0-L2/2.1.2
+        defaultSeverity: LOW
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Add cross-field rules to the validation documentation.
+      - key: ASVS-2.1.3
+        title: Business limits documented
+        why: Weak validation and skipped business rules lead to fraud, corrupted data and abuse at scale.
+        howToTest:
+          - Ask for the documented limits per user and for the whole application, such as transfer amounts, orders or invites.
+        passCriteria: Verify that expectations for business logic limits and validations are documented, including both per-user and globally across the application.
+        tools:
+          - Burp Suite
+          - code review
+        references:
+          - OWASP ASVS v5.0.0-2.1.3
+        controls:
+          - ASVS-5.0-L2/2.1.3
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Agree the limits with the business owner and document them.
+      - key: ASVS-2.2.3
+        title: Combinations of related data checked
+        why: Weak validation and skipped business rules lead to fraud, corrupted data and abuse at scale.
+        howToTest:
+          - Submit values that are valid alone but inconsistent together, such as an end date before the start date.
+        passCriteria: Verify that the application ensures that combinations of related data items are reasonable according to the pre-defined rules.
+        tools:
+          - Burp Suite
+          - code review
+        references:
+          - OWASP ASVS v5.0.0-2.2.3
+        controls:
+          - ASVS-5.0-L2/2.2.3
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Add cross-field checks on the server.
+      - key: ASVS-2.3.2
+        title: Business limits enforced
+        why: Weak validation and skipped business rules lead to fraud, corrupted data and abuse at scale.
+        howToTest:
+          - Try to exceed each documented limit, including through parallel requests and several sessions.
+        passCriteria: Verify that business logic limits are implemented per the application's documentation to avoid business logic flaws being exploited.
+        tools:
+          - Burp Suite
+          - code review
+        references:
+          - OWASP ASVS v5.0.0-2.3.2
+        controls:
+          - ASVS-5.0-L2/2.3.2
+        defaultSeverity: HIGH
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Enforce limits in the server-side business layer.
+      - key: ASVS-2.3.3
+        title: Business operations succeed or roll back as a whole
+        why: Weak validation and skipped business rules lead to fraud, corrupted data and abuse at scale.
+        howToTest:
+          - Interrupt or force an error halfway through a multi-step operation and check no partial state remains.
+        passCriteria: Verify that transactions are being used at the business logic level such that either a business logic operation succeeds in its entirety or it is rolled back to the previous correct state.
+        tools:
+          - Burp Suite
+          - code review
+        references:
+          - OWASP ASVS v5.0.0-2.3.3
+        controls:
+          - ASVS-5.0-L2/2.3.3
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Wrap related writes in a transaction, or add compensating actions.
+      - key: ASVS-2.3.4
+        title: Limited resources cannot be double-booked
+        why: Weak validation and skipped business rules lead to fraud, corrupted data and abuse at scale.
+        howToTest:
+          - Send simultaneous requests for the last item, seat or coupon and check that only one succeeds.
+        passCriteria: Verify that business logic level locking mechanisms are used to ensure that limited quantity resources (such as theater seats or delivery slots) cannot be double-booked by manipulating the application's logic.
+        tools:
+          - Burp Suite
+          - code review
+        references:
+          - OWASP ASVS v5.0.0-2.3.4
+        controls:
+          - ASVS-5.0-L2/2.3.4
+        defaultSeverity: HIGH
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Use row locks, unique constraints or atomic updates.
+      - key: ASVS-2.4.1
+        title: Automated abuse limited
+        why: Weak validation and skipped business rules lead to fraud, corrupted data and abuse at scale.
+        howToTest:
+          - Script repeated calls to costly or data-returning functions and check for throttling or challenges.
+        passCriteria: Verify that anti-automation controls are in place to protect against excessive calls to application functions that could lead to data exfiltration, garbage-data creation, quota exhaustion, rate-limit breaches, denial-of-service, or overuse of costly resources.
+        tools:
+          - Burp Suite
+          - code review
+        references:
+          - OWASP ASVS v5.0.0-2.4.1
+        controls:
+          - ASVS-5.0-L2/2.4.1
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Add rate limits and quotas per user, address and function.
+  - key: ASVS2-V3
+    number: 3
+    title: V3 Web Frontend Security
+    objective: The browser's own protections are switched on and used correctly.
+    items:
+      - key: ASVS-3.3.2
+        title: SameSite set for each cookie
+        why: Missing browser protections make script injection, forged requests and clickjacking much easier.
+        howToTest:
+          - List cookies with their SameSite value and compare it with each cookie's purpose; the session cookie should be Lax or Strict.
+        passCriteria: Verify that each cookie's 'SameSite' attribute value is set according to the purpose of the cookie, to limit exposure to user interface redress attacks and browser-based request forgery attacks, commonly known as cross-site request forgery (CSRF).
+        tools:
+          - browser developer tools
+          - curl
+        references:
+          - OWASP ASVS v5.0.0-3.3.2
+        controls:
+          - ASVS-5.0-L2/3.3.2
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+        remediationHint: Set SameSite explicitly, and use None only where cross-site use is needed.
+      - key: ASVS-3.3.3
+        title: Cookies use the __Host- prefix
+        why: Missing browser protections make script injection, forged requests and clickjacking much easier.
+        howToTest:
+          - Check cookie names; any cookie without __Host- should have a documented reason to be shared between hosts.
+        passCriteria: Verify that cookies have the '__Host-' prefix for the cookie name unless they are explicitly designed to be shared with other hosts.
+        tools:
+          - browser developer tools
+          - curl
+        references:
+          - OWASP ASVS v5.0.0-3.3.3
+        controls:
+          - ASVS-5.0-L2/3.3.3
+        defaultSeverity: LOW
+        appliesTo:
+          - WEBSITE
+        remediationHint: Rename to __Host-, set Path=/ and remove the Domain attribute.
+      - key: ASVS-3.3.4
+        title: Session cookies hidden from scripts
+        why: Missing browser protections make script injection, forged requests and clickjacking much easier.
+        howToTest:
+          - Check HttpOnly on session cookies and search response bodies and storage for the same token value.
+        passCriteria: Verify that if the value of a cookie is not meant to be accessible to client-side scripts (such as a session token), the cookie must have the 'HttpOnly' attribute set and the same value (e. g. session token) must only be transferred to the client via the 'Set-Cookie' header field.
+        tools:
+          - browser developer tools
+          - curl
+        references:
+          - OWASP ASVS v5.0.0-3.3.4
+        controls:
+          - ASVS-5.0-L2/3.3.4
+        defaultSeverity: HIGH
+        appliesTo:
+          - WEBSITE
+        remediationHint: Set HttpOnly and send the token only in Set-Cookie.
+      - key: ASVS-3.4.3
+        title: Content Security Policy in place
+        why: Missing browser protections make script injection, forged requests and clickjacking much easier.
+        howToTest:
+          - Check that every response has a CSP with object-src 'none', base-uri 'none' and an allowlist, nonces or hashes for scripts.
+          - Review it with a CSP evaluator for unsafe-inline and broad hosts.
+        passCriteria: Verify that HTTP responses include a Content-Security-Policy response header field which defines directives to ensure the browser only loads and executes trusted content or resources, in order to limit execution of malicious JavaScript. As a minimum, a global policy must be used which includes the directives object-src 'none' and base-uri 'none' and defines either an allowlist or uses nonces or hashes. For an L3 application, a per-response policy with nonces or hashes must be defined.
+        tools:
+          - browser developer tools
+          - curl
+        references:
+          - OWASP ASVS v5.0.0-3.4.3
+        controls:
+          - ASVS-5.0-L2/3.4.3
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+        remediationHint: Introduce the policy in report-only mode, fix violations, then enforce it.
+      - key: ASVS-3.4.4
+        title: MIME sniffing disabled
+        why: Missing browser protections make script injection, forged requests and clickjacking much easier.
+        howToTest:
+          - "Check for X-Content-Type-Options: nosniff on pages, API responses and static files."
+        passCriteria: "Verify that all HTTP responses contain an 'X-Content-Type-Options: nosniff' header field. This instructs browsers not to use content sniffing and MIME type guessing for the given response, and to require the response's Content-Type header field value to match the destination resource. For example, the response to a request for a style is only accepted if the response's Content-Type is 'text/css'. This also enables the use of the Cross-Origin Read Blocking (CORB) functionality by the browser."
+        tools:
+          - browser developer tools
+          - curl
+        references:
+          - OWASP ASVS v5.0.0-3.4.4
+        controls:
+          - ASVS-5.0-L2/3.4.4
+        defaultSeverity: LOW
+        appliesTo:
+          - WEBSITE
+        remediationHint: Add the header globally at the server or CDN.
+      - key: ASVS-3.4.5
+        title: Referrer policy prevents leakage
+        why: Missing browser protections make script injection, forged requests and clickjacking much easier.
+        howToTest:
+          - Check for a Referrer-Policy header and follow an external link from a page with parameters to see what is sent.
+        passCriteria: Verify that the application sets a referrer policy to prevent leakage of technically sensitive data to third-party services via the 'Referer' HTTP request header field. This can be done using the Referrer-Policy HTTP response header field or via HTML element attributes. Sensitive data could include path and query data in the URL, and for internal non-public applications also the hostname.
+        tools:
+          - browser developer tools
+          - curl
+        references:
+          - OWASP ASVS v5.0.0-3.4.5
+        controls:
+          - ASVS-5.0-L2/3.4.5
+        defaultSeverity: LOW
+        appliesTo:
+          - WEBSITE
+        remediationHint: Set Referrer-Policy to strict-origin-when-cross-origin or no-referrer.
+      - key: ASVS-3.4.6
+        title: Framing blocked by default
+        why: Missing browser protections make script injection, forged requests and clickjacking much easier.
+        howToTest:
+          - Check every response for the CSP frame-ancestors directive and try to frame a sensitive page.
+        passCriteria: Verify that the web application uses the frame-ancestors directive of the Content-Security-Policy header field for every HTTP response to ensure that it cannot be embedded by default and that embedding of specific resources is allowed only when necessary. Note that the X-Frame-Options header field, although supported by browsers, is obsolete and may not be relied upon.
+        tools:
+          - browser developer tools
+          - curl
+        references:
+          - OWASP ASVS v5.0.0-3.4.6
+        controls:
+          - ASVS-5.0-L2/3.4.6
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+        remediationHint: Set frame-ancestors 'none' and allow listed origins only where embedding is needed.
+      - key: ASVS-3.5.4
+        title: Separate applications use separate hostnames
+        why: Missing browser protections make script injection, forged requests and clickjacking much easier.
+        howToTest:
+          - List the applications behind each hostname and check that unrelated or less trusted ones do not share an origin.
+        passCriteria: Verify that separate applications are hosted on different hostnames to leverage the restrictions provided by same-origin policy, including how documents or scripts loaded by one origin can interact with resources from another origin and hostname-based restrictions on cookies.
+        tools:
+          - browser developer tools
+          - curl
+        references:
+          - OWASP ASVS v5.0.0-3.5.4
+        controls:
+          - ASVS-5.0-L2/3.5.4
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+        remediationHint: Move each application to its own hostname and scope cookies to it.
+      - key: ASVS-3.5.5
+        title: postMessage origin and content checked
+        why: Missing browser protections make script injection, forged requests and clickjacking much easier.
+        howToTest:
+          - Find message event listeners and check they verify event.origin and the message format; send a message from another origin.
+        passCriteria: Verify that messages received by the postMessage interface are discarded if the origin of the message is not trusted, or if the syntax of the message is invalid.
+        tools:
+          - browser developer tools
+          - curl
+        references:
+          - OWASP ASVS v5.0.0-3.5.5
+        controls:
+          - ASVS-5.0-L2/3.5.5
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+        remediationHint: Compare event.origin with an allowlist and validate the data before use.
+      - key: ASVS-3.7.1
+        title: Only supported client-side technologies used
+        why: Missing browser protections make script injection, forged requests and clickjacking much easier.
+        howToTest:
+          - Check for plugins or runtimes such as Flash, Silverlight, ActiveX or Java applets.
+        passCriteria: Verify that the application only uses client-side technologies which are still supported and considered secure. Examples of technologies which do not meet this requirement include NSAPI plugins, Flash, Shockwave, ActiveX, Silverlight, NACL, or client-side Java applets.
+        tools:
+          - browser developer tools
+          - curl
+        references:
+          - OWASP ASVS v5.0.0-3.7.1
+        controls:
+          - ASVS-5.0-L2/3.7.1
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+        remediationHint: Replace them with standard web features.
+      - key: ASVS-3.7.2
+        title: External redirects limited to an allowlist
+        why: Missing browser protections make script injection, forged requests and clickjacking much easier.
+        howToTest:
+          - Find redirect parameters (next, url, returnTo) and set them to an external domain, including //evil.example and encoded forms.
+        passCriteria: Verify that the application will only automatically redirect the user to a different hostname or domain (which is not controlled by the application) where the destination appears on an allowlist.
+        tools:
+          - browser developer tools
+          - curl
+        references:
+          - OWASP ASVS v5.0.0-3.7.2
+        controls:
+          - ASVS-5.0-L2/3.7.2
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+        remediationHint: Allow only relative paths or listed destinations.
+  - key: ASVS2-V4
+    number: 4
+    title: V4 API and Web Service
+    objective: APIs, GraphQL and WebSocket services handle messages safely.
+    items:
+      - key: ASVS-4.1.2
+        title: Only user-facing pages redirect HTTP to HTTPS
+        why: APIs expose data and functions directly, so small handling errors can be exploited at scale.
+        howToTest:
+          - Call API endpoints over plain HTTP and check they fail instead of redirecting.
+        passCriteria: Verify that only user-facing endpoints (intended for manual web-browser access) automatically redirect from HTTP to HTTPS, while other services or endpoints do not implement transparent redirects. This is to avoid a situation where a client is erroneously sending unencrypted HTTP requests, but since the requests are being automatically redirected to HTTPS, the leakage of sensitive data goes undiscovered.
+        tools:
+          - Burp Suite
+          - curl
+        references:
+          - OWASP ASVS v5.0.0-4.1.2
+        controls:
+          - ASVS-5.0-L2/4.1.2
+        defaultSeverity: LOW
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Refuse HTTP on API hosts and keep redirects for browser pages.
+      - key: ASVS-4.1.3
+        title: Proxy headers cannot be spoofed
+        why: APIs expose data and functions directly, so small handling errors can be exploited at scale.
+        howToTest:
+          - Send X-Forwarded-For, X-Real-IP and X-User-ID with false values and look for an effect on access, logs or rate limits.
+        passCriteria: Verify that any HTTP header field used by the application and set by an intermediary layer, such as a load balancer, a web proxy, or a backend-for-frontend service, cannot be overridden by the end-user. Example headers might include X-Real-IP, X-Forwarded-*, or X-User-ID.
+        tools:
+          - Burp Suite
+          - curl
+        references:
+          - OWASP ASVS v5.0.0-4.1.3
+        controls:
+          - ASVS-5.0-L2/4.1.3
+        defaultSeverity: HIGH
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Overwrite these headers at the outer proxy and trust them only from that proxy.
+      - key: ASVS-4.2.1
+        title: HTTP request smuggling prevented
+        why: APIs expose data and functions directly, so small handling errors can be exploited at scale.
+        howToTest:
+          - With permission, run a request smuggling scanner against the full proxy and server chain.
+          - Check server and proxy versions for known issues.
+        passCriteria: Verify that all application components (including load balancers, firewalls, and application servers) determine boundaries of incoming HTTP messages using the appropriate mechanism for the HTTP version to prevent HTTP request smuggling. In HTTP/1.x, if a Transfer-Encoding header field is present, the Content-Length header must be ignored per RFC 2616. When using HTTP/2 or HTTP/3, if a Content-Length header field is present, the receiver must ensure that it is consistent with the length of the DATA frames.
+        tools:
+          - Burp Suite
+          - curl
+        references:
+          - OWASP ASVS v5.0.0-4.2.1
+        controls:
+          - ASVS-5.0-L2/4.2.1
+        defaultSeverity: HIGH
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Update all HTTP components, use HTTP/2 end to end where possible and reject ambiguous requests.
+      - key: ASVS-4.3.1
+        title: GraphQL query cost limited
+        why: APIs expose data and functions directly, so small handling errors can be exploited at scale.
+        howToTest:
+          - Send deeply nested, aliased and batched queries and check they are refused.
+        passCriteria: Verify that a query allowlist, depth limiting, amount limiting, or query cost analysis is used to prevent GraphQL or data layer expression Denial of Service (DoS) as a result of expensive, nested queries.
+        tools:
+          - Burp Suite
+          - curl
+        references:
+          - OWASP ASVS v5.0.0-4.3.1
+        controls:
+          - ASVS-5.0-L2/4.3.1
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Add depth, amount and cost limits, or allow only stored queries.
+      - key: ASVS-4.3.2
+        title: GraphQL introspection disabled in production
+        why: APIs expose data and functions directly, so small handling errors can be exploited at scale.
+        howToTest:
+          - Send an introspection query (__schema) to the production endpoint.
+        passCriteria: Verify that GraphQL introspection queries are disabled in the production environment unless the GraphQL API is meant to be used by other parties.
+        tools:
+          - Burp Suite
+          - curl
+        references:
+          - OWASP ASVS v5.0.0-4.3.2
+        controls:
+          - ASVS-5.0-L2/4.3.2
+        defaultSeverity: LOW
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Turn off introspection unless the API is public.
+      - key: ASVS-4.4.2
+        title: WebSocket Origin header checked
+        why: APIs expose data and functions directly, so small handling errors can be exploited at scale.
+        howToTest:
+          - Open the WebSocket with an attacker Origin and a valid session.
+        passCriteria: Verify that, during the initial HTTP WebSocket handshake, the Origin header field is checked against a list of origins allowed for the application.
+        tools:
+          - Burp Suite
+          - curl
+        references:
+          - OWASP ASVS v5.0.0-4.4.2
+        controls:
+          - ASVS-5.0-L2/4.4.2
+        defaultSeverity: HIGH
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Compare Origin with an allowlist during the handshake.
+      - key: ASVS-4.4.3
+        title: WebSocket tokens meet session requirements
+        why: APIs expose data and functions directly, so small handling errors can be exploited at scale.
+        howToTest:
+          - Where the normal session is not used, check the token's randomness, lifetime and revocation.
+        passCriteria: Verify that, if the application's standard session management cannot be used, dedicated tokens are being used for this, which comply with the relevant Session Management security requirements.
+        tools:
+          - Burp Suite
+          - curl
+        references:
+          - OWASP ASVS v5.0.0-4.4.3
+        controls:
+          - ASVS-5.0-L2/4.4.3
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Issue short-lived random tokens and revoke them at logout.
+      - key: ASVS-4.4.4
+        title: WebSocket tokens tied to the HTTPS session
+        why: APIs expose data and functions directly, so small handling errors can be exploited at scale.
+        howToTest:
+          - Check the token is issued through the logged-in HTTPS session, then try one from another user.
+        passCriteria: Verify that dedicated WebSocket session management tokens are initially obtained or validated through the previously authenticated HTTPS session when transitioning an existing HTTPS session to a WebSocket channel.
+        tools:
+          - Burp Suite
+          - curl
+        references:
+          - OWASP ASVS v5.0.0-4.4.4
+        controls:
+          - ASVS-5.0-L2/4.4.4
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Issue the token over the authenticated session and bind it to that user.
+  - key: ASVS2-V5
+    number: 5
+    title: V5 File Handling
+    objective: Files are accepted, stored and served without putting the system or users at risk.
+    items:
+      - key: ASVS-5.1.1
+        title: File upload rules documented
+        why: Unsafe file handling can lead to code running on the server or malware reaching users.
+        howToTest:
+          - Ask for allowed types, extensions, maximum sizes and the handling of malicious files for each upload feature.
+        passCriteria: Verify that the documentation defines the permitted file types, expected file extensions, and maximum size (including unpacked size) for each upload feature. Additionally, ensure that the documentation specifies how files are made safe for end-users to download and process, such as how the application behaves when a malicious file is detected.
+        tools:
+          - Burp Suite
+          - code review
+        references:
+          - OWASP ASVS v5.0.0-5.1.1
+        controls:
+          - ASVS-5.0-L2/5.1.1
+        defaultSeverity: LOW
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Document these rules per upload feature.
+      - key: ASVS-5.2.3
+        title: Archives checked before unpacking
+        why: Unsafe file handling can lead to code running on the server or malware reaching users.
+        howToTest:
+          - Upload an archive with a very high compression ratio and one with thousands of files.
+        passCriteria: Verify that the application checks compressed files (e.g., zip, gz, docx, odt) against maximum allowed uncompressed size and against maximum number of files before uncompressing the file.
+        tools:
+          - Burp Suite
+          - code review
+        references:
+          - OWASP ASVS v5.0.0-5.2.3
+        controls:
+          - ASVS-5.0-L2/5.2.3
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Limit unpacked size and file count before extracting.
+      - key: ASVS-5.4.1
+        title: Download file names controlled by the application
+        why: Unsafe file handling can lead to code running on the server or malware reaching users.
+        howToTest:
+          - Change the file name parameter on downloads and check the Content-Disposition header.
+        passCriteria: Verify that the application validates or ignores user-submitted filenames, including in a JSON, JSONP, or URL parameter and specifies a filename in the Content-Disposition header field in the response.
+        tools:
+          - Burp Suite
+          - code review
+        references:
+          - OWASP ASVS v5.0.0-5.4.1
+        controls:
+          - ASVS-5.0-L2/5.4.1
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Ignore user file names, or validate them and set the name on the server.
+      - key: ASVS-5.4.2
+        title: Served file names encoded
+        why: Unsafe file handling can lead to code running on the server or malware reaching users.
+        howToTest:
+          - Store a file whose name has quotes, line breaks and Unicode, then check the download header and emails.
+        passCriteria: Verify that file names served (e.g., in HTTP response header fields or email attachments) are encoded or sanitized (e.g., following RFC 6266) to preserve document structure and prevent injection attacks.
+        tools:
+          - Burp Suite
+          - code review
+        references:
+          - OWASP ASVS v5.0.0-5.4.2
+        controls:
+          - ASVS-5.0-L2/5.4.2
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Encode names according to RFC 6266.
+      - key: ASVS-5.4.3
+        title: Untrusted files scanned for malware
+        why: Unsafe file handling can lead to code running on the server or malware reaching users.
+        howToTest:
+          - Upload the EICAR test file and confirm it is blocked or quarantined.
+        passCriteria: Verify that files obtained from untrusted sources are scanned by antivirus scanners to prevent serving of known malicious content.
+        tools:
+          - Burp Suite
+          - code review
+        references:
+          - OWASP ASVS v5.0.0-5.4.3
+        controls:
+          - ASVS-5.0-L2/5.4.3
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Scan uploads before they become available and update signatures daily.
+  - key: ASVS2-V6
+    number: 6
+    title: V6 Authentication
+    objective: Only the rightful user can log in or recover an account.
+    items:
+      - key: ASVS-6.1.2
+        title: Context-specific banned passwords documented
+        why: Stolen and guessed credentials are among the most common ways into an application.
+        howToTest:
+          - Ask for the list of organization, product and project words that may not be used in passwords.
+        passCriteria: Verify that a list of context-specific words is documented in order to prevent their use in passwords. The list could include permutations of organization names, product names, system identifiers, project codenames, department or role names, and similar.
+        tools:
+          - Burp Suite
+          - document review
+        references:
+          - OWASP ASVS v5.0.0-6.1.2
+        controls:
+          - ASVS-5.0-L2/6.1.2
+        defaultSeverity: LOW
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Create the list and give it an owner.
+      - key: ASVS-6.1.3
+        title: All login pathways documented
+        why: Stolen and guessed credentials are among the most common ways into an application.
+        howToTest:
+          - List every way to log in (web, mobile, API, SSO, support tools) and compare with the documentation.
+        passCriteria: Verify that, if the application includes multiple authentication pathways, these are all documented together with the security controls and authentication strength which must be consistently enforced across them.
+        tools:
+          - Burp Suite
+          - document review
+        references:
+          - OWASP ASVS v5.0.0-6.1.3
+        controls:
+          - ASVS-5.0-L2/6.1.3
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Document each pathway with its controls and strength.
+      - key: ASVS-6.2.9
+        title: Passwords of 64 characters allowed
+        why: Stolen and guessed credentials are among the most common ways into an application.
+        howToTest:
+          - Set a 64-character password and log in with it.
+        passCriteria: Verify that passwords of at least 64 characters are permitted.
+        tools:
+          - Burp Suite
+          - document review
+        references:
+          - OWASP ASVS v5.0.0-6.2.9
+        controls:
+          - ASVS-5.0-L2/6.2.9
+        defaultSeverity: LOW
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Raise the maximum length to at least 64.
+      - key: ASVS-6.2.10
+        title: No forced periodic password changes
+        why: Stolen and guessed credentials are among the most common ways into an application.
+        howToTest:
+          - Review the policy and settings for password expiry.
+        passCriteria: Verify that a user's password stays valid until it is discovered to be compromised or the user rotates it. The application must not require periodic credential rotation.
+        tools:
+          - Burp Suite
+          - document review
+        references:
+          - OWASP ASVS v5.0.0-6.2.10
+        controls:
+          - ASVS-5.0-L2/6.2.10
+        defaultSeverity: LOW
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Remove expiry and require a change only after compromise.
+      - key: ASVS-6.2.11
+        title: Context-specific passwords blocked
+        why: Stolen and guessed credentials are among the most common ways into an application.
+        howToTest:
+          - Try passwords made from the organization and product names.
+        passCriteria: Verify that the documented list of context specific words is used to prevent easy to guess passwords being created.
+        tools:
+          - Burp Suite
+          - document review
+        references:
+          - OWASP ASVS v5.0.0-6.2.11
+        controls:
+          - ASVS-5.0-L2/6.2.11
+        defaultSeverity: LOW
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Apply the documented word list when passwords are set.
+      - key: ASVS-6.2.12
+        title: Breached passwords blocked
+        why: Stolen and guessed credentials are among the most common ways into an application.
+        howToTest:
+          - Try to set a password known to appear in breach data.
+        passCriteria: Verify that passwords submitted during account registration or password changes are checked against a set of breached passwords.
+        tools:
+          - Burp Suite
+          - document review
+        references:
+          - OWASP ASVS v5.0.0-6.2.12
+        controls:
+          - ASVS-5.0-L2/6.2.12
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Check new passwords against a breach set, for example with k-anonymity range queries.
+      - key: ASVS-6.3.3
+        title: Multi-factor authentication required
+        why: Stolen and guessed credentials are among the most common ways into an application.
+        howToTest:
+          - Log in to each type of account and check a second factor is required.
+          - Try to skip the second step by requesting later pages directly.
+        passCriteria: Verify that either a multi-factor authentication mechanism or a combination of single-factor authentication mechanisms, must be used in order to access the application. For L3, one of the factors must be a hardware-based authentication mechanism which provides compromise and impersonation resistance against phishing attacks while verifying the intent to authenticate by requiring a user-initiated action (such as a button press on a FIDO hardware key or a mobile phone). Relaxing any of the considerations in this requirement requires a fully documented rationale and a comprehensive set of mitigating controls.
+        tools:
+          - Burp Suite
+          - document review
+        references:
+          - OWASP ASVS v5.0.0-6.3.3
+        controls:
+          - ASVS-5.0-L2/6.3.3
+        defaultSeverity: HIGH
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Require MFA, starting with administrators, and prefer passkeys or authenticator apps.
+      - key: ASVS-6.3.4
+        title: Login strength consistent across all pathways
+        why: Stolen and guessed credentials are among the most common ways into an application.
+        howToTest:
+          - Test each pathway, including old API versions and mobile endpoints, for missing MFA or rate limits.
+        passCriteria: Verify that, if the application includes multiple authentication pathways, there are no undocumented pathways and that security controls and authentication strength are enforced consistently.
+        tools:
+          - Burp Suite
+          - document review
+        references:
+          - OWASP ASVS v5.0.0-6.3.4
+        controls:
+          - ASVS-5.0-L2/6.3.4
+        defaultSeverity: HIGH
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Apply the same controls everywhere and retire undocumented pathways.
+      - key: ASVS-6.4.3
+        title: Password reset does not bypass MFA
+        why: Stolen and guessed credentials are among the most common ways into an application.
+        howToTest:
+          - Reset the password of an account with MFA and check the second factor is still required.
+          - Check that reset links are single use, random and expire.
+        passCriteria: Verify that a secure process for resetting a forgotten password is implemented, that does not bypass any enabled multi-factor authentication mechanisms.
+        tools:
+          - Burp Suite
+          - document review
+        references:
+          - OWASP ASVS v5.0.0-6.4.3
+        controls:
+          - ASVS-5.0-L2/6.4.3
+        defaultSeverity: HIGH
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Keep MFA in force after a reset and use short-lived single-use tokens.
+      - key: ASVS-6.4.4
+        title: Lost second factor needs identity proofing
+        why: Stolen and guessed credentials are among the most common ways into an application.
+        howToTest:
+          - Ask support how a lost factor is replaced and compare it with enrollment.
+        passCriteria: Verify that if a multi-factor authentication factor is lost, evidence of identity proofing is performed at the same level as during enrollment.
+        tools:
+          - Burp Suite
+          - document review
+        references:
+          - OWASP ASVS v5.0.0-6.4.4
+        controls:
+          - ASVS-5.0-L2/6.4.4
+        defaultSeverity: HIGH
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Define a recovery process with identity proofing as strong as enrollment.
+      - key: ASVS-6.5.1
+        title: One-time codes work only once
+        why: Stolen and guessed credentials are among the most common ways into an application.
+        howToTest:
+          - Use a TOTP or recovery code, then submit it again within its lifetime.
+        passCriteria: Verify that lookup secrets, out-of-band authentication requests or codes, and time-based one-time passwords (TOTPs) are only successfully usable once.
+        tools:
+          - Burp Suite
+          - document review
+        references:
+          - OWASP ASVS v5.0.0-6.5.1
+        controls:
+          - ASVS-5.0-L2/6.5.1
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Record used codes and refuse them.
+      - key: ASVS-6.5.2
+        title: Recovery codes stored hashed
+        why: Stolen and guessed credentials are among the most common ways into an application.
+        howToTest:
+          - Check in code or the database how recovery codes are stored.
+        passCriteria: Verify that, when being stored in the application's backend, lookup secrets with less than 112 bits of entropy (19 random alphanumeric characters or 34 random digits) are hashed with an approved password storage hashing algorithm that incorporates a 32-bit random salt. A standard hash function can be used if the secret has 112 bits of entropy or more.
+        tools:
+          - Burp Suite
+          - document review
+        references:
+          - OWASP ASVS v5.0.0-6.5.2
+        controls:
+          - ASVS-5.0-L2/6.5.2
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Hash low-entropy codes with a salted password hashing function.
+      - key: ASVS-6.5.3
+        title: Codes and seeds use secure randomness
+        why: Stolen and guessed credentials are among the most common ways into an application.
+        howToTest:
+          - Review the generator used for recovery codes, out-of-band codes and TOTP seeds.
+        passCriteria: Verify that lookup secrets, out-of-band authentication code, and time-based one-time password seeds, are generated using a Cryptographically Secure Pseudorandom Number Generator (CSPRNG) to avoid predictable values.
+        tools:
+          - Burp Suite
+          - document review
+        references:
+          - OWASP ASVS v5.0.0-6.5.3
+        controls:
+          - ASVS-5.0-L2/6.5.3
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Use the platform's cryptographic random generator.
+      - key: ASVS-6.5.4
+        title: Codes have at least 20 bits of entropy
+        why: Stolen and guessed credentials are among the most common ways into an application.
+        howToTest:
+          - Check code length and characters; 6 digits is the minimum.
+        passCriteria: Verify that lookup secrets and out-of-band authentication codes have a minimum of 20 bits of entropy (typically 4 random alphanumeric characters or 6 random digits is sufficient).
+        tools:
+          - Burp Suite
+          - document review
+        references:
+          - OWASP ASVS v5.0.0-6.5.4
+        controls:
+          - ASVS-5.0-L2/6.5.4
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Use at least 6 random digits or 4 random alphanumeric characters.
+      - key: ASVS-6.5.5
+        title: One-time codes expire in time
+        why: Stolen and guessed credentials are among the most common ways into an application.
+        howToTest:
+          - Submit an emailed code after 10 minutes and a TOTP after its 30-second window.
+        passCriteria: Verify that out-of-band authentication requests, codes, or tokens, as well as time-based one-time passwords (TOTPs) have a defined lifetime. Out of band requests must have a maximum lifetime of 10 minutes and for TOTP a maximum lifetime of 30 seconds.
+        tools:
+          - Burp Suite
+          - document review
+        references:
+          - OWASP ASVS v5.0.0-6.5.5
+        controls:
+          - ASVS-5.0-L2/6.5.5
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Limit out-of-band codes to 10 minutes and TOTP to 30 seconds.
+      - key: ASVS-6.6.1
+        title: SMS and phone codes only as a weaker option
+        why: Stolen and guessed credentials are among the most common ways into an application.
+        howToTest:
+          - Check numbers are verified first, a stronger method is offered and users are told of the risks.
+        passCriteria: Verify that authentication mechanisms using the Public Switched Telephone Network (PSTN) to deliver One-time Passwords (OTPs) via phone or SMS are offered only when the phone number has previously been validated, alternate stronger methods (such as Time based One-time Passwords) are also offered, and the service provides information on their security risks to users. For L3 applications, phone and SMS must not be available as options.
+        tools:
+          - Burp Suite
+          - document review
+        references:
+          - OWASP ASVS v5.0.0-6.6.1
+        controls:
+          - ASVS-5.0-L2/6.6.1
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Offer authenticator apps or passkeys and explain the limits of SMS.
+      - key: ASVS-6.6.2
+        title: Codes bound to their login request
+        why: Stolen and guessed credentials are among the most common ways into an application.
+        howToTest:
+          - Start two logins and use the code from one in the other.
+        passCriteria: Verify that out-of-band authentication requests, codes, or tokens are bound to the original authentication request for which they were generated and are not usable for a previous or subsequent one.
+        tools:
+          - Burp Suite
+          - document review
+        references:
+          - OWASP ASVS v5.0.0-6.6.2
+        controls:
+          - ASVS-5.0-L2/6.6.2
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Link each code to its own login transaction.
+      - key: ASVS-6.6.3
+        title: Code entry protected from brute force
+        why: Stolen and guessed credentials are among the most common ways into an application.
+        howToTest:
+          - Submit many wrong codes and check for rate limiting or invalidation.
+        passCriteria: Verify that a code based out-of-band authentication mechanism is protected against brute force attacks by using rate limiting. Consider also using a code with at least 64 bits of entropy.
+        tools:
+          - Burp Suite
+          - document review
+        references:
+          - OWASP ASVS v5.0.0-6.6.3
+        controls:
+          - ASVS-5.0-L2/6.6.3
+        defaultSeverity: HIGH
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Limit attempts per code and per account.
+      - key: ASVS-6.8.1
+        title: Accounts cannot be spoofed across identity providers
+        why: Stolen and guessed credentials are among the most common ways into an application.
+        howToTest:
+          - Check users are matched on provider plus user ID, not email alone; test with the same email at two providers.
+        passCriteria: Verify that, if the application supports multiple identity providers (IdPs), the user's identity cannot be spoofed via another supported identity provider (eg. by using the same user identifier). The standard mitigation would be for the application to register and identify the user using a combination of the IdP ID (serving as a namespace) and the user's ID in the IdP.
+        tools:
+          - Burp Suite
+          - document review
+        references:
+          - OWASP ASVS v5.0.0-6.8.1
+        controls:
+          - ASVS-5.0-L2/6.8.1
+        defaultSeverity: HIGH
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Store and match on the pair of issuer and subject.
+      - key: ASVS-6.8.2
+        title: Signatures on assertions always validated
+        why: Stolen and guessed credentials are among the most common ways into an application.
+        howToTest:
+          - Change a claim in a JWT or SAML assertion, remove the signature and replay both.
+        passCriteria: Verify that the presence and integrity of digital signatures on authentication assertions (for example on JWTs or SAML assertions) are always validated, rejecting any assertions that are unsigned or have invalid signatures.
+        tools:
+          - Burp Suite
+          - document review
+        references:
+          - OWASP ASVS v5.0.0-6.8.2
+        controls:
+          - ASVS-5.0-L2/6.8.2
+        defaultSeverity: CRITICAL
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Require a valid signature with the provider's known key.
+      - key: ASVS-6.8.3
+        title: SAML assertions accepted only once
+        why: Stolen and guessed credentials are among the most common ways into an application.
+        howToTest:
+          - Replay a captured SAML response inside its validity period.
+        passCriteria: Verify that SAML assertions are uniquely processed and used only once within the validity period to prevent replay attacks.
+        tools:
+          - Burp Suite
+          - document review
+        references:
+          - OWASP ASVS v5.0.0-6.8.3
+        controls:
+          - ASVS-5.0-L2/6.8.3
+        defaultSeverity: HIGH
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Keep a cache of used assertion IDs until they expire.
+      - key: ASVS-6.8.4
+        title: Authentication strength from the provider checked
+        why: Stolen and guessed credentials are among the most common ways into an application.
+        howToTest:
+          - For sensitive functions, check that acr, amr or auth_time are verified; try with a weaker login.
+        passCriteria: Verify that, if an application uses a separate Identity Provider (IdP) and expects specific authentication strength, methods, or recentness for specific functions, the application verifies this using the information returned by the IdP. For example, if OIDC is used, this might be achieved by validating ID Token claims such as 'acr', 'amr', and 'auth_time' (if present). If the IdP does not provide this information, the application must have a documented fallback approach that assumes that the minimum strength authentication mechanism was used (for example, single-factor authentication using username and password).
+        tools:
+          - Burp Suite
+          - document review
+        references:
+          - OWASP ASVS v5.0.0-6.8.4
+        controls:
+          - ASVS-5.0-L2/6.8.4
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Validate these claims, and assume the minimum strength when they are missing.
+  - key: ASVS2-V7
+    number: 7
+    title: V7 Session Management
+    objective: Sessions are unique, protected and end when they should.
+    items:
+      - key: ASVS-7.1.1
+        title: Session timeouts documented
+        why: A stolen or never-ending session gives an attacker the user's access without a password.
+        howToTest:
+          - Ask for the inactivity and maximum session limits and their justification.
+        passCriteria: Verify that the user's session inactivity timeout and absolute maximum session lifetime are documented, are appropriate in combination with other controls, and that the documentation includes justification for any deviations from NIST SP 800-63B re-authentication requirements.
+        tools:
+          - Burp Suite
+          - browser developer tools
+        references:
+          - OWASP ASVS v5.0.0-7.1.1
+        controls:
+          - ASVS-5.0-L2/7.1.1
+        defaultSeverity: LOW
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Document both limits with a risk-based reason.
+      - key: ASVS-7.1.2
+        title: Concurrent session policy documented
+        why: A stolen or never-ending session gives an attacker the user's access without a password.
+        howToTest:
+          - Ask how many parallel sessions are allowed and what happens at the limit.
+        passCriteria: Verify that the documentation defines how many concurrent (parallel) sessions are allowed for one account as well as the intended behaviors and actions to be taken when the maximum number of active sessions is reached.
+        tools:
+          - Burp Suite
+          - browser developer tools
+        references:
+          - OWASP ASVS v5.0.0-7.1.2
+        controls:
+          - ASVS-5.0-L2/7.1.2
+        defaultSeverity: LOW
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Define and document the policy.
+      - key: ASVS-7.1.3
+        title: Federated session systems documented
+        why: A stolen or never-ending session gives an attacker the user's access without a password.
+        howToTest:
+          - Where SSO is used, ask for documentation of session lifetimes and logout across systems.
+        passCriteria: Verify that all systems that create and manage user sessions as part of a federated identity management ecosystem (such as SSO systems) are documented along with controls to coordinate session lifetimes, termination, and any other conditions that require re-authentication.
+        tools:
+          - Burp Suite
+          - browser developer tools
+        references:
+          - OWASP ASVS v5.0.0-7.1.3
+        controls:
+          - ASVS-5.0-L2/7.1.3
+        defaultSeverity: LOW
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Document each system, its lifetime and how logout is coordinated.
+      - key: ASVS-7.3.1
+        title: Inactivity timeout enforced
+        why: A stolen or never-ending session gives an attacker the user's access without a password.
+        howToTest:
+          - Leave a session idle beyond the documented limit and send a request.
+        passCriteria: Verify that there is an inactivity timeout such that re-authentication is enforced according to risk analysis and documented security decisions.
+        tools:
+          - Burp Suite
+          - browser developer tools
+        references:
+          - OWASP ASVS v5.0.0-7.3.1
+        controls:
+          - ASVS-5.0-L2/7.3.1
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Set an idle timeout on the server.
+      - key: ASVS-7.3.2
+        title: Maximum session lifetime enforced
+        why: A stolen or never-ending session gives an attacker the user's access without a password.
+        howToTest:
+          - Keep a session active beyond the documented maximum and check that login is required.
+        passCriteria: Verify that there is an absolute maximum session lifetime such that re-authentication is enforced according to risk analysis and documented security decisions.
+        tools:
+          - Burp Suite
+          - browser developer tools
+        references:
+          - OWASP ASVS v5.0.0-7.3.2
+        controls:
+          - ASVS-5.0-L2/7.3.2
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Store the login time and end the session at the limit.
+      - key: ASVS-7.4.3
+        title: Other sessions can be ended after a credential change
+        why: A stolen or never-ending session gives an attacker the user's access without a password.
+        howToTest:
+          - Change the password with a second session open and check that ending the others is offered.
+        passCriteria: Verify that the application gives the option to terminate all other active sessions after a successful change or removal of any authentication factor (including password change via reset or recovery and, if present, an MFA settings update).
+        tools:
+          - Burp Suite
+          - browser developer tools
+        references:
+          - OWASP ASVS v5.0.0-7.4.3
+        controls:
+          - ASVS-5.0-L2/7.4.3
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Offer or enforce ending other sessions after changes to password or MFA.
+      - key: ASVS-7.4.4
+        title: Logout visible on every page
+        why: A stolen or never-ending session gives an attacker the user's access without a password.
+        howToTest:
+          - Check that each logged-in page shows a logout control.
+        passCriteria: Verify that all pages that require authentication have easy and visible access to logout functionality.
+        tools:
+          - Burp Suite
+          - browser developer tools
+        references:
+          - OWASP ASVS v5.0.0-7.4.4
+        controls:
+          - ASVS-5.0-L2/7.4.4
+        defaultSeverity: LOW
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Add logout to the shared page header.
+      - key: ASVS-7.4.5
+        title: Administrators can end user sessions
+        why: A stolen or never-ending session gives an attacker the user's access without a password.
+        howToTest:
+          - As an administrator, end one user's sessions and all sessions.
+        passCriteria: Verify that application administrators are able to terminate active sessions for an individual user or for all users.
+        tools:
+          - Burp Suite
+          - browser developer tools
+        references:
+          - OWASP ASVS v5.0.0-7.4.5
+        controls:
+          - ASVS-5.0-L2/7.4.5
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Add session revocation to the admin area.
+      - key: ASVS-7.5.1
+        title: Sensitive account changes need re-authentication
+        why: A stolen or never-ending session gives an attacker the user's access without a password.
+        howToTest:
+          - Change email, phone or MFA settings and check that full re-authentication is requested.
+        passCriteria: Verify that the application requires full re-authentication before allowing modifications to sensitive account attributes which may affect authentication such as email address, phone number, MFA configuration, or other information used in account recovery.
+        tools:
+          - Burp Suite
+          - browser developer tools
+        references:
+          - OWASP ASVS v5.0.0-7.5.1
+        controls:
+          - ASVS-5.0-L2/7.5.1
+        defaultSeverity: HIGH
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Require a fresh login before these changes.
+      - key: ASVS-7.5.2
+        title: Users can view and end their sessions
+        why: A stolen or never-ending session gives an attacker the user's access without a password.
+        howToTest:
+          - Open the account's session list and end another session.
+        passCriteria: Verify that users are able to view and (having authenticated again with at least one factor) terminate any or all currently active sessions.
+        tools:
+          - Burp Suite
+          - browser developer tools
+        references:
+          - OWASP ASVS v5.0.0-7.5.2
+        controls:
+          - ASVS-5.0-L2/7.5.2
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Add a list of active sessions with an end option.
+      - key: ASVS-7.6.1
+        title: Session lifetimes agree with the identity provider
+        why: A stolen or never-ending session gives an attacker the user's access without a password.
+        howToTest:
+          - End the session at the provider and at the application and compare with the documented behavior.
+        passCriteria: Verify that session lifetime and termination between Relying Parties (RPs) and Identity Providers (IdPs) behave as documented, requiring re-authentication as necessary such as when the maximum time between IdP authentication events is reached.
+        tools:
+          - Burp Suite
+          - browser developer tools
+        references:
+          - OWASP ASVS v5.0.0-7.6.1
+        controls:
+          - ASVS-5.0-L2/7.6.1
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Coordinate lifetimes and implement back-channel logout or periodic checks.
+      - key: ASVS-7.6.2
+        title: Sessions start only with user action
+        why: A stolen or never-ending session gives an attacker the user's access without a password.
+        howToTest:
+          - Visit the site with an active provider session and check no application session starts silently.
+        passCriteria: Verify that creation of a session requires either the user's consent or an explicit action, preventing the creation of new application sessions without user interaction.
+        tools:
+          - Burp Suite
+          - browser developer tools
+        references:
+          - OWASP ASVS v5.0.0-7.6.2
+        controls:
+          - ASVS-5.0-L2/7.6.2
+        defaultSeverity: LOW
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Require a click or consent before creating the session.
+  - key: ASVS2-V8
+    number: 8
+    title: V8 Authorization
+    objective: Users can reach only the functions and data they are allowed to use.
+    items:
+      - key: ASVS-8.1.2
+        title: Field-level access rules documented
+        why: Broken access control exposes other people's data and administrator functions.
+        howToTest:
+          - Check that the rules cover which roles can read and write sensitive fields.
+        passCriteria: Verify that authorization documentation defines rules for field-level access restrictions (both read and write) based on consumer permissions and resource attributes. Note that these rules might depend on other attribute values of the relevant data object, such as state or status.
+        tools:
+          - Burp Suite
+          - test accounts per role
+        references:
+          - OWASP ASVS v5.0.0-8.1.2
+        controls:
+          - ASVS-5.0-L2/8.1.2
+        defaultSeverity: LOW
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Add field-level rules to the matrix.
+      - key: ASVS-8.2.3
+        title: Field-level access restricted
+        why: Broken access control exposes other people's data and administrator functions.
+        howToTest:
+          - Compare API responses between roles for hidden fields, and try to write restricted fields.
+        passCriteria: Verify that the application ensures that field-level access is restricted to consumers with explicit permissions to specific fields to mitigate broken object property level authorization (BOPLA).
+        tools:
+          - Burp Suite
+          - test accounts per role
+        references:
+          - OWASP ASVS v5.0.0-8.2.3
+        controls:
+          - ASVS-5.0-L2/8.2.3
+        defaultSeverity: HIGH
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Return and accept only the fields allowed for the role.
+      - key: ASVS-8.4.1
+        title: Tenants isolated from each other
+        why: Broken access control exposes other people's data and administrator functions.
+        howToTest:
+          - With accounts in two tenants, try to read, change and list the other tenant's data, including exports and search.
+        passCriteria: Verify that multi-tenant applications use cross-tenant controls to ensure consumer operations will never affect tenants with which they do not have permissions to interact.
+        tools:
+          - Burp Suite
+          - test accounts per role
+        references:
+          - OWASP ASVS v5.0.0-8.4.1
+        controls:
+          - ASVS-5.0-L2/8.4.1
+        defaultSeverity: CRITICAL
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Scope every query by tenant, ideally with row-level security as a second layer.
+  - key: ASVS2-V9
+    number: 9
+    title: V9 Self-contained Tokens
+    objective: Tokens such as JWTs are verified before they are trusted.
+    items:
+      - key: ASVS-9.2.2
+        title: Token type checked
+        why: A token accepted without full checks can be forged or reused somewhere else.
+        howToTest:
+          - Send an ID token where an access token is expected, and the reverse.
+        passCriteria: Verify that the service receiving a token validates the token to be the correct type and is meant for the intended purpose before accepting the token's contents. For example, only access tokens can be accepted for authorization decisions and only ID Tokens can be used for proving user authentication.
+        tools:
+          - Burp Suite
+          - JWT editor
+        references:
+          - OWASP ASVS v5.0.0-9.2.2
+        controls:
+          - ASVS-5.0-L2/9.2.2
+        defaultSeverity: HIGH
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Check the token type before accepting it.
+      - key: ASVS-9.2.3
+        title: Token audience checked by the service
+        why: A token accepted without full checks can be forged or reused somewhere else.
+        howToTest:
+          - Send a valid token issued for another service.
+        passCriteria: Verify that the service only accepts tokens which are intended for use with that service (audience). For JWTs, this can be achieved by validating the 'aud' claim against an allowlist defined in the service.
+        tools:
+          - Burp Suite
+          - JWT editor
+        references:
+          - OWASP ASVS v5.0.0-9.2.3
+        controls:
+          - ASVS-5.0-L2/9.2.3
+        defaultSeverity: HIGH
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Compare aud with the service's own identifier.
+      - key: ASVS-9.2.4
+        title: Issued tokens carry a unique audience
+        why: A token accepted without full checks can be forged or reused somewhere else.
+        howToTest:
+          - Inspect tokens issued to different services and compare the aud values.
+        passCriteria: Verify that, if a token issuer uses the same private key for issuing tokens to different audiences, the issued tokens contain an audience restriction that uniquely identifies the intended audiences. This will prevent a token from being reused with an unintended audience. If the audience identifier is dynamically provisioned, the token issuer must validate these audiences in order to make sure that they do not result in audience impersonation.
+        tools:
+          - Burp Suite
+          - JWT editor
+        references:
+          - OWASP ASVS v5.0.0-9.2.4
+        controls:
+          - ASVS-5.0-L2/9.2.4
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Issue a specific audience per service and validate dynamic audiences.
+  - key: ASVS2-V10
+    number: 10
+    title: V10 OAuth and OIDC
+    objective: Delegated login and authorization flows resist interception and replay.
+    items:
+      - key: ASVS-10.1.1
+        title: OAuth tokens kept to components that need them
+        why: Mistakes in these flows can let attackers take over accounts or tokens.
+        howToTest:
+          - Look for access and refresh tokens in the browser, logs and unrelated services.
+        passCriteria: Verify that tokens are only sent to components that strictly need them. For example, when using a backend-for-frontend pattern for browser-based JavaScript applications, access and refresh tokens shall only be accessible for the backend.
+        tools:
+          - Burp Suite
+          - configuration review
+        references:
+          - OWASP ASVS v5.0.0-10.1.1
+        controls:
+          - ASVS-5.0-L2/10.1.1
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Use a backend-for-frontend so tokens stay on the server.
+      - key: ASVS-10.1.2
+        title: Authorization responses bound to the user's session
+        why: Mistakes in these flows can let attackers take over accounts or tokens.
+        howToTest:
+          - Complete a flow in one browser with a code started in another; check state, nonce and PKCE values are random.
+        passCriteria: Verify that the client only accepts values from the authorization server (such as the authorization code or ID Token) if these values result from an authorization flow that was initiated by the same user agent session and transaction. This requires that client-generated secrets, such as the proof key for code exchange (PKCE) 'code_verifier', 'state' or OIDC 'nonce', are not guessable, are specific to the transaction, and are securely bound to both the client and the user agent session in which the transaction was started.
+        tools:
+          - Burp Suite
+          - configuration review
+        references:
+          - OWASP ASVS v5.0.0-10.1.2
+        controls:
+          - ASVS-5.0-L2/10.1.2
+        defaultSeverity: HIGH
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Bind state, nonce and code_verifier to the session and transaction.
+      - key: ASVS-10.2.1
+        title: OAuth login protected from CSRF
+        why: Mistakes in these flows can let attackers take over accounts or tokens.
+        howToTest:
+          - Remove or change state and PKCE values and replay the callback.
+        passCriteria: Verify that, if the code flow is used, the OAuth client has protection against browser-based request forgery attacks, commonly known as cross-site request forgery (CSRF), which trigger token requests, either by using proof key for code exchange (PKCE) functionality or checking the 'state' parameter that was sent in the authorization request.
+        tools:
+          - Burp Suite
+          - configuration review
+        references:
+          - OWASP ASVS v5.0.0-10.2.1
+        controls:
+          - ASVS-5.0-L2/10.2.1
+        defaultSeverity: HIGH
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Use PKCE or validate state on every callback.
+      - key: ASVS-10.2.2
+        title: Mix-up attacks prevented with several servers
+        why: Mistakes in these flows can let attackers take over accounts or tokens.
+        howToTest:
+          - If more than one authorization server is supported, check that iss is returned and validated.
+        passCriteria: Verify that, if the OAuth client can interact with more than one authorization server, it has a defense against mix-up attacks. For example, it could require that the authorization server return the 'iss' parameter value and validate it in the authorization response and the token response.
+        tools:
+          - Burp Suite
+          - configuration review
+        references:
+          - OWASP ASVS v5.0.0-10.2.2
+        controls:
+          - ASVS-5.0-L2/10.2.2
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Validate the issuer in the authorization and token responses.
+      - key: ASVS-10.3.1
+        title: Resource server checks token audience
+        why: Mistakes in these flows can let attackers take over accounts or tokens.
+        howToTest:
+          - Call the API with a token meant for another API.
+        passCriteria: Verify that the resource server only accepts access tokens that are intended for use with that service (audience). The audience may be included in a structured access token (such as the 'aud' claim in JWT), or it can be checked using the token introspection endpoint.
+        tools:
+          - Burp Suite
+          - configuration review
+        references:
+          - OWASP ASVS v5.0.0-10.3.1
+        controls:
+          - ASVS-5.0-L2/10.3.1
+        defaultSeverity: HIGH
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Check aud, or use introspection, on every request.
+      - key: ASVS-10.3.2
+        title: Resource server enforces scopes and claims
+        why: Mistakes in these flows can let attackers take over accounts or tokens.
+        howToTest:
+          - Call functions with a token that lacks the needed scope.
+        passCriteria: Verify that the resource server enforces authorization decisions based on claims from the access token that define delegated authorization. If claims such as 'sub', 'scope', and 'authorization_details' are present, they must be part of the decision.
+        tools:
+          - Burp Suite
+          - configuration review
+        references:
+          - OWASP ASVS v5.0.0-10.3.2
+        controls:
+          - ASVS-5.0-L2/10.3.2
+        defaultSeverity: HIGH
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Include sub, scope and authorization_details in each access decision.
+      - key: ASVS-10.3.3
+        title: Users identified by claims that never change hands
+        why: Mistakes in these flows can let attackers take over accounts or tokens.
+        howToTest:
+          - Check the API identifies users by iss plus sub and not by email or user name.
+        passCriteria: Verify that if an access control decision requires identifying a unique user from an access token (JWT or related token introspection response), the resource server identifies the user from claims that cannot be reassigned to other users. Typically, it means using a combination of 'iss' and 'sub' claims.
+        tools:
+          - Burp Suite
+          - configuration review
+        references:
+          - OWASP ASVS v5.0.0-10.3.3
+        controls:
+          - ASVS-5.0-L2/10.3.3
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Switch the lookup key to iss and sub.
+      - key: ASVS-10.3.4
+        title: Resource server checks authentication strength
+        why: Mistakes in these flows can let attackers take over accounts or tokens.
+        howToTest:
+          - Call sensitive functions with a token from an older or weaker login.
+        passCriteria: Verify that, if the resource server requires specific authentication strength, methods, or recentness, it verifies that the presented access token satisfies these constraints. For example, if present, using the OIDC 'acr', 'amr' and 'auth_time' claims respectively.
+        tools:
+          - Burp Suite
+          - configuration review
+        references:
+          - OWASP ASVS v5.0.0-10.3.4
+        controls:
+          - ASVS-5.0-L2/10.3.4
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Validate acr, amr and auth_time where strength matters.
+      - key: ASVS-10.4.6
+        title: PKCE required for the code grant
+        why: Mistakes in these flows can let attackers take over accounts or tokens.
+        howToTest:
+          - Start a flow without code_challenge and with the plain method; both should fail.
+        passCriteria: Verify that, if the code grant is used, the authorization server mitigates authorization code interception attacks by requiring proof key for code exchange (PKCE). For authorization requests, the authorization server must require a valid 'code_challenge' value and must not accept a 'code_challenge_method' value of 'plain'. For a token request, it must require validation of the 'code_verifier' parameter.
+        tools:
+          - Burp Suite
+          - configuration review
+        references:
+          - OWASP ASVS v5.0.0-10.4.6
+        controls:
+          - ASVS-5.0-L2/10.4.6
+        defaultSeverity: HIGH
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Require PKCE with S256 for all clients.
+      - key: ASVS-10.4.7
+        title: Dynamic client registration controlled
+        why: Mistakes in these flows can let attackers take over accounts or tokens.
+        howToTest:
+          - If open registration exists, register a client with a misleading name and URIs and check the user is warned.
+        passCriteria: Verify that if the authorization server supports unauthenticated dynamic client registration, it mitigates the risk of malicious client applications. It must validate client metadata such as any registered URIs, ensure the user's consent, and warn the user before processing an authorization request with an untrusted client application.
+        tools:
+          - Burp Suite
+          - configuration review
+        references:
+          - OWASP ASVS v5.0.0-10.4.7
+        controls:
+          - ASVS-5.0-L2/10.4.7
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Validate metadata and warn users about unverified clients.
+      - key: ASVS-10.4.8
+        title: Refresh tokens have an absolute expiry
+        why: Mistakes in these flows can let attackers take over accounts or tokens.
+        howToTest:
+          - Check configuration for an absolute lifetime in addition to any sliding one.
+        passCriteria: Verify that refresh tokens have an absolute expiration, including if sliding refresh token expiration is applied.
+        tools:
+          - Burp Suite
+          - configuration review
+        references:
+          - OWASP ASVS v5.0.0-10.4.8
+        controls:
+          - ASVS-5.0-L2/10.4.8
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Set an absolute expiry.
+      - key: ASVS-10.4.9
+        title: Users can revoke tokens
+        why: Mistakes in these flows can let attackers take over accounts or tokens.
+        howToTest:
+          - As a user, revoke an application's access and check its tokens stop working.
+        passCriteria: Verify that refresh tokens and reference access tokens can be revoked by an authorized user using the authorization server user interface, to mitigate the risk of malicious clients or stolen tokens.
+        tools:
+          - Burp Suite
+          - configuration review
+        references:
+          - OWASP ASVS v5.0.0-10.4.9
+        controls:
+          - ASVS-5.0-L2/10.4.9
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Add token revocation to the authorization server's user pages.
+      - key: ASVS-10.4.10
+        title: Confidential clients authenticated
+        why: Mistakes in these flows can let attackers take over accounts or tokens.
+        howToTest:
+          - Send token, PAR and revocation requests without client authentication.
+        passCriteria: Verify that confidential client is authenticated for client-to-authorized server backchannel requests such as token requests, pushed authorization requests (PAR), and token revocation requests.
+        tools:
+          - Burp Suite
+          - configuration review
+        references:
+          - OWASP ASVS v5.0.0-10.4.10
+        controls:
+          - ASVS-5.0-L2/10.4.10
+        defaultSeverity: HIGH
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Require client authentication, preferably with a private key or mTLS.
+      - key: ASVS-10.4.11
+        title: Clients get only the scopes they need
+        why: Mistakes in these flows can let attackers take over accounts or tokens.
+        howToTest:
+          - Compare each client's allowed scopes with its function.
+        passCriteria: Verify that the authorization server configuration only assigns the required scopes to the OAuth client.
+        tools:
+          - Burp Suite
+          - configuration review
+        references:
+          - OWASP ASVS v5.0.0-10.4.11
+        controls:
+          - ASVS-5.0-L2/10.4.11
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Remove unused scopes from client configuration.
+      - key: ASVS-10.5.1
+        title: ID token replay prevented
+        why: Mistakes in these flows can let attackers take over accounts or tokens.
+        howToTest:
+          - Replay an earlier ID token or change the nonce and check login fails.
+        passCriteria: Verify that the client (as the relying party) mitigates ID Token replay attacks. For example, by ensuring that the 'nonce' claim in the ID Token matches the 'nonce' value sent in the authentication request to the OpenID Provider (in OAuth2 refereed to as the authorization request sent to the authorization server).
+        tools:
+          - Burp Suite
+          - configuration review
+        references:
+          - OWASP ASVS v5.0.0-10.5.1
+        controls:
+          - ASVS-5.0-L2/10.5.1
+        defaultSeverity: HIGH
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Send a random nonce and compare it with the token.
+      - key: ASVS-10.5.2
+        title: Users identified by the sub claim
+        why: Mistakes in these flows can let attackers take over accounts or tokens.
+        howToTest:
+          - Check the account link uses sub, not email.
+        passCriteria: Verify that the client uniquely identifies the user from ID Token claims, usually the 'sub' claim, which cannot be reassigned to other users (for the scope of an identity provider).
+        tools:
+          - Burp Suite
+          - configuration review
+        references:
+          - OWASP ASVS v5.0.0-10.5.2
+        controls:
+          - ASVS-5.0-L2/10.5.2
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Link accounts by issuer and sub.
+      - key: ASVS-10.5.3
+        title: Provider metadata issuer verified
+        why: Mistakes in these flows can let attackers take over accounts or tokens.
+        howToTest:
+          - Check that the client compares the metadata issuer with its configured value exactly.
+        passCriteria: Verify that the client rejects attempts by a malicious authorization server to impersonate another authorization server through authorization server metadata. The client must reject authorization server metadata if the issuer URL in the authorization server metadata does not exactly match the pre-configured issuer URL expected by the client.
+        tools:
+          - Burp Suite
+          - configuration review
+        references:
+          - OWASP ASVS v5.0.0-10.5.3
+        controls:
+          - ASVS-5.0-L2/10.5.3
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Refuse metadata with a different issuer.
+      - key: ASVS-10.5.4
+        title: ID token audience equals the client
+        why: Mistakes in these flows can let attackers take over accounts or tokens.
+        howToTest:
+          - Present an ID token issued to a different client.
+        passCriteria: Verify that the client validates that the ID Token is intended to be used for that client (audience) by checking that the 'aud' claim from the token is equal to the 'client_id' value for the client.
+        tools:
+          - Burp Suite
+          - configuration review
+        references:
+          - OWASP ASVS v5.0.0-10.5.4
+        controls:
+          - ASVS-5.0-L2/10.5.4
+        defaultSeverity: HIGH
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Check aud against the client_id.
+      - key: ASVS-10.5.5
+        title: Back-channel logout tokens validated
+        why: Mistakes in these flows can let attackers take over accounts or tokens.
+        howToTest:
+          - Send logout tokens with a wrong type, a missing event claim or a nonce and check they are refused.
+        passCriteria: Verify that, when using OIDC back-channel logout, the relying party mitigates denial of service through forced logout and cross-JWT confusion in the logout flow. The client must verify that the logout token is correctly typed with a value of 'logout+jwt', contains the 'event' claim with the correct member name, and does not contain a 'nonce' claim. Note that it is also recommended to have a short expiration (e.g., 2 minutes).
+        tools:
+          - Burp Suite
+          - configuration review
+        references:
+          - OWASP ASVS v5.0.0-10.5.5
+        controls:
+          - ASVS-5.0-L2/10.5.5
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Validate type and claims, and use a short expiry.
+      - key: ASVS-10.6.1
+        title: OpenID Provider refuses implicit token responses
+        why: Mistakes in these flows can let attackers take over accounts or tokens.
+        howToTest:
+          - Request response types that include token and check for refusal.
+        passCriteria: Verify that the OpenID Provider only allows values 'code', 'ciba', 'id_token', or 'id_token code' for response mode. Note that 'code' is preferred over 'id_token code' (the OIDC Hybrid flow), and 'token' (any Implicit flow) must not be used.
+        tools:
+          - Burp Suite
+          - configuration review
+        references:
+          - OWASP ASVS v5.0.0-10.6.1
+        controls:
+          - ASVS-5.0-L2/10.6.1
+        defaultSeverity: HIGH
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Allow only code, ciba, id_token or id_token code.
+      - key: ASVS-10.6.2
+        title: Forced logout prevented
+        why: Mistakes in these flows can let attackers take over accounts or tokens.
+        howToTest:
+          - Trigger the logout address from another site and check for a confirmation or a valid id_token_hint.
+        passCriteria: Verify that the OpenID Provider mitigates denial of service through forced logout. By obtaining explicit confirmation from the end-user or, if present, validating parameters in the logout request (initiated by the relying party), such as the 'id_token_hint'.
+        tools:
+          - Burp Suite
+          - configuration review
+        references:
+          - OWASP ASVS v5.0.0-10.6.2
+        controls:
+          - ASVS-5.0-L2/10.6.2
+        defaultSeverity: LOW
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Ask the user to confirm, or validate the hint.
+      - key: ASVS-10.7.1
+        title: User consents to each authorization
+        why: Mistakes in these flows can let attackers take over accounts or tokens.
+        howToTest:
+          - Start a flow from an unverified client and check that a prompt is shown.
+        passCriteria: Verify that the authorization server ensures that the user consents to each authorization request. If the identity of the client cannot be assured, the authorization server must always explicitly prompt the user for consent.
+        tools:
+          - Burp Suite
+          - configuration review
+        references:
+          - OWASP ASVS v5.0.0-10.7.1
+        controls:
+          - ASVS-5.0-L2/10.7.1
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Always prompt when the client's identity cannot be assured.
+      - key: ASVS-10.7.2
+        title: Consent screen is clear
+        why: Mistakes in these flows can let attackers take over accounts or tokens.
+        howToTest:
+          - Check that the screen shows the application, the permissions and how long they last.
+        passCriteria: Verify that when the authorization server prompts for user consent, it presents sufficient and clear information about what is being consented to. When applicable, this should include the nature of the requested authorizations (typically based on scope, resource server, Rich Authorization Requests (RAR) authorization details), the identity of the authorized application, and the lifetime of these authorizations.
+        tools:
+          - Burp Suite
+          - configuration review
+        references:
+          - OWASP ASVS v5.0.0-10.7.2
+        controls:
+          - ASVS-5.0-L2/10.7.2
+        defaultSeverity: LOW
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Add the missing details in plain words.
+      - key: ASVS-10.7.3
+        title: Users can manage consents
+        why: Mistakes in these flows can let attackers take over accounts or tokens.
+        howToTest:
+          - Find where a user reviews, changes and withdraws consents.
+        passCriteria: Verify that the user can review, modify, and revoke consents which the user has granted through the authorization server.
+        tools:
+          - Burp Suite
+          - configuration review
+        references:
+          - OWASP ASVS v5.0.0-10.7.3
+        controls:
+          - ASVS-5.0-L2/10.7.3
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Add a consent management page.
+  - key: ASVS2-V11
+    number: 11
+    title: V11 Cryptography
+    objective: Data is protected with approved, well-managed cryptography.
+    items:
+      - key: ASVS-11.1.1
+        title: Key management policy documented
+        why: Weak algorithms or badly managed keys make encrypted data readable.
+        howToTest:
+          - Ask for the policy and check it covers creation, rotation, storage, sharing and destruction.
+        passCriteria: Verify that there is a documented policy for management of cryptographic keys and a cryptographic key lifecycle that follows a key management standard such as NIST SP 800-57. This should include ensuring that keys are not overshared (for example, with more than two entities for shared secrets and more than one entity for private keys).
+        tools:
+          - code review
+        references:
+          - OWASP ASVS v5.0.0-11.1.1
+        controls:
+          - ASVS-5.0-L2/11.1.1
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Write a policy based on NIST SP 800-57.
+      - key: ASVS-11.1.2
+        title: Cryptographic inventory maintained
+        why: Weak algorithms or badly managed keys make encrypted data readable.
+        howToTest:
+          - Ask for the list of keys, algorithms and certificates and check a sample against the system.
+        passCriteria: Verify that a cryptographic inventory is performed, maintained, regularly updated, and includes all cryptographic keys, algorithms, and certificates used by the application. It must also document where keys can and cannot be used in the system, and the types of data that can and cannot be protected using the keys.
+        tools:
+          - code review
+        references:
+          - OWASP ASVS v5.0.0-11.1.2
+        controls:
+          - ASVS-5.0-L2/11.1.2
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Create the inventory, with permitted uses for each key.
+      - key: ASVS-11.2.1
+        title: Validated cryptographic libraries used
+        why: Weak algorithms or badly managed keys make encrypted data readable.
+        howToTest:
+          - Search code for home-made cryptography and check library names and versions.
+        passCriteria: Verify that industry-validated implementations (including libraries and hardware-accelerated implementations) are used for cryptographic operations.
+        tools:
+          - code review
+        references:
+          - OWASP ASVS v5.0.0-11.2.1
+        controls:
+          - ASVS-5.0-L2/11.2.1
+        defaultSeverity: HIGH
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Replace custom code with a well-known library.
+      - key: ASVS-11.2.2
+        title: Algorithms and keys can be replaced
+        why: Weak algorithms or badly managed keys make encrypted data readable.
+        howToTest:
+          - Ask how an algorithm or key would be changed and whether data can be re-encrypted.
+        passCriteria: Verify that the application is designed with crypto agility such that random number, authenticated encryption, MAC, or hashing algorithms, key lengths, rounds, ciphers and modes can be reconfigured, upgraded, or swapped at any time, to protect against cryptographic breaks. Similarly, it must also be possible to replace keys and passwords and re-encrypt data. This will allow for seamless upgrades to post-quantum cryptography (PQC), once high-assurance implementations of approved PQC schemes or standards are widely available.
+        tools:
+          - code review
+        references:
+          - OWASP ASVS v5.0.0-11.2.2
+        controls:
+          - ASVS-5.0-L2/11.2.2
+        defaultSeverity: LOW
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Make algorithms configurable and store key and algorithm identifiers with the data.
+      - key: ASVS-11.2.3
+        title: At least 128-bit security strength
+        why: Weak algorithms or badly managed keys make encrypted data readable.
+        howToTest:
+          - "Check key sizes: RSA 3072 or more, ECC 256 or more, AES 128 or more."
+        passCriteria: Verify that all cryptographic primitives utilize a minimum of 128-bits of security based on the algorithm, key size, and configuration. For example, a 256-bit ECC key provides roughly 128 bits of security where RSA requires a 3072-bit key to achieve 128 bits of security.
+        tools:
+          - code review
+        references:
+          - OWASP ASVS v5.0.0-11.2.3
+        controls:
+          - ASVS-5.0-L2/11.2.3
+        defaultSeverity: HIGH
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Replace weaker keys.
+      - key: ASVS-11.3.3
+        title: Encrypted data protected from tampering
+        why: Weak algorithms or badly managed keys make encrypted data readable.
+        howToTest:
+          - Change one byte of an encrypted value and check decryption fails cleanly.
+        passCriteria: Verify that encrypted data is protected against unauthorized modification preferably by using an approved authenticated encryption method or by combining an approved encryption method with an approved MAC algorithm.
+        tools:
+          - code review
+        references:
+          - OWASP ASVS v5.0.0-11.3.3
+        controls:
+          - ASVS-5.0-L2/11.3.3
+        defaultSeverity: HIGH
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Use authenticated encryption, or encrypt then MAC.
+      - key: ASVS-11.4.2
+        title: Passwords stored with a strong password hash
+        why: Weak algorithms or badly managed keys make encrypted data readable.
+        howToTest:
+          - Inspect stored password hashes and their settings (Argon2id, scrypt, bcrypt or PBKDF2).
+        passCriteria: Verify that passwords are stored using an approved, computationally intensive, key derivation function (also known as a "password hashing function"), with parameter settings configured based on current guidance. The settings should balance security and performance to make brute-force attacks sufficiently challenging for the required level of security.
+        tools:
+          - code review
+        references:
+          - OWASP ASVS v5.0.0-11.4.2
+        controls:
+          - ASVS-5.0-L2/11.4.2
+        defaultSeverity: CRITICAL
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Move to Argon2id with current settings and rehash at next login.
+      - key: ASVS-11.4.3
+        title: Hash length suits its use
+        why: Weak algorithms or badly managed keys make encrypted data readable.
+        howToTest:
+          - Check that hashes used in signatures and integrity checks are at least 256 bits.
+        passCriteria: Verify that hash functions used in digital signatures, as part of data authentication or data integrity are collision resistant and have appropriate bit-lengths. If collision resistance is required, the output length must be at least 256 bits. If only resistance to second pre-image attacks is required, the output length must be at least 128 bits.
+        tools:
+          - code review
+        references:
+          - OWASP ASVS v5.0.0-11.4.3
+        controls:
+          - ASVS-5.0-L2/11.4.3
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Use SHA-256 or longer.
+      - key: ASVS-11.4.4
+        title: Keys derived from passwords use key stretching
+        why: Weak algorithms or badly managed keys make encrypted data readable.
+        howToTest:
+          - Find keys derived from passwords and check the function and settings.
+        passCriteria: Verify that the application uses approved key derivation functions with key stretching parameters when deriving secret keys from passwords. The parameters in use must balance security and performance to prevent brute-force attacks from compromising the resulting cryptographic key.
+        tools:
+          - code review
+        references:
+          - OWASP ASVS v5.0.0-11.4.4
+        controls:
+          - ASVS-5.0-L2/11.4.4
+        defaultSeverity: HIGH
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Use Argon2id, scrypt or PBKDF2 with current settings.
+      - key: ASVS-11.5.1
+        title: Unguessable values come from a secure generator
+        why: Weak algorithms or badly managed keys make encrypted data readable.
+        howToTest:
+          - List tokens, links and codes and check the generator and length; look for Math.random and UUIDs used as secrets.
+        passCriteria: Verify that all random numbers and strings which are intended to be non-guessable must be generated using a cryptographically secure pseudo-random number generator (CSPRNG) and have at least 128 bits of entropy. Note that UUIDs do not respect this condition.
+        tools:
+          - code review
+        references:
+          - OWASP ASVS v5.0.0-11.5.1
+        controls:
+          - ASVS-5.0-L2/11.5.1
+        defaultSeverity: HIGH
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Use a CSPRNG with at least 128 bits.
+      - key: ASVS-11.6.1
+        title: Approved signature and key generation algorithms
+        why: Weak algorithms or badly managed keys make encrypted data readable.
+        howToTest:
+          - Check the algorithms and libraries used to create keys and signatures.
+        passCriteria: Verify that only approved cryptographic algorithms and modes of operation are used for key generation and seeding, and digital signature generation and verification. Key generation algorithms must not generate insecure keys vulnerable to known attacks, for example, RSA keys which are vulnerable to Fermat factorization.
+        tools:
+          - code review
+        references:
+          - OWASP ASVS v5.0.0-11.6.1
+        controls:
+          - ASVS-5.0-L2/11.6.1
+        defaultSeverity: HIGH
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Use ECDSA, Ed25519 or RSA-PSS from a maintained library.
+  - key: ASVS2-V12
+    number: 12
+    title: V12 Secure Communication
+    objective: All traffic is encrypted and the other side is verified.
+    items:
+      - key: ASVS-12.1.2
+        title: Strong cipher suites preferred
+        why: Unencrypted or unverified connections can be read or changed on the way.
+        howToTest:
+          - Review the scan for weak suites and server preference order.
+        passCriteria: Verify that only recommended cipher suites are enabled, with the strongest cipher suites set as preferred. L3 applications must only support cipher suites which provide forward secrecy.
+        tools:
+          - testssl.sh
+          - SSL Labs
+        references:
+          - OWASP ASVS v5.0.0-12.1.2
+        controls:
+          - ASVS-5.0-L2/12.1.2
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Apply a current recommended configuration, such as Mozilla Intermediate.
+      - key: ASVS-12.1.3
+        title: mTLS client certificates validated
+        why: Unencrypted or unverified connections can be read or changed on the way.
+        howToTest:
+          - Present a self-signed or expired client certificate and check it is refused.
+        passCriteria: Verify that the application validates that mTLS client certificates are trusted before using the certificate identity for authentication or authorization.
+        tools:
+          - testssl.sh
+          - SSL Labs
+        references:
+          - OWASP ASVS v5.0.0-12.1.3
+        controls:
+          - ASVS-5.0-L2/12.1.3
+        defaultSeverity: HIGH
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Validate the chain, expiry and revocation before trusting the identity.
+      - key: ASVS-12.3.1
+        title: All connections encrypted, including back-end ones
+        why: Unencrypted or unverified connections can be read or changed on the way.
+        howToTest:
+          - List inbound and outbound connections (database, monitoring, SSH, partner APIs) and check each protocol.
+        passCriteria: Verify that an encrypted protocol such as TLS is used for all inbound and outbound connections to and from the application, including monitoring systems, management tools, remote access and SSH, middleware, databases, mainframes, partner systems, or external APIs. The server must not fall back to insecure or unencrypted protocols.
+        tools:
+          - testssl.sh
+          - SSL Labs
+        references:
+          - OWASP ASVS v5.0.0-12.3.1
+        controls:
+          - ASVS-5.0-L2/12.3.1
+        defaultSeverity: HIGH
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Enable TLS on each connection and turn off plain-text fallback.
+      - key: ASVS-12.3.2
+        title: TLS clients validate certificates
+        why: Unencrypted or unverified connections can be read or changed on the way.
+        howToTest:
+          - Search code for disabled verification and test with an invalid certificate.
+        passCriteria: Verify that TLS clients validate certificates received before communicating with a TLS server.
+        tools:
+          - testssl.sh
+          - SSL Labs
+        references:
+          - OWASP ASVS v5.0.0-12.3.2
+        controls:
+          - ASVS-5.0-L2/12.3.2
+        defaultSeverity: HIGH
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Turn verification back on and add internal CAs to the trust store.
+      - key: ASVS-12.3.3
+        title: Internal HTTP services encrypted
+        why: Unencrypted or unverified connections can be read or changed on the way.
+        howToTest:
+          - Check service-to-service addresses for http://.
+        passCriteria: Verify that TLS or another appropriate transport encryption mechanism used for all connectivity between internal, HTTP-based services within the application, and does not fall back to insecure or unencrypted communications.
+        tools:
+          - testssl.sh
+          - SSL Labs
+        references:
+          - OWASP ASVS v5.0.0-12.3.3
+        controls:
+          - ASVS-5.0-L2/12.3.3
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Enable TLS internally, for example through a service mesh.
+      - key: ASVS-12.3.4
+        title: Internal certificates trusted explicitly
+        why: Unencrypted or unverified connections can be read or changed on the way.
+        howToTest:
+          - Check that services trust only named internal CAs or certificates.
+        passCriteria: Verify that TLS connections between internal services use trusted certificates. Where internally generated or self-signed certificates are used, the consuming service must be configured to only trust specific internal CAs and specific self-signed certificates.
+        tools:
+          - testssl.sh
+          - SSL Labs
+        references:
+          - OWASP ASVS v5.0.0-12.3.4
+        controls:
+          - ASVS-5.0-L2/12.3.4
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Configure a specific trust store per service.
+  - key: ASVS2-V13
+    number: 13
+    title: V13 Configuration
+    objective: Systems run with safe settings, least privilege and protected secrets.
+    items:
+      - key: ASVS-13.1.1
+        title: Communication needs documented
+        why: Exposed secrets and unsafe settings give attackers a direct way in.
+        howToTest:
+          - Ask for the list of external services, including features that connect to user-supplied locations.
+        passCriteria: Verify that all communication needs for the application are documented. This must include external services which the application relies upon and cases where an end user might be able to provide an external location to which the application will then connect.
+        tools:
+          - curl
+          - secret scanner
+          - configuration review
+        references:
+          - OWASP ASVS v5.0.0-13.1.1
+        controls:
+          - ASVS-5.0-L2/13.1.1
+        defaultSeverity: LOW
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Document each connection, its purpose and its direction.
+      - key: ASVS-13.2.1
+        title: Back-end components authenticate to each other
+        why: Exposed secrets and unsafe settings give attackers a direct way in.
+        howToTest:
+          - Check how services, databases and queues authenticate; look for shared or never-changing credentials.
+        passCriteria: Verify that communications between backend application components that don't support the application's standard user session mechanism, including APIs, middleware, and data layers, are authenticated. Authentication must use individual service accounts, short-term tokens, or certificate-based authentication and not unchanging credentials such as passwords, API keys, or shared accounts with privileged access.
+        tools:
+          - curl
+          - secret scanner
+          - configuration review
+        references:
+          - OWASP ASVS v5.0.0-13.2.1
+        controls:
+          - ASVS-5.0-L2/13.2.1
+        defaultSeverity: HIGH
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Use individual service accounts, short-lived tokens or certificates.
+      - key: ASVS-13.2.2
+        title: Service accounts have least privilege
+        why: Exposed secrets and unsafe settings give attackers a direct way in.
+        howToTest:
+          - Review database and cloud roles used by the application for administrator rights.
+        passCriteria: Verify that communications between backend application components, including local or operating system services, APIs, middleware, and data layers, are performed with accounts assigned the least necessary privileges.
+        tools:
+          - curl
+          - secret scanner
+          - configuration review
+        references:
+          - OWASP ASVS v5.0.0-13.2.2
+        controls:
+          - ASVS-5.0-L2/13.2.2
+        defaultSeverity: HIGH
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Reduce each account to the permissions it uses.
+      - key: ASVS-13.2.3
+        title: No default service credentials
+        why: Exposed secrets and unsafe settings give attackers a direct way in.
+        howToTest:
+          - Check service credentials against known defaults.
+        passCriteria: Verify that if a credential has to be used for service authentication, the credential being used by the consumer is not a default credential (e.g., root/root or admin/admin).
+        tools:
+          - curl
+          - secret scanner
+          - configuration review
+        references:
+          - OWASP ASVS v5.0.0-13.2.3
+        controls:
+          - ASVS-5.0-L2/13.2.3
+        defaultSeverity: CRITICAL
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Change them and store the new ones in a secret manager.
+      - key: ASVS-13.2.4
+        title: External systems limited to an allowlist
+        why: Exposed secrets and unsafe settings give attackers a direct way in.
+        howToTest:
+          - Check for an outbound allowlist and try to reach an unlisted host from the application.
+        passCriteria: Verify that an allowlist is used to define the external resources or systems with which the application is permitted to communicate (e.g., for outbound requests, data loads, or file access). This allowlist can be implemented at the application layer, web server, firewall, or a combination of different layers.
+        tools:
+          - curl
+          - secret scanner
+          - configuration review
+        references:
+          - OWASP ASVS v5.0.0-13.2.4
+        controls:
+          - ASVS-5.0-L2/13.2.4
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Define the allowlist in the application or firewall.
+      - key: ASVS-13.2.5
+        title: Server outbound access limited
+        why: Exposed secrets and unsafe settings give attackers a direct way in.
+        howToTest:
+          - From the server, request an unlisted host and check it is blocked.
+        passCriteria: Verify that the web or application server is configured with an allowlist of resources or systems to which the server can send requests or load data or files from.
+        tools:
+          - curl
+          - secret scanner
+          - configuration review
+        references:
+          - OWASP ASVS v5.0.0-13.2.5
+        controls:
+          - ASVS-5.0-L2/13.2.5
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Restrict egress at the network or server level.
+      - key: ASVS-13.3.1
+        title: Secrets kept in a secret manager
+        why: Exposed secrets and unsafe settings give attackers a direct way in.
+        howToTest:
+          - Scan the repository, history and build artifacts with a secret scanner; check where production secrets live.
+        passCriteria: Verify that a secrets management solution, such as a key vault, is used to securely create, store, control access to, and destroy backend secrets. These could include passwords, key material, integrations with databases and third-party systems, keys and seeds for time-based tokens, other internal secrets, and API keys. Secrets must not be included in application source code or included in build artifacts. For an L3 application, this must involve a hardware-backed solution such as an HSM.
+        tools:
+          - curl
+          - secret scanner
+          - configuration review
+        references:
+          - OWASP ASVS v5.0.0-13.3.1
+        controls:
+          - ASVS-5.0-L2/13.3.1
+        defaultSeverity: CRITICAL
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Move secrets to a vault, rotate any that were exposed and add scanning to CI.
+      - key: ASVS-13.3.2
+        title: Access to secrets limited
+        why: Exposed secrets and unsafe settings give attackers a direct way in.
+        howToTest:
+          - Review who and what can read each secret.
+        passCriteria: Verify that access to secret assets adheres to the principle of least privilege.
+        tools:
+          - curl
+          - secret scanner
+          - configuration review
+        references:
+          - OWASP ASVS v5.0.0-13.3.2
+        controls:
+          - ASVS-5.0-L2/13.3.2
+        defaultSeverity: HIGH
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Give access per service and remove broad access.
+      - key: ASVS-13.4.2
+        title: Debug mode off in production
+        why: Exposed secrets and unsafe settings give attackers a direct way in.
+        howToTest:
+          - Trigger an error and look for debug pages, stack traces and debug headers; check configuration.
+        passCriteria: Verify that debug modes are disabled for all components in production environments to prevent exposure of debugging features and information leakage.
+        tools:
+          - curl
+          - secret scanner
+          - configuration review
+        references:
+          - OWASP ASVS v5.0.0-13.4.2
+        controls:
+          - ASVS-5.0-L2/13.4.2
+        defaultSeverity: HIGH
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Set production mode in every component.
+      - key: ASVS-13.4.3
+        title: Directory listings disabled
+        why: Exposed secrets and unsafe settings give attackers a direct way in.
+        howToTest:
+          - Request folders without an index page, such as /images/ and /uploads/.
+        passCriteria: Verify that web servers do not expose directory listings to clients unless explicitly intended.
+        tools:
+          - curl
+          - secret scanner
+          - configuration review
+        references:
+          - OWASP ASVS v5.0.0-13.4.3
+        controls:
+          - ASVS-5.0-L2/13.4.3
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Turn off automatic indexing.
+      - key: ASVS-13.4.4
+        title: HTTP TRACE disabled
+        why: Exposed secrets and unsafe settings give attackers a direct way in.
+        howToTest:
+          - Send a TRACE request and check it is refused.
+        passCriteria: Verify that using the HTTP TRACE method is not supported in production environments, to avoid potential information leakage.
+        tools:
+          - curl
+          - secret scanner
+          - configuration review
+        references:
+          - OWASP ASVS v5.0.0-13.4.4
+        controls:
+          - ASVS-5.0-L2/13.4.4
+        defaultSeverity: LOW
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Disable TRACE in the server and proxy.
+      - key: ASVS-13.4.5
+        title: Internal documentation and monitoring not exposed
+        why: Exposed secrets and unsafe settings give attackers a direct way in.
+        howToTest:
+          - Request common addresses such as /swagger, /actuator, /metrics and /status.
+        passCriteria: Verify that documentation (such as for internal APIs) and monitoring endpoints are not exposed unless explicitly intended.
+        tools:
+          - curl
+          - secret scanner
+          - configuration review
+        references:
+          - OWASP ASVS v5.0.0-13.4.5
+        controls:
+          - ASVS-5.0-L2/13.4.5
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Restrict them to internal networks or require login.
+  - key: ASVS2-V14
+    number: 14
+    title: V14 Data Protection
+    objective: Sensitive data is known, limited and protected everywhere it is kept.
+    items:
+      - key: ASVS-14.1.1
+        title: Sensitive data identified and classified
+        why: Data that leaks through caches, addresses or third parties is still a breach.
+        howToTest:
+          - Ask for the data classification and check a sample of fields, including encoded data and token contents.
+        passCriteria: Verify that all sensitive data created and processed by the application has been identified and classified into protection levels. This includes data that is only encoded and therefore easily decoded, such as Base64 strings or the plaintext payload inside a JWT. Protection levels need to take into account any data protection and privacy regulations and standards which the application is required to comply with.
+        tools:
+          - browser developer tools
+          - document review
+        references:
+          - OWASP ASVS v5.0.0-14.1.1
+        controls:
+          - ASVS-5.0-L2/14.1.1
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: List sensitive data and assign protection levels.
+      - key: ASVS-14.1.2
+        title: Protection rules documented per level
+        why: Data that leaks through caches, addresses or third parties is still a breach.
+        howToTest:
+          - Check that each level defines encryption, retention, logging and access rules.
+        passCriteria: Verify that all sensitive data protection levels have a documented set of protection requirements. This must include (but not be limited to) requirements related to general encryption, integrity verification, retention, how the data is to be logged, access controls around sensitive data in logs, database-level encryption, privacy and privacy-enhancing technologies to be used, and other confidentiality requirements.
+        tools:
+          - browser developer tools
+          - document review
+        references:
+          - OWASP ASVS v5.0.0-14.1.2
+        controls:
+          - ASVS-5.0-L2/14.1.2
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Document the rules for each level.
+      - key: ASVS-14.2.2
+        title: Sensitive data not cached on servers
+        why: Data that leaks through caches, addresses or third parties is still a breach.
+        howToTest:
+          - Request a private page through the CDN or cache as two different users.
+        passCriteria: Verify that the application prevents sensitive data from being cached in server components, such as load balancers and application caches, or ensures that the data is securely purged after use.
+        tools:
+          - browser developer tools
+          - document review
+        references:
+          - OWASP ASVS v5.0.0-14.2.2
+        controls:
+          - ASVS-5.0-L2/14.2.2
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Mark private responses as not cacheable at the shared cache.
+      - key: ASVS-14.2.3
+        title: Sensitive data not sent to third parties
+        why: Data that leaks through caches, addresses or third parties is still a breach.
+        howToTest:
+          - Watch browser traffic to analytics, advertising and support tools for personal data.
+        passCriteria: Verify that defined sensitive data is not sent to untrusted parties (e.g., user trackers) to prevent unwanted collection of data outside of the application's control.
+        tools:
+          - browser developer tools
+          - document review
+        references:
+          - OWASP ASVS v5.0.0-14.2.3
+        controls:
+          - ASVS-5.0-L2/14.2.3
+        defaultSeverity: HIGH
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Remove or mask the data, and drop trackers from sensitive pages.
+      - key: ASVS-14.2.4
+        title: Documented data controls in place
+        why: Data that leaks through caches, addresses or third parties is still a breach.
+        howToTest:
+          - For each protection level, verify a sample of the documented controls in the system.
+        passCriteria: Verify that controls around sensitive data related to encryption, integrity verification, retention, how the data is to be logged, access controls around sensitive data in logs, privacy and privacy-enhancing technologies, are implemented as defined in the documentation for the specific data's protection level.
+        tools:
+          - browser developer tools
+          - document review
+        references:
+          - OWASP ASVS v5.0.0-14.2.4
+        controls:
+          - ASVS-5.0-L2/14.2.4
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Fix the gaps between documentation and system.
+      - key: ASVS-14.3.2
+        title: Sensitive pages not cached by the browser
+        why: Data that leaks through caches, addresses or third parties is still a breach.
+        howToTest:
+          - "Check for Cache-Control: no-store on pages with sensitive data."
+        passCriteria: "Verify that the application sets sufficient anti-caching HTTP response header fields (i.e., Cache-Control: no-store) so that sensitive data is not cached in browsers."
+        tools:
+          - browser developer tools
+          - document review
+        references:
+          - OWASP ASVS v5.0.0-14.3.2
+        controls:
+          - ASVS-5.0-L2/14.3.2
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Add the header to authenticated responses.
+      - key: ASVS-14.3.3
+        title: No sensitive data in browser storage
+        why: Data that leaks through caches, addresses or third parties is still a breach.
+        howToTest:
+          - Inspect localStorage, sessionStorage, IndexedDB and cookies after using the application.
+        passCriteria: Verify that data stored in browser storage (such as localStorage, sessionStorage, IndexedDB, or cookies) does not contain sensitive data, with the exception of session tokens.
+        tools:
+          - browser developer tools
+          - document review
+        references:
+          - OWASP ASVS v5.0.0-14.3.3
+        controls:
+          - ASVS-5.0-L2/14.3.3
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Keep the data on the server and store only the session token.
+  - key: ASVS2-V15
+    number: 15
+    title: V15 Secure Coding and Architecture
+    objective: Components are current and code avoids known weak patterns.
+    items:
+      - key: ASVS-15.1.2
+        title: Component inventory maintained
+        why: Outdated components and unsafe patterns are easy to find and exploit.
+        howToTest:
+          - Ask for the SBOM and check a sample; confirm packages come from trusted repositories.
+        passCriteria: Verify that an inventory catalog, such as software bill of materials (SBOM), is maintained of all third-party libraries in use, including verifying that components come from pre-defined, trusted, and continually maintained repositories.
+        tools:
+          - dependency scanner
+          - code review
+        references:
+          - OWASP ASVS v5.0.0-15.1.2
+        controls:
+          - ASVS-5.0-L2/15.1.2
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Generate an SBOM in CI and pin trusted sources.
+      - key: ASVS-15.1.3
+        title: Resource-heavy functions documented
+        why: Outdated components and unsafe patterns are easy to find and exploit.
+        howToTest:
+          - Ask which functions are slow or costly and how overuse is prevented.
+        passCriteria: Verify that the application documentation identifies functionality which is time-consuming or resource-demanding. This must include how to prevent a loss of availability due to overusing this functionality and how to avoid a situation where building a response takes longer than the consumer's timeout. Potential defenses may include asynchronous processing, using queues, and limiting parallel processes per user and per application.
+        tools:
+          - dependency scanner
+          - code review
+        references:
+          - OWASP ASVS v5.0.0-15.1.3
+        controls:
+          - ASVS-5.0-L2/15.1.3
+        defaultSeverity: LOW
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: List them with their limits and queues.
+      - key: ASVS-15.2.2
+        title: Resource-heavy functions protected
+        why: Outdated components and unsafe patterns are easy to find and exploit.
+        howToTest:
+          - Trigger costly functions in parallel, within the agreed limits, and watch the response.
+        passCriteria: Verify that the application has implemented defenses against loss of availability due to functionality which is time-consuming or resource-demanding, based on the documented security decisions and strategies for this.
+        tools:
+          - dependency scanner
+          - code review
+        references:
+          - OWASP ASVS v5.0.0-15.2.2
+        controls:
+          - ASVS-5.0-L2/15.2.2
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Add queues, limits per user and timeouts.
+      - key: ASVS-15.2.3
+        title: No test or sample code in production
+        why: Outdated components and unsafe patterns are easy to find and exploit.
+        howToTest:
+          - Look for test pages, sample files and development functions on the live site.
+        passCriteria: Verify that the production environment only includes functionality that is required for the application to function, and does not expose extraneous functionality such as test code, sample snippets, and development functionality.
+        tools:
+          - dependency scanner
+          - code review
+        references:
+          - OWASP ASVS v5.0.0-15.2.3
+        controls:
+          - ASVS-5.0-L2/15.2.3
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Remove them from the production build.
+      - key: ASVS-15.3.2
+        title: Back-end requests do not follow redirects
+        why: Outdated components and unsafe patterns are easy to find and exploit.
+        howToTest:
+          - Point a server-side fetch at an address that redirects and check it is not followed.
+        passCriteria: Verify that where the application backend makes calls to external URLs, it is configured to not follow redirects unless it is intended functionality.
+        tools:
+          - dependency scanner
+          - code review
+        references:
+          - OWASP ASVS v5.0.0-15.3.2
+        controls:
+          - ASVS-5.0-L2/15.3.2
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Turn off redirects in the HTTP client unless needed.
+      - key: ASVS-15.3.3
+        title: Mass assignment prevented
+        why: Outdated components and unsafe patterns are easy to find and exploit.
+        howToTest:
+          - Add fields such as role or isAdmin to update requests and check they are ignored.
+        passCriteria: Verify that the application has countermeasures to protect against mass assignment attacks by limiting allowed fields per controller and action, e.g., it is not possible to insert or update a field value when it was not intended to be part of that action.
+        tools:
+          - dependency scanner
+          - code review
+        references:
+          - OWASP ASVS v5.0.0-15.3.3
+        controls:
+          - ASVS-5.0-L2/15.3.3
+        defaultSeverity: HIGH
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Allowlist writable fields per action.
+      - key: ASVS-15.3.4
+        title: Original client IP address handled correctly
+        why: Outdated components and unsafe patterns are easy to find and exploit.
+        howToTest:
+          - Send a false X-Forwarded-For and check the address in logs and rate limiting.
+        passCriteria: Verify that all proxying and middleware components transfer the user's original IP address correctly using trusted data fields that cannot be manipulated by the end user, and the application and web server use this correct value for logging and security decisions such as rate limiting, taking into account that even the original IP address may not be reliable due to dynamic IPs, VPNs, or corporate firewalls.
+        tools:
+          - dependency scanner
+          - code review
+        references:
+          - OWASP ASVS v5.0.0-15.3.4
+        controls:
+          - ASVS-5.0-L2/15.3.4
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Take the address only from the trusted proxy.
+      - key: ASVS-15.3.5
+        title: Strict types and comparisons used
+        why: Outdated components and unsafe patterns are easy to find and exploit.
+        howToTest:
+          - Send arrays, numbers and booleans where strings are expected; review loose comparisons.
+        passCriteria: Verify that the application explicitly ensures that variables are of the correct type and performs strict equality and comparator operations. This is to avoid type juggling or type confusion vulnerabilities caused by the application code making an assumption about a variable type.
+        tools:
+          - dependency scanner
+          - code review
+        references:
+          - OWASP ASVS v5.0.0-15.3.5
+        controls:
+          - ASVS-5.0-L2/15.3.5
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Validate types and use strict equality.
+      - key: ASVS-15.3.6
+        title: Prototype pollution prevented
+        why: Outdated components and unsafe patterns are easy to find and exploit.
+        howToTest:
+          - Send __proto__ and constructor.prototype keys in JSON and query strings.
+        passCriteria: Verify that JavaScript code is written in a way that prevents prototype pollution, for example, by using Set() or Map() instead of object literals.
+        tools:
+          - dependency scanner
+          - code review
+        references:
+          - OWASP ASVS v5.0.0-15.3.6
+        controls:
+          - ASVS-5.0-L2/15.3.6
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Use Map or null-prototype objects and refuse these keys.
+      - key: ASVS-15.3.7
+        title: HTTP parameter pollution prevented
+        why: Outdated components and unsafe patterns are easy to find and exploit.
+        howToTest:
+          - Send the same parameter twice and in both query and body, and compare behavior.
+        passCriteria: Verify that the application has defenses against HTTP parameter pollution attacks, particularly if the application framework makes no distinction about the source of request parameters (query string, body parameters, cookies, or header fields).
+        tools:
+          - dependency scanner
+          - code review
+        references:
+          - OWASP ASVS v5.0.0-15.3.7
+        controls:
+          - ASVS-5.0-L2/15.3.7
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Read each parameter from one source and refuse duplicates.
+  - key: ASVS2-V16
+    number: 16
+    title: V16 Security Logging and Error Handling
+    objective: Security events are recorded and errors reveal nothing useful.
+    items:
+      - key: ASVS-16.1.1
+        title: Logging inventory documented
+        why: Without reliable logs, attacks go unnoticed and cannot be investigated.
+        howToTest:
+          - Ask what each layer logs, where it is kept, who has access and for how long.
+        passCriteria: Verify that an inventory exists documenting the logging performed at each layer of the application's technology stack, what events are being logged, log formats, where that logging is stored, how it is used, how access to it is controlled, and for how long logs are kept.
+        tools:
+          - log review
+          - code review
+        references:
+          - OWASP ASVS v5.0.0-16.1.1
+        controls:
+          - ASVS-5.0-L2/16.1.1
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Document logs per layer with retention and access.
+      - key: ASVS-16.2.1
+        title: Log entries hold when, where, who and what
+        why: Without reliable logs, attacks go unnoticed and cannot be investigated.
+        howToTest:
+          - Perform an action and check its log entry for time, source, user and event.
+        passCriteria: Verify that each log entry includes necessary metadata (such as when, where, who, what) that would allow for a detailed investigation of the timeline when an event happens.
+        tools:
+          - log review
+          - code review
+        references:
+          - OWASP ASVS v5.0.0-16.2.1
+        controls:
+          - ASVS-5.0-L2/16.2.1
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Add the missing fields through a shared logger.
+      - key: ASVS-16.2.2
+        title: Log clocks synchronized
+        why: Without reliable logs, attacks go unnoticed and cannot be investigated.
+        howToTest:
+          - Compare timestamps across systems and check UTC or an offset is used.
+        passCriteria: Verify that time sources for all logging components are synchronized, and that timestamps in security event metadata use UTC or include an explicit time zone offset. UTC is recommended to ensure consistency across distributed systems and to prevent confusion during daylight saving time transitions.
+        tools:
+          - log review
+          - code review
+        references:
+          - OWASP ASVS v5.0.0-16.2.2
+        controls:
+          - ASVS-5.0-L2/16.2.2
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Use NTP everywhere and log in UTC.
+      - key: ASVS-16.2.3
+        title: Logs go only to documented places
+        why: Without reliable logs, attacks go unnoticed and cannot be investigated.
+        howToTest:
+          - Compare actual log destinations with the inventory.
+        passCriteria: Verify that the application only stores or broadcasts logs to the files and services that are documented in the log inventory.
+        tools:
+          - log review
+          - code review
+        references:
+          - OWASP ASVS v5.0.0-16.2.3
+        controls:
+          - ASVS-5.0-L2/16.2.3
+        defaultSeverity: LOW
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Remove or document the extra destinations.
+      - key: ASVS-16.2.4
+        title: Logs readable by the log system
+        why: Without reliable logs, attacks go unnoticed and cannot be investigated.
+        howToTest:
+          - Check entries are parsed correctly and can be linked across systems.
+        passCriteria: Verify that logs can be read and correlated by the log processor that is in use, preferably by using a common logging format.
+        tools:
+          - log review
+          - code review
+        references:
+          - OWASP ASVS v5.0.0-16.2.4
+        controls:
+          - ASVS-5.0-L2/16.2.4
+        defaultSeverity: LOW
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Use a common structured format such as JSON.
+      - key: ASVS-16.2.5
+        title: Sensitive data kept out of logs
+        why: Without reliable logs, attacks go unnoticed and cannot be investigated.
+        howToTest:
+          - Search logs for passwords, tokens and card or personal data after test actions.
+        passCriteria: Verify that when logging sensitive data, the application enforces logging based on the data's protection level. For example, it may not be allowed to log certain data, such as credentials or payment details. Other data, such as session tokens, may only be logged by being hashed or masked, either in full or partially.
+        tools:
+          - log review
+          - code review
+        references:
+          - OWASP ASVS v5.0.0-16.2.5
+        controls:
+          - ASVS-5.0-L2/16.2.5
+        defaultSeverity: HIGH
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Mask or drop these fields in the logger and clean existing logs.
+      - key: ASVS-16.3.1
+        title: Login events logged
+        why: Without reliable logs, attacks go unnoticed and cannot be investigated.
+        howToTest:
+          - Log in successfully and unsuccessfully and find both entries, with the method used.
+        passCriteria: Verify that all authentication operations are logged, including successful and unsuccessful attempts. Additional metadata, such as the type of authentication or factors used, should also be collected.
+        tools:
+          - log review
+          - code review
+        references:
+          - OWASP ASVS v5.0.0-16.3.1
+        controls:
+          - ASVS-5.0-L2/16.3.1
+        defaultSeverity: HIGH
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Log all authentication results.
+      - key: ASVS-16.3.2
+        title: Failed authorization logged
+        why: Without reliable logs, attacks go unnoticed and cannot be investigated.
+        howToTest:
+          - Request a forbidden resource and find the log entry.
+        passCriteria: Verify that failed authorization attempts are logged. For L3, this must include logging all authorization decisions, including logging when sensitive data is accessed (without logging the sensitive data itself).
+        tools:
+          - log review
+          - code review
+        references:
+          - OWASP ASVS v5.0.0-16.3.2
+        controls:
+          - ASVS-5.0-L2/16.3.2
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Log denied requests in the access-control layer.
+      - key: ASVS-16.3.3
+        title: Security events and bypass attempts logged
+        why: Without reliable logs, attacks go unnoticed and cannot be investigated.
+        howToTest:
+          - Trigger validation, limit and anti-automation controls and look for the entries.
+        passCriteria: Verify that the application logs the security events that are defined in the documentation and also logs attempts to bypass the security controls, such as input validation, business logic, and anti-automation.
+        tools:
+          - log review
+          - code review
+        references:
+          - OWASP ASVS v5.0.0-16.3.3
+        controls:
+          - ASVS-5.0-L2/16.3.3
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Log each event listed in the documentation.
+      - key: ASVS-16.3.4
+        title: Errors and control failures logged
+        why: Without reliable logs, attacks go unnoticed and cannot be investigated.
+        howToTest:
+          - Cause a back-end error and check that it is logged.
+        passCriteria: Verify that the application logs unexpected errors and security control failures such as backend TLS failures.
+        tools:
+          - log review
+          - code review
+        references:
+          - OWASP ASVS v5.0.0-16.3.4
+        controls:
+          - ASVS-5.0-L2/16.3.4
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Log unexpected errors centrally.
+      - key: ASVS-16.4.1
+        title: Log injection prevented
+        why: Without reliable logs, attacks go unnoticed and cannot be investigated.
+        howToTest:
+          - Submit line breaks and fake log lines in logged fields and view the result.
+        passCriteria: Verify that all logging components appropriately encode data to prevent log injection.
+        tools:
+          - log review
+          - code review
+        references:
+          - OWASP ASVS v5.0.0-16.4.1
+        controls:
+          - ASVS-5.0-L2/16.4.1
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Encode control characters or use structured logging.
+      - key: ASVS-16.4.2
+        title: Logs protected from access and change
+        why: Without reliable logs, attacks go unnoticed and cannot be investigated.
+        howToTest:
+          - Check permissions on log storage and try to change an entry as the application account.
+        passCriteria: Verify that logs are protected from unauthorized access and cannot be modified.
+        tools:
+          - log review
+          - code review
+        references:
+          - OWASP ASVS v5.0.0-16.4.2
+        controls:
+          - ASVS-5.0-L2/16.4.2
+        defaultSeverity: HIGH
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Restrict access and use write-once storage.
+      - key: ASVS-16.4.3
+        title: Logs sent to a separate system
+        why: Without reliable logs, attacks go unnoticed and cannot be investigated.
+        howToTest:
+          - Check that logs leave the application host over an encrypted channel and that alerts are set up.
+        passCriteria: Verify that logs are securely transmitted to a logically separate system for analysis, detection, alerting, and escalation. The aim is to ensure that if the application is breached, the logs are not compromised.
+        tools:
+          - log review
+          - code review
+        references:
+          - OWASP ASVS v5.0.0-16.4.3
+        controls:
+          - ASVS-5.0-L2/16.4.3
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Forward logs to a separate log platform.
+      - key: ASVS-16.5.1
+        title: Generic error messages shown
+        why: Without reliable logs, attacks go unnoticed and cannot be investigated.
+        howToTest:
+          - Cause errors with bad input and look for stack traces, queries or paths.
+        passCriteria: Verify that a generic message is returned to the consumer when an unexpected or security-sensitive error occurs, ensuring no exposure of sensitive internal system data such as stack traces, queries, secret keys, and tokens.
+        tools:
+          - log review
+          - code review
+        references:
+          - OWASP ASVS v5.0.0-16.5.1
+        controls:
+          - ASVS-5.0-L2/16.5.1
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Show a generic message with a reference and keep the details in logs.
+      - key: ASVS-16.5.2
+        title: Application stays secure when a dependency fails
+        why: Without reliable logs, attacks go unnoticed and cannot be investigated.
+        howToTest:
+          - Block an external service in a test environment and watch the behavior.
+        passCriteria: Verify that the application continues to operate securely when external resource access fails, for example, by using patterns such as circuit breakers or graceful degradation.
+        tools:
+          - log review
+          - code review
+        references:
+          - OWASP ASVS v5.0.0-16.5.2
+        controls:
+          - ASVS-5.0-L2/16.5.2
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Add timeouts, circuit breakers and safe fallbacks.
+      - key: ASVS-16.5.3
+        title: Errors never fail open
+        why: Without reliable logs, attacks go unnoticed and cannot be investigated.
+        howToTest:
+          - Force exceptions in validation and access checks and confirm the action is refused.
+        passCriteria: Verify that the application fails gracefully and securely, including when an exception occurs, preventing fail-open conditions such as processing a transaction despite errors resulting from validation logic.
+        tools:
+          - log review
+          - code review
+        references:
+          - OWASP ASVS v5.0.0-16.5.3
+        controls:
+          - ASVS-5.0-L2/16.5.3
+        defaultSeverity: HIGH
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Deny by default in error handlers.
+  - key: ASVS2-V17
+    number: 17
+    title: V17 WebRTC
+    objective: Real-time audio, video and signaling services are protected.
+    items:
+      - key: ASVS-17.1.1
+        title: TURN server cannot reach internal addresses
+        why: Exposed media servers can reach internal networks or be knocked offline.
+        howToTest:
+          - Request relays to private, loopback and broadcast addresses over IPv4 and IPv6.
+        passCriteria: Verify that the Traversal Using Relays around NAT (TURN) service only allows access to IP addresses that are not reserved for special purposes (e.g., internal networks, broadcast, loopback). Note that this applies to both IPv4 and IPv6 addresses.
+        tools:
+          - configuration review
+          - WebRTC test client
+        references:
+          - OWASP ASVS v5.0.0-17.1.1
+        controls:
+          - ASVS-5.0-L2/17.1.1
+        defaultSeverity: HIGH
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Deny reserved ranges in the TURN configuration.
+      - key: ASVS-17.2.1
+        title: DTLS key managed under policy
+        why: Exposed media servers can reach internal networks or be knocked offline.
+        howToTest:
+          - Check where the key is kept, who can read it and when it is rotated.
+        passCriteria: Verify that the key for the Datagram Transport Layer Security (DTLS) certificate is managed and protected based on the documented policy for management of cryptographic keys.
+        tools:
+          - configuration review
+          - WebRTC test client
+        references:
+          - OWASP ASVS v5.0.0-17.2.1
+        controls:
+          - ASVS-5.0-L2/17.2.1
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Manage the key under the key management policy.
+      - key: ASVS-17.2.2
+        title: Strong DTLS settings on the media server
+        why: Exposed media servers can reach internal networks or be knocked offline.
+        howToTest:
+          - Review the enabled DTLS cipher suites and SRTP protection profiles.
+        passCriteria: Verify that the media server is configured to use and support approved Datagram Transport Layer Security (DTLS) cipher suites and a secure protection profile for the DTLS Extension for establishing keys for the Secure Real-time Transport Protocol (DTLS-SRTP).
+        tools:
+          - configuration review
+          - WebRTC test client
+        references:
+          - OWASP ASVS v5.0.0-17.2.2
+        controls:
+          - ASVS-5.0-L2/17.2.2
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Enable only approved suites and profiles.
+      - key: ASVS-17.2.3
+        title: SRTP authentication checked
+        why: Exposed media servers can reach internal networks or be knocked offline.
+        howToTest:
+          - In a test environment, inject unauthenticated media packets and check they are dropped.
+        passCriteria: Verify that Secure Real-time Transport Protocol (SRTP) authentication is checked at the media server to prevent Real-time Transport Protocol (RTP) injection attacks from leading to either a Denial of Service condition or audio or video media insertion into media streams.
+        tools:
+          - configuration review
+          - WebRTC test client
+        references:
+          - OWASP ASVS v5.0.0-17.2.3
+        controls:
+          - ASVS-5.0-L2/17.2.3
+        defaultSeverity: HIGH
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Turn on SRTP authentication in the media server.
+      - key: ASVS-17.2.4
+        title: Media server survives malformed SRTP packets
+        why: Exposed media servers can reach internal networks or be knocked offline.
+        howToTest:
+          - Fuzz the test media server and check calls continue.
+        passCriteria: Verify that the media server is able to continue processing incoming media traffic when encountering malformed Secure Real-time Transport Protocol (SRTP) packets.
+        tools:
+          - configuration review
+          - WebRTC test client
+        references:
+          - OWASP ASVS v5.0.0-17.2.4
+        controls:
+          - ASVS-5.0-L2/17.2.4
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Update the media server and add packet validation.
+      - key: ASVS-17.3.1
+        title: Signaling server withstands message floods
+        why: Exposed media servers can reach internal networks or be knocked offline.
+        howToTest:
+          - Send a burst of messages to a test server and check legitimate calls continue.
+        passCriteria: Verify that the signaling server is able to continue processing legitimate incoming signaling messages during a flood attack. This should be achieved by implementing rate limiting at the signaling level.
+        tools:
+          - configuration review
+          - WebRTC test client
+        references:
+          - OWASP ASVS v5.0.0-17.3.1
+        controls:
+          - ASVS-5.0-L2/17.3.1
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Add rate limiting to signaling.
+      - key: ASVS-17.3.2
+        title: Signaling server withstands malformed messages
+        why: Exposed media servers can reach internal networks or be knocked offline.
+        howToTest:
+          - Fuzz signaling messages on a test server and watch for crashes.
+        passCriteria: Verify that the signaling server is able to continue processing legitimate signaling messages when encountering malformed signaling message that could cause a denial of service condition. This could include implementing input validation, safely handling integer overflows, preventing buffer overflows, and employing other robust error-handling techniques.
+        tools:
+          - configuration review
+          - WebRTC test client
+        references:
+          - OWASP ASVS v5.0.0-17.3.2
+        controls:
+          - ASVS-5.0-L2/17.3.2
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+        remediationHint: Validate messages and handle errors safely.

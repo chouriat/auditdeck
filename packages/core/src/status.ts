@@ -248,6 +248,15 @@ function isValidDateOrIso(value: unknown): boolean {
   return typeof value === 'string' && isoDateOrDateTime.safeParse(value).success;
 }
 
+/** Labels named in one blocker message; large audits can have hundreds. */
+const MAX_BLOCKER_LABELS = 10;
+
+function joinLabels(labels: readonly string[]): string {
+  const hidden = labels.length - MAX_BLOCKER_LABELS;
+  const shown = labels.slice(0, MAX_BLOCKER_LABELS).join(', ');
+  return hidden > 0 ? `${shown} and ${hidden} more` : shown;
+}
+
 function makeGateBlocker(gate: GateKeyType, message: string): PublishBlocker {
   return Object.freeze({
     code: gate,
@@ -472,7 +481,7 @@ export const gates: Readonly<Record<GateKeyType, GateEvaluator>> = Object.freeze
       return Object.freeze([
         makeGateBlocker(
           GateKey.all_findings_classified,
-          `All findings must have a conformity classification before publishing (missing on: ${unclassified.join(', ')}).`,
+          `All findings must have a conformity classification before publishing (missing on: ${joinLabels(unclassified)}).`,
         ),
       ]);
     }
@@ -513,7 +522,7 @@ export const gates: Readonly<Record<GateKeyType, GateEvaluator>> = Object.freeze
       blockers.push(
         makeGateBlocker(
           GateKey.every_in_scope_control_has_status,
-          `Every in-scope mapped control must be assessed before publishing (${unassessed.length} unassessed: ${unassessed.join(', ')}).`,
+          `Every in-scope mapped control must be assessed before publishing (${unassessed.length} unassessed: ${joinLabels(unassessed)}).`,
         ),
       );
     }
@@ -521,7 +530,7 @@ export const gates: Readonly<Record<GateKeyType, GateEvaluator>> = Object.freeze
       blockers.push(
         makeGateBlocker(
           GateKey.every_in_scope_control_has_status,
-          `Control status overrides require a justification (missing on: ${missingJustification.join(', ')}).`,
+          `Control status overrides require a justification (missing on: ${joinLabels(missingJustification)}).`,
         ),
       );
     }
@@ -543,7 +552,7 @@ export const gates: Readonly<Record<GateKeyType, GateEvaluator>> = Object.freeze
       return Object.freeze([
         makeGateBlocker(
           GateKey.high_findings_manually_verified,
-          `High and Critical findings must be manually verified before publishing (unverified: ${unverified.join(', ')}).`,
+          `High and Critical findings must be manually verified before publishing (unverified: ${joinLabels(unverified)}).`,
         ),
       ]);
     }
@@ -595,7 +604,7 @@ export const gates: Readonly<Record<GateKeyType, GateEvaluator>> = Object.freeze
       return Object.freeze([
         makeGateBlocker(
           GateKey.high_findings_have_cvss,
-          `High and Critical findings require a valid CVSS 4.0 vector (missing or invalid on: ${missingCvss.join(', ')}).`,
+          `High and Critical findings require a valid CVSS 4.0 vector (missing or invalid on: ${joinLabels(missingCvss)}).`,
         ),
       ]);
     }
@@ -627,7 +636,7 @@ export const gates: Readonly<Record<GateKeyType, GateEvaluator>> = Object.freeze
       return Object.freeze([
         makeGateBlocker(
           GateKey.social_engineering_approved,
-          `Every social engineering campaign must have recorded approval and evidence (unapproved: ${unapproved.join(', ')}).`,
+          `Every social engineering campaign must have recorded approval and evidence (unapproved: ${joinLabels(unapproved)}).`,
         ),
       ]);
     }
@@ -668,7 +677,7 @@ export const gates: Readonly<Record<GateKeyType, GateEvaluator>> = Object.freeze
       return Object.freeze([
         makeGateBlocker(
           GateKey.risks_above_appetite_have_treatment,
-          `Risks with residual score above appetite (${appetite}) must have a treatment (missing on: ${untreatableOrUntreated.join(', ')}).`,
+          `Risks with residual score above appetite (${appetite}) must have a treatment (missing on: ${joinLabels(untreatableOrUntreated)}).`,
         ),
       ]);
     }
@@ -701,7 +710,7 @@ export const gates: Readonly<Record<GateKeyType, GateEvaluator>> = Object.freeze
       return Object.freeze([
         makeGateBlocker(
           GateKey.accepted_risks_have_approver,
-          `Accepted risks require an Owner, Lead Auditor, or named external approver and an approval date (invalid on: ${invalidAccepted.join(', ')}).`,
+          `Accepted risks require an Owner, Lead Auditor, or named external approver and an approval date (invalid on: ${joinLabels(invalidAccepted)}).`,
         ),
       ]);
     }

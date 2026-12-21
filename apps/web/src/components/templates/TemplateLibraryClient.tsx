@@ -376,7 +376,7 @@ export function TemplateLibraryClient({
                 className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs"
               >
                 <div className="flex flex-wrap items-start justify-between gap-4">
-                  <div className="space-y-1.5">
+                  <div className="min-w-0 flex-1 basis-80 space-y-1.5">
                     <div className="flex flex-wrap items-center gap-2">
                       <Link
                         href={`/templates/${template.id}`}

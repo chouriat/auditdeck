@@ -1,0 +1,1778 @@
+# AuditDeck system template: ISO/IEC 27001:2022 Annex A, all 93 controls.
+# Items carry the official control numbers with wording written for AuditDeck. The ISO text is copyrighted and is not
+# reproduced here: use this template next to a licensed copy of the standard.
+# Schema: docs/SPEC.md §8.1.
+
+key: iso-27001-annex-a
+name: ISO 27001:2022 Annex A Controls
+version: 1
+description: All 93 Annex A controls by number, in our own wording. Use it next to a licensed copy of the standard. It does not cover the management system clauses 4 to 10, and certification needs an accredited body.
+objectives:
+  - COMPLIANCE
+recommendedParties:
+  - INTERNAL
+  - SECOND_PARTY
+  - EXTERNAL
+reportTitle: ISO 27001:2022 Annex A Audit Report for {auditee}
+areas:
+  - key: ISO-A5
+    number: 1
+    title: A.5 Organizational Controls
+    objective: Policies, roles, suppliers, incidents and legal duties are managed.
+    items:
+      - key: ISO-A.5.1
+        title: Information security policies
+        why: Policies set the direction for every other control.
+        howToTest:
+          - Read the policy set; check approval, date and version.
+          - Ask five employees where to find it.
+        passCriteria: Management-approved policies are published, communicated, acknowledged and reviewed on schedule.
+        tools:
+          - document review
+          - interviews
+        references:
+          - ISO/IEC 27001:2022 A.5.1
+        controls:
+          - ISO27001-2022/A.5.1
+        defaultSeverity: HIGH
+        appliesTo:
+          - ORGANIZATION
+        remediationHint: Approve and publish the policies and schedule a yearly review.
+      - key: ISO-A.5.2
+        title: Security roles and responsibilities
+        why: Work without an owner does not get done.
+        howToTest:
+          - Compare the role descriptions with interviews.
+        passCriteria: Security roles are defined, assigned and understood by the people who hold them.
+        tools:
+          - document review
+          - interviews
+        references:
+          - ISO/IEC 27001:2022 A.5.2
+        controls:
+          - ISO27001-2022/A.5.2
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - ORGANIZATION
+        remediationHint: Publish a responsibility matrix and appoint the owners.
+      - key: ISO-A.5.3
+        title: Separation of conflicting duties
+        why: One person with full control can make or hide errors and fraud.
+        howToTest:
+          - Look for people who can both request and approve payments, access or changes.
+        passCriteria: Conflicting duties are identified and split, or compensated by monitoring.
+        tools:
+          - document review
+          - interviews
+        references:
+          - ISO/IEC 27001:2022 A.5.3
+        controls:
+          - ISO27001-2022/A.5.3
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - ORGANIZATION
+        remediationHint: Split the duties or add an independent review.
+      - key: ISO-A.5.4
+        title: Management supports security
+        why: Staff follow what management visibly requires.
+        howToTest:
+          - Interview managers and check objectives, briefings and resources.
+        passCriteria: Managers require staff and contractors to follow the security policies.
+        tools:
+          - document review
+          - interviews
+        references:
+          - ISO/IEC 27001:2022 A.5.4
+        controls:
+          - ISO27001-2022/A.5.4
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - ORGANIZATION
+        remediationHint: Add security duties to management objectives.
+      - key: ISO-A.5.5
+        title: Contact with authorities
+        why: Reporting deadlines are missed when nobody knows whom to call.
+        howToTest:
+          - Read the contact list and test one entry.
+        passCriteria: Current contacts for relevant authorities exist, with rules on when and by whom they are used.
+        tools:
+          - document review
+          - interviews
+        references:
+          - ISO/IEC 27001:2022 A.5.5
+        controls:
+          - ISO27001-2022/A.5.5
+        defaultSeverity: LOW
+        appliesTo:
+          - ORGANIZATION
+        remediationHint: Create the list and add it to the incident plan.
+      - key: ISO-A.5.6
+        title: Contact with security communities
+        why: Outside knowledge gives early warning of new threats.
+        howToTest:
+          - Ask which groups and feeds are followed and how alerts are used.
+        passCriteria: The organization takes part in relevant security groups or receives their alerts.
+        tools:
+          - document review
+          - interviews
+        references:
+          - ISO/IEC 27001:2022 A.5.6
+        controls:
+          - ISO27001-2022/A.5.6
+        defaultSeverity: LOW
+        appliesTo:
+          - ORGANIZATION
+        remediationHint: Subscribe to national CERT and sector alerts.
+      - key: ISO-A.5.7
+        title: Threat intelligence
+        why: Defenses should follow the threats that matter to the organization.
+        howToTest:
+          - Trace a recent threat report to a decision or change.
+        passCriteria: Threat information is collected, analyzed and turned into actions.
+        tools:
+          - document review
+          - interviews
+        references:
+          - ISO/IEC 27001:2022 A.5.7
+        controls:
+          - ISO27001-2022/A.5.7
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - ORGANIZATION
+        remediationHint: Choose sources and assign someone to review them.
+      - key: ISO-A.5.8
+        title: Security in projects
+        why: Security added late is costly and incomplete.
+        howToTest:
+          - Pick two projects and look for risk assessments and requirements.
+        passCriteria: Security risks and requirements are handled throughout every project.
+        tools:
+          - document review
+          - interviews
+        references:
+          - ISO/IEC 27001:2022 A.5.8
+        controls:
+          - ISO27001-2022/A.5.8
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - ORGANIZATION
+        remediationHint: Add a security step to the project method.
+      - key: ISO-A.5.9
+        title: Inventory of information and assets
+        why: Unknown assets cannot be protected.
+        howToTest:
+          - Compare the inventory with a network scan and purchase records.
+        passCriteria: A current inventory lists information and related assets with their owners.
+        tools:
+          - document review
+          - interviews
+        references:
+          - ISO/IEC 27001:2022 A.5.9
+        controls:
+          - ISO27001-2022/A.5.9
+        defaultSeverity: HIGH
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Complete the inventory and assign owners.
+      - key: ISO-A.5.10
+        title: Acceptable use of information and assets
+        why: Unclear rules lead to unsafe use.
+        howToTest:
+          - Read the rules and ask staff about common situations.
+        passCriteria: Rules for use and handling are documented, communicated and followed.
+        tools:
+          - document review
+          - interviews
+        references:
+          - ISO/IEC 27001:2022 A.5.10
+        controls:
+          - ISO27001-2022/A.5.10
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - ORGANIZATION
+        remediationHint: Publish the rules and have them acknowledged.
+      - key: ISO-A.5.11
+        title: Return of assets
+        why: Equipment and data kept by leavers can leak.
+        howToTest:
+          - Check return records for a sample of recent leavers.
+        passCriteria: Leavers return all assets, with a record.
+        tools:
+          - document review
+          - interviews
+        references:
+          - ISO/IEC 27001:2022 A.5.11
+        controls:
+          - ISO27001-2022/A.5.11
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - ORGANIZATION
+        remediationHint: Add asset return to the leaver checklist.
+      - key: ISO-A.5.12
+        title: Classification of information
+        why: Protection should match the value of the information.
+        howToTest:
+          - Check the class of a sample of documents and systems.
+        passCriteria: A classification scheme exists and is applied according to confidentiality, integrity, availability and legal needs.
+        tools:
+          - document review
+          - interviews
+        references:
+          - ISO/IEC 27001:2022 A.5.12
+        controls:
+          - ISO27001-2022/A.5.12
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - ORGANIZATION
+        remediationHint: Define a simple scheme and classify key information first.
+      - key: ISO-A.5.13
+        title: Labelling of information
+        why: People need to see how to handle a document.
+        howToTest:
+          - Look for labels on a sample.
+        passCriteria: Labels follow the classification scheme, for electronic and paper information.
+        tools:
+          - document review
+          - interviews
+        references:
+          - ISO/IEC 27001:2022 A.5.13
+        controls:
+          - ISO27001-2022/A.5.13
+        defaultSeverity: LOW
+        appliesTo:
+          - ORGANIZATION
+        remediationHint: Add labels to templates and tools.
+      - key: ISO-A.5.14
+        title: Secure information transfer
+        why: Information is often lost or intercepted on the way.
+        howToTest:
+          - Check how sensitive files are sent to outside parties.
+        passCriteria: Rules, procedures or agreements protect transfers by electronic, physical and verbal means.
+        tools:
+          - document review
+          - interviews
+        references:
+          - ISO/IEC 27001:2022 A.5.14
+        controls:
+          - ISO27001-2022/A.5.14
+        defaultSeverity: HIGH
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Provide an approved transfer tool and rules.
+      - key: ISO-A.5.15
+        title: Access control rules
+        why: Without rules, access is granted case by case.
+        howToTest:
+          - Read the access policy and compare it with one system.
+        passCriteria: Rules for logical and physical access follow business and security needs.
+        tools:
+          - document review
+          - interviews
+        references:
+          - ISO/IEC 27001:2022 A.5.15
+        controls:
+          - ISO27001-2022/A.5.15
+        defaultSeverity: HIGH
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Write the policy on least privilege and need to know.
+      - key: ISO-A.5.16
+        title: Identity management
+        why: Each action must be traceable to one identity.
+        howToTest:
+          - Compare user lists with staff lists.
+        passCriteria: Identities are managed from creation to removal, and shared identities are justified.
+        tools:
+          - document review
+          - interviews
+        references:
+          - ISO/IEC 27001:2022 A.5.16
+        controls:
+          - ISO27001-2022/A.5.16
+        defaultSeverity: HIGH
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Connect account creation and removal to HR data.
+      - key: ISO-A.5.17
+        title: Authentication information
+        why: Badly handled passwords and keys are easily stolen.
+        howToTest:
+          - Observe a password reset and check password rules.
+        passCriteria: Issuing and managing passwords and keys follows a controlled process, and users know how to protect them.
+        tools:
+          - document review
+          - interviews
+        references:
+          - ISO/IEC 27001:2022 A.5.17
+        controls:
+          - ISO27001-2022/A.5.17
+        defaultSeverity: HIGH
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Verify identity at reset and provide a password manager.
+      - key: ISO-A.5.18
+        title: Granting, reviewing and removing access
+        why: Access builds up over time if nobody removes it.
+        howToTest:
+          - Trace a sample from request to approval and check the last review.
+        passCriteria: Access is granted, reviewed, changed and removed according to the rules.
+        tools:
+          - document review
+          - interviews
+        references:
+          - ISO/IEC 27001:2022 A.5.18
+        controls:
+          - ISO27001-2022/A.5.18
+        defaultSeverity: HIGH
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Automate removal and review access twice a year.
+      - key: ISO-A.5.19
+        title: Security in supplier relationships
+        why: Suppliers can expose your information.
+        howToTest:
+          - Read the supplier list and the risk rating of key suppliers.
+        passCriteria: Supplier risks are identified and managed through a defined process.
+        tools:
+          - document review
+          - interviews
+        references:
+          - ISO/IEC 27001:2022 A.5.19
+        controls:
+          - ISO27001-2022/A.5.19
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - ORGANIZATION
+        remediationHint: Rate suppliers by risk and set requirements by class.
+      - key: ISO-A.5.20
+        title: Security in supplier agreements
+        why: Requirements that are not in the contract are hard to enforce.
+        howToTest:
+          - Read the contracts of three key suppliers.
+        passCriteria: Agreements contain security requirements that suit the relationship.
+        tools:
+          - document review
+          - interviews
+        references:
+          - ISO/IEC 27001:2022 A.5.20
+        controls:
+          - ISO27001-2022/A.5.20
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - ORGANIZATION
+        remediationHint: Add a standard security annex.
+      - key: ISO-A.5.21
+        title: Security in the ICT supply chain
+        why: A weakness in a product or subcontractor reaches you too.
+        howToTest:
+          - Ask how components and subcontractors are checked.
+        passCriteria: Risks from ICT products, services and their own suppliers are managed.
+        tools:
+          - document review
+          - interviews
+        references:
+          - ISO/IEC 27001:2022 A.5.21
+        controls:
+          - ISO27001-2022/A.5.21
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - ORGANIZATION
+        remediationHint: Require information on components and subcontractors.
+      - key: ISO-A.5.22
+        title: Monitoring of supplier services
+        why: Supplier security changes after the contract is signed.
+        howToTest:
+          - Ask for recent review reports and follow-up.
+        passCriteria: Supplier services are monitored, reviewed and evaluated regularly, and changes are managed.
+        tools:
+          - document review
+          - interviews
+        references:
+          - ISO/IEC 27001:2022 A.5.22
+        controls:
+          - ISO27001-2022/A.5.22
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - ORGANIZATION
+        remediationHint: Schedule reviews for critical suppliers.
+      - key: ISO-A.5.23
+        title: Security of cloud services
+        why: Cloud settings are a shared duty and often misunderstood.
+        howToTest:
+          - List the cloud services and check responsibilities, settings and exit plans.
+        passCriteria: Choosing, using, managing and leaving cloud services follows defined security requirements.
+        tools:
+          - document review
+          - interviews
+        references:
+          - ISO/IEC 27001:2022 A.5.23
+        controls:
+          - ISO27001-2022/A.5.23
+        defaultSeverity: HIGH
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Approve cloud services centrally and document shared duties.
+      - key: ISO-A.5.24
+        title: Incident management planning
+        why: An unprepared response loses time and evidence.
+        howToTest:
+          - Read the plan and interview two people with a role.
+        passCriteria: Incident processes, roles and responsibilities are defined and communicated.
+        tools:
+          - document review
+          - interviews
+        references:
+          - ISO/IEC 27001:2022 A.5.24
+        controls:
+          - ISO27001-2022/A.5.24
+        defaultSeverity: HIGH
+        appliesTo:
+          - ORGANIZATION
+        remediationHint: Write the plan and run an exercise.
+      - key: ISO-A.5.25
+        title: Assessment of security events
+        why: Real incidents must be recognized among many events.
+        howToTest:
+          - Trace several events to their decision.
+        passCriteria: Events are assessed against criteria to decide whether they are incidents.
+        tools:
+          - document review
+          - interviews
+        references:
+          - ISO/IEC 27001:2022 A.5.25
+        controls:
+          - ISO27001-2022/A.5.25
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - ORGANIZATION
+        remediationHint: Define severity criteria.
+      - key: ISO-A.5.26
+        title: Response to incidents
+        why: A quick, documented response limits damage.
+        howToTest:
+          - Compare a past incident with the procedure.
+        passCriteria: Incidents are handled according to documented procedures.
+        tools:
+          - document review
+          - interviews
+        references:
+          - ISO/IEC 27001:2022 A.5.26
+        controls:
+          - ISO27001-2022/A.5.26
+        defaultSeverity: HIGH
+        appliesTo:
+          - ORGANIZATION
+        remediationHint: Write playbooks for the likely incidents.
+      - key: ISO-A.5.27
+        title: Learning from incidents
+        why: The same incident returns if its cause remains.
+        howToTest:
+          - Check that recent incidents led to completed improvements.
+        passCriteria: Knowledge from incidents is used to strengthen controls.
+        tools:
+          - document review
+          - interviews
+        references:
+          - ISO/IEC 27001:2022 A.5.27
+        controls:
+          - ISO27001-2022/A.5.27
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - ORGANIZATION
+        remediationHint: Hold a review after each major incident.
+      - key: ISO-A.5.28
+        title: Collection of evidence
+        why: Badly handled evidence may be useless in court.
+        howToTest:
+          - Read the procedure and check one case.
+        passCriteria: Procedures cover identifying, collecting and preserving evidence.
+        tools:
+          - document review
+          - interviews
+        references:
+          - ISO/IEC 27001:2022 A.5.28
+        controls:
+          - ISO27001-2022/A.5.28
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - ORGANIZATION
+        remediationHint: Write the procedure and name a forensic partner.
+      - key: ISO-A.5.29
+        title: Security during disruption
+        why: Controls are often dropped in a crisis.
+        howToTest:
+          - Check that continuity plans include security controls.
+        passCriteria: Plans keep information security at a suitable level during disruption.
+        tools:
+          - document review
+          - interviews
+        references:
+          - ISO/IEC 27001:2022 A.5.29
+        controls:
+          - ISO27001-2022/A.5.29
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - ORGANIZATION
+        remediationHint: Add security requirements to the continuity plans.
+      - key: ISO-A.5.30
+        title: ICT readiness for business continuity
+        why: The business depends on systems coming back in time.
+        howToTest:
+          - Compare the last recovery test with the objectives.
+        passCriteria: ICT continuity is planned, maintained and tested against recovery objectives.
+        tools:
+          - document review
+          - interviews
+        references:
+          - ISO/IEC 27001:2022 A.5.30
+        controls:
+          - ISO27001-2022/A.5.30
+        defaultSeverity: HIGH
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Set recovery objectives and test yearly.
+      - key: ISO-A.5.31
+        title: Legal, regulatory and contractual requirements
+        why: Missed obligations lead to fines and lost contracts.
+        howToTest:
+          - Read the register and check its last update.
+        passCriteria: Relevant requirements and how they are met are identified, documented and current.
+        tools:
+          - document review
+          - interviews
+        references:
+          - ISO/IEC 27001:2022 A.5.31
+        controls:
+          - ISO27001-2022/A.5.31
+        defaultSeverity: HIGH
+        appliesTo:
+          - ORGANIZATION
+        remediationHint: Create the register and assign an owner.
+      - key: ISO-A.5.32
+        title: Intellectual property rights
+        why: Unlicensed use leads to claims.
+        howToTest:
+          - Compare installed software and media with licenses.
+        passCriteria: Procedures protect intellectual property and respect licenses.
+        tools:
+          - document review
+          - interviews
+        references:
+          - ISO/IEC 27001:2022 A.5.32
+        controls:
+          - ISO27001-2022/A.5.32
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - ORGANIZATION
+        remediationHint: Track licenses and check open-source terms.
+      - key: ISO-A.5.33
+        title: Protection of records
+        why: Records may be needed as proof years later.
+        howToTest:
+          - Retrieve an older record and check retention rules.
+        passCriteria: Records are protected from loss, destruction, falsification, unauthorized access and release.
+        tools:
+          - document review
+          - interviews
+        references:
+          - ISO/IEC 27001:2022 A.5.33
+        controls:
+          - ISO27001-2022/A.5.33
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - ORGANIZATION
+        remediationHint: Set a retention schedule and protected storage.
+      - key: ISO-A.5.34
+        title: Privacy and protection of personal data
+        why: Personal data is protected by law.
+        howToTest:
+          - Check the records of processing and a sample of measures.
+        passCriteria: Privacy requirements that apply are identified and met.
+        tools:
+          - document review
+          - interviews
+        references:
+          - ISO/IEC 27001:2022 A.5.34
+        controls:
+          - ISO27001-2022/A.5.34
+        defaultSeverity: HIGH
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Assign responsibility and close the gaps. Use the GDPR website template for detail.
+      - key: ISO-A.5.35
+        title: Independent review of information security
+        why: Teams overlook problems in their own work.
+        howToTest:
+          - Read the last review and its actions.
+        passCriteria: The approach to security is reviewed independently at planned intervals and after major changes.
+        tools:
+          - document review
+          - interviews
+        references:
+          - ISO/IEC 27001:2022 A.5.35
+        controls:
+          - ISO27001-2022/A.5.35
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - ORGANIZATION
+        remediationHint: Plan an internal or external review.
+      - key: ISO-A.5.36
+        title: Compliance with policies and standards
+        why: Rules only work when they are followed.
+        howToTest:
+          - Ask managers for their latest checks.
+        passCriteria: Compliance with policies and standards is reviewed regularly and gaps are corrected.
+        tools:
+          - document review
+          - interviews
+        references:
+          - ISO/IEC 27001:2022 A.5.36
+        controls:
+          - ISO27001-2022/A.5.36
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Schedule checks and track corrections.
+      - key: ISO-A.5.37
+        title: Documented operating procedures
+        why: Work that depends on memory goes wrong.
+        howToTest:
+          - Ask an operator to follow a procedure.
+        passCriteria: Procedures for operating systems are documented and available to those who need them.
+        tools:
+          - document review
+          - interviews
+        references:
+          - ISO/IEC 27001:2022 A.5.37
+        controls:
+          - ISO27001-2022/A.5.37
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Document the critical tasks first.
+  - key: ISO-A6
+    number: 2
+    title: A.6 People Controls
+    objective: People know and meet their security duties before, during and after employment.
+    items:
+      - key: ISO-A.6.1
+        title: Background screening
+        why: Unsuitable hires can cause serious harm.
+        howToTest:
+          - Check records for a sample of recent hires with HR.
+        passCriteria: Checks are done before joining and as needed later, in line with law and risk.
+        tools:
+          - document review
+          - interviews
+        references:
+          - ISO/IEC 27001:2022 A.6.1
+        controls:
+          - ISO27001-2022/A.6.1
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - ORGANIZATION
+        remediationHint: Define checks by role.
+      - key: ISO-A.6.2
+        title: Terms and conditions of employment
+        why: Duties must be agreed to be enforced.
+        howToTest:
+          - Read a sample of contracts.
+        passCriteria: Contracts state the security duties of staff and the organization.
+        tools:
+          - document review
+          - interviews
+        references:
+          - ISO/IEC 27001:2022 A.6.2
+        controls:
+          - ISO27001-2022/A.6.2
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - ORGANIZATION
+        remediationHint: Add security clauses.
+      - key: ISO-A.6.3
+        title: Security awareness and training
+        why: People are the target of most attacks.
+        howToTest:
+          - Check completion rates and content.
+        passCriteria: Staff and relevant partners receive suitable, regular training and updates.
+        tools:
+          - document review
+          - interviews
+        references:
+          - ISO/IEC 27001:2022 A.6.3
+        controls:
+          - ISO27001-2022/A.6.3
+        defaultSeverity: HIGH
+        appliesTo:
+          - ORGANIZATION
+        remediationHint: Train at hire and every year, with role-based modules.
+      - key: ISO-A.6.4
+        title: Disciplinary process
+        why: Violations need a fair and known consequence.
+        howToTest:
+          - Read the process and confirm it with HR.
+        passCriteria: A formal, communicated process handles policy violations.
+        tools:
+          - document review
+          - interviews
+        references:
+          - ISO/IEC 27001:2022 A.6.4
+        controls:
+          - ISO27001-2022/A.6.4
+        defaultSeverity: LOW
+        appliesTo:
+          - ORGANIZATION
+        remediationHint: Define and communicate the process.
+      - key: ISO-A.6.5
+        title: Responsibilities after leaving or changing jobs
+        why: Duties such as confidentiality continue after the job ends.
+        howToTest:
+          - Check the exit documents of recent leavers.
+        passCriteria: Continuing duties are defined, enforced and communicated.
+        tools:
+          - document review
+          - interviews
+        references:
+          - ISO/IEC 27001:2022 A.6.5
+        controls:
+          - ISO27001-2022/A.6.5
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - ORGANIZATION
+        remediationHint: Add the duties to contracts and exit talks.
+      - key: ISO-A.6.6
+        title: Confidentiality agreements
+        why: Confidentiality must be agreed before information is shared.
+        howToTest:
+          - Check signed agreements for staff and partners.
+        passCriteria: Agreements that fit the need are identified, reviewed and signed.
+        tools:
+          - document review
+          - interviews
+        references:
+          - ISO/IEC 27001:2022 A.6.6
+        controls:
+          - ISO27001-2022/A.6.6
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - ORGANIZATION
+        remediationHint: Collect missing agreements.
+      - key: ISO-A.6.7
+        title: Remote working
+        why: Homes and public places lack office protection.
+        howToTest:
+          - Read the rules and check remote devices and connections.
+        passCriteria: Security measures protect information used outside the organization's premises.
+        tools:
+          - document review
+          - interviews
+        references:
+          - ISO/IEC 27001:2022 A.6.7
+        controls:
+          - ISO27001-2022/A.6.7
+        defaultSeverity: HIGH
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Require encryption, MFA and a secure connection.
+      - key: ISO-A.6.8
+        title: Reporting of security events
+        why: Early reports limit damage.
+        howToTest:
+          - Ask staff how they would report, then send a test report.
+        passCriteria: Staff can report suspected events quickly through a known channel.
+        tools:
+          - document review
+          - interviews
+        references:
+          - ISO/IEC 27001:2022 A.6.8
+        controls:
+          - ISO27001-2022/A.6.8
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - ORGANIZATION
+        remediationHint: Publish one simple reporting channel.
+  - key: ISO-A7
+    number: 3
+    title: A.7 Physical Controls
+    objective: Buildings, equipment and media are protected.
+    items:
+      - key: ISO-A.7.1
+        title: Physical security perimeters
+        why: Perimeters are the first barrier around information.
+        howToTest:
+          - Walk the site and look for gaps.
+        passCriteria: Perimeters are defined and protect areas that hold information.
+        tools:
+          - site visit
+          - document review
+        references:
+          - ISO/IEC 27001:2022 A.7.1
+        controls:
+          - ISO27001-2022/A.7.1
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Define zones and repair weak points.
+      - key: ISO-A.7.2
+        title: Physical entry controls
+        why: Anyone inside can reach equipment and paper.
+        howToTest:
+          - Try to enter without a badge and check the visitor process.
+        passCriteria: Secure areas have suitable entry controls and access points.
+        tools:
+          - site visit
+          - document review
+        references:
+          - ISO/IEC 27001:2022 A.7.2
+        controls:
+          - ISO27001-2022/A.7.2
+        defaultSeverity: HIGH
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Install entry control and register visitors.
+      - key: ISO-A.7.3
+        title: Secure offices, rooms and facilities
+        why: Rooms with sensitive work need their own protection.
+        howToTest:
+          - Inspect a sample of rooms.
+        passCriteria: Physical security for offices, rooms and facilities is designed and applied.
+        tools:
+          - site visit
+          - document review
+        references:
+          - ISO/IEC 27001:2022 A.7.3
+        controls:
+          - ISO27001-2022/A.7.3
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Lock sensitive rooms and avoid visible signs.
+      - key: ISO-A.7.4
+        title: Physical security monitoring
+        why: Unseen break-ins cannot be answered.
+        howToTest:
+          - Check alarms, cameras and their response.
+        passCriteria: Premises are monitored continuously for unauthorized access.
+        tools:
+          - site visit
+          - document review
+        references:
+          - ISO/IEC 27001:2022 A.7.4
+        controls:
+          - ISO27001-2022/A.7.4
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Install monitoring and respect privacy law.
+      - key: ISO-A.7.5
+        title: Protection from physical and environmental threats
+        why: Fire, water and similar events can destroy systems.
+        howToTest:
+          - Check fire, water and climate protection.
+        passCriteria: Protection against physical and environmental threats is designed and in place.
+        tools:
+          - site visit
+          - document review
+        references:
+          - ISO/IEC 27001:2022 A.7.5
+        controls:
+          - ISO27001-2022/A.7.5
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Assess the site risks and add protection.
+      - key: ISO-A.7.6
+        title: Working in secure areas
+        why: Behavior inside secure areas matters as much as the door.
+        howToTest:
+          - Observe the work and ask about recording devices.
+        passCriteria: Rules for working in secure areas are set and followed.
+        tools:
+          - site visit
+          - document review
+        references:
+          - ISO/IEC 27001:2022 A.7.6
+        controls:
+          - ISO27001-2022/A.7.6
+        defaultSeverity: LOW
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Set and post the rules.
+      - key: ISO-A.7.7
+        title: Clear desk and clear screen
+        why: Papers and open screens can be read by anyone.
+        howToTest:
+          - Walk through the office after hours.
+        passCriteria: Rules for clear desks and locked screens are defined and enforced.
+        tools:
+          - site visit
+          - document review
+        references:
+          - ISO/IEC 27001:2022 A.7.7
+        controls:
+          - ISO27001-2022/A.7.7
+        defaultSeverity: LOW
+        appliesTo:
+          - ORGANIZATION
+        remediationHint: Set automatic locking and provide lockable storage.
+      - key: ISO-A.7.8
+        title: Equipment placement and protection
+        why: Badly placed equipment is easily damaged or seen.
+        howToTest:
+          - Inspect servers, screens and printers.
+        passCriteria: Equipment is placed securely and protected.
+        tools:
+          - site visit
+          - document review
+        references:
+          - ISO/IEC 27001:2022 A.7.8
+        controls:
+          - ISO27001-2022/A.7.8
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Move or shield exposed equipment.
+      - key: ISO-A.7.9
+        title: Security of assets off site
+        why: Devices outside are easily lost or stolen.
+        howToTest:
+          - Check encryption and tracking on a sample.
+        passCriteria: Assets used off site are protected.
+        tools:
+          - site visit
+          - document review
+        references:
+          - ISO/IEC 27001:2022 A.7.9
+        controls:
+          - ISO27001-2022/A.7.9
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Encrypt devices and enable remote wipe.
+      - key: ISO-A.7.10
+        title: Storage media
+        why: Lost media often holds large amounts of data.
+        howToTest:
+          - Trace a sample of media through its life.
+        passCriteria: Media is managed through purchase, use, transport and disposal according to its class.
+        tools:
+          - site visit
+          - document review
+        references:
+          - ISO/IEC 27001:2022 A.7.10
+        controls:
+          - ISO27001-2022/A.7.10
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Encrypt media and record its movements.
+      - key: ISO-A.7.11
+        title: Supporting utilities
+        why: Systems stop when power or cooling fails.
+        howToTest:
+          - Check UPS and generator tests.
+        passCriteria: Facilities are protected from failures of utilities.
+        tools:
+          - site visit
+          - document review
+        references:
+          - ISO/IEC 27001:2022 A.7.11
+        controls:
+          - ISO27001-2022/A.7.11
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Add backup power and test it.
+      - key: ISO-A.7.12
+        title: Cabling security
+        why: Cables can be tapped or cut.
+        howToTest:
+          - Inspect cable routes and cabinets.
+        passCriteria: Power and data cables are protected from interception, interference and damage.
+        tools:
+          - site visit
+          - document review
+        references:
+          - ISO/IEC 27001:2022 A.7.12
+        controls:
+          - ISO27001-2022/A.7.12
+        defaultSeverity: LOW
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Lock cabinets and protect routes.
+      - key: ISO-A.7.13
+        title: Equipment maintenance
+        why: Neglected equipment fails and loses data.
+        howToTest:
+          - Check maintenance records.
+        passCriteria: Equipment is maintained correctly to protect information.
+        tools:
+          - site visit
+          - document review
+        references:
+          - ISO/IEC 27001:2022 A.7.13
+        controls:
+          - ISO27001-2022/A.7.13
+        defaultSeverity: LOW
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Set a maintenance schedule.
+      - key: ISO-A.7.14
+        title: Secure disposal or reuse of equipment
+        why: Old devices often still hold data.
+        howToTest:
+          - Check certificates and test a wiped device.
+        passCriteria: Sensitive data and licensed software are removed or overwritten before disposal or reuse.
+        tools:
+          - site visit
+          - document review
+        references:
+          - ISO/IEC 27001:2022 A.7.14
+        controls:
+          - ISO27001-2022/A.7.14
+        defaultSeverity: HIGH
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Use verified erasure or destruction.
+  - key: ISO-A8
+    number: 4
+    title: A.8 Technological Controls
+    objective: Systems, networks and software are protected.
+    items:
+      - key: ISO-A.8.1
+        title: User endpoint devices
+        why: Laptops and phones carry data and credentials.
+        howToTest:
+          - Check encryption, locking and updates on a sample.
+        passCriteria: Information on or reached through user devices is protected.
+        tools:
+          - configuration review
+          - sampling
+        references:
+          - ISO/IEC 27001:2022 A.8.1
+        controls:
+          - ISO27001-2022/A.8.1
+        defaultSeverity: HIGH
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Enforce settings through device management.
+      - key: ISO-A.8.2
+        title: Privileged access rights
+        why: Administrator accounts can bypass all other controls.
+        howToTest:
+          - List the administrators and check approval, separate accounts and MFA.
+        passCriteria: Privileged access is restricted, justified and managed.
+        tools:
+          - configuration review
+          - sampling
+        references:
+          - ISO/IEC 27001:2022 A.8.2
+        controls:
+          - ISO27001-2022/A.8.2
+        defaultSeverity: HIGH
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Reduce their number and grant access only when needed.
+      - key: ISO-A.8.3
+        title: Restriction of access to information
+        why: Users should see only what they need.
+        howToTest:
+          - Test several roles against restricted data.
+        passCriteria: Access to information and functions follows the access policy.
+        tools:
+          - configuration review
+          - sampling
+        references:
+          - ISO/IEC 27001:2022 A.8.3
+        controls:
+          - ISO27001-2022/A.8.3
+        defaultSeverity: HIGH
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Correct permissions and deny by default.
+      - key: ISO-A.8.4
+        title: Access to source code
+        why: Changed or leaked code can harm every user.
+        howToTest:
+          - Review repository members and branch protection.
+        passCriteria: Read and write access to code, tools and libraries is managed.
+        tools:
+          - configuration review
+          - sampling
+        references:
+          - ISO/IEC 27001:2022 A.8.4
+        controls:
+          - ISO27001-2022/A.8.4
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Limit write access and protect main branches.
+      - key: ISO-A.8.5
+        title: Secure authentication
+        why: Weak login gives attackers a valid account.
+        howToTest:
+          - Test login, MFA, lockout and reset.
+        passCriteria: Authentication technology and procedures match the access policy and risk.
+        tools:
+          - configuration review
+          - sampling
+        references:
+          - ISO/IEC 27001:2022 A.8.5
+        controls:
+          - ISO27001-2022/A.8.5
+        defaultSeverity: HIGH
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Require MFA for remote and sensitive access.
+      - key: ISO-A.8.6
+        title: Capacity management
+        why: Overloaded systems become unavailable.
+        howToTest:
+          - Check monitoring, thresholds and forecasts.
+        passCriteria: Resource use is monitored and adjusted to present and expected needs.
+        tools:
+          - configuration review
+          - sampling
+        references:
+          - ISO/IEC 27001:2022 A.8.6
+        controls:
+          - ISO27001-2022/A.8.6
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Set alerts and plan for growth.
+      - key: ISO-A.8.7
+        title: Protection against malware
+        why: Malware can encrypt or steal everything it reaches.
+        howToTest:
+          - Check coverage, updates and a harmless test file.
+        passCriteria: Malware protection is in place and supported by user awareness.
+        tools:
+          - configuration review
+          - sampling
+        references:
+          - ISO/IEC 27001:2022 A.8.7
+        controls:
+          - ISO27001-2022/A.8.7
+        defaultSeverity: HIGH
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Protect all endpoints, servers and mail.
+      - key: ISO-A.8.8
+        title: Technical vulnerability management
+        why: Known vulnerabilities are quickly exploited.
+        howToTest:
+          - Scan a sample and compare open findings with the time limits.
+        passCriteria: Vulnerabilities are found, evaluated and treated in time.
+        tools:
+          - configuration review
+          - sampling
+        references:
+          - ISO/IEC 27001:2022 A.8.8
+        controls:
+          - ISO27001-2022/A.8.8
+        defaultSeverity: HIGH
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Scan regularly and set limits by severity.
+      - key: ISO-A.8.9
+        title: Configuration management
+        why: Unsafe settings are a common cause of breaches.
+        howToTest:
+          - Compare a sample with the baseline.
+        passCriteria: Secure configurations are defined, applied, monitored and reviewed.
+        tools:
+          - configuration review
+          - sampling
+        references:
+          - ISO/IEC 27001:2022 A.8.9
+        controls:
+          - ISO27001-2022/A.8.9
+        defaultSeverity: HIGH
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Adopt baselines and detect drift.
+      - key: ISO-A.8.10
+        title: Deletion of information
+        why: Data kept too long only adds risk.
+        howToTest:
+          - Search for data beyond its retention limit.
+        passCriteria: Information is deleted when it is no longer needed.
+        tools:
+          - configuration review
+          - sampling
+        references:
+          - ISO/IEC 27001:2022 A.8.10
+        controls:
+          - ISO27001-2022/A.8.10
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Automate deletion, including backups and suppliers.
+      - key: ISO-A.8.11
+        title: Data masking
+        why: Most uses do not need the real data.
+        howToTest:
+          - Check sensitive fields on screens and in test data.
+        passCriteria: Masking follows the access policy, business needs and law.
+        tools:
+          - configuration review
+          - sampling
+        references:
+          - ISO/IEC 27001:2022 A.8.11
+        controls:
+          - ISO27001-2022/A.8.11
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Mask or pseudonymize by role.
+      - key: ISO-A.8.12
+        title: Data leakage prevention
+        why: Data often leaves unnoticed.
+        howToTest:
+          - Try to send marked test data out by several routes.
+        passCriteria: Measures against leakage protect systems and networks that handle sensitive information.
+        tools:
+          - configuration review
+          - sampling
+        references:
+          - ISO/IEC 27001:2022 A.8.12
+        controls:
+          - ISO27001-2022/A.8.12
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Monitor or block the main exit routes.
+      - key: ISO-A.8.13
+        title: Information backup
+        why: Backups are the last defense against loss and ransomware.
+        howToTest:
+          - Watch a restore and check for offline or unchangeable copies.
+        passCriteria: Copies are made, protected and tested according to the backup policy.
+        tools:
+          - configuration review
+          - sampling
+        references:
+          - ISO/IEC 27001:2022 A.8.13
+        controls:
+          - ISO27001-2022/A.8.13
+        defaultSeverity: HIGH
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Test restores regularly and isolate a copy.
+      - key: ISO-A.8.14
+        title: Redundancy of facilities
+        why: A single failure should not stop the business.
+        howToTest:
+          - Look for single points of failure and check the last failover test.
+        passCriteria: Redundancy is sufficient for the availability needed.
+        tools:
+          - configuration review
+          - sampling
+        references:
+          - ISO/IEC 27001:2022 A.8.14
+        controls:
+          - ISO27001-2022/A.8.14
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Add redundancy where recovery goals need it.
+      - key: ISO-A.8.15
+        title: Logging
+        why: Without logs incidents cannot be investigated.
+        howToTest:
+          - Perform test actions and find them in the logs.
+        passCriteria: Logs of activities, errors and relevant events are produced, stored, protected and analyzed.
+        tools:
+          - configuration review
+          - sampling
+        references:
+          - ISO/IEC 27001:2022 A.8.15
+        controls:
+          - ISO27001-2022/A.8.15
+        defaultSeverity: HIGH
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Centralize logs and restrict access.
+      - key: ISO-A.8.16
+        title: Monitoring activities
+        why: Attacks should be noticed while they happen.
+        howToTest:
+          - Trigger a test alert and time the response.
+        passCriteria: Networks, systems and applications are monitored for unusual behavior and alerts are acted on.
+        tools:
+          - configuration review
+          - sampling
+        references:
+          - ISO/IEC 27001:2022 A.8.16
+        controls:
+          - ISO27001-2022/A.8.16
+        defaultSeverity: HIGH
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Define use cases and alert owners.
+      - key: ISO-A.8.17
+        title: Clock synchronization
+        why: Different clocks make events impossible to order.
+        howToTest:
+          - Compare time on several systems.
+        passCriteria: System clocks are synchronized to approved time sources.
+        tools:
+          - configuration review
+          - sampling
+        references:
+          - ISO/IEC 27001:2022 A.8.17
+        controls:
+          - ISO27001-2022/A.8.17
+        defaultSeverity: LOW
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Configure NTP everywhere.
+      - key: ISO-A.8.18
+        title: Privileged utility programs
+        why: Some tools can override security controls.
+        howToTest:
+          - List the tools and who can use them.
+        passCriteria: Use of such tools is restricted and tightly controlled.
+        tools:
+          - configuration review
+          - sampling
+        references:
+          - ISO/IEC 27001:2022 A.8.18
+        controls:
+          - ISO27001-2022/A.8.18
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Remove them or limit and log their use.
+      - key: ISO-A.8.19
+        title: Software installation on live systems
+        why: Uncontrolled software brings malware and failures.
+        howToTest:
+          - Try to install software as a normal user.
+        passCriteria: Procedures and measures manage installation on operational systems securely.
+        tools:
+          - configuration review
+          - sampling
+        references:
+          - ISO/IEC 27001:2022 A.8.19
+        controls:
+          - ISO27001-2022/A.8.19
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Allow only approved software and installers.
+      - key: ISO-A.8.20
+        title: Network security
+        why: The network connects an attacker to every system.
+        howToTest:
+          - Review rules, administrator access and firmware versions.
+        passCriteria: Networks and devices are secured, managed and controlled.
+        tools:
+          - configuration review
+          - sampling
+        references:
+          - ISO/IEC 27001:2022 A.8.20
+        controls:
+          - ISO27001-2022/A.8.20
+        defaultSeverity: HIGH
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Harden devices and remove unused rules.
+      - key: ISO-A.8.21
+        title: Security of network services
+        why: Outside network services need clear requirements.
+        howToTest:
+          - Read agreements with network providers.
+        passCriteria: Security features, service levels and requirements are identified, applied and monitored.
+        tools:
+          - configuration review
+          - sampling
+        references:
+          - ISO/IEC 27001:2022 A.8.21
+        controls:
+          - ISO27001-2022/A.8.21
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Add requirements and check reports.
+      - key: ISO-A.8.22
+        title: Separation of networks
+        why: Separation keeps an intruder from moving freely.
+        howToTest:
+          - Test access between segments.
+        passCriteria: Groups of services, users and systems are separated in the network.
+        tools:
+          - configuration review
+          - sampling
+        references:
+          - ISO/IEC 27001:2022 A.8.22
+        controls:
+          - ISO27001-2022/A.8.22
+        defaultSeverity: HIGH
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Separate servers, users, guests and management.
+      - key: ISO-A.8.23
+        title: Web filtering
+        why: Malicious sites spread malware and steal passwords.
+        howToTest:
+          - Visit a harmless test address from a blocked category.
+        passCriteria: Access to outside websites is managed to reduce exposure.
+        tools:
+          - configuration review
+          - sampling
+        references:
+          - ISO/IEC 27001:2022 A.8.23
+        controls:
+          - ISO27001-2022/A.8.23
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Turn on DNS or proxy filtering.
+      - key: ISO-A.8.24
+        title: Use of cryptography
+        why: Weak encryption gives false safety.
+        howToTest:
+          - Check the rules, TLS settings and key storage.
+        passCriteria: Rules for cryptography and key management are defined and applied.
+        tools:
+          - configuration review
+          - sampling
+        references:
+          - ISO/IEC 27001:2022 A.8.24
+        controls:
+          - ISO27001-2022/A.8.24
+        defaultSeverity: HIGH
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Define approved algorithms and manage the keys.
+      - key: ISO-A.8.25
+        title: Secure development life cycle
+        why: Security must be part of how software is built.
+        howToTest:
+          - Follow a release through its security steps.
+        passCriteria: Rules for secure development are set and applied.
+        tools:
+          - configuration review
+          - sampling
+        references:
+          - ISO/IEC 27001:2022 A.8.25
+        controls:
+          - ISO27001-2022/A.8.25
+        defaultSeverity: HIGH
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Define security steps for each phase.
+      - key: ISO-A.8.26
+        title: Application security requirements
+        why: Unstated requirements are not built.
+        howToTest:
+          - Look for security requirements in two projects.
+        passCriteria: Security requirements are identified, specified and approved when applications are built or bought.
+        tools:
+          - configuration review
+          - sampling
+        references:
+          - ISO/IEC 27001:2022 A.8.26
+        controls:
+          - ISO27001-2022/A.8.26
+        defaultSeverity: HIGH
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Use OWASP ASVS as the requirements list.
+      - key: ISO-A.8.27
+        title: Secure architecture and engineering principles
+        why: Good design prevents whole classes of flaws.
+        howToTest:
+          - Read the principles and one design review.
+        passCriteria: Principles for secure systems are set, documented, maintained and applied.
+        tools:
+          - configuration review
+          - sampling
+        references:
+          - ISO/IEC 27001:2022 A.8.27
+        controls:
+          - ISO27001-2022/A.8.27
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Adopt principles such as defense in depth and zero trust.
+      - key: ISO-A.8.28
+        title: Secure coding
+        why: Most application flaws begin in the code.
+        howToTest:
+          - Check standards, code reviews and scan results.
+        passCriteria: Secure coding principles are applied to software development.
+        tools:
+          - configuration review
+          - sampling
+        references:
+          - ISO/IEC 27001:2022 A.8.28
+        controls:
+          - ISO27001-2022/A.8.28
+        defaultSeverity: HIGH
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Adopt coding rules and automated checks.
+      - key: ISO-A.8.29
+        title: Security testing in development and acceptance
+        why: Untested flaws reach production.
+        howToTest:
+          - Read the test results of the last release.
+        passCriteria: Security testing is defined and carried out during development and acceptance.
+        tools:
+          - configuration review
+          - sampling
+        references:
+          - ISO/IEC 27001:2022 A.8.29
+        controls:
+          - ISO27001-2022/A.8.29
+        defaultSeverity: HIGH
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Add automated and manual tests before release.
+      - key: ISO-A.8.30
+        title: Outsourced development
+        why: Your name is on the software that others build.
+        howToTest:
+          - Read the contract, reviews and acceptance tests.
+        passCriteria: Outsourced development is directed, monitored and reviewed.
+        tools:
+          - configuration review
+          - sampling
+        references:
+          - ISO/IEC 27001:2022 A.8.30
+        controls:
+          - ISO27001-2022/A.8.30
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Set requirements and the right to review.
+      - key: ISO-A.8.31
+        title: Separate development, test and production
+        why: Test work can damage or expose live systems.
+        howToTest:
+          - Check accounts, networks and data in each environment.
+        passCriteria: The environments are separated and secured.
+        tools:
+          - configuration review
+          - sampling
+        references:
+          - ISO/IEC 27001:2022 A.8.31
+        controls:
+          - ISO27001-2022/A.8.31
+        defaultSeverity: HIGH
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Separate credentials and networks.
+      - key: ISO-A.8.32
+        title: Change management
+        why: Uncontrolled changes cause outages and weaknesses.
+        howToTest:
+          - Trace several changes from request to review.
+        passCriteria: Changes to systems and facilities follow change procedures.
+        tools:
+          - configuration review
+          - sampling
+        references:
+          - ISO/IEC 27001:2022 A.8.32
+        controls:
+          - ISO27001-2022/A.8.32
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Require assessment, approval, tests and a way back.
+      - key: ISO-A.8.33
+        title: Test information
+        why: Real data in tests is often poorly protected.
+        howToTest:
+          - Look for real personal data in test systems.
+        passCriteria: Test information is chosen, protected and managed appropriately.
+        tools:
+          - configuration review
+          - sampling
+        references:
+          - ISO/IEC 27001:2022 A.8.33
+        controls:
+          - ISO27001-2022/A.8.33
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Use synthetic or masked data.
+      - key: ISO-A.8.34
+        title: Protection of systems during audits
+        why: Tests can disrupt live systems.
+        howToTest:
+          - Check the agreement for this audit.
+        passCriteria: Audit tests on live systems are planned and agreed between the tester and management.
+        tools:
+          - configuration review
+          - sampling
+        references:
+          - ISO/IEC 27001:2022 A.8.34
+        controls:
+          - ISO27001-2022/A.8.34
+        defaultSeverity: LOW
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Agree scope, timing and access in writing.
