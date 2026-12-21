@@ -16,33 +16,97 @@ frameworks:
       - { id: "9.3", title: Management review }
       - { id: "A.5.1", title: Information security policies }
       - { id: "A.5.2", title: Security roles and responsibilities }
+      - { id: "A.5.3", title: Separation of conflicting duties }
+      - { id: "A.5.4", title: Management supports security }
+      - { id: "A.5.5", title: Contact with authorities }
+      - { id: "A.5.6", title: Contact with security communities }
+      - { id: "A.5.7", title: Threat intelligence }
+      - { id: "A.5.8", title: Security in projects }
       - { id: "A.5.9", title: Inventory of information and assets }
+      - { id: "A.5.10", title: Acceptable use of information and assets }
+      - { id: "A.5.11", title: Return of assets }
+      - { id: "A.5.12", title: Classification of information }
+      - { id: "A.5.13", title: Labelling of information }
+      - { id: "A.5.14", title: Secure information transfer }
       - { id: "A.5.15", title: Access control rules }
+      - { id: "A.5.16", title: Identity management }
+      - { id: "A.5.17", title: Authentication information }
       - { id: "A.5.18", title: "Granting, reviewing and removing access rights" }
       - { id: "A.5.19", title: Security in supplier relationships }
       - { id: "A.5.20", title: Security requirements in supplier agreements }
+      - { id: "A.5.21", title: Security in the ICT supply chain }
+      - { id: "A.5.22", title: Monitoring of supplier services }
       - { id: "A.5.23", title: Security of cloud services }
       - { id: "A.5.24", title: Incident management planning }
+      - { id: "A.5.25", title: Assessment of security events }
       - { id: "A.5.26", title: Responding to incidents }
       - { id: "A.5.27", title: Learning from incidents }
+      - { id: "A.5.28", title: Collection of evidence }
       - { id: "A.5.29", title: Security during disruption }
       - { id: "A.5.30", title: ICT readiness for business continuity }
       - { id: "A.5.31", title: "Legal, regulatory and contractual requirements" }
+      - { id: "A.5.32", title: Intellectual property rights }
+      - { id: "A.5.33", title: Protection of records }
       - { id: "A.5.34", title: Privacy and protection of personal data }
       - { id: "A.5.35", title: Independent review of information security }
+      - { id: "A.5.36", title: Compliance with policies and standards }
+      - { id: "A.5.37", title: Documented operating procedures }
       - { id: "A.6.1", title: Personnel screening }
+      - { id: "A.6.2", title: Terms and conditions of employment }
       - { id: "A.6.3", title: Security awareness and training }
+      - { id: "A.6.4", title: Disciplinary process }
       - { id: "A.6.5", title: Responsibilities after termination or change of employment }
+      - { id: "A.6.6", title: Confidentiality agreements }
+      - { id: "A.6.7", title: Remote working }
+      - { id: "A.6.8", title: Reporting of security events }
+      - { id: "A.7.1", title: Physical security perimeters }
+      - { id: "A.7.2", title: Physical entry controls }
+      - { id: "A.7.3", title: "Secure offices, rooms and facilities" }
+      - { id: "A.7.4", title: Physical security monitoring }
+      - { id: "A.7.5", title: Protection from physical and environmental threats }
+      - { id: "A.7.6", title: Working in secure areas }
+      - { id: "A.7.7", title: Clear desk and clear screen }
+      - { id: "A.7.8", title: Equipment placement and protection }
+      - { id: "A.7.9", title: Security of assets off site }
+      - { id: "A.7.10", title: Storage media }
+      - { id: "A.7.11", title: Supporting utilities }
+      - { id: "A.7.12", title: Cabling security }
+      - { id: "A.7.13", title: Equipment maintenance }
+      - { id: "A.7.14", title: Secure disposal or reuse of equipment }
+      - { id: "A.8.1", title: User endpoint devices }
       - { id: "A.8.2", title: Privileged access rights }
+      - { id: "A.8.3", title: Restriction of access to information }
+      - { id: "A.8.4", title: Access to source code }
       - { id: "A.8.5", title: Secure authentication }
+      - { id: "A.8.6", title: Capacity management }
+      - { id: "A.8.7", title: Protection against malware }
       - { id: "A.8.8", title: Technical vulnerability management }
       - { id: "A.8.9", title: Configuration management }
+      - { id: "A.8.10", title: Deletion of information }
+      - { id: "A.8.11", title: Data masking }
+      - { id: "A.8.12", title: Data leakage prevention }
       - { id: "A.8.13", title: Information backup }
+      - { id: "A.8.14", title: Redundancy of facilities }
       - { id: "A.8.15", title: Logging }
       - { id: "A.8.16", title: Monitoring activities }
+      - { id: "A.8.17", title: Clock synchronization }
+      - { id: "A.8.18", title: Privileged utility programs }
+      - { id: "A.8.19", title: Software installation on live systems }
+      - { id: "A.8.20", title: Network security }
+      - { id: "A.8.21", title: Security of network services }
+      - { id: "A.8.22", title: Separation of networks }
+      - { id: "A.8.23", title: Web filtering }
       - { id: "A.8.24", title: Use of cryptography }
       - { id: "A.8.25", title: Secure development life cycle }
+      - { id: "A.8.26", title: Application security requirements }
+      - { id: "A.8.27", title: Secure architecture and engineering principles }
+      - { id: "A.8.28", title: Secure coding }
+      - { id: "A.8.29", title: Security testing in development and acceptance }
+      - { id: "A.8.30", title: Outsourced development }
+      - { id: "A.8.31", title: "Separate development, test and production" }
       - { id: "A.8.32", title: Change management }
+      - { id: "A.8.33", title: Test information }
+      - { id: "A.8.34", title: Protection of systems during audits }
 
   - key: SOC2
     name: SOC 2 Trust Services Criteria (2017, revised points of focus 2022)
@@ -72,18 +136,68 @@ frameworks:
     name: PCI DSS v4.0.1
     kind: STANDARD
     controls:
+      - { id: "1.1", title: Network security procedures and roles }
+      - { id: "1.2", title: Network security controls configured and maintained }
+      - { id: "1.3", title: Access to and from the cardholder data environment restricted }
+      - { id: "1.4", title: Connections between trusted and untrusted networks controlled }
+      - { id: "1.5", title: Devices that connect to both untrusted networks and the CDE controlled }
+      - { id: "2.1", title: Secure configuration procedures and roles }
       - { id: "2.2", title: System components configured and managed securely }
+      - { id: "2.3", title: Wireless environments configured securely }
+      - { id: "3.1", title: Stored data protection procedures and roles }
+      - { id: "3.2", title: Account data storage kept to a minimum }
+      - { id: "3.3", title: Sensitive authentication data not kept after authorization }
+      - { id: "3.4", title: Display and copying of full card numbers restricted }
+      - { id: "3.5", title: Stored card numbers unreadable }
+      - { id: "3.6", title: Keys that protect stored account data secured }
+      - { id: "3.7", title: Key management covers the whole key life cycle }
+      - { id: "4.1", title: Transmission security procedures and roles }
+      - { id: "4.2", title: Card numbers strongly encrypted in transmission }
+      - { id: "5.1", title: Anti-malware procedures and roles }
+      - { id: "5.2", title: Malware prevented or detected and addressed }
+      - { id: "5.3", title: "Anti-malware active, maintained and monitored" }
+      - { id: "5.4", title: Protection against phishing }
+      - { id: "6.1", title: Secure development procedures and roles }
+      - { id: "6.2", title: Bespoke and custom software developed securely }
       - { id: "6.3", title: Security vulnerabilities identified and addressed }
+      - { id: "6.4", title: Public-facing web applications protected }
       - { id: "6.5", title: Changes to system components managed securely }
+      - { id: "7.1", title: Access restriction procedures and roles }
       - { id: "7.2", title: Access to system components appropriately defined and assigned }
+      - { id: "7.3", title: Access managed through an access control system }
+      - { id: "8.1", title: Identification and authentication procedures and roles }
+      - { id: "8.2", title: User accounts managed through their life cycle }
+      - { id: "8.3", title: Strong authentication established and managed }
       - { id: "8.4", title: Multi-factor authentication implemented }
+      - { id: "8.5", title: Multi-factor systems configured to prevent misuse }
+      - { id: "8.6", title: Application and system accounts strictly managed }
+      - { id: "9.1", title: Physical access procedures and roles }
+      - { id: "9.2", title: Entry to facilities and systems controlled }
+      - { id: "9.3", title: Access for staff and visitors authorized and managed }
+      - { id: "9.4", title: Media with cardholder data protected }
+      - { id: "9.5", title: Payment devices protected from tampering }
+      - { id: "10.1", title: Logging and monitoring procedures and roles }
       - { id: "10.2", title: Audit logs implemented }
+      - { id: "10.3", title: Audit logs protected from destruction and change }
+      - { id: "10.4", title: Audit logs reviewed }
+      - { id: "10.5", title: Audit log history kept }
+      - { id: "10.6", title: Consistent time across systems }
+      - { id: "10.7", title: Failures of critical security controls detected and handled }
+      - { id: "11.1", title: Security testing procedures and roles }
+      - { id: "11.2", title: Wireless access points identified and monitored }
       - { id: "11.3", title: Internal and external vulnerability scans }
       - { id: "11.4", title: Penetration testing }
+      - { id: "11.5", title: Intrusions and unexpected file changes detected }
+      - { id: "11.6", title: Unauthorized changes on payment pages detected }
       - { id: "12.1", title: Information security policy }
+      - { id: "12.2", title: Acceptable use of end-user technologies defined }
       - { id: "12.3", title: "Risks identified, evaluated and managed" }
+      - { id: "12.4", title: PCI DSS compliance managed }
+      - { id: "12.5", title: PCI DSS scope documented and validated }
       - { id: "12.6", title: Security awareness education }
+      - { id: "12.7", title: Staff screened to reduce insider risk }
       - { id: "12.8", title: Third-party service provider risk management }
+      - { id: "12.9", title: "Service providers support their customers' compliance" }
       - { id: "12.10", title: Incident response }
 
   - key: NIS2
@@ -106,9 +220,293 @@ frameworks:
     name: EU General Data Protection Regulation
     kind: REGULATION
     controls:
+      - { id: "5", title: Principles of processing }
+      - { id: "6", title: Lawfulness of processing }
+      - { id: "7", title: Conditions for consent }
+      - { id: "8", title: "Children's consent" }
+      - { id: "9", title: Special categories of personal data }
+      - { id: "12", title: Clear information and handling of requests }
+      - { id: "13", title: Information when data is collected from the person }
+      - { id: "14", title: Information when data comes from elsewhere }
+      - { id: "15", title: Right of access }
+      - { id: "16", title: Right to rectification }
+      - { id: "17", title: Right to erasure }
+      - { id: "18", title: Right to restriction of processing }
+      - { id: "20", title: Right to data portability }
+      - { id: "21", title: Right to object }
+      - { id: "22", title: Automated individual decisions }
+      - { id: "25", title: Data protection by design and by default }
+      - { id: "26", title: Joint controllers }
+      - { id: "27", title: Representatives of organizations outside the EU }
       - { id: "28", title: Processor obligations and contracts }
       - { id: "30", title: Records of processing activities }
       - { id: "32", title: Security of processing }
       - { id: "33", title: Breach notification to the supervisory authority }
       - { id: "34", title: Communication of a breach to data subjects }
       - { id: "35", title: Data protection impact assessment }
+      - { id: "37", title: Designation of a data protection officer }
+      - { id: "44", title: General principle for transfers }
+      - { id: "46", title: Transfers with appropriate safeguards }
+
+  - key: ASVS-5.0-L1
+    name: OWASP ASVS 5.0 Level 1
+    kind: STANDARD
+    controls:
+      - { id: "1.2.1", title: "Output encoded for its HTML, XML or header context" }
+      - { id: "1.2.2", title: Untrusted data in URLs encoded and URL schemes restricted }
+      - { id: "1.2.3", title: Output encoded when building JavaScript or JSON }
+      - { id: "1.2.4", title: Database queries are parameterized }
+      - { id: "1.2.5", title: Operating system commands protected from injection }
+      - { id: "1.3.1", title: Rich-text HTML sanitized with a trusted library }
+      - { id: "1.3.2", title: No dynamic code execution on user input }
+      - { id: "1.5.1", title: XML parsers block external entities }
+      - { id: "2.1.1", title: Input validation rules documented }
+      - { id: "2.2.1", title: Input validated against expected values }
+      - { id: "2.2.2", title: Validation enforced on the server }
+      - { id: "2.3.1", title: Business flows run in order without skipped steps }
+      - { id: "3.2.1", title: Responses cannot be rendered in the wrong context }
+      - { id: "3.2.2", title: Text displayed with safe rendering functions }
+      - { id: "3.3.1", title: Cookies use the Secure attribute and name prefix }
+      - { id: "3.4.1", title: HSTS sent on all responses }
+      - { id: "3.4.2", title: CORS limited to trusted origins }
+      - { id: "3.5.1", title: Cross-site request forgery prevented }
+      - { id: "3.5.2", title: CORS preflight cannot be bypassed }
+      - { id: "3.5.3", title: Sensitive actions do not use safe HTTP methods }
+      - { id: "4.1.1", title: Content-Type matches the response }
+      - { id: "4.4.1", title: WebSocket connections use TLS }
+      - { id: "5.2.1", title: Upload size limited }
+      - { id: "5.2.2", title: File type checked by extension and content }
+      - { id: "5.3.1", title: Uploaded files never run as code }
+      - { id: "5.3.2", title: File paths not built from user input }
+      - { id: "6.1.1", title: Brute-force defenses documented }
+      - { id: "6.2.1", title: Passwords have at least 8 characters }
+      - { id: "6.2.2", title: Users can change their password }
+      - { id: "6.2.3", title: Password change needs the current password }
+      - { id: "6.2.4", title: Common passwords blocked }
+      - { id: "6.2.5", title: No password composition rules }
+      - { id: "6.2.6", title: Password fields masked }
+      - { id: "6.2.7", title: Paste and password managers allowed }
+      - { id: "6.2.8", title: Password checked exactly as entered }
+      - { id: "6.3.1", title: Brute force and credential stuffing blocked }
+      - { id: "6.3.2", title: Default accounts removed or disabled }
+      - { id: "6.4.1", title: Initial passwords and codes random and short-lived }
+      - { id: "6.4.2", title: No password hints or secret questions }
+      - { id: "7.2.1", title: Session tokens verified on the server }
+      - { id: "7.2.2", title: Session tokens generated dynamically }
+      - { id: "7.2.3", title: Session tokens random and unique }
+      - { id: "7.2.4", title: New session token issued at login }
+      - { id: "7.4.1", title: Ended sessions cannot be reused }
+      - { id: "7.4.2", title: Sessions end when an account is disabled }
+      - { id: "8.1.1", title: Authorization rules documented }
+      - { id: "8.2.1", title: Function-level access restricted }
+      - { id: "8.2.2", title: "Access to other users' data prevented" }
+      - { id: "8.3.1", title: Authorization enforced on the server }
+      - { id: "9.1.1", title: Token signatures validated }
+      - { id: "9.1.2", title: Token algorithms allowlisted }
+      - { id: "9.1.3", title: Token keys come only from trusted sources }
+      - { id: "9.2.1", title: Token validity period checked }
+      - { id: "10.4.1", title: Redirect URIs match exactly }
+      - { id: "10.4.2", title: Authorization codes used once }
+      - { id: "10.4.3", title: Authorization codes short-lived }
+      - { id: "10.4.4", title: Only needed OAuth grants enabled }
+      - { id: "10.4.5", title: Refresh token replay detected }
+      - { id: "11.3.1", title: Insecure block modes and padding not used }
+      - { id: "11.3.2", title: Approved ciphers and modes only }
+      - { id: "11.4.1", title: Approved hash functions only }
+      - { id: "12.1.1", title: Only TLS 1.2 and 1.3 enabled }
+      - { id: "12.2.1", title: TLS used for all public connections }
+      - { id: "12.2.2", title: Public services use trusted certificates }
+      - { id: "13.4.1", title: Source control folders not exposed }
+      - { id: "14.2.1", title: No sensitive data in URLs }
+      - { id: "14.3.1", title: Client data cleared at logout }
+      - { id: "15.1.1", title: Patch time frames documented }
+      - { id: "15.2.1", title: Components within patch time frames }
+      - { id: "15.3.1", title: Only needed fields returned }
+
+  - key: ASVS-5.0-L2
+    name: OWASP ASVS 5.0 Level 2 (adds to Level 1)
+    kind: STANDARD
+    controls:
+      - { id: "1.1.1", title: "Input is decoded once, before validation" }
+      - { id: "1.1.2", title: Output encoding is the last step before the interpreter }
+      - { id: "1.2.6", title: LDAP injection prevented }
+      - { id: "1.2.7", title: XPath injection prevented }
+      - { id: "1.2.8", title: LaTeX processing configured securely }
+      - { id: "1.2.9", title: Regular expression input escaped }
+      - { id: "1.3.3", title: Data sanitized before dangerous contexts }
+      - { id: "1.3.4", title: User-supplied SVG files sanitized }
+      - { id: "1.3.5", title: "Markdown, CSS and similar content sanitized" }
+      - { id: "1.3.6", title: Server-side request forgery prevented }
+      - { id: "1.3.7", title: Template injection prevented }
+      - { id: "1.3.8", title: JNDI injection prevented }
+      - { id: "1.3.9", title: Memcache injection prevented }
+      - { id: "1.3.10", title: Format strings protected }
+      - { id: "1.3.11", title: Mail header and command injection prevented }
+      - { id: "1.4.1", title: Memory-safe string and pointer handling }
+      - { id: "1.4.2", title: Integer overflows prevented }
+      - { id: "1.4.3", title: Memory and resources released safely }
+      - { id: "1.5.2", title: Untrusted data deserialized safely }
+      - { id: "2.1.2", title: Rules for related data items documented }
+      - { id: "2.1.3", title: Business limits documented }
+      - { id: "2.2.3", title: Combinations of related data checked }
+      - { id: "2.3.2", title: Business limits enforced }
+      - { id: "2.3.3", title: Business operations succeed or roll back as a whole }
+      - { id: "2.3.4", title: Limited resources cannot be double-booked }
+      - { id: "2.4.1", title: Automated abuse limited }
+      - { id: "3.3.2", title: SameSite set for each cookie }
+      - { id: "3.3.3", title: Cookies use the __Host- prefix }
+      - { id: "3.3.4", title: Session cookies hidden from scripts }
+      - { id: "3.4.3", title: Content Security Policy in place }
+      - { id: "3.4.4", title: MIME sniffing disabled }
+      - { id: "3.4.5", title: Referrer policy prevents leakage }
+      - { id: "3.4.6", title: Framing blocked by default }
+      - { id: "3.5.4", title: Separate applications use separate hostnames }
+      - { id: "3.5.5", title: postMessage origin and content checked }
+      - { id: "3.7.1", title: Only supported client-side technologies used }
+      - { id: "3.7.2", title: External redirects limited to an allowlist }
+      - { id: "4.1.2", title: Only user-facing pages redirect HTTP to HTTPS }
+      - { id: "4.1.3", title: Proxy headers cannot be spoofed }
+      - { id: "4.2.1", title: HTTP request smuggling prevented }
+      - { id: "4.3.1", title: GraphQL query cost limited }
+      - { id: "4.3.2", title: GraphQL introspection disabled in production }
+      - { id: "4.4.2", title: WebSocket Origin header checked }
+      - { id: "4.4.3", title: WebSocket tokens meet session requirements }
+      - { id: "4.4.4", title: WebSocket tokens tied to the HTTPS session }
+      - { id: "5.1.1", title: File upload rules documented }
+      - { id: "5.2.3", title: Archives checked before unpacking }
+      - { id: "5.4.1", title: Download file names controlled by the application }
+      - { id: "5.4.2", title: Served file names encoded }
+      - { id: "5.4.3", title: Untrusted files scanned for malware }
+      - { id: "6.1.2", title: Context-specific banned passwords documented }
+      - { id: "6.1.3", title: All login pathways documented }
+      - { id: "6.2.9", title: Passwords of 64 characters allowed }
+      - { id: "6.2.10", title: No forced periodic password changes }
+      - { id: "6.2.11", title: Context-specific passwords blocked }
+      - { id: "6.2.12", title: Breached passwords blocked }
+      - { id: "6.3.3", title: Multi-factor authentication required }
+      - { id: "6.3.4", title: Login strength consistent across all pathways }
+      - { id: "6.4.3", title: Password reset does not bypass MFA }
+      - { id: "6.4.4", title: Lost second factor needs identity proofing }
+      - { id: "6.5.1", title: One-time codes work only once }
+      - { id: "6.5.2", title: Recovery codes stored hashed }
+      - { id: "6.5.3", title: Codes and seeds use secure randomness }
+      - { id: "6.5.4", title: Codes have at least 20 bits of entropy }
+      - { id: "6.5.5", title: One-time codes expire in time }
+      - { id: "6.6.1", title: SMS and phone codes only as a weaker option }
+      - { id: "6.6.2", title: Codes bound to their login request }
+      - { id: "6.6.3", title: Code entry protected from brute force }
+      - { id: "6.8.1", title: Accounts cannot be spoofed across identity providers }
+      - { id: "6.8.2", title: Signatures on assertions always validated }
+      - { id: "6.8.3", title: SAML assertions accepted only once }
+      - { id: "6.8.4", title: Authentication strength from the provider checked }
+      - { id: "7.1.1", title: Session timeouts documented }
+      - { id: "7.1.2", title: Concurrent session policy documented }
+      - { id: "7.1.3", title: Federated session systems documented }
+      - { id: "7.3.1", title: Inactivity timeout enforced }
+      - { id: "7.3.2", title: Maximum session lifetime enforced }
+      - { id: "7.4.3", title: Other sessions can be ended after a credential change }
+      - { id: "7.4.4", title: Logout visible on every page }
+      - { id: "7.4.5", title: Administrators can end user sessions }
+      - { id: "7.5.1", title: Sensitive account changes need re-authentication }
+      - { id: "7.5.2", title: Users can view and end their sessions }
+      - { id: "7.6.1", title: Session lifetimes agree with the identity provider }
+      - { id: "7.6.2", title: Sessions start only with user action }
+      - { id: "8.1.2", title: Field-level access rules documented }
+      - { id: "8.2.3", title: Field-level access restricted }
+      - { id: "8.4.1", title: Tenants isolated from each other }
+      - { id: "9.2.2", title: Token type checked }
+      - { id: "9.2.3", title: Token audience checked by the service }
+      - { id: "9.2.4", title: Issued tokens carry a unique audience }
+      - { id: "10.1.1", title: OAuth tokens kept to components that need them }
+      - { id: "10.1.2", title: "Authorization responses bound to the user's session" }
+      - { id: "10.2.1", title: OAuth login protected from CSRF }
+      - { id: "10.2.2", title: Mix-up attacks prevented with several servers }
+      - { id: "10.3.1", title: Resource server checks token audience }
+      - { id: "10.3.2", title: Resource server enforces scopes and claims }
+      - { id: "10.3.3", title: Users identified by claims that never change hands }
+      - { id: "10.3.4", title: Resource server checks authentication strength }
+      - { id: "10.4.6", title: PKCE required for the code grant }
+      - { id: "10.4.7", title: Dynamic client registration controlled }
+      - { id: "10.4.8", title: Refresh tokens have an absolute expiry }
+      - { id: "10.4.9", title: Users can revoke tokens }
+      - { id: "10.4.10", title: Confidential clients authenticated }
+      - { id: "10.4.11", title: Clients get only the scopes they need }
+      - { id: "10.5.1", title: ID token replay prevented }
+      - { id: "10.5.2", title: Users identified by the sub claim }
+      - { id: "10.5.3", title: Provider metadata issuer verified }
+      - { id: "10.5.4", title: ID token audience equals the client }
+      - { id: "10.5.5", title: Back-channel logout tokens validated }
+      - { id: "10.6.1", title: OpenID Provider refuses implicit token responses }
+      - { id: "10.6.2", title: Forced logout prevented }
+      - { id: "10.7.1", title: User consents to each authorization }
+      - { id: "10.7.2", title: Consent screen is clear }
+      - { id: "10.7.3", title: Users can manage consents }
+      - { id: "11.1.1", title: Key management policy documented }
+      - { id: "11.1.2", title: Cryptographic inventory maintained }
+      - { id: "11.2.1", title: Validated cryptographic libraries used }
+      - { id: "11.2.2", title: Algorithms and keys can be replaced }
+      - { id: "11.2.3", title: At least 128-bit security strength }
+      - { id: "11.3.3", title: Encrypted data protected from tampering }
+      - { id: "11.4.2", title: Passwords stored with a strong password hash }
+      - { id: "11.4.3", title: Hash length suits its use }
+      - { id: "11.4.4", title: Keys derived from passwords use key stretching }
+      - { id: "11.5.1", title: Unguessable values come from a secure generator }
+      - { id: "11.6.1", title: Approved signature and key generation algorithms }
+      - { id: "12.1.2", title: Strong cipher suites preferred }
+      - { id: "12.1.3", title: mTLS client certificates validated }
+      - { id: "12.3.1", title: "All connections encrypted, including back-end ones" }
+      - { id: "12.3.2", title: TLS clients validate certificates }
+      - { id: "12.3.3", title: Internal HTTP services encrypted }
+      - { id: "12.3.4", title: Internal certificates trusted explicitly }
+      - { id: "13.1.1", title: Communication needs documented }
+      - { id: "13.2.1", title: Back-end components authenticate to each other }
+      - { id: "13.2.2", title: Service accounts have least privilege }
+      - { id: "13.2.3", title: No default service credentials }
+      - { id: "13.2.4", title: External systems limited to an allowlist }
+      - { id: "13.2.5", title: Server outbound access limited }
+      - { id: "13.3.1", title: Secrets kept in a secret manager }
+      - { id: "13.3.2", title: Access to secrets limited }
+      - { id: "13.4.2", title: Debug mode off in production }
+      - { id: "13.4.3", title: Directory listings disabled }
+      - { id: "13.4.4", title: HTTP TRACE disabled }
+      - { id: "13.4.5", title: Internal documentation and monitoring not exposed }
+      - { id: "14.1.1", title: Sensitive data identified and classified }
+      - { id: "14.1.2", title: Protection rules documented per level }
+      - { id: "14.2.2", title: Sensitive data not cached on servers }
+      - { id: "14.2.3", title: Sensitive data not sent to third parties }
+      - { id: "14.2.4", title: Documented data controls in place }
+      - { id: "14.3.2", title: Sensitive pages not cached by the browser }
+      - { id: "14.3.3", title: No sensitive data in browser storage }
+      - { id: "15.1.2", title: Component inventory maintained }
+      - { id: "15.1.3", title: Resource-heavy functions documented }
+      - { id: "15.2.2", title: Resource-heavy functions protected }
+      - { id: "15.2.3", title: No test or sample code in production }
+      - { id: "15.3.2", title: Back-end requests do not follow redirects }
+      - { id: "15.3.3", title: Mass assignment prevented }
+      - { id: "15.3.4", title: Original client IP address handled correctly }
+      - { id: "15.3.5", title: Strict types and comparisons used }
+      - { id: "15.3.6", title: Prototype pollution prevented }
+      - { id: "15.3.7", title: HTTP parameter pollution prevented }
+      - { id: "16.1.1", title: Logging inventory documented }
+      - { id: "16.2.1", title: "Log entries hold when, where, who and what" }
+      - { id: "16.2.2", title: Log clocks synchronized }
+      - { id: "16.2.3", title: Logs go only to documented places }
+      - { id: "16.2.4", title: Logs readable by the log system }
+      - { id: "16.2.5", title: Sensitive data kept out of logs }
+      - { id: "16.3.1", title: Login events logged }
+      - { id: "16.3.2", title: Failed authorization logged }
+      - { id: "16.3.3", title: Security events and bypass attempts logged }
+      - { id: "16.3.4", title: Errors and control failures logged }
+      - { id: "16.4.1", title: Log injection prevented }
+      - { id: "16.4.2", title: Logs protected from access and change }
+      - { id: "16.4.3", title: Logs sent to a separate system }
+      - { id: "16.5.1", title: Generic error messages shown }
+      - { id: "16.5.2", title: Application stays secure when a dependency fails }
+      - { id: "16.5.3", title: Errors never fail open }
+      - { id: "17.1.1", title: TURN server cannot reach internal addresses }
+      - { id: "17.2.1", title: DTLS key managed under policy }
+      - { id: "17.2.2", title: Strong DTLS settings on the media server }
+      - { id: "17.2.3", title: SRTP authentication checked }
+      - { id: "17.2.4", title: Media server survives malformed SRTP packets }
+      - { id: "17.3.1", title: Signaling server withstands message floods }
+      - { id: "17.3.2", title: Signaling server withstands malformed messages }

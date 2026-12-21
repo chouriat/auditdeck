@@ -1,4 +1,5 @@
 import {
+  compareControlIds,
   FrameworkDefSchema,
   TemplateContentSchema,
   validateTemplateCrossReferences,
@@ -595,7 +596,12 @@ export function createTemplatesRepository(db: PrismaClient) {
       if (!framework) {
         throw new NotFoundError('Framework not found');
       }
-      return framework;
+      return {
+        ...framework,
+        controls: [...framework.controls].sort((a, b) =>
+          compareControlIds(a.controlId, b.controlId),
+        ),
+      };
     },
 
     async importOrgFramework(orgId: string, rawFramework: FrameworkDef, version = 1) {

@@ -396,6 +396,11 @@ export function parseAndValidateFrameworkYaml(yamlText: string): ParseFrameworkY
   });
 }
 
+/** Orders control IDs the way standards number them: `1.2` before `1.10`, clauses before `A.5.1`. */
+export function compareControlIds(a: string, b: string): number {
+  return a.localeCompare(b, 'en', { numeric: true });
+}
+
 /**
  * Pure compliance control mapping & coverage engine used identically on both server and client
  * (SPEC FR-97 & PLAN 5.5):
@@ -447,7 +452,10 @@ export function computeAuditComplianceControls(
   const gateControlStatuses: GateControlStatusInput[] = [];
 
   const computedFrameworks: ComputedAuditFrameworkControls[] = frameworks.map((fw) => {
-    const controls: ComputedAuditControlRow[] = fw.controls.map((ctrl) => {
+    const orderedControls = [...fw.controls].sort((a, b) =>
+      compareControlIds(a.controlId, b.controlId),
+    );
+    const controls: ComputedAuditControlRow[] = orderedControls.map((ctrl) => {
       const controlRef = `${fw.key}/${ctrl.controlId}`;
       const mappedItems = Object.freeze([...(itemsByControlRef.get(controlRef) ?? [])]);
       const derivedStatus = deriveControlStatus(mappedItems);

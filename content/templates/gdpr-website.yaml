@@ -1,0 +1,1112 @@
+# AuditDeck system template: GDPR audit of a website or app.
+# Covers what a site or app and the processes behind it must do, not every GDPR obligation of an organization.
+# Cookie rules come from Article 5(3) of the ePrivacy Directive (2002/58/EC) and national law, with consent as defined in the GDPR.
+# Schema: docs/SPEC.md §8.1.
+
+key: gdpr-website
+name: GDPR Website Audit
+version: 1
+description: 49 checks on privacy notices, cookies, consent, forms, individual rights, security, providers and breaches for a website or app. National rules can add to these, and the result is not legal advice.
+objectives:
+  - COMPLIANCE
+recommendedParties:
+  - INTERNAL
+  - SECOND_PARTY
+  - EXTERNAL
+reportTitle: GDPR Website Audit Report for {target}
+areas:
+  - key: GDL
+    number: 1
+    title: Lawfulness and Records
+    objective: Every use of personal data on the site is known, lawful and documented.
+    items:
+      - key: GDL-01
+        title: Personal data on the site mapped
+        why: You cannot protect or explain data you do not know about.
+        howToTest:
+          - Use every form, account and embedded tool and list the data collected.
+          - Compare the list with the organization's records of processing.
+        passCriteria: A current list shows each data type collected, its source, place, recipients and retention.
+        tools:
+          - document review
+          - browser
+        references:
+          - GDPR Art. 5
+          - GDPR Art. 30
+        controls:
+          - GDPR/5
+          - GDPR/30
+        defaultSeverity: HIGH
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+        remediationHint: Create the data map and update it with each new feature.
+      - key: GDL-02
+        title: Legal basis defined for each purpose
+        why: Processing without a legal basis is unlawful.
+        howToTest:
+          - Match each purpose with its basis and check that legitimate interest assessments exist.
+        passCriteria: Each purpose has one documented and suitable legal basis.
+        tools:
+          - document review
+          - browser
+        references:
+          - GDPR Art. 6
+        controls:
+          - GDPR/6
+        defaultSeverity: HIGH
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+        remediationHint: Document the basis, and stop processing that has none.
+      - key: GDL-03
+        title: Records of processing kept
+        why: The authority can ask for these records at any time.
+        howToTest:
+          - Read the entries for contact forms, accounts, newsletter and analytics.
+        passCriteria: Records cover the website's processing with purposes, categories, recipients, transfers, retention and measures.
+        tools:
+          - document review
+          - browser
+        references:
+          - GDPR Art. 30
+        controls:
+          - GDPR/30
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+        remediationHint: Complete the missing entries.
+      - key: GDL-04
+        title: Special categories of data handled lawfully
+        why: Health, belief and similar data need stronger protection.
+        howToTest:
+          - Look for such data in forms, free text and uploads.
+        passCriteria: Such data is collected only under a valid Article 9 exception, with extra protection.
+        tools:
+          - document review
+          - browser
+        references:
+          - GDPR Art. 9
+        controls:
+          - GDPR/9
+        defaultSeverity: HIGH
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+        remediationHint: Remove the fields or document the exception and add protection.
+      - key: GDL-05
+        title: Retention periods set and enforced
+        why: Data kept without limit breaks the storage limitation rule.
+        howToTest:
+          - Look for old accounts, form entries and logs past their period.
+        passCriteria: Each data type has a retention period and is deleted or anonymized when it ends.
+        tools:
+          - document review
+          - browser
+        references:
+          - GDPR Art. 5
+        controls:
+          - GDPR/5
+        defaultSeverity: HIGH
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+        remediationHint: Set periods and automate deletion.
+  - key: GDN
+    number: 2
+    title: Privacy Information
+    objective: Visitors can easily find out what happens to their data.
+    items:
+      - key: GDN-01
+        title: Privacy notice easy to find
+        why: Information must be easily accessible.
+        howToTest:
+          - Check the footer, forms, sign-up, checkout and mobile view.
+        passCriteria: A clearly named link appears on every page and at each point of collection.
+        tools:
+          - document review
+          - browser
+        references:
+          - GDPR Art. 12
+        controls:
+          - GDPR/12
+        defaultSeverity: HIGH
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+        remediationHint: Add the link to all templates and forms.
+      - key: GDN-02
+        title: Privacy notice complete
+        why: The law lists what people must be told.
+        howToTest:
+          - Compare the notice with Article 13, point by point.
+        passCriteria: The notice covers controller and DPO contacts, purposes, legal bases, recipients, transfers, retention, rights, the right to complain, whether data is required and automated decisions.
+        tools:
+          - document review
+          - browser
+        references:
+          - GDPR Art. 13
+        controls:
+          - GDPR/13
+        defaultSeverity: HIGH
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+        remediationHint: Add the missing points.
+      - key: GDN-03
+        title: Privacy notice clear and current
+        why: People must be able to understand it.
+        howToTest:
+          - Compare it with the data map and the trackers found.
+        passCriteria: The notice is in plain language, in the languages of the site, and matches what the site does.
+        tools:
+          - document review
+          - browser
+        references:
+          - GDPR Art. 12
+        controls:
+          - GDPR/12
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+        remediationHint: Rewrite unclear parts and review it with each change.
+      - key: GDN-04
+        title: Data from other sources explained
+        why: People must also know about data collected indirectly.
+        howToTest:
+          - Ask about purchased lists, social login and partner data.
+        passCriteria: Sources and types of data obtained from others are explained, within one month at the latest.
+        tools:
+          - document review
+          - browser
+        references:
+          - GDPR Art. 14
+        controls:
+          - GDPR/14
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+        remediationHint: Add the information and a process for giving it.
+  - key: GDC
+    number: 3
+    title: Cookies and Tracking
+    objective: Nothing that is not strictly necessary runs before the visitor agrees.
+    items:
+      - key: GDC-01
+        title: No non-essential cookies before consent
+        why: Storing or reading non-essential data on a device needs prior consent.
+        howToTest:
+          - Open the site in a clean browser and list cookies, storage and requests before clicking anything.
+        passCriteria: Before any choice, only strictly necessary cookies and storage are used.
+        tools:
+          - browser developer tools
+          - cookie scanner
+        references:
+          - ePrivacy Directive Art. 5(3)
+          - GDPR Art. 6
+          - GDPR Art. 7
+        controls:
+          - GDPR/6
+          - GDPR/7
+        defaultSeverity: CRITICAL
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+        remediationHint: Block tags until consent is given.
+      - key: GDC-02
+        title: Refusing is as easy as accepting
+        why: Consent under pressure is not free.
+        howToTest:
+          - Compare the number of clicks and the design of the choices on desktop and mobile.
+        passCriteria: Reject and accept are on the same layer and equally visible, and no box is ticked in advance.
+        tools:
+          - browser developer tools
+          - cookie scanner
+        references:
+          - ePrivacy Directive Art. 5(3)
+          - GDPR Art. 7
+        controls:
+          - GDPR/7
+        defaultSeverity: HIGH
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+        remediationHint: Add an equal reject button and remove preset choices.
+      - key: GDC-03
+        title: Choices per purpose are respected
+        why: Consent must be specific.
+        howToTest:
+          - Refuse everything, browse, and check for tracking requests. Repeat with single purposes.
+        passCriteria: Visitors can choose by purpose, and refused trackers stay off across pages.
+        tools:
+          - browser developer tools
+          - cookie scanner
+        references:
+          - ePrivacy Directive Art. 5(3)
+          - GDPR Art. 7
+        controls:
+          - GDPR/7
+        defaultSeverity: HIGH
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+        remediationHint: Correct the consent tool's tag mapping.
+      - key: GDC-04
+        title: Consent can be withdrawn at any time
+        why: Withdrawing must be as easy as giving consent.
+        howToTest:
+          - Accept, then withdraw, and check cookies and requests.
+        passCriteria: A permanent link reopens the choices, and withdrawal stops the trackers.
+        tools:
+          - browser developer tools
+          - cookie scanner
+        references:
+          - ePrivacy Directive Art. 5(3)
+          - GDPR Art. 7
+        controls:
+          - GDPR/7
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+        remediationHint: Add the link and remove cookies on withdrawal.
+      - key: GDC-05
+        title: Cookie list complete and correct
+        why: Visitors must know what they agree to.
+        howToTest:
+          - Compare the list with a scan of the site.
+        passCriteria: The list gives name, purpose, provider and lifetime of each cookie or similar technology.
+        tools:
+          - browser developer tools
+          - cookie scanner
+        references:
+          - ePrivacy Directive Art. 5(3)
+          - GDPR Art. 13
+        controls:
+          - GDPR/13
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+        remediationHint: Update it from regular scans.
+      - key: GDC-06
+        title: Embedded content loads after consent
+        why: Videos, maps and social buttons send data to third parties.
+        howToTest:
+          - Open pages with embeds and watch requests before consent.
+        passCriteria: Non-essential third-party content loads only after consent or runs in a privacy-friendly way.
+        tools:
+          - browser developer tools
+          - cookie scanner
+        references:
+          - ePrivacy Directive Art. 5(3)
+          - GDPR Art. 6
+          - GDPR Art. 44
+        controls:
+          - GDPR/6
+          - GDPR/44
+        defaultSeverity: HIGH
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+        remediationHint: Use click-to-load placeholders and host fonts locally.
+      - key: GDC-07
+        title: Consent records kept
+        why: The organization must be able to prove consent.
+        howToTest:
+          - Ask for the record of a test consent.
+        passCriteria: Records show who or which device agreed, when, how and to which text.
+        tools:
+          - browser developer tools
+          - cookie scanner
+        references:
+          - ePrivacy Directive Art. 5(3)
+          - GDPR Art. 7
+        controls:
+          - GDPR/7
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+        remediationHint: Turn on consent logging with version history.
+  - key: GDM
+    number: 4
+    title: Consent, Forms and Marketing
+    objective: Forms collect only what is needed and consent is freely given.
+    items:
+      - key: GDM-01
+        title: Forms collect only needed data
+        why: Data minimization is a basic principle.
+        howToTest:
+          - Ask for the reason behind each required field.
+        passCriteria: Each field is needed for the stated purpose and optional fields are marked.
+        tools:
+          - document review
+          - browser
+        references:
+          - GDPR Art. 5
+          - GDPR Art. 25
+        controls:
+          - GDPR/5
+          - GDPR/25
+        defaultSeverity: HIGH
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+        remediationHint: Remove or make optional the unneeded fields.
+      - key: GDM-02
+        title: Marketing consent separate and unticked
+        why: Bundled consent is not valid.
+        howToTest:
+          - Check sign-up, checkout and contact forms.
+        passCriteria: Marketing uses its own unticked box, separate from terms and other purposes.
+        tools:
+          - document review
+          - browser
+        references:
+          - GDPR Art. 7
+        controls:
+          - GDPR/7
+        defaultSeverity: HIGH
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+        remediationHint: Separate the consent and remove preset ticks.
+      - key: GDM-03
+        title: Newsletter sign-up confirmed
+        why: Anyone can enter another person's address, and a confirmation helps prove consent.
+        howToTest:
+          - Subscribe with a test address and check the record.
+        passCriteria: Sign-up is confirmed by email and the confirmation is recorded.
+        tools:
+          - document review
+          - browser
+        references:
+          - GDPR Art. 7
+        controls:
+          - GDPR/7
+        defaultSeverity: LOW
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+        remediationHint: Turn on double opt-in.
+      - key: GDM-04
+        title: Unsubscribing works
+        why: People can object to direct marketing at any time.
+        howToTest:
+          - Unsubscribe and check that no more messages arrive.
+        passCriteria: Every message has a simple link that works without a login and takes effect quickly.
+        tools:
+          - document review
+          - browser
+        references:
+          - GDPR Art. 21
+        controls:
+          - GDPR/21
+        defaultSeverity: HIGH
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+        remediationHint: Add the link and synchronize lists.
+      - key: GDM-05
+        title: Children's data protected
+        why: Children need special protection.
+        howToTest:
+          - Check the audience, the age step and the wording. The limit is 13 to 16 depending on the country.
+        passCriteria: Services offered directly to children check age and obtain parental consent below the national age limit.
+        tools:
+          - document review
+          - browser
+        references:
+          - GDPR Art. 8
+        controls:
+          - GDPR/8
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+        remediationHint: Add an age check and parental consent, or exclude children.
+      - key: GDM-06
+        title: Privacy-friendly defaults
+        why: Most people never change the defaults.
+        howToTest:
+          - Create an account and read its default settings.
+        passCriteria: Profiles, sharing and visibility start at the most private setting.
+        tools:
+          - document review
+          - browser
+        references:
+          - GDPR Art. 25
+        controls:
+          - GDPR/25
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+        remediationHint: Change the defaults.
+  - key: GDR
+    number: 5
+    title: Rights of Individuals
+    objective: People can use their rights easily and receive an answer in time.
+    items:
+      - key: GDR-01
+        title: Clear way to use privacy rights
+        why: Rights are worthless if nobody can use them.
+        howToTest:
+          - Send a test request through the published channel.
+        passCriteria: A simple channel exists and the notice describes it.
+        tools:
+          - document review
+          - browser
+        references:
+          - GDPR Art. 12
+        controls:
+          - GDPR/12
+        defaultSeverity: HIGH
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+        remediationHint: Publish an address or form and assign an owner.
+      - key: GDR-02
+        title: Requests answered within one month
+        why: The law sets a deadline.
+        howToTest:
+          - Read the log and the dates of recent requests.
+        passCriteria: Requests are logged and answered within one month, with justified extensions explained in time.
+        tools:
+          - document review
+          - browser
+        references:
+          - GDPR Art. 12
+        controls:
+          - GDPR/12
+        defaultSeverity: HIGH
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+        remediationHint: Introduce a tracked process with reminders.
+      - key: GDR-03
+        title: Identity checked in proportion
+        why: Data must not go to the wrong person, nor should checks demand too much.
+        howToTest:
+          - Read the procedure and one past case.
+        passCriteria: Identity checks fit the risk and collect no more than needed.
+        tools:
+          - document review
+          - browser
+        references:
+          - GDPR Art. 12
+        controls:
+          - GDPR/12
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+        remediationHint: Use the account login where possible.
+      - key: GDR-04
+        title: Access and copy of data provided
+        why: People may see the data held about them.
+        howToTest:
+          - Request the data of a test account and compare it with the data map.
+        passCriteria: A complete copy with the required information can be produced from all systems.
+        tools:
+          - document review
+          - browser
+        references:
+          - GDPR Art. 15
+        controls:
+          - GDPR/15
+        defaultSeverity: HIGH
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+        remediationHint: Build an export that covers all systems.
+      - key: GDR-05
+        title: Correction and deletion work everywhere
+        why: Copies in other systems are easily forgotten.
+        howToTest:
+          - Delete a test account and search for its data.
+        passCriteria: Corrections and deletions reach all systems, providers and, in time, backups.
+        tools:
+          - document review
+          - browser
+        references:
+          - GDPR Art. 16
+          - GDPR Art. 17
+        controls:
+          - GDPR/16
+          - GDPR/17
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+        remediationHint: Automate deletion and inform recipients.
+      - key: GDR-06
+        title: Restriction and objection supported
+        why: People can limit or object to certain uses.
+        howToTest:
+          - Ask to see how this is done in each system.
+        passCriteria: Processing can be paused or stopped for one person.
+        tools:
+          - document review
+          - browser
+        references:
+          - GDPR Art. 18
+          - GDPR Art. 21
+        controls:
+          - GDPR/18
+          - GDPR/21
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+        remediationHint: Add a restriction flag and a procedure.
+      - key: GDR-07
+        title: Data can be exported in a usable format
+        why: People may take their data to another service.
+        howToTest:
+          - Export a test account and open the file.
+        passCriteria: Data given by the person under consent or contract can be exported in a common machine-readable format.
+        tools:
+          - document review
+          - browser
+        references:
+          - GDPR Art. 20
+        controls:
+          - GDPR/20
+        defaultSeverity: LOW
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+        remediationHint: Offer CSV or JSON export.
+      - key: GDR-08
+        title: Automated decisions explained and reviewable
+        why: People may not be subject to purely automated decisions with major effects, except in limited cases.
+        howToTest:
+          - Ask about scoring, fraud checks and automatic refusals.
+        passCriteria: Such decisions are identified, lawful, explained and open to human review.
+        tools:
+          - document review
+          - browser
+        references:
+          - GDPR Art. 22
+        controls:
+          - GDPR/22
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+        remediationHint: Add information and human review.
+  - key: GDS
+    number: 6
+    title: Security of Personal Data
+    objective: Personal data on the site is protected in line with the risk.
+    items:
+      - key: GDS-01
+        title: Personal data encrypted in transit
+        why: Open connections expose personal data.
+        howToTest:
+          - Scan with testssl.sh and look for forms or requests over HTTP.
+        passCriteria: All pages, forms and APIs use HTTPS with current TLS.
+        tools:
+          - testssl.sh
+          - configuration review
+        references:
+          - GDPR Art. 32
+        controls:
+          - GDPR/32
+        defaultSeverity: CRITICAL
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+        remediationHint: Force HTTPS and disable old versions.
+      - key: GDS-02
+        title: Personal data protected in storage
+        why: Stolen databases are often readable.
+        howToTest:
+          - Check database, backup and export settings.
+        passCriteria: Storage, backups and exports are encrypted or otherwise protected in line with risk, and passwords are strongly hashed.
+        tools:
+          - testssl.sh
+          - configuration review
+        references:
+          - GDPR Art. 32
+        controls:
+          - GDPR/32
+        defaultSeverity: HIGH
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+        remediationHint: Encrypt storage and remove old exports.
+      - key: GDS-03
+        title: Access to personal data limited
+        why: Staff should see only what their work requires.
+        howToTest:
+          - Review website administrator accounts and form recipients.
+        passCriteria: Access is by role, uses MFA, is logged and is reviewed.
+        tools:
+          - testssl.sh
+          - configuration review
+        references:
+          - GDPR Art. 32
+        controls:
+          - GDPR/32
+        defaultSeverity: HIGH
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+        remediationHint: Remove unneeded accounts and require MFA.
+      - key: GDS-04
+        title: No personal data in URLs, logs or analytics
+        why: These places are widely shared and kept long.
+        howToTest:
+          - Submit forms and search URLs, logs and analytics for the values.
+        passCriteria: Addresses, logs and analytics hold no unnecessary personal data.
+        tools:
+          - testssl.sh
+          - configuration review
+        references:
+          - GDPR Art. 5
+          - GDPR Art. 32
+        controls:
+          - GDPR/5
+          - GDPR/32
+        defaultSeverity: HIGH
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+        remediationHint: Move the data to the request body and mask logs.
+      - key: GDS-05
+        title: Site security tested regularly
+        why: The law asks for regular testing of the measures.
+        howToTest:
+          - Read the latest test. The Web & App Security Audit template covers this in depth.
+        passCriteria: Security tests are done on schedule and findings are fixed.
+        tools:
+          - testssl.sh
+          - configuration review
+        references:
+          - GDPR Art. 32
+        controls:
+          - GDPR/32
+        defaultSeverity: HIGH
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+        remediationHint: Schedule tests and track fixes.
+      - key: GDS-06
+        title: Personal data can be restored
+        why: Losing access to data is also a breach.
+        howToTest:
+          - Ask for the latest restore test.
+        passCriteria: Backups exist and restores are tested.
+        tools:
+          - testssl.sh
+          - configuration review
+        references:
+          - GDPR Art. 32
+        controls:
+          - GDPR/32
+        defaultSeverity: HIGH
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+        remediationHint: Schedule restore tests.
+      - key: GDS-07
+        title: Real personal data kept out of testing
+        why: Test systems are often less protected.
+        howToTest:
+          - Look for real names in test databases.
+        passCriteria: Test systems use synthetic or anonymized data.
+        tools:
+          - testssl.sh
+          - configuration review
+        references:
+          - GDPR Art. 25
+          - GDPR Art. 32
+        controls:
+          - GDPR/25
+          - GDPR/32
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+        remediationHint: Replace the data.
+  - key: GDT
+    number: 7
+    title: Processors and International Transfers
+    objective: Providers and transfers outside the EEA are under control.
+    items:
+      - key: GDT-01
+        title: Contract with every processor
+        why: Processing by a provider needs a contract with set content.
+        howToTest:
+          - Match the providers in the data map with contracts and check them against Article 28.
+        passCriteria: A signed agreement covers each hosting, email, analytics, support and form provider.
+        tools:
+          - document review
+          - browser
+        references:
+          - GDPR Art. 28
+        controls:
+          - GDPR/28
+        defaultSeverity: HIGH
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+        remediationHint: Sign the missing agreements.
+      - key: GDT-02
+        title: Processors checked
+        why: Only providers with sufficient guarantees may be used.
+        howToTest:
+          - Read the check of two key providers.
+        passCriteria: Security and privacy are checked before engagement and regularly after.
+        tools:
+          - document review
+          - browser
+        references:
+          - GDPR Art. 28
+        controls:
+          - GDPR/28
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+        remediationHint: Add checks to purchasing.
+      - key: GDT-03
+        title: Subprocessors known
+        why: Data may travel further than expected.
+        howToTest:
+          - Read the subprocessor lists of key providers.
+        passCriteria: Subprocessors are listed and authorized, and changes are announced.
+        tools:
+          - document review
+          - browser
+        references:
+          - GDPR Art. 28
+        controls:
+          - GDPR/28
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+        remediationHint: Subscribe to change notices.
+      - key: GDT-04
+        title: Transfers outside the EEA lawful
+        why: Transfers need extra safeguards.
+        howToTest:
+          - List provider and support locations and check the mechanism for each.
+        passCriteria: Each transfer relies on an adequacy decision, standard contractual clauses or another valid mechanism, with an assessment where needed.
+        tools:
+          - document review
+          - browser
+        references:
+          - GDPR Art. 44
+          - GDPR Art. 46
+        controls:
+          - GDPR/44
+          - GDPR/46
+        defaultSeverity: HIGH
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+        remediationHint: Sign the clauses, assess the transfer or choose an EEA provider.
+      - key: GDT-05
+        title: Joint controllers agreed
+        why: Some tools make both sides responsible.
+        howToTest:
+          - Check social media pages and pixels.
+        passCriteria: Where purposes are decided jointly, such as with social media tools, an arrangement sets out each party's duties.
+        tools:
+          - document review
+          - browser
+        references:
+          - GDPR Art. 26
+        controls:
+          - GDPR/26
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+        remediationHint: Accept or sign the arrangement and explain it in the notice.
+  - key: GDB
+    number: 8
+    title: Accountability and Breach Response
+    objective: The organization can show compliance and react to a breach in time.
+    items:
+      - key: GDB-01
+        title: Breach reported to the authority in 72 hours
+        why: The deadline is short.
+        howToTest:
+          - Walk through a website breach scenario with the team.
+        passCriteria: A tested procedure covers detecting, assessing, documenting and reporting within 72 hours of becoming aware.
+        tools:
+          - document review
+          - browser
+        references:
+          - GDPR Art. 33
+        controls:
+          - GDPR/33
+        defaultSeverity: HIGH
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+        remediationHint: Write the procedure with contacts and templates.
+      - key: GDB-02
+        title: Affected people informed of high-risk breaches
+        why: People must be able to protect themselves.
+        howToTest:
+          - Read the criteria and message templates.
+        passCriteria: The procedure covers when and how to inform people without undue delay.
+        tools:
+          - document review
+          - browser
+        references:
+          - GDPR Art. 34
+        controls:
+          - GDPR/34
+        defaultSeverity: HIGH
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+        remediationHint: Add criteria and templates.
+      - key: GDB-03
+        title: Breach register kept
+        why: All breaches must be documented, reported or not.
+        howToTest:
+          - Read the register and compare it with incident tickets.
+        passCriteria: A register lists facts, effects and actions for each breach.
+        tools:
+          - document review
+          - browser
+        references:
+          - GDPR Art. 33
+        controls:
+          - GDPR/33
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+        remediationHint: Start the register.
+      - key: GDB-04
+        title: Impact assessment done for high-risk processing
+        why: High risks must be assessed before processing starts.
+        howToTest:
+          - Look for profiling, large scale sensitive data or monitoring on the site.
+        passCriteria: The need for an assessment is checked, and assessments exist where required.
+        tools:
+          - document review
+          - browser
+        references:
+          - GDPR Art. 35
+        controls:
+          - GDPR/35
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+        remediationHint: Carry out the assessment.
+      - key: GDB-05
+        title: Data protection officer appointed where needed
+        why: Some organizations must appoint one.
+        howToTest:
+          - Check the assessment, the notice and the registration.
+        passCriteria: The need is assessed; if appointed, contact details are published and given to the authority.
+        tools:
+          - document review
+          - browser
+        references:
+          - GDPR Art. 37
+        controls:
+          - GDPR/37
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+        remediationHint: Document the assessment or appoint a DPO.
+      - key: GDB-06
+        title: EU representative named where needed
+        why: Organizations outside the EU may need one.
+        howToTest:
+          - Check where the organization is established and what the notice says.
+        passCriteria: An organization outside the EU that offers goods or services to people there, or monitors them, has a written mandate with a representative.
+        tools:
+          - document review
+          - browser
+        references:
+          - GDPR Art. 27
+        controls:
+          - GDPR/27
+        defaultSeverity: LOW
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+        remediationHint: Appoint a representative.
+      - key: GDB-07
+        title: Privacy considered in site changes
+        why: Problems are cheaper to prevent than to repair.
+        howToTest:
+          - Trace a recent change to its check.
+        passCriteria: New features, tags and providers go through a privacy check before launch.
+        tools:
+          - document review
+          - browser
+        references:
+          - GDPR Art. 25
+        controls:
+          - GDPR/25
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+        remediationHint: Add a privacy step to the release process.

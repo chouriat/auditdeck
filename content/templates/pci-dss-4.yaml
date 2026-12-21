@@ -1,0 +1,5233 @@
+# AuditDeck system template: PCI DSS v4.0.1, requirements 1 to 12.
+# Items carry the official requirement numbers with wording written for AuditDeck. The PCI DSS text is copyrighted and is
+# not reproduced here: use this template next to the standard, free to download from the PCI Security Standards Council.
+# Appendices A1 to A3 (multi-tenant providers, early TLS terminals, designated entities) are not included.
+# Schema: docs/SPEC.md §8.1.
+
+key: pci-dss-4
+name: PCI DSS 4.0.1
+version: 1
+description: All 250 numbered requirements in sections 1 to 12, in our own wording. Use it next to the official standard. Mark service provider items as not applicable for merchants. It does not replace a report by a Qualified Security Assessor.
+objectives:
+  - COMPLIANCE
+recommendedParties:
+  - INTERNAL
+  - SECOND_PARTY
+  - EXTERNAL
+reportTitle: PCI DSS 4.0.1 Audit Report for {auditee}
+areas:
+  - key: PCI-R1
+    number: 1
+    title: "Requirement 1: Network Security Controls"
+    objective: Install and maintain network security controls.
+    items:
+      - key: PCI-1.1.1
+        title: Policies and procedures for network security controls
+        why: Controls that nobody owns or documents fade over time.
+        howToTest:
+          - Read the documents and check their date.
+          - Interview staff to confirm they know and follow them.
+        passCriteria: Security policies and operating procedures for network security controls are documented, current, in use and known to the people affected.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 1.1.1
+        controls:
+          - PCIDSS-4.0.1/1.1
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Document the procedures, share them and review them yearly.
+      - key: PCI-1.1.2
+        title: Roles for network security controls
+        why: Controls that nobody owns or documents fade over time.
+        howToTest:
+          - Compare the documented roles with interviews.
+        passCriteria: Roles and responsibilities for network security controls are documented, assigned and understood.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 1.1.2
+        controls:
+          - PCIDSS-4.0.1/1.1
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Assign each activity to a named role and have it acknowledged.
+      - key: PCI-1.2.1
+        title: Standards for network security rulesets
+        why: Loose or outdated firewall rules open paths to card data.
+        howToTest:
+          - Read the standards and compare them with the rules on a sample of devices.
+        passCriteria: Written configuration standards for firewall and similar rulesets exist, are applied and are kept up to date.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 1.2.1
+        controls:
+          - PCIDSS-4.0.1/1.2
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Write the standard and bring existing rulesets into line.
+      - key: PCI-1.2.2
+        title: Network and rule changes follow change control
+        why: Loose or outdated firewall rules open paths to card data.
+        howToTest:
+          - Pick recent rule changes and trace each one to an approved change record.
+        passCriteria: Every change to network connections or rulesets is approved and managed through change control.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 1.2.2
+        controls:
+          - PCIDSS-4.0.1/1.2
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Route all network changes through the change process.
+      - key: PCI-1.2.3
+        title: Current network diagram
+        why: Loose or outdated firewall rules open paths to card data.
+        howToTest:
+          - Compare the diagram with device configurations and staff interviews.
+        passCriteria: An accurate diagram shows all connections between the CDE and other networks, including wireless.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 1.2.3
+        controls:
+          - PCIDSS-4.0.1/1.2
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Update the diagram and review it with every network change.
+      - key: PCI-1.2.4
+        title: Current data-flow diagram
+        why: Loose or outdated firewall rules open paths to card data.
+        howToTest:
+          - Follow one payment from capture to settlement and compare it with the diagram.
+        passCriteria: An accurate diagram shows every flow of account data across systems and networks.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 1.2.4
+        controls:
+          - PCIDSS-4.0.1/1.2
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Correct the diagram and update it with every change.
+      - key: PCI-1.2.5
+        title: Allowed services, protocols and ports approved
+        why: Loose or outdated firewall rules open paths to card data.
+        howToTest:
+          - Compare the approved list with actual rules and a port scan.
+        passCriteria: Every allowed service, protocol and port is identified, approved and has a business need.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 1.2.5
+        controls:
+          - PCIDSS-4.0.1/1.2
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Close unlisted ports and document the rest.
+      - key: PCI-1.2.6
+        title: Insecure services secured
+        why: Loose or outdated firewall rules open paths to card data.
+        howToTest:
+          - List insecure services such as FTP or Telnet and check the measures in place.
+        passCriteria: Extra security features are defined and in use for any allowed service that is considered insecure.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 1.2.6
+        controls:
+          - PCIDSS-4.0.1/1.2
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Replace the service or wrap it in an encrypted tunnel.
+      - key: PCI-1.2.7
+        title: Rulesets reviewed every six months
+        why: Loose or outdated firewall rules open paths to card data.
+        howToTest:
+          - Ask for the last two reviews and check that unused rules were removed.
+        passCriteria: Network rule configurations are reviewed at least every six months and remain relevant.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 1.2.7
+        controls:
+          - PCIDSS-4.0.1/1.2
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Schedule the review and record its results.
+      - key: PCI-1.2.8
+        title: Network device configuration files protected
+        why: Loose or outdated firewall rules open paths to card data.
+        howToTest:
+          - Check who can read the files and compare a stored file with the running configuration.
+        passCriteria: Configuration files are protected from unauthorized access and match the active configuration.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 1.2.8
+        controls:
+          - PCIDSS-4.0.1/1.2
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Restrict access and automate configuration backup and comparison.
+      - key: PCI-1.3.1
+        title: Inbound CDE traffic restricted
+        why: Every unnecessary connection is a possible way to card data.
+        howToTest:
+          - Review inbound rules and test blocked ports from another segment.
+        passCriteria: Only necessary inbound traffic reaches the CDE; everything else is denied.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 1.3.1
+        controls:
+          - PCIDSS-4.0.1/1.3
+        defaultSeverity: HIGH
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Remove broad rules and end the ruleset with deny all.
+      - key: PCI-1.3.2
+        title: Outbound CDE traffic restricted
+        why: Every unnecessary connection is a possible way to card data.
+        howToTest:
+          - Review outbound rules and try to reach an unlisted internet host from the CDE.
+        passCriteria: Only necessary outbound traffic leaves the CDE; everything else is denied.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 1.3.2
+        controls:
+          - PCIDSS-4.0.1/1.3
+        defaultSeverity: HIGH
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Allow only named destinations.
+      - key: PCI-1.3.3
+        title: Wireless networks separated from the CDE
+        why: Every unnecessary connection is a possible way to card data.
+        howToTest:
+          - Check the diagram and rules, then test access from the wireless network.
+        passCriteria: Network controls sit between every wireless network and the CDE, and allow only authorized traffic.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 1.3.3
+        controls:
+          - PCIDSS-4.0.1/1.3
+        defaultSeverity: HIGH
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Place wireless networks in their own segment and deny by default.
+      - key: PCI-1.4.1
+        title: Controls between trusted and untrusted networks
+        why: Systems exposed directly to the internet are attacked first.
+        howToTest:
+          - Check each internet or partner connection for a control in the path.
+        passCriteria: Network security controls separate trusted networks from untrusted ones.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 1.4.1
+        controls:
+          - PCIDSS-4.0.1/1.4
+        defaultSeverity: HIGH
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Add a firewall or equivalent to every such connection.
+      - key: PCI-1.4.2
+        title: Inbound traffic from untrusted networks limited
+        why: Systems exposed directly to the internet are attacked first.
+        howToTest:
+          - Scan public addresses and compare open ports with the approved list.
+        passCriteria: Untrusted networks reach only authorized public services or receive answers to requests made from inside.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 1.4.2
+        controls:
+          - PCIDSS-4.0.1/1.4
+        defaultSeverity: HIGH
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Close other ports and place public services in a DMZ.
+      - key: PCI-1.4.3
+        title: Anti-spoofing measures in place
+        why: Systems exposed directly to the internet are attacked first.
+        howToTest:
+          - Check anti-spoofing settings on border devices.
+        passCriteria: Forged source addresses are detected and blocked before they enter the trusted network.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 1.4.3
+        controls:
+          - PCIDSS-4.0.1/1.4
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Enable source address checks at the border.
+      - key: PCI-1.4.4
+        title: Stored card data not reachable from untrusted networks
+        why: Systems exposed directly to the internet are attacked first.
+        howToTest:
+          - Confirm databases have no public address and test from outside.
+        passCriteria: Systems that store cardholder data cannot be reached directly from untrusted networks.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 1.4.4
+        controls:
+          - PCIDSS-4.0.1/1.4
+        defaultSeverity: CRITICAL
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Move storage to an internal segment behind the application layer.
+      - key: PCI-1.4.5
+        title: Internal addresses and routing hidden
+        why: Systems exposed directly to the internet are attacked first.
+        howToTest:
+          - Check public responses, headers and DNS for internal addresses.
+        passCriteria: Internal addressing and routing details are shared with authorized parties only.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 1.4.5
+        controls:
+          - PCIDSS-4.0.1/1.4
+        defaultSeverity: LOW
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Use address translation and remove internal names from public data.
+      - key: PCI-1.5.1
+        title: Devices used on both networks protected
+        why: A laptop infected on a public network can carry the attack inside.
+        howToTest:
+          - Inspect a sample of devices and try to disable the controls as a user.
+        passCriteria: Laptops and similar devices that use both the internet and the CDE have enforced security controls that users cannot switch off.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 1.5.1
+        controls:
+          - PCIDSS-4.0.1/1.5
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Enforce the settings through device management.
+  - key: PCI-R2
+    number: 2
+    title: "Requirement 2: Secure Configurations"
+    objective: Apply secure configurations to all system components.
+    items:
+      - key: PCI-2.1.1
+        title: Policies and procedures for secure configurations
+        why: Controls that nobody owns or documents fade over time.
+        howToTest:
+          - Read the documents and check their date.
+          - Interview staff to confirm they know and follow them.
+        passCriteria: Security policies and operating procedures for secure configurations are documented, current, in use and known to the people affected.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 2.1.1
+        controls:
+          - PCIDSS-4.0.1/2.1
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Document the procedures, share them and review them yearly.
+      - key: PCI-2.1.2
+        title: Roles for secure configurations
+        why: Controls that nobody owns or documents fade over time.
+        howToTest:
+          - Compare the documented roles with interviews.
+        passCriteria: Roles and responsibilities for secure configurations are documented, assigned and understood.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 2.1.2
+        controls:
+          - PCIDSS-4.0.1/2.1
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Assign each activity to a named role and have it acknowledged.
+      - key: PCI-2.2.1
+        title: Configuration standards for all system types
+        why: Default settings and unused services are well-known entry points.
+        howToTest:
+          - Compare the standards with CIS or vendor guidance and check a sample of systems.
+        passCriteria: Standards cover every type of component, address known weaknesses, follow recognized hardening guidance and are applied before systems go live.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 2.2.1
+        controls:
+          - PCIDSS-4.0.1/2.2
+        defaultSeverity: HIGH
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Adopt hardening baselines and apply them automatically.
+      - key: PCI-2.2.2
+        title: Vendor default accounts managed
+        why: Default settings and unused services are well-known entry points.
+        howToTest:
+          - Try known default credentials on a sample of systems.
+        passCriteria: Default accounts are removed or disabled, or have their passwords changed if they are used.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 2.2.2
+        controls:
+          - PCIDSS-4.0.1/2.2
+        defaultSeverity: CRITICAL
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Remove or disable the accounts and change all default passwords.
+      - key: PCI-2.2.3
+        title: Functions with different security needs separated
+        why: Default settings and unused services are well-known entry points.
+        howToTest:
+          - List the functions on a sample of servers.
+        passCriteria: Functions that need different security levels are kept apart, or all are secured to the highest level.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 2.2.3
+        controls:
+          - PCIDSS-4.0.1/2.2
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Split the functions or raise the security level of the shared system.
+      - key: PCI-2.2.4
+        title: Unneeded services and functions removed
+        why: Default settings and unused services are well-known entry points.
+        howToTest:
+          - List running services on a sample and compare with the standard.
+        passCriteria: Only necessary services, protocols and functions are enabled.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 2.2.4
+        controls:
+          - PCIDSS-4.0.1/2.2
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Remove or disable everything else.
+      - key: PCI-2.2.5
+        title: Insecure services justified and protected
+        why: Default settings and unused services are well-known entry points.
+        howToTest:
+          - Ask for the justification and check the protection.
+        passCriteria: Any insecure service has a documented business reason and additional protection.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 2.2.5
+        controls:
+          - PCIDSS-4.0.1/2.2
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Retire the service or document and secure it.
+      - key: PCI-2.2.6
+        title: Security settings prevent misuse
+        why: Default settings and unused services are well-known entry points.
+        howToTest:
+          - Compare settings on a sample with the configuration standard.
+        passCriteria: System security parameters are set to prevent misuse.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 2.2.6
+        controls:
+          - PCIDSS-4.0.1/2.2
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Correct the settings and monitor for drift.
+      - key: PCI-2.2.7
+        title: Administrator access encrypted
+        why: Default settings and unused services are well-known entry points.
+        howToTest:
+          - Observe an administrator login and check that HTTP and Telnet are off.
+        passCriteria: All administrator access over the network uses strong cryptography.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 2.2.7
+        controls:
+          - PCIDSS-4.0.1/2.2
+        defaultSeverity: HIGH
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Allow only SSH, TLS or VPN based administration.
+      - key: PCI-2.3.1
+        title: Wireless vendor defaults changed
+        why: Weak wireless settings let attackers in without entering the building.
+        howToTest:
+          - Check the settings of a sample of access points.
+        passCriteria: Default wireless keys, passwords and SNMP strings are changed at installation.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 2.3.1
+        controls:
+          - PCIDSS-4.0.1/2.3
+        defaultSeverity: HIGH
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Change every default before use.
+      - key: PCI-2.3.2
+        title: Wireless keys changed when needed
+        why: Weak wireless settings let attackers in without entering the building.
+        howToTest:
+          - Compare recent leavers with key change dates.
+        passCriteria: Wireless encryption keys change when someone who knows them leaves or when compromise is suspected.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 2.3.2
+        controls:
+          - PCIDSS-4.0.1/2.3
+        defaultSeverity: HIGH
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Rotate keys at each such event, or use individual authentication.
+  - key: PCI-R3
+    number: 3
+    title: "Requirement 3: Stored Account Data"
+    objective: Protect stored account data.
+    items:
+      - key: PCI-3.1.1
+        title: Policies and procedures for stored account data
+        why: Controls that nobody owns or documents fade over time.
+        howToTest:
+          - Read the documents and check their date.
+          - Interview staff to confirm they know and follow them.
+        passCriteria: Security policies and operating procedures for stored account data are documented, current, in use and known to the people affected.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 3.1.1
+        controls:
+          - PCIDSS-4.0.1/3.1
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Document the procedures, share them and review them yearly.
+      - key: PCI-3.1.2
+        title: Roles for stored account data
+        why: Controls that nobody owns or documents fade over time.
+        howToTest:
+          - Compare the documented roles with interviews.
+        passCriteria: Roles and responsibilities for stored account data are documented, assigned and understood.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 3.1.2
+        controls:
+          - PCIDSS-4.0.1/3.1
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Assign each activity to a named role and have it acknowledged.
+      - key: PCI-3.2.1
+        title: Data retention limits enforced
+        why: Data that is not stored cannot be stolen.
+        howToTest:
+          - Read the policy, then search storage for data past its limit.
+        passCriteria: Retention and disposal rules cover all account data, limit amount and time to business and legal need, and are checked at least every three months.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 3.2.1
+        controls:
+          - PCIDSS-4.0.1/3.2
+        defaultSeverity: HIGH
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Delete old data and automate the quarterly check.
+      - key: PCI-3.3.1
+        title: Sensitive authentication data not stored after authorization
+        why: Card codes, track data and PINs let criminals create fraudulent payments.
+        howToTest:
+          - Search databases, logs, files and debug output after a test payment.
+        passCriteria: No sensitive authentication data is kept after authorization, even encrypted, and it is made unrecoverable.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 3.3.1
+        controls:
+          - PCIDSS-4.0.1/3.3
+        defaultSeverity: CRITICAL
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Stop the storage and securely delete what exists.
+      - key: PCI-3.3.1.1
+        title: Full track data not stored
+        why: Card codes, track data and PINs let criminals create fraudulent payments.
+        howToTest:
+          - Search data stores and logs for track patterns.
+        passCriteria: The full content of any magnetic stripe track is not kept after authorization.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 3.3.1.1
+        controls:
+          - PCIDSS-4.0.1/3.3
+        defaultSeverity: CRITICAL
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Remove the data and correct the source.
+      - key: PCI-3.3.1.2
+        title: Card verification code not stored
+        why: Card codes, track data and PINs let criminals create fraudulent payments.
+        howToTest:
+          - Make a test payment and search databases, logs and recordings for the code.
+        passCriteria: The three- or four-digit card code is not kept after authorization.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 3.3.1.2
+        controls:
+          - PCIDSS-4.0.1/3.3
+        defaultSeverity: CRITICAL
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Remove the field from storage, logs and call recordings.
+      - key: PCI-3.3.1.3
+        title: PIN and PIN block not stored
+        why: Card codes, track data and PINs let criminals create fraudulent payments.
+        howToTest:
+          - Search storage and logs of PIN-accepting systems.
+        passCriteria: The PIN and the PIN block are not kept after authorization.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 3.3.1.3
+        controls:
+          - PCIDSS-4.0.1/3.3
+        defaultSeverity: CRITICAL
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Remove the data and correct the source.
+      - key: PCI-3.3.2
+        title: Authentication data encrypted before authorization
+        why: Card codes, track data and PINs let criminals create fraudulent payments.
+        howToTest:
+          - Check temporary stores, queues and offline modes.
+        passCriteria: Sensitive authentication data held before authorization is protected with strong cryptography.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 3.3.2
+        controls:
+          - PCIDSS-4.0.1/3.3
+        defaultSeverity: HIGH
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Encrypt the data or avoid holding it.
+      - key: PCI-3.3.3
+        title: Issuers limit and encrypt authentication data (issuers only)
+        why: Card codes, track data and PINs let criminals create fraudulent payments.
+        howToTest:
+          - Ask for the justification and check the encryption. Mark not applicable for other entities.
+        passCriteria: Issuers store sensitive authentication data only for a legitimate business need and encrypt it.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 3.3.3
+        controls:
+          - PCIDSS-4.0.1/3.3
+        defaultSeverity: HIGH
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Limit the storage and encrypt it.
+      - key: PCI-3.4.1
+        title: Card number masked on display
+        why: Each person who sees a full card number adds risk.
+        howToTest:
+          - Check screens, receipts, exports and emails for several roles.
+        passCriteria: At most the BIN and last four digits are shown, except to staff with a business need.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 3.4.1
+        controls:
+          - PCIDSS-4.0.1/3.4
+        defaultSeverity: HIGH
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Mask by default and grant full view by role.
+      - key: PCI-3.4.2
+        title: Copying card numbers over remote access blocked
+        why: Each person who sees a full card number adds risk.
+        howToTest:
+          - Try to copy a test number through the remote access tool.
+        passCriteria: Technical controls stop copying or moving card numbers during remote access, except for authorized staff.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 3.4.2
+        controls:
+          - PCIDSS-4.0.1/3.4
+        defaultSeverity: HIGH
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Disable clipboard, drive and print sharing.
+      - key: PCI-3.5.1
+        title: Stored card numbers unreadable
+        why: Encrypted, truncated or hashed numbers are of little use to a thief.
+        howToTest:
+          - Inspect databases, backups, logs and files with a data discovery tool.
+        passCriteria: Card numbers are unreadable everywhere they are stored, through strong hashing, truncation, tokens or encryption.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 3.5.1
+        controls:
+          - PCIDSS-4.0.1/3.5
+        defaultSeverity: CRITICAL
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Tokenize, truncate or encrypt, and remove unneeded copies.
+      - key: PCI-3.5.1.1
+        title: Card number hashes are keyed
+        why: Encrypted, truncated or hashed numbers are of little use to a thief.
+        howToTest:
+          - Check the algorithm (for example HMAC) and how its key is managed.
+        passCriteria: Hashes that protect card numbers are keyed cryptographic hashes of the whole number, with managed keys.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 3.5.1.1
+        controls:
+          - PCIDSS-4.0.1/3.5
+        defaultSeverity: HIGH
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Replace plain or salted hashes with keyed ones.
+      - key: PCI-3.5.1.2
+        title: Disk encryption not the only protection
+        why: Encrypted, truncated or hashed numbers are of little use to a thief.
+        howToTest:
+          - Check which method protects each store.
+        passCriteria: Disk or partition encryption is relied on only for removable media; other storage has a further method.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 3.5.1.2
+        controls:
+          - PCIDSS-4.0.1/3.5
+        defaultSeverity: HIGH
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Add file, column or field encryption.
+      - key: PCI-3.5.1.3
+        title: Disk encryption access managed separately
+        why: Encrypted, truncated or hashed numbers are of little use to a thief.
+        howToTest:
+          - Check how disks are unlocked and where the keys are kept.
+        passCriteria: Where disk encryption is used, access to it is independent of operating system logins and its keys are secured.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 3.5.1.3
+        controls:
+          - PCIDSS-4.0.1/3.5
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Separate the authentication and protect the keys.
+      - key: PCI-3.6.1
+        title: Procedures protect encryption keys
+        why: Whoever has the key has the data.
+        howToTest:
+          - Read the procedures and check them against practice.
+        passCriteria: Procedures protect keys from disclosure and misuse, limit who holds them and keep key-encrypting keys strong and separate.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 3.6.1
+        controls:
+          - PCIDSS-4.0.1/3.6
+        defaultSeverity: HIGH
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Document and apply key protection procedures.
+      - key: PCI-3.6.1.1
+        title: Cryptographic architecture documented (service providers)
+        why: Whoever has the key has the data.
+        howToTest:
+          - Ask for the document. Mark not applicable for merchants.
+        passCriteria: The provider keeps a description of its algorithms, keys, key purposes and key devices.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 3.6.1.1
+        controls:
+          - PCIDSS-4.0.1/3.6
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Create the description and update it with changes.
+      - key: PCI-3.6.1.2
+        title: Keys stored in approved forms
+        why: Whoever has the key has the data.
+        howToTest:
+          - Check where and how each key is stored.
+        passCriteria: Secret and private keys are stored encrypted, in a secure cryptographic device, or as separate components.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 3.6.1.2
+        controls:
+          - PCIDSS-4.0.1/3.6
+        defaultSeverity: HIGH
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Move keys to an HSM or key management service.
+      - key: PCI-3.6.1.3
+        title: Few custodians for cleartext key parts
+        why: Whoever has the key has the data.
+        howToTest:
+          - Compare the access list with named custodians.
+        passCriteria: As few people as possible can reach cleartext key components.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 3.6.1.3
+        controls:
+          - PCIDSS-4.0.1/3.6
+        defaultSeverity: HIGH
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Remove unnecessary custodians.
+      - key: PCI-3.6.1.4
+        title: Keys kept in few places
+        why: Whoever has the key has the data.
+        howToTest:
+          - List every copy of each key.
+        passCriteria: Keys are stored in the fewest possible locations.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 3.6.1.4
+        controls:
+          - PCIDSS-4.0.1/3.6
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Delete extra copies.
+      - key: PCI-3.7.1
+        title: Strong keys generated
+        why: Old, shared or lost keys undermine the encryption.
+        howToTest:
+          - Check key lengths and the generation method.
+        passCriteria: Procedures ensure strong keys are generated.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 3.7.1
+        controls:
+          - PCIDSS-4.0.1/3.7
+        defaultSeverity: HIGH
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Generate keys in an HSM or approved library.
+      - key: PCI-3.7.2
+        title: Keys distributed securely
+        why: Old, shared or lost keys undermine the encryption.
+        howToTest:
+          - Ask how a key reaches the system that uses it.
+        passCriteria: Procedures ensure keys are distributed securely.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 3.7.2
+        controls:
+          - PCIDSS-4.0.1/3.7
+        defaultSeverity: HIGH
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Use encrypted transfer or split components.
+      - key: PCI-3.7.3
+        title: Keys stored securely
+        why: Old, shared or lost keys undermine the encryption.
+        howToTest:
+          - Compare the procedure with the actual storage.
+        passCriteria: Procedures ensure keys are stored securely.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 3.7.3
+        controls:
+          - PCIDSS-4.0.1/3.7
+        defaultSeverity: HIGH
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Follow the approved storage forms.
+      - key: PCI-3.7.4
+        title: Keys changed at the end of their cryptoperiod
+        why: Old, shared or lost keys undermine the encryption.
+        howToTest:
+          - Compare key ages with their defined lifetime.
+        passCriteria: Each key has a defined lifetime and is replaced when it ends.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 3.7.4
+        controls:
+          - PCIDSS-4.0.1/3.7
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Define lifetimes and automate rotation.
+      - key: PCI-3.7.5
+        title: Weak or exposed keys retired
+        why: Old, shared or lost keys undermine the encryption.
+        howToTest:
+          - Trace recent leavers and incidents to key changes.
+        passCriteria: Keys are retired, replaced or destroyed when they expire, weaken, are exposed or a holder leaves.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 3.7.5
+        controls:
+          - PCIDSS-4.0.1/3.7
+        defaultSeverity: HIGH
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Replace the affected keys and update the procedure.
+      - key: PCI-3.7.6
+        title: Split knowledge and dual control for manual keys
+        why: Old, shared or lost keys undermine the encryption.
+        howToTest:
+          - Observe or read records of a key ceremony.
+        passCriteria: Manual handling of cleartext keys needs at least two people, and nobody knows the whole key.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 3.7.6
+        controls:
+          - PCIDSS-4.0.1/3.7
+        defaultSeverity: HIGH
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Introduce split knowledge and dual control.
+      - key: PCI-3.7.7
+        title: Unauthorized key substitution prevented
+        why: Old, shared or lost keys undermine the encryption.
+        howToTest:
+          - Check permissions and alerts for key changes.
+        passCriteria: Procedures prevent keys being replaced without authorization.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 3.7.7
+        controls:
+          - PCIDSS-4.0.1/3.7
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Restrict and monitor key changes.
+      - key: PCI-3.7.8
+        title: Key custodians accept their duties
+        why: Old, shared or lost keys undermine the encryption.
+        howToTest:
+          - Ask for the signed statements.
+        passCriteria: Custodians acknowledge their responsibilities in writing or electronically.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 3.7.8
+        controls:
+          - PCIDSS-4.0.1/3.7
+        defaultSeverity: LOW
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Collect the acknowledgements.
+      - key: PCI-3.7.9
+        title: Customers guided on shared keys (service providers)
+        why: Old, shared or lost keys undermine the encryption.
+        howToTest:
+          - Ask for the guidance. Mark not applicable for merchants.
+        passCriteria: Providers that share keys with customers give guidance on sending, storing and updating them.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 3.7.9
+        controls:
+          - PCIDSS-4.0.1/3.7
+        defaultSeverity: LOW
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Write and send the guidance.
+  - key: PCI-R4
+    number: 4
+    title: "Requirement 4: Data in Transmission"
+    objective: Protect cardholder data with strong cryptography during transmission over open, public networks.
+    items:
+      - key: PCI-4.1.1
+        title: Policies and procedures for protection of data in transmission
+        why: Controls that nobody owns or documents fade over time.
+        howToTest:
+          - Read the documents and check their date.
+          - Interview staff to confirm they know and follow them.
+        passCriteria: Security policies and operating procedures for protection of data in transmission are documented, current, in use and known to the people affected.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 4.1.1
+        controls:
+          - PCIDSS-4.0.1/4.1
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Document the procedures, share them and review them yearly.
+      - key: PCI-4.1.2
+        title: Roles for protection of data in transmission
+        why: Controls that nobody owns or documents fade over time.
+        howToTest:
+          - Compare the documented roles with interviews.
+        passCriteria: Roles and responsibilities for protection of data in transmission are documented, assigned and understood.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 4.1.2
+        controls:
+          - PCIDSS-4.0.1/4.1
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Assign each activity to a named role and have it acknowledged.
+      - key: PCI-4.2.1
+        title: Strong encryption on public networks
+        why: Unencrypted card numbers can be captured on the way.
+        howToTest:
+          - Scan payment endpoints with testssl.sh and capture a test payment.
+        passCriteria: Card numbers sent over open networks use strong cryptography, trusted and valid certificates and secure versions only, with no fallback.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 4.2.1
+        controls:
+          - PCIDSS-4.0.1/4.2
+        defaultSeverity: CRITICAL
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Disable old protocols and weak suites and renew certificates.
+      - key: PCI-4.2.1.1
+        title: Inventory of trusted keys and certificates
+        why: Unencrypted card numbers can be captured on the way.
+        howToTest:
+          - Compare the inventory with a scan.
+        passCriteria: The keys and certificates that protect card numbers in transit are listed.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 4.2.1.1
+        controls:
+          - PCIDSS-4.0.1/4.2
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Create the inventory with expiry alerts.
+      - key: PCI-4.2.1.2
+        title: Wireless transmission uses strong security
+        why: Unencrypted card numbers can be captured on the way.
+        howToTest:
+          - Check for WPA2 or WPA3 Enterprise on a sample.
+        passCriteria: Wireless networks that carry card numbers or connect to the CDE use strong authentication and encryption.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 4.2.1.2
+        controls:
+          - PCIDSS-4.0.1/4.2
+        defaultSeverity: HIGH
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Upgrade the wireless security settings.
+      - key: PCI-4.2.2
+        title: Card numbers protected in messaging
+        why: Unencrypted card numbers can be captured on the way.
+        howToTest:
+          - Search a sample of mailboxes and chats, and read the rules for staff.
+        passCriteria: Card numbers sent by email, chat or SMS are protected with strong cryptography.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 4.2.2
+        controls:
+          - PCIDSS-4.0.1/4.2
+        defaultSeverity: HIGH
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Forbid the practice or provide an encrypted channel.
+  - key: PCI-R5
+    number: 5
+    title: "Requirement 5: Malware Protection"
+    objective: Protect all systems and networks from malicious software.
+    items:
+      - key: PCI-5.1.1
+        title: Policies and procedures for malware protection
+        why: Controls that nobody owns or documents fade over time.
+        howToTest:
+          - Read the documents and check their date.
+          - Interview staff to confirm they know and follow them.
+        passCriteria: Security policies and operating procedures for malware protection are documented, current, in use and known to the people affected.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 5.1.1
+        controls:
+          - PCIDSS-4.0.1/5.1
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Document the procedures, share them and review them yearly.
+      - key: PCI-5.1.2
+        title: Roles for malware protection
+        why: Controls that nobody owns or documents fade over time.
+        howToTest:
+          - Compare the documented roles with interviews.
+        passCriteria: Roles and responsibilities for malware protection are documented, assigned and understood.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 5.1.2
+        controls:
+          - PCIDSS-4.0.1/5.1
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Assign each activity to a named role and have it acknowledged.
+      - key: PCI-5.2.1
+        title: Anti-malware deployed
+        why: Malware on payment systems is a common cause of card theft.
+        howToTest:
+          - Compare the asset list with the anti-malware console.
+        passCriteria: Anti-malware runs on all system components except those evaluated as not at risk.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 5.2.1
+        controls:
+          - PCIDSS-4.0.1/5.2
+        defaultSeverity: HIGH
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Install it on the missing systems.
+      - key: PCI-5.2.2
+        title: Anti-malware covers all known types
+        why: Malware on payment systems is a common cause of card theft.
+        howToTest:
+          - Check vendor documentation and use the EICAR test file.
+        passCriteria: The solution detects all known malware types and removes, blocks or contains them.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 5.2.2
+        controls:
+          - PCIDSS-4.0.1/5.2
+        defaultSeverity: HIGH
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Replace or extend the solution.
+      - key: PCI-5.2.3
+        title: Systems not at risk evaluated regularly
+        why: Malware on payment systems is a common cause of card theft.
+        howToTest:
+          - Ask for the list and the last evaluation.
+        passCriteria: Systems without anti-malware are listed and re-evaluated for new threats.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 5.2.3
+        controls:
+          - PCIDSS-4.0.1/5.2
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Document and schedule the evaluation.
+      - key: PCI-5.2.3.1
+        title: Evaluation frequency based on risk
+        why: Malware on payment systems is a common cause of card theft.
+        howToTest:
+          - Check the analysis and actual dates.
+        passCriteria: A targeted risk analysis sets how often these systems are evaluated.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 5.2.3.1
+        controls:
+          - PCIDSS-4.0.1/5.2
+        defaultSeverity: LOW
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Perform the risk analysis.
+      - key: PCI-5.3.1
+        title: Anti-malware updates automatic
+        why: Protection that is outdated or switched off gives false confidence.
+        howToTest:
+          - Check signature dates on a sample.
+        passCriteria: The solution updates itself automatically.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 5.3.1
+        controls:
+          - PCIDSS-4.0.1/5.3
+        defaultSeverity: HIGH
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Turn on automatic updates.
+      - key: PCI-5.3.2
+        title: Scans or behavior analysis running
+        why: Protection that is outdated or switched off gives false confidence.
+        howToTest:
+          - Check settings and recent results.
+        passCriteria: Periodic and real-time scans, or continuous behavior analysis, are active.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 5.3.2
+        controls:
+          - PCIDSS-4.0.1/5.3
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Enable real-time protection.
+      - key: PCI-5.3.2.1
+        title: Scan frequency based on risk
+        why: Protection that is outdated or switched off gives false confidence.
+        howToTest:
+          - Check the analysis against the schedule.
+        passCriteria: Where periodic scans are used, a targeted risk analysis sets their frequency.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 5.3.2.1
+        controls:
+          - PCIDSS-4.0.1/5.3
+        defaultSeverity: LOW
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Perform the analysis and adjust the schedule.
+      - key: PCI-5.3.3
+        title: Removable media scanned
+        why: Protection that is outdated or switched off gives false confidence.
+        howToTest:
+          - Insert test media with the EICAR file.
+        passCriteria: Media is scanned, or its behavior analyzed, when it is inserted or connected.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 5.3.3
+        controls:
+          - PCIDSS-4.0.1/5.3
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Enable the scan or block removable media.
+      - key: PCI-5.3.4
+        title: Anti-malware logs kept
+        why: Protection that is outdated or switched off gives false confidence.
+        howToTest:
+          - Check the settings and the oldest log.
+        passCriteria: Logs are enabled and kept for the period audit logs require.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 5.3.4
+        controls:
+          - PCIDSS-4.0.1/5.3
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Forward the logs to the central log system.
+      - key: PCI-5.3.5
+        title: Users cannot disable anti-malware
+        why: Protection that is outdated or switched off gives false confidence.
+        howToTest:
+          - Try to disable it as a normal user.
+        passCriteria: Users cannot turn protection off unless management approves it case by case for a limited time.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 5.3.5
+        controls:
+          - PCIDSS-4.0.1/5.3
+        defaultSeverity: HIGH
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Turn on tamper protection.
+      - key: PCI-5.4.1
+        title: Phishing protection in place
+        why: Phishing is a common first step in an attack.
+        howToTest:
+          - Check mail filtering and SPF, DKIM and DMARC records.
+        passCriteria: Processes and automated tools detect phishing and protect staff from it.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 5.4.1
+        controls:
+          - PCIDSS-4.0.1/5.4
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Enable filtering and enforce DMARC.
+  - key: PCI-R6
+    number: 6
+    title: "Requirement 6: Secure Systems and Software"
+    objective: Develop and maintain secure systems and software.
+    items:
+      - key: PCI-6.1.1
+        title: Policies and procedures for secure systems and software
+        why: Controls that nobody owns or documents fade over time.
+        howToTest:
+          - Read the documents and check their date.
+          - Interview staff to confirm they know and follow them.
+        passCriteria: Security policies and operating procedures for secure systems and software are documented, current, in use and known to the people affected.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 6.1.1
+        controls:
+          - PCIDSS-4.0.1/6.1
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Document the procedures, share them and review them yearly.
+      - key: PCI-6.1.2
+        title: Roles for secure systems and software
+        why: Controls that nobody owns or documents fade over time.
+        howToTest:
+          - Compare the documented roles with interviews.
+        passCriteria: Roles and responsibilities for secure systems and software are documented, assigned and understood.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 6.1.2
+        controls:
+          - PCIDSS-4.0.1/6.1
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Assign each activity to a named role and have it acknowledged.
+      - key: PCI-6.2.1
+        title: Secure development process followed
+        why: Flaws are cheapest to fix before release.
+        howToTest:
+          - Read the process and trace one release through it.
+        passCriteria: Custom software follows industry practices and PCI DSS, with security considered at every stage.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 6.2.1
+        controls:
+          - PCIDSS-4.0.1/6.2
+        defaultSeverity: HIGH
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Add security steps to the development life cycle.
+      - key: PCI-6.2.2
+        title: Developers trained every year
+        why: Flaws are cheapest to fix before release.
+        howToTest:
+          - Check training records for a sample.
+        passCriteria: Developers are trained at least every 12 months on secure design and coding for their languages and on testing tools.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 6.2.2
+        controls:
+          - PCIDSS-4.0.1/6.2
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Schedule yearly training.
+      - key: PCI-6.2.3
+        title: Code reviewed before release
+        why: Flaws are cheapest to fix before release.
+        howToTest:
+          - Check review records for recent releases.
+        passCriteria: Custom code is reviewed before release for secure coding and vulnerabilities, and corrections are made.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 6.2.3
+        controls:
+          - PCIDSS-4.0.1/6.2
+        defaultSeverity: HIGH
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Require review before merging.
+      - key: PCI-6.2.3.1
+        title: Manual reviews independent and approved
+        why: Flaws are cheapest to fix before release.
+        howToTest:
+          - Compare author, reviewer and approver on a sample.
+        passCriteria: Manual reviews are done by someone other than the author with secure coding knowledge, and management approves them.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 6.2.3.1
+        controls:
+          - PCIDSS-4.0.1/6.2
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Enforce separate reviewers in the repository.
+      - key: PCI-6.2.4
+        title: Common software attacks prevented
+        why: Flaws are cheapest to fix before release.
+        howToTest:
+          - Check coding standards and tools, and test for these attacks.
+        passCriteria: Development methods prevent injection, attacks on data, cryptography and business logic, access control flaws and other high-risk weaknesses.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 6.2.4
+        controls:
+          - PCIDSS-4.0.1/6.2
+        defaultSeverity: HIGH
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Adopt secure coding standards and automated analysis.
+      - key: PCI-6.3.1
+        title: Vulnerabilities identified and ranked
+        why: Known vulnerabilities are exploited quickly once published.
+        howToTest:
+          - Check the sources and the ranking of recent items.
+        passCriteria: New vulnerabilities are tracked from recognized sources and ranked by risk, for custom and third-party software.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 6.3.1
+        controls:
+          - PCIDSS-4.0.1/6.3
+        defaultSeverity: HIGH
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Set up feeds and a ranking method.
+      - key: PCI-6.3.2
+        title: Software component inventory
+        why: Known vulnerabilities are exploited quickly once published.
+        howToTest:
+          - Compare the inventory with a dependency scan.
+        passCriteria: An inventory lists custom software and the third-party components inside it.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 6.3.2
+        controls:
+          - PCIDSS-4.0.1/6.3
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Generate the inventory in the build.
+      - key: PCI-6.3.3
+        title: Security patches applied in time
+        why: Known vulnerabilities are exploited quickly once published.
+        howToTest:
+          - Compare patch dates on a sample of systems.
+        passCriteria: Critical security patches are installed within one month of release, and others within a time frame set by risk.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 6.3.3
+        controls:
+          - PCIDSS-4.0.1/6.3
+        defaultSeverity: CRITICAL
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Install missing patches and automate patching.
+      - key: PCI-6.4.1
+        title: Web application threats addressed
+        why: Payment websites are attacked constantly, including through malicious scripts.
+        howToTest:
+          - Check the latest review or the solution in place. Requirement 6.4.2 now makes the automated solution mandatory.
+        passCriteria: Public web applications are reviewed for vulnerabilities at least yearly and after significant changes, or protected by an automated solution.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 6.4.1
+        controls:
+          - PCIDSS-4.0.1/6.4
+        defaultSeverity: HIGH
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Meet 6.4.2, which replaces this option.
+      - key: PCI-6.4.2
+        title: Automated protection for public web applications
+        why: Payment websites are attacked constantly, including through malicious scripts.
+        howToTest:
+          - Check the web application firewall mode and send a harmless test attack.
+        passCriteria: An automated solution in front of public web applications detects and prevents web attacks, is up to date and produces logs.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 6.4.2
+        controls:
+          - PCIDSS-4.0.1/6.4
+        defaultSeverity: HIGH
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Deploy the firewall in blocking mode, or with immediate alerts.
+      - key: PCI-6.4.3
+        title: Payment page scripts managed
+        why: Payment websites are attacked constantly, including through malicious scripts.
+        howToTest:
+          - List the scripts loaded on the payment page and compare with the inventory.
+          - Check for integrity hashes, CSP or an equivalent method.
+        passCriteria: Every script on the payment page is authorized, checked for integrity and listed with a written reason.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 6.4.3
+        controls:
+          - PCIDSS-4.0.1/6.4
+        defaultSeverity: CRITICAL
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Remove unneeded scripts and control the rest.
+      - key: PCI-6.5.1
+        title: Production changes follow procedures
+        why: Uncontrolled changes introduce weaknesses and expose real data.
+        howToTest:
+          - Trace a sample of changes through the procedure.
+        passCriteria: Changes have a reason, impact assessment, approval, security test and a way back.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 6.5.1
+        controls:
+          - PCIDSS-4.0.1/6.5
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Require these fields in the change record.
+      - key: PCI-6.5.2
+        title: Requirements confirmed after significant changes
+        why: Uncontrolled changes introduce weaknesses and expose real data.
+        howToTest:
+          - Check the records of the last significant change.
+        passCriteria: After a significant change, applicable PCI DSS requirements are confirmed and documents updated.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 6.5.2
+        controls:
+          - PCIDSS-4.0.1/6.5
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Add this check to change closure.
+      - key: PCI-6.5.3
+        title: Test environments separated from production
+        why: Uncontrolled changes introduce weaknesses and expose real data.
+        howToTest:
+          - Check networks and permissions, and try access from test.
+        passCriteria: Pre-production and production are separated and access controls enforce it.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 6.5.3
+        controls:
+          - PCIDSS-4.0.1/6.5
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Separate accounts, networks and credentials.
+      - key: PCI-6.5.4
+        title: Duties separated between environments
+        why: Uncontrolled changes introduce weaknesses and expose real data.
+        howToTest:
+          - Compare developer and deployment permissions.
+        passCriteria: Roles are separated so that only reviewed and approved changes reach production.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 6.5.4
+        controls:
+          - PCIDSS-4.0.1/6.5
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Restrict deployments to an approved pipeline.
+      - key: PCI-6.5.5
+        title: Real card numbers not used in testing
+        why: Uncontrolled changes introduce weaknesses and expose real data.
+        howToTest:
+          - Search test databases for live numbers.
+        passCriteria: Live card numbers are not used in pre-production unless it is protected as part of the CDE.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 6.5.5
+        controls:
+          - PCIDSS-4.0.1/6.5
+        defaultSeverity: HIGH
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Replace them with test numbers.
+      - key: PCI-6.5.6
+        title: Test data and accounts removed
+        why: Uncontrolled changes introduce weaknesses and expose real data.
+        howToTest:
+          - Search production for test accounts and data.
+        passCriteria: Test data and test accounts are removed before a system goes live.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 6.5.6
+        controls:
+          - PCIDSS-4.0.1/6.5
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Remove them and add a go-live check.
+  - key: PCI-R7
+    number: 7
+    title: "Requirement 7: Access by Need to Know"
+    objective: Restrict access to system components and cardholder data to what each job requires.
+    items:
+      - key: PCI-7.1.1
+        title: Policies and procedures for access restriction
+        why: Controls that nobody owns or documents fade over time.
+        howToTest:
+          - Read the documents and check their date.
+          - Interview staff to confirm they know and follow them.
+        passCriteria: Security policies and operating procedures for access restriction are documented, current, in use and known to the people affected.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 7.1.1
+        controls:
+          - PCIDSS-4.0.1/7.1
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Document the procedures, share them and review them yearly.
+      - key: PCI-7.1.2
+        title: Roles for access restriction
+        why: Controls that nobody owns or documents fade over time.
+        howToTest:
+          - Compare the documented roles with interviews.
+        passCriteria: Roles and responsibilities for access restriction are documented, assigned and understood.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 7.1.2
+        controls:
+          - PCIDSS-4.0.1/7.1
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Assign each activity to a named role and have it acknowledged.
+      - key: PCI-7.2.1
+        title: Access control model defined
+        why: Access beyond what a job needs increases the harm of any mistake or theft.
+        howToTest:
+          - Read the model and compare it with a few roles.
+        passCriteria: The model grants access by business need, job function and least privilege.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 7.2.1
+        controls:
+          - PCIDSS-4.0.1/7.2
+        defaultSeverity: HIGH
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Define roles with their permissions.
+      - key: PCI-7.2.2
+        title: Access assigned by job and least privilege
+        why: Access beyond what a job needs increases the harm of any mistake or theft.
+        howToTest:
+          - Compare the access of a sample with their job.
+        passCriteria: Users, including administrators, hold only the privileges their job needs.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 7.2.2
+        controls:
+          - PCIDSS-4.0.1/7.2
+        defaultSeverity: HIGH
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Remove excess privileges.
+      - key: PCI-7.2.3
+        title: Privileges approved
+        why: Access beyond what a job needs increases the harm of any mistake or theft.
+        howToTest:
+          - Trace a sample of accounts to their approval.
+        passCriteria: Authorized staff approve the required privileges.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 7.2.3
+        controls:
+          - PCIDSS-4.0.1/7.2
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Require documented approval.
+      - key: PCI-7.2.4
+        title: User access reviewed every six months
+        why: Access beyond what a job needs increases the harm of any mistake or theft.
+        howToTest:
+          - Ask for the last two reviews.
+        passCriteria: All accounts, including third parties, are reviewed at least every six months; errors are corrected and management confirms.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 7.2.4
+        controls:
+          - PCIDSS-4.0.1/7.2
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Schedule reviews with sign-off.
+      - key: PCI-7.2.5
+        title: System accounts have least privilege
+        why: Access beyond what a job needs increases the harm of any mistake or theft.
+        howToTest:
+          - Review a sample of service accounts.
+        passCriteria: Application and system accounts have only the access they need to operate.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 7.2.5
+        controls:
+          - PCIDSS-4.0.1/7.2
+        defaultSeverity: HIGH
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Reduce the permissions.
+      - key: PCI-7.2.5.1
+        title: System account access reviewed
+        why: Access beyond what a job needs increases the harm of any mistake or theft.
+        howToTest:
+          - Check the analysis and the latest review.
+        passCriteria: System account access is reviewed at a frequency set by targeted risk analysis and corrected where needed.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 7.2.5.1
+        controls:
+          - PCIDSS-4.0.1/7.2
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Perform the analysis and the review.
+      - key: PCI-7.2.6
+        title: Queries on stored card data restricted
+        why: Access beyond what a job needs increases the harm of any mistake or theft.
+        howToTest:
+          - Check database accounts and direct access.
+        passCriteria: Users reach card data repositories through applications by role; only responsible administrators query them directly.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 7.2.6
+        controls:
+          - PCIDSS-4.0.1/7.2
+        defaultSeverity: HIGH
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Remove direct access for others.
+      - key: PCI-7.3.1
+        title: Access control system covers all components
+        why: Manual access decisions are inconsistent and hard to check.
+        howToTest:
+          - Look for components outside the system.
+        passCriteria: A system restricts access by need to know on all components.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 7.3.1
+        controls:
+          - PCIDSS-4.0.1/7.3
+        defaultSeverity: HIGH
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Bring them under central access control.
+      - key: PCI-7.3.2
+        title: Permissions enforced by role
+        why: Manual access decisions are inconsistent and hard to check.
+        howToTest:
+          - Test a role's access beyond its permissions.
+        passCriteria: The system enforces permissions by job classification and function.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 7.3.2
+        controls:
+          - PCIDSS-4.0.1/7.3
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Correct the role settings.
+      - key: PCI-7.3.3
+        title: Access denied by default
+        why: Manual access decisions are inconsistent and hard to check.
+        howToTest:
+          - Create an account without a role and test its access.
+        passCriteria: The system denies everything that is not explicitly allowed.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 7.3.3
+        controls:
+          - PCIDSS-4.0.1/7.3
+        defaultSeverity: HIGH
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Set the default to deny.
+  - key: PCI-R8
+    number: 8
+    title: "Requirement 8: Identification and Authentication"
+    objective: Identify users and authenticate access to system components.
+    items:
+      - key: PCI-8.1.1
+        title: Policies and procedures for identification and authentication
+        why: Controls that nobody owns or documents fade over time.
+        howToTest:
+          - Read the documents and check their date.
+          - Interview staff to confirm they know and follow them.
+        passCriteria: Security policies and operating procedures for identification and authentication are documented, current, in use and known to the people affected.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 8.1.1
+        controls:
+          - PCIDSS-4.0.1/8.1
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Document the procedures, share them and review them yearly.
+      - key: PCI-8.1.2
+        title: Roles for identification and authentication
+        why: Controls that nobody owns or documents fade over time.
+        howToTest:
+          - Compare the documented roles with interviews.
+        passCriteria: Roles and responsibilities for identification and authentication are documented, assigned and understood.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 8.1.2
+        controls:
+          - PCIDSS-4.0.1/8.1
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Assign each activity to a named role and have it acknowledged.
+      - key: PCI-8.2.1
+        title: Unique ID for every user
+        why: Shared and forgotten accounts hide who did what.
+        howToTest:
+          - Search user lists for shared or generic names.
+        passCriteria: Every user has a unique ID before receiving access.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 8.2.1
+        controls:
+          - PCIDSS-4.0.1/8.2
+        defaultSeverity: HIGH
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Issue individual accounts.
+      - key: PCI-8.2.2
+        title: Shared accounts only by exception
+        why: Shared and forgotten accounts hide who did what.
+        howToTest:
+          - List shared accounts and check their approval.
+        passCriteria: Shared accounts are used only when necessary, for a limited time, with approval and traceable use.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 8.2.2
+        controls:
+          - PCIDSS-4.0.1/8.2
+        defaultSeverity: HIGH
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Remove them or use a privileged access tool.
+      - key: PCI-8.2.3
+        title: Different credentials per customer (service providers)
+        why: Shared and forgotten accounts hide who did what.
+        howToTest:
+          - Compare credentials for several customers. Mark not applicable for merchants.
+        passCriteria: Providers with remote access use unique authentication factors for each customer.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 8.2.3
+        controls:
+          - PCIDSS-4.0.1/8.2
+        defaultSeverity: HIGH
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Issue separate credentials.
+      - key: PCI-8.2.4
+        title: Account changes authorized
+        why: Shared and forgotten accounts hide who did what.
+        howToTest:
+          - Trace a sample of changes.
+        passCriteria: Adding, changing and deleting accounts and factors is approved and matches the approval.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 8.2.4
+        controls:
+          - PCIDSS-4.0.1/8.2
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Use a request workflow.
+      - key: PCI-8.2.5
+        title: Leavers' access removed at once
+        why: Shared and forgotten accounts hide who did what.
+        howToTest:
+          - Compare recent leavers with active accounts and badges.
+        passCriteria: Access ends immediately when someone leaves.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 8.2.5
+        controls:
+          - PCIDSS-4.0.1/8.2
+        defaultSeverity: HIGH
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Connect HR and identity systems.
+      - key: PCI-8.2.6
+        title: Inactive accounts disabled within 90 days
+        why: Shared and forgotten accounts hide who did what.
+        howToTest:
+          - List last login dates.
+        passCriteria: Accounts unused for 90 days are removed or disabled.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 8.2.6
+        controls:
+          - PCIDSS-4.0.1/8.2
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Automate the check.
+      - key: PCI-8.2.7
+        title: Third-party access time-limited and monitored
+        why: Shared and forgotten accounts hide who did what.
+        howToTest:
+          - Check status and logs of vendor accounts.
+        passCriteria: Third-party remote accounts are active only when needed and watched for unexpected activity.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 8.2.7
+        controls:
+          - PCIDSS-4.0.1/8.2
+        defaultSeverity: HIGH
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Enable access on request only.
+      - key: PCI-8.2.8
+        title: Idle sessions locked after 15 minutes
+        why: Shared and forgotten accounts hide who did what.
+        howToTest:
+          - Leave a session idle and test it.
+        passCriteria: Users authenticate again after more than 15 idle minutes.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 8.2.8
+        controls:
+          - PCIDSS-4.0.1/8.2
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Set the timeout to 15 minutes or less.
+      - key: PCI-8.3.1
+        title: All access authenticated
+        why: Weak or stolen credentials are among the most common ways in.
+        howToTest:
+          - Look for access without a login.
+        passCriteria: "Every user and administrator authenticates with at least one factor: something known, held or part of them."
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 8.3.1
+        controls:
+          - PCIDSS-4.0.1/8.3
+        defaultSeverity: CRITICAL
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Require authentication everywhere.
+      - key: PCI-8.3.2
+        title: Authentication factors encrypted
+        why: Weak or stolen credentials are among the most common ways in.
+        howToTest:
+          - Inspect password storage and login traffic.
+        passCriteria: Strong cryptography makes factors unreadable in storage and transmission.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 8.3.2
+        controls:
+          - PCIDSS-4.0.1/8.3
+        defaultSeverity: HIGH
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Use strong hashing and TLS.
+      - key: PCI-8.3.3
+        title: Identity checked before factor changes
+        why: Weak or stolen credentials are among the most common ways in.
+        howToTest:
+          - Ask the help desk to show a reset.
+        passCriteria: A user's identity is verified before a factor is changed or reset.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 8.3.3
+        controls:
+          - PCIDSS-4.0.1/8.3
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Add identity checks to the procedure.
+      - key: PCI-8.3.4
+        title: Lockout after failed logins
+        why: Weak or stolen credentials are among the most common ways in.
+        howToTest:
+          - Test with a test account.
+        passCriteria: Accounts lock after at most 10 failed attempts, for at least 30 minutes or until identity is confirmed.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 8.3.4
+        controls:
+          - PCIDSS-4.0.1/8.3
+        defaultSeverity: HIGH
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Correct the lockout settings.
+      - key: PCI-8.3.5
+        title: First and reset passwords unique
+        why: Weak or stolen credentials are among the most common ways in.
+        howToTest:
+          - Create and reset a test account.
+        passCriteria: Initial and reset passwords are unique per user and must be changed at first use.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 8.3.5
+        controls:
+          - PCIDSS-4.0.1/8.3
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Generate random passwords and force the change.
+      - key: PCI-8.3.6
+        title: Passwords have at least 12 characters
+        why: Weak or stolen credentials are among the most common ways in.
+        howToTest:
+          - Try a shorter password and check settings.
+        passCriteria: Passwords have 12 characters (8 if the system cannot support 12) with letters and numbers.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 8.3.6
+        controls:
+          - PCIDSS-4.0.1/8.3
+        defaultSeverity: HIGH
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Raise the minimum length.
+      - key: PCI-8.3.7
+        title: Last four passwords not reused
+        why: Weak or stolen credentials are among the most common ways in.
+        howToTest:
+          - Try to reuse a recent one.
+        passCriteria: A new password differs from the last four.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 8.3.7
+        controls:
+          - PCIDSS-4.0.1/8.3
+        defaultSeverity: LOW
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Turn on password history.
+      - key: PCI-8.3.8
+        title: Authentication rules communicated
+        why: Weak or stolen credentials are among the most common ways in.
+        howToTest:
+          - Read the guidance and ask a few users.
+        passCriteria: Users receive guidance on strong factors, protecting them, not reusing passwords and reporting compromise.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 8.3.8
+        controls:
+          - PCIDSS-4.0.1/8.3
+        defaultSeverity: LOW
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Publish the guidance.
+      - key: PCI-8.3.9
+        title: Single-factor passwords changed or risk-checked
+        why: Weak or stolen credentials are among the most common ways in.
+        howToTest:
+          - Find accounts without MFA and check the settings.
+        passCriteria: Where a password is the only factor, it changes every 90 days or access is decided by live analysis of account security.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 8.3.9
+        controls:
+          - PCIDSS-4.0.1/8.3
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Add MFA, or set the 90-day change.
+      - key: PCI-8.3.10
+        title: Customers guided on password changes (service providers)
+        why: Weak or stolen credentials are among the most common ways in.
+        howToTest:
+          - Ask for the guidance. Requirement 8.3.10.1 now replaces this one. Mark not applicable for merchants.
+        passCriteria: Providers tell customers when to change passwords used as the only factor.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 8.3.10
+        controls:
+          - PCIDSS-4.0.1/8.3
+        defaultSeverity: LOW
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Meet 8.3.10.1.
+      - key: PCI-8.3.10.1
+        title: Customer passwords changed or risk-checked (service providers)
+        why: Weak or stolen credentials are among the most common ways in.
+        howToTest:
+          - Check settings for customer accounts. Mark not applicable for merchants.
+        passCriteria: Customer passwords used as the only factor change every 90 days or are covered by live risk analysis.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 8.3.10.1
+        controls:
+          - PCIDSS-4.0.1/8.3
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Offer MFA or apply one of the two options.
+      - key: PCI-8.3.11
+        title: Tokens and certificates assigned to one person
+        why: Weak or stolen credentials are among the most common ways in.
+        howToTest:
+          - Compare the assignment list with use.
+        passCriteria: Tokens, smart cards and certificates belong to one user and only that user can use them.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 8.3.11
+        controls:
+          - PCIDSS-4.0.1/8.3
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Reassign shared factors.
+      - key: PCI-8.4.1
+        title: MFA for administrators of the CDE
+        why: A stolen password alone should not open the way to card data.
+        howToTest:
+          - Observe an administrator login.
+        passCriteria: All administrator access to the CDE other than at the console uses MFA.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 8.4.1
+        controls:
+          - PCIDSS-4.0.1/8.4
+        defaultSeverity: CRITICAL
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Enforce MFA for administrator roles.
+      - key: PCI-8.4.2
+        title: MFA for all access into the CDE
+        why: A stolen password alone should not open the way to card data.
+        howToTest:
+          - Test logins for each type of user and path.
+        passCriteria: All non-console access into the CDE uses MFA.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 8.4.2
+        controls:
+          - PCIDSS-4.0.1/8.4
+        defaultSeverity: CRITICAL
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Enforce MFA at the entry point.
+      - key: PCI-8.4.3
+        title: MFA for remote access from outside
+        why: A stolen password alone should not open the way to card data.
+        howToTest:
+          - Test VPN and vendor access.
+        passCriteria: All remote access from outside the network that could reach or affect the CDE uses MFA.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 8.4.3
+        controls:
+          - PCIDSS-4.0.1/8.4
+        defaultSeverity: CRITICAL
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Require MFA on every remote path.
+      - key: PCI-8.5.1
+        title: MFA cannot be replayed or bypassed
+        why: A badly configured second factor can be replayed or skipped.
+        howToTest:
+          - Reuse a code, try to skip a step and check the exceptions.
+        passCriteria: MFA resists replay, cannot be bypassed without approved exceptions, uses two different types of factor and needs all of them to succeed.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 8.5.1
+        controls:
+          - PCIDSS-4.0.1/8.5
+        defaultSeverity: HIGH
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Correct the MFA configuration.
+      - key: PCI-8.6.1
+        title: Interactive use of system accounts controlled
+        why: These accounts are powerful and rarely watched.
+        howToTest:
+          - List accounts that allow interactive login and check records.
+        passCriteria: Interactive use of system accounts is prevented unless exceptional, limited in time, justified, approved and traceable to a person.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 8.6.1
+        controls:
+          - PCIDSS-4.0.1/8.6
+        defaultSeverity: HIGH
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Disable interactive login.
+      - key: PCI-8.6.2
+        title: System account passwords not hard-coded
+        why: These accounts are powerful and rarely watched.
+        howToTest:
+          - Run a secret scanner on code and servers.
+        passCriteria: Passwords for accounts that can log in interactively are not in scripts, configuration files or source code.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 8.6.2
+        controls:
+          - PCIDSS-4.0.1/8.6
+        defaultSeverity: CRITICAL
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Move them to a secret manager and rotate them.
+      - key: PCI-8.6.3
+        title: System account passwords protected
+        why: These accounts are powerful and rarely watched.
+        howToTest:
+          - Check the analysis and last change dates.
+        passCriteria: These passwords change at a frequency set by risk analysis or on suspicion of compromise, and are complex enough for that frequency.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 8.6.3
+        controls:
+          - PCIDSS-4.0.1/8.6
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Perform the analysis and rotate.
+  - key: PCI-R9
+    number: 9
+    title: "Requirement 9: Physical Access"
+    objective: Restrict physical access to cardholder data.
+    items:
+      - key: PCI-9.1.1
+        title: Policies and procedures for physical access
+        why: Controls that nobody owns or documents fade over time.
+        howToTest:
+          - Read the documents and check their date.
+          - Interview staff to confirm they know and follow them.
+        passCriteria: Security policies and operating procedures for physical access are documented, current, in use and known to the people affected.
+        tools:
+          - site visit
+          - document review
+        references:
+          - PCI DSS v4.0.1 9.1.1
+        controls:
+          - PCIDSS-4.0.1/9.1
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Document the procedures, share them and review them yearly.
+      - key: PCI-9.1.2
+        title: Roles for physical access
+        why: Controls that nobody owns or documents fade over time.
+        howToTest:
+          - Compare the documented roles with interviews.
+        passCriteria: Roles and responsibilities for physical access are documented, assigned and understood.
+        tools:
+          - site visit
+          - document review
+        references:
+          - PCI DSS v4.0.1 9.1.2
+        controls:
+          - PCIDSS-4.0.1/9.1
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Assign each activity to a named role and have it acknowledged.
+      - key: PCI-9.2.1
+        title: Facility entry controls
+        why: Physical access can bypass every technical control.
+        howToTest:
+          - Visit the site and try the doors.
+        passCriteria: Entry controls limit physical access to systems in the CDE.
+        tools:
+          - site visit
+          - document review
+        references:
+          - PCI DSS v4.0.1 9.2.1
+        controls:
+          - PCIDSS-4.0.1/9.2
+        defaultSeverity: HIGH
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Install badge or lock control.
+      - key: PCI-9.2.1.1
+        title: Sensitive areas monitored
+        why: Physical access can bypass every technical control.
+        howToTest:
+          - View the oldest record and the camera positions.
+        passCriteria: Cameras or access controls monitor entry to sensitive areas, are protected, and records are reviewed and kept for three months.
+        tools:
+          - site visit
+          - document review
+        references:
+          - PCI DSS v4.0.1 9.2.1.1
+        controls:
+          - PCIDSS-4.0.1/9.2
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Extend coverage and retention.
+      - key: PCI-9.2.2
+        title: Public network jacks restricted
+        why: Physical access can bypass every technical control.
+        howToTest:
+          - Connect a test laptop to a public jack.
+        passCriteria: Network jacks in public areas cannot be used without authorization.
+        tools:
+          - site visit
+          - document review
+        references:
+          - PCI DSS v4.0.1 9.2.2
+        controls:
+          - PCIDSS-4.0.1/9.2
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Disable the ports or use network access control.
+      - key: PCI-9.2.3
+        title: Network equipment physically protected
+        why: Physical access can bypass every technical control.
+        howToTest:
+          - Inspect the rooms, cabinets and cabling.
+        passCriteria: Access to wireless equipment, gateways and network lines in the facility is restricted.
+        tools:
+          - site visit
+          - document review
+        references:
+          - PCI DSS v4.0.1 9.2.3
+        controls:
+          - PCIDSS-4.0.1/9.2
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Lock cabinets and conduits.
+      - key: PCI-9.2.4
+        title: Consoles in sensitive areas locked
+        why: Physical access can bypass every technical control.
+        howToTest:
+          - Check unattended consoles.
+        passCriteria: Consoles are locked when not in use.
+        tools:
+          - site visit
+          - document review
+        references:
+          - PCI DSS v4.0.1 9.2.4
+        controls:
+          - PCIDSS-4.0.1/9.2
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Set automatic locking.
+      - key: PCI-9.3.1
+        title: Staff access to the CDE managed
+        why: Unescorted visitors and old badges give easy access.
+        howToTest:
+          - Compare badge lists with staff lists.
+        passCriteria: Procedures identify staff, handle changes and removals and limit who can manage badges.
+        tools:
+          - site visit
+          - document review
+        references:
+          - PCI DSS v4.0.1 9.3.1
+        controls:
+          - PCIDSS-4.0.1/9.3
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Apply the procedure and clean the list.
+      - key: PCI-9.3.1.1
+        title: Staff access to sensitive areas controlled
+        why: Unescorted visitors and old badges give easy access.
+        howToTest:
+          - Check recent leavers in the badge system.
+        passCriteria: Access is authorized by job, removed at once on leaving, and keys and cards are returned.
+        tools:
+          - site visit
+          - document review
+        references:
+          - PCI DSS v4.0.1 9.3.1.1
+        controls:
+          - PCIDSS-4.0.1/9.3
+        defaultSeverity: HIGH
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Remove old access.
+      - key: PCI-9.3.2
+        title: Visitors authorized and escorted
+        why: Unescorted visitors and old badges give easy access.
+        howToTest:
+          - Enter as a visitor and observe.
+        passCriteria: Visitors are authorized, escorted and wear a badge that expires and distinguishes them from staff.
+        tools:
+          - site visit
+          - document review
+        references:
+          - PCI DSS v4.0.1 9.3.2
+        controls:
+          - PCIDSS-4.0.1/9.3
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Introduce badges and escorts.
+      - key: PCI-9.3.3
+        title: Visitor badges returned
+        why: Unescorted visitors and old badges give easy access.
+        howToTest:
+          - Observe a departure and count badges.
+        passCriteria: Badges are handed back or deactivated on leaving or expiry.
+        tools:
+          - site visit
+          - document review
+        references:
+          - PCI DSS v4.0.1 9.3.3
+        controls:
+          - PCIDSS-4.0.1/9.3
+        defaultSeverity: LOW
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Collect badges at the exit.
+      - key: PCI-9.3.4
+        title: Visitor log kept
+        why: Unescorted visitors and old badges give easy access.
+        howToTest:
+          - Read the log and check its oldest entry.
+        passCriteria: A log holds name, company, date, time and the staff member who authorized access, for at least three months.
+        tools:
+          - site visit
+          - document review
+        references:
+          - PCI DSS v4.0.1 9.3.4
+        controls:
+          - PCIDSS-4.0.1/9.3
+        defaultSeverity: LOW
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Add the missing fields and extend retention.
+      - key: PCI-9.4.1
+        title: Media physically secured
+        why: Lost backups and paper records are data breaches too.
+        howToTest:
+          - Inspect storage for paper and electronic media.
+        passCriteria: All media with cardholder data is physically secured.
+        tools:
+          - site visit
+          - document review
+        references:
+          - PCI DSS v4.0.1 9.4.1
+        controls:
+          - PCIDSS-4.0.1/9.4
+        defaultSeverity: HIGH
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Lock it away.
+      - key: PCI-9.4.1.1
+        title: Offline backups stored securely
+        why: Lost backups and paper records are data breaches too.
+        howToTest:
+          - Visit or review the location.
+        passCriteria: Offline backups with cardholder data are kept in a secure location.
+        tools:
+          - site visit
+          - document review
+        references:
+          - PCI DSS v4.0.1 9.4.1.1
+        controls:
+          - PCIDSS-4.0.1/9.4
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Move them to a secure site.
+      - key: PCI-9.4.1.2
+        title: Backup location reviewed yearly
+        why: Lost backups and paper records are data breaches too.
+        howToTest:
+          - Ask for the last review.
+        passCriteria: The security of the backup location is reviewed at least every 12 months.
+        tools:
+          - site visit
+          - document review
+        references:
+          - PCI DSS v4.0.1 9.4.1.2
+        controls:
+          - PCIDSS-4.0.1/9.4
+        defaultSeverity: LOW
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Schedule the review.
+      - key: PCI-9.4.2
+        title: Media classified
+        why: Lost backups and paper records are data breaches too.
+        howToTest:
+          - Check labels or records on a sample.
+        passCriteria: Media is classified by the sensitivity of its data.
+        tools:
+          - site visit
+          - document review
+        references:
+          - PCI DSS v4.0.1 9.4.2
+        controls:
+          - PCIDSS-4.0.1/9.4
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Classify all media.
+      - key: PCI-9.4.3
+        title: Media secured in transport
+        why: Lost backups and paper records are data breaches too.
+        howToTest:
+          - Check recent shipping records.
+        passCriteria: Media sent outside is logged and goes by secured, trackable delivery.
+        tools:
+          - site visit
+          - document review
+        references:
+          - PCI DSS v4.0.1 9.4.3
+        controls:
+          - PCIDSS-4.0.1/9.4
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Use a tracked courier and a log.
+      - key: PCI-9.4.4
+        title: Moving media approved
+        why: Lost backups and paper records are data breaches too.
+        howToTest:
+          - Trace recent moves to approvals.
+        passCriteria: Management approves all media leaving the facility.
+        tools:
+          - site visit
+          - document review
+        references:
+          - PCI DSS v4.0.1 9.4.4
+        controls:
+          - PCIDSS-4.0.1/9.4
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Add an approval step.
+      - key: PCI-9.4.5
+        title: Electronic media inventory
+        why: Lost backups and paper records are data breaches too.
+        howToTest:
+          - Compare the inventory with the shelves.
+        passCriteria: Logs list all electronic media with cardholder data.
+        tools:
+          - site visit
+          - document review
+        references:
+          - PCI DSS v4.0.1 9.4.5
+        controls:
+          - PCIDSS-4.0.1/9.4
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Create the inventory.
+      - key: PCI-9.4.5.1
+        title: Media counted yearly
+        why: Lost backups and paper records are data breaches too.
+        howToTest:
+          - Ask for the last count.
+        passCriteria: The electronic media inventory is checked at least every 12 months.
+        tools:
+          - site visit
+          - document review
+        references:
+          - PCI DSS v4.0.1 9.4.5.1
+        controls:
+          - PCIDSS-4.0.1/9.4
+        defaultSeverity: LOW
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Schedule the count.
+      - key: PCI-9.4.6
+        title: Paper records destroyed
+        why: Lost backups and paper records are data breaches too.
+        howToTest:
+          - Inspect the bins and the shredding contract.
+        passCriteria: Paper is cross-cut shredded, burned or pulped when no longer needed, and kept secure until then.
+        tools:
+          - site visit
+          - document review
+        references:
+          - PCI DSS v4.0.1 9.4.6
+        controls:
+          - PCIDSS-4.0.1/9.4
+        defaultSeverity: HIGH
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Provide locked bins and cross-cut shredding.
+      - key: PCI-9.4.7
+        title: Electronic media destroyed
+        why: Lost backups and paper records are data breaches too.
+        howToTest:
+          - Check certificates and try recovery on a sample.
+        passCriteria: Electronic media is destroyed, or its data made unrecoverable, when no longer needed.
+        tools:
+          - site visit
+          - document review
+        references:
+          - PCI DSS v4.0.1 9.4.7
+        controls:
+          - PCIDSS-4.0.1/9.4
+        defaultSeverity: HIGH
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Use secure erasure or destruction.
+      - key: PCI-9.5.1
+        title: Payment devices protected
+        why: Skimmers fitted to terminals copy cards unnoticed.
+        howToTest:
+          - Check the list, inspections and training.
+        passCriteria: Devices that read cards are listed, inspected and watched by trained staff.
+        tools:
+          - site visit
+          - document review
+        references:
+          - PCI DSS v4.0.1 9.5.1
+        controls:
+          - PCIDSS-4.0.1/9.5
+        defaultSeverity: HIGH
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Set up the three controls.
+      - key: PCI-9.5.1.1
+        title: Payment device list current
+        why: Skimmers fitted to terminals copy cards unnoticed.
+        howToTest:
+          - Compare the list with devices in use.
+        passCriteria: The list holds make, model, location and serial number or other unique ID.
+        tools:
+          - site visit
+          - document review
+        references:
+          - PCI DSS v4.0.1 9.5.1.1
+        controls:
+          - PCIDSS-4.0.1/9.5
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Update the list with every change.
+      - key: PCI-9.5.1.2
+        title: Payment devices inspected
+        why: Skimmers fitted to terminals copy cards unnoticed.
+        howToTest:
+          - Inspect a sample and read the records.
+        passCriteria: Device surfaces are inspected regularly for tampering and substitution.
+        tools:
+          - site visit
+          - document review
+        references:
+          - PCI DSS v4.0.1 9.5.1.2
+        controls:
+          - PCIDSS-4.0.1/9.5
+        defaultSeverity: HIGH
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Start regular inspections with photos for reference.
+      - key: PCI-9.5.1.2.1
+        title: Inspection frequency based on risk
+        why: Skimmers fitted to terminals copy cards unnoticed.
+        howToTest:
+          - Check the analysis against the schedule.
+        passCriteria: A targeted risk analysis sets how often and how devices are inspected.
+        tools:
+          - site visit
+          - document review
+        references:
+          - PCI DSS v4.0.1 9.5.1.2.1
+        controls:
+          - PCIDSS-4.0.1/9.5
+        defaultSeverity: LOW
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Perform the analysis.
+      - key: PCI-9.5.1.3
+        title: Staff trained to spot tampering
+        why: Skimmers fitted to terminals copy cards unnoticed.
+        howToTest:
+          - Interview staff at the point of sale.
+        passCriteria: Staff know to check repair visitors, watch for suspicious behavior and report tampering.
+        tools:
+          - site visit
+          - document review
+        references:
+          - PCI DSS v4.0.1 9.5.1.3
+        controls:
+          - PCIDSS-4.0.1/9.5
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Train staff and repeat regularly.
+  - key: PCI-R10
+    number: 10
+    title: "Requirement 10: Logging and Monitoring"
+    objective: Log and monitor all access to system components and cardholder data.
+    items:
+      - key: PCI-10.1.1
+        title: Policies and procedures for logging and monitoring
+        why: Controls that nobody owns or documents fade over time.
+        howToTest:
+          - Read the documents and check their date.
+          - Interview staff to confirm they know and follow them.
+        passCriteria: Security policies and operating procedures for logging and monitoring are documented, current, in use and known to the people affected.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 10.1.1
+        controls:
+          - PCIDSS-4.0.1/10.1
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Document the procedures, share them and review them yearly.
+      - key: PCI-10.1.2
+        title: Roles for logging and monitoring
+        why: Controls that nobody owns or documents fade over time.
+        howToTest:
+          - Compare the documented roles with interviews.
+        passCriteria: Roles and responsibilities for logging and monitoring are documented, assigned and understood.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 10.1.2
+        controls:
+          - PCIDSS-4.0.1/10.1
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Assign each activity to a named role and have it acknowledged.
+      - key: PCI-10.2.1
+        title: Audit logs active
+        why: Without logs an attack cannot be seen or reconstructed.
+        howToTest:
+          - Check a sample of each type of component.
+        passCriteria: Logs are enabled on all system components and cardholder data.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 10.2.1
+        controls:
+          - PCIDSS-4.0.1/10.2
+        defaultSeverity: HIGH
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Enable logging on the missing ones.
+      - key: PCI-10.2.1.1
+        title: Access to card data logged
+        why: Without logs an attack cannot be seen or reconstructed.
+        howToTest:
+          - View a test record and find the entry.
+        passCriteria: All individual access to cardholder data is logged.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 10.2.1.1
+        controls:
+          - PCIDSS-4.0.1/10.2
+        defaultSeverity: HIGH
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Log reads at the application or database.
+      - key: PCI-10.2.1.2
+        title: Administrator actions logged
+        why: Without logs an attack cannot be seen or reconstructed.
+        howToTest:
+          - Perform an administrator action and find it.
+        passCriteria: All actions with administrator rights are logged, including interactive use of system accounts.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 10.2.1.2
+        controls:
+          - PCIDSS-4.0.1/10.2
+        defaultSeverity: HIGH
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Turn on privileged activity logging.
+      - key: PCI-10.2.1.3
+        title: Access to logs logged
+        why: Without logs an attack cannot be seen or reconstructed.
+        howToTest:
+          - Open a log and look for the entry.
+        passCriteria: All access to audit logs is logged.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 10.2.1.3
+        controls:
+          - PCIDSS-4.0.1/10.2
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Enable auditing on log storage.
+      - key: PCI-10.2.1.4
+        title: Invalid access attempts logged
+        why: Without logs an attack cannot be seen or reconstructed.
+        howToTest:
+          - Fail a login and find the entry.
+        passCriteria: All invalid logical access attempts are logged.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 10.2.1.4
+        controls:
+          - PCIDSS-4.0.1/10.2
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Log failed attempts.
+      - key: PCI-10.2.1.5
+        title: Credential changes logged
+        why: Without logs an attack cannot be seen or reconstructed.
+        howToTest:
+          - Create an account and find the entry.
+        passCriteria: New accounts, raised privileges and changes to administrator accounts are logged.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 10.2.1.5
+        controls:
+          - PCIDSS-4.0.1/10.2
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Log identity events.
+      - key: PCI-10.2.1.6
+        title: Log start and stop logged
+        why: Without logs an attack cannot be seen or reconstructed.
+        howToTest:
+          - Restart logging on a test system.
+        passCriteria: Starting, stopping and pausing audit logs is logged.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 10.2.1.6
+        controls:
+          - PCIDSS-4.0.1/10.2
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Enable the setting and alert on it.
+      - key: PCI-10.2.1.7
+        title: System object changes logged
+        why: Without logs an attack cannot be seen or reconstructed.
+        howToTest:
+          - Create and delete a test object.
+        passCriteria: Creation and deletion of system-level objects is logged.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 10.2.1.7
+        controls:
+          - PCIDSS-4.0.1/10.2
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Enable object auditing.
+      - key: PCI-10.2.2
+        title: Log entries complete
+        why: Without logs an attack cannot be seen or reconstructed.
+        howToTest:
+          - Check the fields in a sample.
+        passCriteria: Each entry holds user, event type, date and time, result, origin and affected data or system.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 10.2.2
+        controls:
+          - PCIDSS-4.0.1/10.2
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Add the missing fields.
+      - key: PCI-10.3.1
+        title: Log reading limited
+        why: Attackers delete or change logs to hide their tracks.
+        howToTest:
+          - Review permissions.
+        passCriteria: Only staff with a job need can read logs.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 10.3.1
+        controls:
+          - PCIDSS-4.0.1/10.3
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Remove the rest.
+      - key: PCI-10.3.2
+        title: Logs protected from change
+        why: Attackers delete or change logs to hide their tracks.
+        howToTest:
+          - Try to change a log as an administrator.
+        passCriteria: Individuals cannot modify log files.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 10.3.2
+        controls:
+          - PCIDSS-4.0.1/10.3
+        defaultSeverity: HIGH
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Use write-once or separated storage.
+      - key: PCI-10.3.3
+        title: Logs backed up promptly
+        why: Attackers delete or change logs to hide their tracks.
+        howToTest:
+          - Measure the delay between event and copy.
+        passCriteria: Logs, including those of public-facing systems, are promptly copied to a central, hard-to-change server.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 10.3.3
+        controls:
+          - PCIDSS-4.0.1/10.3
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Forward logs in real time.
+      - key: PCI-10.3.4
+        title: Log integrity monitored
+        why: Attackers delete or change logs to hide their tracks.
+        howToTest:
+          - Change a test log and look for the alert.
+        passCriteria: Change detection alerts when existing log data is changed.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 10.3.4
+        controls:
+          - PCIDSS-4.0.1/10.3
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Add file integrity monitoring.
+      - key: PCI-10.4.1
+        title: Critical logs reviewed daily
+        why: Logs only help when somebody or something reads them.
+        howToTest:
+          - Ask for the evidence of the last two weeks.
+        passCriteria: Security events and logs of CDE, critical and security systems are reviewed at least daily.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 10.4.1
+        controls:
+          - PCIDSS-4.0.1/10.4
+        defaultSeverity: HIGH
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Automate the review.
+      - key: PCI-10.4.1.1
+        title: Log review automated
+        why: Logs only help when somebody or something reads them.
+        howToTest:
+          - Check the tool's rules and coverage.
+        passCriteria: Automated tools perform log reviews.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 10.4.1.1
+        controls:
+          - PCIDSS-4.0.1/10.4
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Deploy a SIEM or similar tool.
+      - key: PCI-10.4.2
+        title: Other logs reviewed periodically
+        why: Logs only help when somebody or something reads them.
+        howToTest:
+          - Check the schedule and records.
+        passCriteria: Logs of all other components are reviewed periodically.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 10.4.2
+        controls:
+          - PCIDSS-4.0.1/10.4
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Schedule the review.
+      - key: PCI-10.4.2.1
+        title: Other log review frequency based on risk
+        why: Logs only help when somebody or something reads them.
+        howToTest:
+          - Check the analysis.
+        passCriteria: A targeted risk analysis sets the frequency of these reviews.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 10.4.2.1
+        controls:
+          - PCIDSS-4.0.1/10.4
+        defaultSeverity: LOW
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Perform the analysis.
+      - key: PCI-10.4.3
+        title: Log anomalies followed up
+        why: Logs only help when somebody or something reads them.
+        howToTest:
+          - Trace several alerts to their resolution.
+        passCriteria: Exceptions and anomalies found in reviews are addressed.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 10.4.3
+        controls:
+          - PCIDSS-4.0.1/10.4
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Record and track each one.
+      - key: PCI-10.5.1
+        title: Logs kept for 12 months
+        why: Breaches are often found months after they began.
+        howToTest:
+          - Retrieve a log from 11 months ago.
+        passCriteria: Log history is kept for at least 12 months, with the latest three months immediately available.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 10.5.1
+        controls:
+          - PCIDSS-4.0.1/10.5
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Extend the retention.
+      - key: PCI-10.6.1
+        title: Clocks synchronized
+        why: Events cannot be ordered when clocks disagree.
+        howToTest:
+          - Compare clocks across systems.
+        passCriteria: Time synchronization technology keeps all clocks aligned and is kept current.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 10.6.1
+        controls:
+          - PCIDSS-4.0.1/10.6
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Configure NTP everywhere.
+      - key: PCI-10.6.2
+        title: Correct time distributed
+        why: Events cannot be ordered when clocks disagree.
+        howToTest:
+          - Check the time server settings.
+        passCriteria: Designated central servers receive time from accepted external sources and pass it to the other systems.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 10.6.2
+        controls:
+          - PCIDSS-4.0.1/10.6
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Point systems to the central servers.
+      - key: PCI-10.6.3
+        title: Time settings protected
+        why: Events cannot be ordered when clocks disagree.
+        howToTest:
+          - Check permissions and logs.
+        passCriteria: Only staff with a business need can change time settings, and changes are logged.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 10.6.3
+        controls:
+          - PCIDSS-4.0.1/10.6
+        defaultSeverity: LOW
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Restrict and log the changes.
+      - key: PCI-10.7.1
+        title: Critical control failures detected (service providers)
+        why: A control that failed silently leaves the door open.
+        howToTest:
+          - Requirement 10.7.2 now applies to all entities and replaces this one.
+        passCriteria: Providers detect, report and address failures of critical security controls promptly.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 10.7.1
+        controls:
+          - PCIDSS-4.0.1/10.7
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Meet 10.7.2.
+      - key: PCI-10.7.2
+        title: Critical control failures raise alerts
+        why: A control that failed silently leaves the door open.
+        howToTest:
+          - Stop a control on a test system and watch for the alert.
+        passCriteria: Failures of firewalls, intrusion detection, change detection, anti-malware, access controls, logging and similar controls are detected, alerted and addressed promptly.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 10.7.2
+        controls:
+          - PCIDSS-4.0.1/10.7
+        defaultSeverity: HIGH
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Monitor the health of each control.
+      - key: PCI-10.7.3
+        title: Critical control failures answered
+        why: A control that failed silently leaves the door open.
+        howToTest:
+          - Read the records of a past failure.
+        passCriteria: "Failures are answered promptly: function restored, duration and cause recorded, and further risk assessed."
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 10.7.3
+        controls:
+          - PCIDSS-4.0.1/10.7
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Define the response procedure.
+  - key: PCI-R11
+    number: 11
+    title: "Requirement 11: Security Testing"
+    objective: Test the security of systems and networks regularly.
+    items:
+      - key: PCI-11.1.1
+        title: Policies and procedures for security testing
+        why: Controls that nobody owns or documents fade over time.
+        howToTest:
+          - Read the documents and check their date.
+          - Interview staff to confirm they know and follow them.
+        passCriteria: Security policies and operating procedures for security testing are documented, current, in use and known to the people affected.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 11.1.1
+        controls:
+          - PCIDSS-4.0.1/11.1
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Document the procedures, share them and review them yearly.
+      - key: PCI-11.1.2
+        title: Roles for security testing
+        why: Controls that nobody owns or documents fade over time.
+        howToTest:
+          - Compare the documented roles with interviews.
+        passCriteria: Roles and responsibilities for security testing are documented, assigned and understood.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 11.1.2
+        controls:
+          - PCIDSS-4.0.1/11.1
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Assign each activity to a named role and have it acknowledged.
+      - key: PCI-11.2.1
+        title: Wireless access points checked quarterly
+        why: A rogue access point bypasses the network perimeter.
+        howToTest:
+          - Ask for the last four results.
+        passCriteria: Authorized and unauthorized access points are detected and identified at least every three months.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 11.2.1
+        controls:
+          - PCIDSS-4.0.1/11.2
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Scan quarterly or monitor continuously.
+      - key: PCI-11.2.2
+        title: Access point inventory
+        why: A rogue access point bypasses the network perimeter.
+        howToTest:
+          - Compare the list with a scan.
+        passCriteria: A list of authorized access points includes a business reason for each.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 11.2.2
+        controls:
+          - PCIDSS-4.0.1/11.2
+        defaultSeverity: LOW
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Create the list.
+      - key: PCI-11.3.1
+        title: Internal scans quarterly
+        why: New weaknesses appear all the time and must be found first.
+        howToTest:
+          - Read the last four scans and rescans.
+        passCriteria: Internal scans run at least every three months; high-risk and critical findings are fixed and confirmed by rescan.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 11.3.1
+        controls:
+          - PCIDSS-4.0.1/11.3
+        defaultSeverity: HIGH
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Schedule scans and track the fixes.
+      - key: PCI-11.3.1.1
+        title: Lower-ranked findings managed
+        why: New weaknesses appear all the time and must be found first.
+        howToTest:
+          - Check open findings against the analysis.
+        passCriteria: Other vulnerabilities are addressed according to a targeted risk analysis and rescanned as needed.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 11.3.1.1
+        controls:
+          - PCIDSS-4.0.1/11.3
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Perform the analysis and plan the fixes.
+      - key: PCI-11.3.1.2
+        title: Internal scans authenticated
+        why: New weaknesses appear all the time and must be found first.
+        howToTest:
+          - Check scan settings and login success.
+        passCriteria: Internal scans log in with sufficient privileges, and systems that cannot support this are documented.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 11.3.1.2
+        controls:
+          - PCIDSS-4.0.1/11.3
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Provide scan credentials.
+      - key: PCI-11.3.1.3
+        title: Internal scan after significant change
+        why: New weaknesses appear all the time and must be found first.
+        howToTest:
+          - Match changes with scan dates.
+        passCriteria: Scans follow every significant change and serious findings are fixed.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 11.3.1.3
+        controls:
+          - PCIDSS-4.0.1/11.3
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Add a scan to the change process.
+      - key: PCI-11.3.2
+        title: External scans by an approved vendor quarterly
+        why: New weaknesses appear all the time and must be found first.
+        howToTest:
+          - Ask for four passing reports.
+        passCriteria: A PCI SSC Approved Scanning Vendor scans at least every three months with a passing result.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 11.3.2
+        controls:
+          - PCIDSS-4.0.1/11.3
+        defaultSeverity: HIGH
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Contract an approved vendor.
+      - key: PCI-11.3.2.1
+        title: External scan after significant change
+        why: New weaknesses appear all the time and must be found first.
+        howToTest:
+          - Match changes with scan dates.
+        passCriteria: External scans follow every significant change, and findings scored 4.0 or higher are fixed.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 11.3.2.1
+        controls:
+          - PCIDSS-4.0.1/11.3
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Add a scan to the change process.
+      - key: PCI-11.4.1
+        title: Penetration test method defined
+        why: Testers show how separate weaknesses combine into a real attack.
+        howToTest:
+          - Read the method and compare it with the last report.
+        passCriteria: The method follows industry practice, covers the whole CDE perimeter and critical systems, from inside and outside, at network and application layers.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 11.4.1
+        controls:
+          - PCIDSS-4.0.1/11.4
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Write or complete the method.
+      - key: PCI-11.4.2
+        title: Internal penetration test yearly
+        why: Testers show how separate weaknesses combine into a real attack.
+        howToTest:
+          - Read the latest report and the tester's qualifications.
+        passCriteria: A qualified independent tester tests from inside at least every 12 months and after significant changes.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 11.4.2
+        controls:
+          - PCIDSS-4.0.1/11.4
+        defaultSeverity: HIGH
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Schedule the test.
+      - key: PCI-11.4.3
+        title: External penetration test yearly
+        why: Testers show how separate weaknesses combine into a real attack.
+        howToTest:
+          - Read the latest report and the tester's qualifications.
+        passCriteria: A qualified independent tester tests from outside at least every 12 months and after significant changes.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 11.4.3
+        controls:
+          - PCIDSS-4.0.1/11.4
+        defaultSeverity: HIGH
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Schedule the test.
+      - key: PCI-11.4.4
+        title: Penetration test findings fixed
+        why: Testers show how separate weaknesses combine into a real attack.
+        howToTest:
+          - Trace findings to fixes and retests.
+        passCriteria: Exploitable weaknesses are corrected by risk and retested.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 11.4.4
+        controls:
+          - PCIDSS-4.0.1/11.4
+        defaultSeverity: HIGH
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Fix them and retest.
+      - key: PCI-11.4.5
+        title: Segmentation tested yearly
+        why: Testers show how separate weaknesses combine into a real attack.
+        howToTest:
+          - Read the segmentation test.
+        passCriteria: Where segmentation reduces scope, it is tested at least every 12 months and after changes, and proves effective.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 11.4.5
+        controls:
+          - PCIDSS-4.0.1/11.4
+        defaultSeverity: HIGH
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Schedule the test.
+      - key: PCI-11.4.6
+        title: Segmentation tested every six months (service providers)
+        why: Testers show how separate weaknesses combine into a real attack.
+        howToTest:
+          - Read the last two tests. Mark not applicable for merchants.
+        passCriteria: Providers test segmentation at least every six months and after changes.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 11.4.6
+        controls:
+          - PCIDSS-4.0.1/11.4
+        defaultSeverity: HIGH
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Schedule the tests.
+      - key: PCI-11.4.7
+        title: Customers' penetration tests supported (multi-tenant providers)
+        why: Testers show how separate weaknesses combine into a real attack.
+        howToTest:
+          - Ask for the process or results shared. Mark not applicable for others.
+        passCriteria: Multi-tenant providers support customers with external penetration testing.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 11.4.7
+        controls:
+          - PCIDSS-4.0.1/11.4
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Offer results or allow customer tests.
+      - key: PCI-11.5.1
+        title: Intrusions detected or prevented
+        why: Early detection limits how much card data is lost.
+        howToTest:
+          - Check sensor placement and a test alert.
+        passCriteria: Traffic at the CDE perimeter and at critical points is monitored, staff are alerted and signatures are current.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 11.5.1
+        controls:
+          - PCIDSS-4.0.1/11.5
+        defaultSeverity: HIGH
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Deploy and tune the sensors.
+      - key: PCI-11.5.1.1
+        title: Covert malware channels detected (service providers)
+        why: Early detection limits how much card data is lost.
+        howToTest:
+          - Test with a harmless DNS tunnel. Mark not applicable for merchants.
+        passCriteria: Providers detect or prevent, alert on and address covert malware communication.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 11.5.1.1
+        controls:
+          - PCIDSS-4.0.1/11.5
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Add detection for covert channels.
+      - key: PCI-11.5.2
+        title: Critical file changes detected
+        why: Early detection limits how much card data is lost.
+        howToTest:
+          - Change a test file and look for the alert.
+        passCriteria: Change detection alerts on unauthorized changes to critical files and compares them at least weekly.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 11.5.2
+        controls:
+          - PCIDSS-4.0.1/11.5
+        defaultSeverity: HIGH
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Deploy file integrity monitoring.
+      - key: PCI-11.6.1
+        title: Payment page changes detected
+        why: Skimming scripts steal card data in the customer's browser.
+        howToTest:
+          - Check the tool, its frequency and a test alert.
+        passCriteria: A mechanism alerts on unauthorized changes to security-related HTTP headers and scripts of the payment page as received by the browser, at least weekly or as set by risk analysis.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 11.6.1
+        controls:
+          - PCIDSS-4.0.1/11.6
+        defaultSeverity: CRITICAL
+        appliesTo:
+          - WEBSITE
+          - WEB_API
+          - MOBILE_IOS
+          - MOBILE_ANDROID
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Deploy payment page monitoring.
+  - key: PCI-R12
+    number: 12
+    title: "Requirement 12: Policies and Programs"
+    objective: Support information security with organizational policies and programs.
+    items:
+      - key: PCI-12.1.1
+        title: Security policy established
+        why: The policy sets the expectations every other control relies on.
+        howToTest:
+          - Read the policy and ask staff where it is.
+        passCriteria: A policy is in place, published, maintained and shared with relevant staff and partners.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 12.1.1
+        controls:
+          - PCIDSS-4.0.1/12.1
+        defaultSeverity: HIGH
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Write and publish the policy.
+      - key: PCI-12.1.2
+        title: Security policy reviewed yearly
+        why: The policy sets the expectations every other control relies on.
+        howToTest:
+          - Check the review date and history.
+        passCriteria: The policy is reviewed at least every 12 months and updated for changes in business or risk.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 12.1.2
+        controls:
+          - PCIDSS-4.0.1/12.1
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Schedule the review.
+      - key: PCI-12.1.3
+        title: Security roles defined and acknowledged
+        why: The policy sets the expectations every other control relies on.
+        howToTest:
+          - Interview staff and read the acknowledgements.
+        passCriteria: The policy defines roles, and staff acknowledge their responsibilities.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 12.1.3
+        controls:
+          - PCIDSS-4.0.1/12.1
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Define roles and collect them.
+      - key: PCI-12.1.4
+        title: Security leadership assigned
+        why: The policy sets the expectations every other control relies on.
+        howToTest:
+          - Ask for the appointment.
+        passCriteria: A security officer or another knowledgeable executive is formally responsible for information security.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 12.1.4
+        controls:
+          - PCIDSS-4.0.1/12.1
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Appoint the person formally.
+      - key: PCI-12.2.1
+        title: Acceptable use rules
+        why: Unclear rules lead to unsafe use of devices and services.
+        howToTest:
+          - Read the rules and compare with devices in use.
+        passCriteria: Rules cover approval by authorized parties, acceptable uses and the approved products.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 12.2.1
+        controls:
+          - PCIDSS-4.0.1/12.2
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Write and publish the rules.
+      - key: PCI-12.3.1
+        title: Targeted risk analyses documented
+        why: Control frequency and strength should follow real risk.
+        howToTest:
+          - Read each analysis.
+        passCriteria: Each required analysis names assets, threats, likelihood factors, the resulting frequency and its reason, with a yearly review.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 12.3.1
+        controls:
+          - PCIDSS-4.0.1/12.3
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Complete the missing analyses.
+      - key: PCI-12.3.2
+        title: Customized approach supported by risk analysis
+        why: Control frequency and strength should follow real risk.
+        howToTest:
+          - Read them. Mark not applicable if the approach is not used.
+        passCriteria: Each requirement met with the customized approach has its own documented analysis, approved yearly by senior management.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 12.3.2
+        controls:
+          - PCIDSS-4.0.1/12.3
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Complete the analysis and approval.
+      - key: PCI-12.3.3
+        title: Cipher suites and protocols reviewed yearly
+        why: Control frequency and strength should follow real risk.
+        howToTest:
+          - Compare the inventory with a scan.
+        passCriteria: An up-to-date inventory of suites and protocols exists, with trend monitoring and a plan for change.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 12.3.3
+        controls:
+          - PCIDSS-4.0.1/12.3
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Create the inventory and plan.
+      - key: PCI-12.3.4
+        title: Technologies reviewed yearly
+        why: Control frequency and strength should follow real risk.
+        howToTest:
+          - Look for end-of-life systems.
+        passCriteria: Hardware and software are reviewed at least every 12 months for support and compliance, with a plan for outdated items.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 12.3.4
+        controls:
+          - PCIDSS-4.0.1/12.3
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Plan their replacement.
+      - key: PCI-12.4.1
+        title: Executive responsibility for compliance (service providers)
+        why: Compliance slips between yearly assessments if nobody manages it.
+        howToTest:
+          - Ask for the charter. Mark not applicable for merchants.
+        passCriteria: Executive management is responsible for protecting account data and for a compliance program.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 12.4.1
+        controls:
+          - PCIDSS-4.0.1/12.4
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Assign the responsibility.
+      - key: PCI-12.4.2
+        title: Quarterly checks that staff follow procedures (service providers)
+        why: Compliance slips between yearly assessments if nobody manages it.
+        howToTest:
+          - Read the last four reviews. Mark not applicable for merchants.
+        passCriteria: Reviews at least every three months, by someone other than the person doing the task, confirm that daily tasks are performed.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 12.4.2
+        controls:
+          - PCIDSS-4.0.1/12.4
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Schedule the reviews.
+      - key: PCI-12.4.2.1
+        title: Quarterly reviews documented (service providers)
+        why: Compliance slips between yearly assessments if nobody manages it.
+        howToTest:
+          - Check the records. Mark not applicable for merchants.
+        passCriteria: Records hold results, corrections and sign-off by the responsible person.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 12.4.2.1
+        controls:
+          - PCIDSS-4.0.1/12.4
+        defaultSeverity: LOW
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Complete the records.
+      - key: PCI-12.5.1
+        title: Inventory of in-scope components
+        why: Systems missing from the scope are left unprotected.
+        howToTest:
+          - Compare it with scans and diagrams.
+        passCriteria: A current inventory describes the function of each in-scope component.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 12.5.1
+        controls:
+          - PCIDSS-4.0.1/12.5
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Update the inventory.
+      - key: PCI-12.5.2
+        title: Scope confirmed yearly
+        why: Systems missing from the scope are left unprotected.
+        howToTest:
+          - Read the last scoping exercise.
+        passCriteria: Scope is documented and confirmed at least every 12 months and after significant changes, including all data flows, locations and connections.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 12.5.2
+        controls:
+          - PCIDSS-4.0.1/12.5
+        defaultSeverity: HIGH
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Repeat the scoping.
+      - key: PCI-12.5.2.1
+        title: Scope confirmed every six months (service providers)
+        why: Systems missing from the scope are left unprotected.
+        howToTest:
+          - Read the last two. Mark not applicable for merchants.
+        passCriteria: Providers confirm the scope at least every six months and after significant changes.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 12.5.2.1
+        controls:
+          - PCIDSS-4.0.1/12.5
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Schedule the review.
+      - key: PCI-12.5.3
+        title: Organizational changes reviewed for scope (service providers)
+        why: Systems missing from the scope are left unprotected.
+        howToTest:
+          - Ask about recent changes. Mark not applicable for merchants.
+        passCriteria: Significant organizational changes lead to a documented review of scope and controls, shared with executive management.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 12.5.3
+        controls:
+          - PCIDSS-4.0.1/12.5
+        defaultSeverity: LOW
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Add the review to the process.
+      - key: PCI-12.6.1
+        title: Security awareness program
+        why: People who recognize attacks stop many of them.
+        howToTest:
+          - Read the material.
+        passCriteria: A formal program makes all staff aware of the policy and of their role in protecting card data.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 12.6.1
+        controls:
+          - PCIDSS-4.0.1/12.6
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Set up the program.
+      - key: PCI-12.6.2
+        title: Awareness program reviewed yearly
+        why: People who recognize attacks stop many of them.
+        howToTest:
+          - Check the last update.
+        passCriteria: The program is reviewed at least every 12 months and updated for new threats.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 12.6.2
+        controls:
+          - PCIDSS-4.0.1/12.6
+        defaultSeverity: LOW
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Schedule the review.
+      - key: PCI-12.6.3
+        title: Staff trained at hire and yearly
+        why: People who recognize attacks stop many of them.
+        howToTest:
+          - Check records for a sample.
+        passCriteria: Staff are trained in several ways at hire and every 12 months, and acknowledge the policy.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 12.6.3
+        controls:
+          - PCIDSS-4.0.1/12.6
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Complete the missing training.
+      - key: PCI-12.6.3.1
+        title: Training covers phishing and social engineering
+        why: People who recognize attacks stop many of them.
+        howToTest:
+          - Read the content.
+        passCriteria: Training includes phishing, related attacks and social engineering.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 12.6.3.1
+        controls:
+          - PCIDSS-4.0.1/12.6
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Add these topics.
+      - key: PCI-12.6.3.2
+        title: Training covers acceptable use
+        why: People who recognize attacks stop many of them.
+        howToTest:
+          - Read the content.
+        passCriteria: Training includes acceptable use of end-user technologies.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 12.6.3.2
+        controls:
+          - PCIDSS-4.0.1/12.6
+        defaultSeverity: LOW
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Add the topic.
+      - key: PCI-12.7.1
+        title: Staff screened before access
+        why: Staff with access to card data can misuse it.
+        howToTest:
+          - Check a sample of recent hires with HR.
+        passCriteria: People who will have access to the CDE are screened before hiring, within local law.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 12.7.1
+        controls:
+          - PCIDSS-4.0.1/12.7
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Add screening to hiring.
+      - key: PCI-12.8.1
+        title: List of service providers
+        why: A provider's breach becomes your breach.
+        howToTest:
+          - Compare it with contracts and payments.
+        passCriteria: A list names all providers that receive or could affect account data and describes each service.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 12.8.1
+        controls:
+          - PCIDSS-4.0.1/12.8
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Complete the list.
+      - key: PCI-12.8.2
+        title: Written agreements with providers
+        why: A provider's breach becomes your breach.
+        howToTest:
+          - Read a sample of contracts.
+        passCriteria: Agreements include the provider's acknowledgement of its responsibility for account data security.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 12.8.2
+        controls:
+          - PCIDSS-4.0.1/12.8
+        defaultSeverity: HIGH
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Add the clause.
+      - key: PCI-12.8.3
+        title: Checks before engaging providers
+        why: A provider's breach becomes your breach.
+        howToTest:
+          - Follow a recent engagement.
+        passCriteria: A process with due diligence comes before engagement.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 12.8.3
+        controls:
+          - PCIDSS-4.0.1/12.8
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Add the check to purchasing.
+      - key: PCI-12.8.4
+        title: Provider compliance checked yearly
+        why: A provider's breach becomes your breach.
+        howToTest:
+          - Ask for current attestations of compliance.
+        passCriteria: A program checks each provider's PCI DSS status at least every 12 months.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 12.8.4
+        controls:
+          - PCIDSS-4.0.1/12.8
+        defaultSeverity: HIGH
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Collect the missing ones.
+      - key: PCI-12.8.5
+        title: Responsibilities shared with providers documented
+        why: A provider's breach becomes your breach.
+        howToTest:
+          - Read the responsibility matrix.
+        passCriteria: It is recorded which requirements the provider manages, which the entity manages and which are shared.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 12.8.5
+        controls:
+          - PCIDSS-4.0.1/12.8
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Complete it with each provider.
+      - key: PCI-12.9.1
+        title: Provider acknowledges responsibility (service providers)
+        why: Customers need to know who is responsible for each control.
+        howToTest:
+          - Read a sample. Mark not applicable for merchants.
+        passCriteria: Providers give customers written agreements that acknowledge their responsibility for account data.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 12.9.1
+        controls:
+          - PCIDSS-4.0.1/12.9
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Add the acknowledgement.
+      - key: PCI-12.9.2
+        title: Provider answers customer requests (service providers)
+        why: Customers need to know who is responsible for each control.
+        howToTest:
+          - Ask for a recent answer. Mark not applicable for merchants.
+        passCriteria: Providers give compliance status and responsibility information on request.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 12.9.2
+        controls:
+          - PCIDSS-4.0.1/12.9
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Prepare a standard answer.
+      - key: PCI-12.10.1
+        title: Incident response plan ready
+        why: A prepared response limits damage, fines and downtime.
+        howToTest:
+          - Read the plan and check the contacts.
+        passCriteria: The plan covers roles, contacts including payment brands and acquirers, containment, recovery, backups, legal reporting and critical systems.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 12.10.1
+        controls:
+          - PCIDSS-4.0.1/12.10
+        defaultSeverity: HIGH
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Complete the plan.
+      - key: PCI-12.10.2
+        title: Incident plan tested yearly
+        why: A prepared response limits damage, fines and downtime.
+        howToTest:
+          - Read the last exercise.
+        passCriteria: The plan is reviewed, updated and tested at least every 12 months, covering all its elements.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 12.10.2
+        controls:
+          - PCIDSS-4.0.1/12.10
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Run an exercise.
+      - key: PCI-12.10.3
+        title: Incident staff available 24/7
+        why: A prepared response limits damage, fines and downtime.
+        howToTest:
+          - Check the duty schedule and call it.
+        passCriteria: Named staff are available at all times.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 12.10.3
+        controls:
+          - PCIDSS-4.0.1/12.10
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Set up on-call duty.
+      - key: PCI-12.10.4
+        title: Incident staff trained
+        why: A prepared response limits damage, fines and downtime.
+        howToTest:
+          - Check training records.
+        passCriteria: Response staff are trained appropriately and periodically.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 12.10.4
+        controls:
+          - PCIDSS-4.0.1/12.10
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Schedule training.
+      - key: PCI-12.10.4.1
+        title: Incident training frequency based on risk
+        why: A prepared response limits damage, fines and downtime.
+        howToTest:
+          - Check the analysis.
+        passCriteria: A targeted risk analysis sets how often staff are trained.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 12.10.4.1
+        controls:
+          - PCIDSS-4.0.1/12.10
+        defaultSeverity: LOW
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Perform the analysis.
+      - key: PCI-12.10.5
+        title: Alerts included in the incident plan
+        why: A prepared response limits damage, fines and downtime.
+        howToTest:
+          - Match each alert source with the plan.
+        passCriteria: The plan covers alerts from intrusion detection, network controls, change detection, payment page monitoring and rogue wireless detection.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 12.10.5
+        controls:
+          - PCIDSS-4.0.1/12.10
+        defaultSeverity: MEDIUM
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Add the missing sources.
+      - key: PCI-12.10.6
+        title: Incident plan improved
+        why: A prepared response limits damage, fines and downtime.
+        howToTest:
+          - Check changes after the last incident or exercise.
+        passCriteria: The plan evolves with lessons learned and industry developments.
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 12.10.6
+        controls:
+          - PCIDSS-4.0.1/12.10
+        defaultSeverity: LOW
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Record and apply lessons.
+      - key: PCI-12.10.7
+        title: Unexpected card numbers handled
+        why: A prepared response limits damage, fines and downtime.
+        howToTest:
+          - Read the procedure and any past case.
+        passCriteria: "Procedures start when stored card numbers are found where they should not be: remove or secure them, find the source and fix it."
+        tools:
+          - document review
+          - interviews
+          - sampling
+        references:
+          - PCI DSS v4.0.1 12.10.7
+        controls:
+          - PCIDSS-4.0.1/12.10
+        defaultSeverity: HIGH
+        appliesTo:
+          - ORGANIZATION
+          - INFRASTRUCTURE
+        remediationHint: Write the procedure.

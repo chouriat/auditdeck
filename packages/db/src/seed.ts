@@ -154,25 +154,33 @@ export async function seedDatabase(options: SeedOptions = {}): Promise<SeedSumma
 
         systemFrameworksSeeded += 1;
 
-        for (const ctrl of fw.controls) {
-          await tx.frameworkControl.upsert({
-            where: {
-              frameworkId_controlId: {
-                frameworkId: framework.id,
-                controlId: ctrl.id,
-              },
-            },
-            create: {
+        // Large catalogs (hundreds of controls): insert missing rows in one statement and
+        // update only titles that changed, so every server start stays fast.
+        const existingControls = await tx.frameworkControl.findMany({
+          where: { frameworkId: framework.id },
+          select: { id: true, controlId: true, title: true },
+        });
+        const existingByControlId = new Map(existingControls.map((c) => [c.controlId, c]));
+
+        await tx.frameworkControl.createMany({
+          data: fw.controls
+            .filter((ctrl) => !existingByControlId.has(ctrl.id))
+            .map((ctrl) => ({
               frameworkId: framework.id,
               controlId: ctrl.id,
               title: ctrl.title,
-            },
-            update: {
-              title: ctrl.title,
-            },
-          });
-          systemControlsSeeded += 1;
+            })),
+        });
+        for (const ctrl of fw.controls) {
+          const existing = existingByControlId.get(ctrl.id);
+          if (existing && existing.title !== ctrl.title) {
+            await tx.frameworkControl.update({
+              where: { id: existing.id },
+              data: { title: ctrl.title },
+            });
+          }
         }
+        systemControlsSeeded += fw.controls.length;
       }
 
       // 4. Dev-only demo tenant, owner, `isSelf` auditee, supplier auditee, and website target
