@@ -74,10 +74,17 @@ See docs/PLAN.md for tasks. Mark each task done here when its PR merges.
 
 ## Milestone 8 — Phase 2
 
-- [ ] 8.1 Passive checks with SSRF guard (in review)
-- [ ] 8.2 Scanner import: ZAP JSON and XML, nuclei JSONL, Trivy JSON (in review)
-- [ ] 8.3 AI assist behind an org setting (in review)
-- [ ] 8.4 OpenAPI document and generated client types (in review)
+- [x] 8.1 Passive checks with SSRF guard
+- [x] 8.2 Scanner import: ZAP JSON and XML, nuclei JSONL, Trivy JSON
+- [x] 8.3 AI assist behind an org setting
+- [x] 8.4 OpenAPI document and generated client types
+
+## Milestone 9 — Mobile app (Phase 3)
+
+- [ ] 9.1 `apps/mobile` (Expo SDK 58, Expo Router), bearer-token sign-in with TOTP, reuses `core` and `api-client` (in review)
+- [ ] 9.2 Audit list, single-column workspace, item detail with camera evidence (in review)
+- [ ] 9.3 Offline queue in SQLite for results, notes and photos; FR-37 sync rule (in review)
+- [ ] 9.4 Keychain/Keystore token storage, encrypted database, SC-07 and EH-06 checks (in review; device checks in docs/MOBILE.md)
 
 ## MVP acceptance walkthrough (Task 7.3, 2026-12-18)
 

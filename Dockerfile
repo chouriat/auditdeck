@@ -11,9 +11,10 @@ WORKDIR /app
 
 FROM base AS build
 COPY . .
+# The Expo app (apps/mobile) is built with EAS, never in this image: skip its dependencies.
 # Same pnpm version as package.json "packageManager".
 RUN npm install -g "pnpm@$(node -p "require('./package.json').packageManager.split('@')[1]")" \
- && pnpm install --frozen-lockfile
+ && pnpm install --frozen-lockfile --filter '!@auditdeck/mobile'
 # Workspace packages first (topological order), then the Next.js app.
 RUN pnpm --filter "./packages/*" -r run build && pnpm --filter @auditdeck/web run build
 

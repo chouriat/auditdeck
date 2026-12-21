@@ -26,3 +26,4 @@ export * from './event-driven.js';
 export * from './passive-checks.js';
 export * from './scanner-import.js';
 export * from './ai-assist.js';
+export * from './offline-sync.js';

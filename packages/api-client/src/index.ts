@@ -1299,6 +1299,31 @@ export interface ApiClientOptions {
   readonly baseUrl?: string;
   readonly fetchImpl?: typeof fetch;
   readonly getAuthToken?: () => string | null | Promise<string | null>;
+  /**
+   * Fetch credentials mode. The web app keeps the default `same-origin` (session cookie); the
+   * mobile app passes `omit` so the native cookie jar is never used (PLAN 9.4).
+   */
+  readonly credentials?: RequestCredentials;
+}
+
+/** `GET /api/v1/me`: the signed-in user, active organization and membership. */
+export interface MeResponse {
+  readonly user: {
+    readonly id: string;
+    readonly email: string;
+    readonly name: string;
+    readonly mfaEnabled: boolean;
+    readonly mfaRequired: boolean;
+  };
+  readonly organization: {
+    readonly id: string;
+    readonly name: string;
+    readonly slug: string;
+  };
+  readonly membership: {
+    readonly id: string;
+    readonly role: Role;
+  };
 }
 
 export interface ScannerImportEntryResponse {
@@ -1392,7 +1417,7 @@ export function createApiClient(options?: ApiClientOptions) {
     const response = await fetchImpl(`${baseUrl}${path}`, {
       method: init?.method ?? 'GET',
       headers,
-      credentials: 'same-origin',
+      credentials: options?.credentials ?? 'same-origin',
       ...(init?.body !== undefined ? { body: JSON.stringify(init.body) } : {}),
     });
 
@@ -1430,6 +1455,11 @@ export function createApiClient(options?: ApiClientOptions) {
   }
 
   return {
+    me: {
+      get(): Promise<MeResponse> {
+        return request<MeResponse>('/me');
+      },
+    },
     org: {
       getSettings(): Promise<OrganizationSettingsResponse> {
         return request<OrganizationSettingsResponse>('/org/settings');
@@ -1684,7 +1714,7 @@ export function createApiClient(options?: ApiClientOptions) {
           {
             method: 'GET',
             headers,
-            credentials: 'same-origin',
+            credentials: options?.credentials ?? 'same-origin',
           },
         );
 
@@ -2566,6 +2596,8 @@ export function createApiClient(options?: ApiClientOptions) {
 }
 
 export type { DashboardQuery, FollowUpListQuery };
+
+export type ApiClient = ReturnType<typeof createApiClient>;
 
 export const apiClient = createApiClient();
 

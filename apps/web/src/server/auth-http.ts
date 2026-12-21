@@ -11,6 +11,11 @@ import {
 } from './activity-log';
 import { getAuth } from './auth';
 import {
+  finalizeMobileAuthResponse,
+  isMobileAuthRequest,
+  prepareMobileAuthRequest,
+} from './mobile-auth';
+import {
   extractClientIp,
   getLoginRateLimiter,
   getPasswordResetRateLimiter,
@@ -156,8 +161,26 @@ function withAuthSecurityResponse(upstream: Response): Response {
  * - Pre-consumed token-bucket rate limiting on sign-up, login, 2FA verification, and password reset (FR-5)
  * - Append-only `ActivityLog` fan-out across all user organizations + hashed unknown-account warnings (NFR-1)
  * - Security headers and `Cache-Control: no-store`
+ * - Cookie-free sign-in for the mobile app (`X-AuditDeck-Client: mobile`, PLAN 9.1)
  */
 export async function handleAuthRequest(request: Request): Promise<Response> {
+  if (!isMobileAuthRequest(request)) {
+    return handleBrowserAuthRequest(request);
+  }
+  const subpath = getAuthSubpath(request.url);
+  const useSecureCookies = env.BETTER_AUTH_URL.startsWith('https://');
+  const prepared = prepareMobileAuthRequest(request, subpath, {
+    appUrl: env.APP_URL,
+    useSecureCookies,
+  });
+  if (prepared instanceof Response) {
+    return withAuthSecurityResponse(prepared);
+  }
+  const upstream = await handleBrowserAuthRequest(prepared);
+  return finalizeMobileAuthResponse(upstream, subpath, { useSecureCookies });
+}
+
+async function handleBrowserAuthRequest(request: Request): Promise<Response> {
   const csrf = evaluateCookieCsrf({
     method: request.method,
     headers: request.headers,
