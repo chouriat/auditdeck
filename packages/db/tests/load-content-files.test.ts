@@ -14,9 +14,14 @@ describe('loadContentFromDir (@auditdeck/db)', () => {
 
     expect(loaded.auditProfiles.parties).toHaveLength(3);
     expect(loaded.auditProfiles.objectives).toHaveLength(5);
-    expect(loaded.frameworks.frameworks).toHaveLength(5);
+    expect(loaded.frameworks.frameworks).toHaveLength(7);
     expect(loaded.templates.map((t) => t.key)).toEqual([
       'event-driven-review',
+      'gdpr-website',
+      'iso-27001-annex-a',
+      'owasp-asvs-5-level-1',
+      'owasp-asvs-5-level-2',
+      'pci-dss-4',
       'risk-assessment',
       'security-program-compliance',
       'social-engineering',
@@ -28,6 +33,6 @@ describe('loadContentFromDir (@auditdeck/db)', () => {
       (sum, tpl) => sum + tpl.areas.reduce((areaSum, area) => areaSum + area.items.length, 0),
       0,
     );
-    expect(itemCount).toBe(120);
+    expect(itemCount).toBe(765);
   });
 });
