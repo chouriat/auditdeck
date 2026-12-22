@@ -124,7 +124,7 @@ objectives:
     label: Penetration testing and social engineering
     question: Can an attacker actually get in, through technology or through people?
     modules: [rules_of_engagement, attack_narrative, social_engineering_campaigns]
-    suggestedTemplates: [web-app-security-audit, social-engineering]
+    suggestedTemplates: [owasp-wstg-4-2, social-engineering]
     requiredFields:
       - key: rulesOfEngagement
         label: Rules of engagement

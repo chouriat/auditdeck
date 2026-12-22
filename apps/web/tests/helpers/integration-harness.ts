@@ -278,9 +278,11 @@ export async function createWebsiteAudit(
     readonly inScope?: readonly string[];
     readonly outOfScope?: readonly string[];
     readonly authorized?: boolean;
+    readonly templateKey?: string;
   },
 ): Promise<WebsiteAudit> {
   const urls = options?.urls ?? ['https://portal.example.com'];
+  const templateKey = options?.templateKey ?? 'web-app-security-audit';
   const targetRes = await createTargetRoute(
     buildRequest('/api/v1/targets', {
       method: 'POST',
@@ -302,7 +304,7 @@ export async function createWebsiteAudit(
     (await tplRes.json()) as {
       templates: { key: string; versions: { id: string }[] }[];
     }
-  ).templates.find((t) => t.key === 'web-app-security-audit')!;
+  ).templates.find((t) => t.key === templateKey)!;
 
   const createRes = await createAuditRoute(
     buildRequest('/api/v1/audits', {

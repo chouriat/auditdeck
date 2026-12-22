@@ -58,10 +58,10 @@ function cloneJson<T>(value: T): T {
 describe('Task 1.1: seed content validation via loadContent', () => {
   const rawContent = readRealContentFiles();
 
-  it('loads the real content/ set: 11 templates, 765 items, 7 frameworks, 3 parties, 5 objectives', () => {
+  it('loads the real content/ set: 12 templates, 863 items, 7 frameworks, 3 parties, 5 objectives', () => {
     const loaded = loadContent(rawContent);
 
-    expect(loaded.templates).toHaveLength(11);
+    expect(loaded.templates).toHaveLength(12);
     expect(loaded.frameworks.frameworks).toHaveLength(7);
     expect(loaded.auditProfiles.parties).toHaveLength(3);
     expect(loaded.auditProfiles.objectives).toHaveLength(5);
@@ -70,10 +70,10 @@ describe('Task 1.1: seed content validation via loadContent', () => {
     expect(loaded.auditProfiles.objectives.map((o) => o.key)).toEqual([...AuditObjectiveValues]);
 
     const allItems = loaded.templates.flatMap((tpl) => tpl.areas.flatMap((area) => area.items));
-    expect(allItems).toHaveLength(765);
+    expect(allItems).toHaveLength(863);
 
     const uniqueItemKeys = new Set(allItems.map((item) => item.key));
-    expect(uniqueItemKeys.size).toBe(765);
+    expect(uniqueItemKeys.size).toBe(863);
 
     const webAppTemplate = loaded.templates.find((tpl) => tpl.key === 'web-app-security-audit');
     expect(webAppTemplate?.areas).toHaveLength(10);
