@@ -17,6 +17,7 @@ import {
   formatEvidenceByteSize,
   isRulesOfEngagementSigned,
   MAX_EVIDENCE_SIZE_BYTES,
+  type RulesOfEngagement,
 } from '@auditdeck/core';
 
 import { AUDIT_STATUS_META } from './workspace-labels';
@@ -79,6 +80,134 @@ function formatTestApproach(raw: unknown): string {
   }
 }
 
+export interface RoeTermFieldsSnapshot {
+  readonly allowedTechniquesText: string;
+  readonly forbiddenTechniquesText: string;
+  readonly testingWindows: string;
+  readonly sourceIpsText: string;
+  readonly emergencyStopContact: string;
+  readonly dataHandling: string;
+  readonly thirdPartyPermission: string;
+  readonly stopConditions: string;
+}
+
+export function toRoeTermFieldsSnapshot(roe: RulesOfEngagement | null): RoeTermFieldsSnapshot {
+  return {
+    allowedTechniquesText: roe ? roe.allowedTechniques.join('\n') : '',
+    forbiddenTechniquesText: roe ? roe.forbiddenTechniques.join('\n') : '',
+    testingWindows: roe?.testingWindows ?? '',
+    sourceIpsText: roe ? roe.sourceIps.join('\n') : '',
+    emergencyStopContact: roe?.emergencyStopContact ?? '',
+    dataHandling: roe?.dataHandling ?? '',
+    thirdPartyPermission: roe?.thirdPartyPermission ?? '',
+    stopConditions: roe?.stopConditions ?? '',
+  };
+}
+
+export function mergeRoeTermFieldsAfterServerRefresh(options: {
+  readonly currentDraft: RoeTermFieldsSnapshot;
+  readonly previousServer: RoeTermFieldsSnapshot;
+  readonly nextServer: RoeTermFieldsSnapshot;
+}): RoeTermFieldsSnapshot {
+  const { currentDraft, previousServer, nextServer } = options;
+  return {
+    allowedTechniquesText:
+      currentDraft.allowedTechniquesText === previousServer.allowedTechniquesText
+        ? nextServer.allowedTechniquesText
+        : currentDraft.allowedTechniquesText,
+    forbiddenTechniquesText:
+      currentDraft.forbiddenTechniquesText === previousServer.forbiddenTechniquesText
+        ? nextServer.forbiddenTechniquesText
+        : currentDraft.forbiddenTechniquesText,
+    testingWindows:
+      currentDraft.testingWindows === previousServer.testingWindows
+        ? nextServer.testingWindows
+        : currentDraft.testingWindows,
+    sourceIpsText:
+      currentDraft.sourceIpsText === previousServer.sourceIpsText
+        ? nextServer.sourceIpsText
+        : currentDraft.sourceIpsText,
+    emergencyStopContact:
+      currentDraft.emergencyStopContact === previousServer.emergencyStopContact
+        ? nextServer.emergencyStopContact
+        : currentDraft.emergencyStopContact,
+    dataHandling:
+      currentDraft.dataHandling === previousServer.dataHandling
+        ? nextServer.dataHandling
+        : currentDraft.dataHandling,
+    thirdPartyPermission:
+      currentDraft.thirdPartyPermission === previousServer.thirdPartyPermission
+        ? nextServer.thirdPartyPermission
+        : currentDraft.thirdPartyPermission,
+    stopConditions:
+      currentDraft.stopConditions === previousServer.stopConditions
+        ? nextServer.stopConditions
+        : currentDraft.stopConditions,
+  };
+}
+
+export function buildRulesOfEngagementPatchPayload(options: {
+  readonly currentRoe: RulesOfEngagement | null;
+  readonly draft: RoeTermFieldsSnapshot & {
+    readonly signedBy: string;
+    readonly signedDate: string;
+    readonly documentEvidenceId: string;
+  };
+}): Record<string, unknown> {
+  const { currentRoe, draft } = options;
+  const allowedTechniques = splitNonEmptyLines(draft.allowedTechniquesText);
+  const forbiddenTechniques = splitNonEmptyLines(draft.forbiddenTechniquesText);
+  const sourceIps = splitNonEmptyLines(draft.sourceIpsText);
+  const cleanWindows = draft.testingWindows.trim();
+  const cleanStopContact = draft.emergencyStopContact.trim();
+  const cleanDataHandling = draft.dataHandling.trim();
+  const cleanThirdPartyPermission = draft.thirdPartyPermission.trim();
+  const cleanStopConditions = draft.stopConditions.trim();
+
+  const cleanSignedBy = draft.signedBy.trim();
+  const cleanSignedDate = draft.signedDate.trim();
+  const cleanDocId = draft.documentEvidenceId.trim();
+
+  const storedSignedBy = (currentRoe?.signedBy ?? '').trim();
+  const storedSignedDate = currentRoe?.signedDate ? currentRoe.signedDate.slice(0, 10).trim() : '';
+  const storedDocId = (currentRoe?.documentEvidenceId ?? '').trim();
+
+  const signatureFieldsChanged =
+    cleanSignedBy !== storedSignedBy ||
+    cleanSignedDate !== storedSignedDate ||
+    cleanDocId !== storedDocId;
+
+  return {
+    allowedTechniques,
+    forbiddenTechniques,
+    ...(cleanWindows.length > 0
+      ? { testingWindows: cleanWindows }
+      : currentRoe?.testingWindows !== undefined
+        ? { testingWindows: null }
+        : {}),
+    sourceIps,
+    emergencyStopContact: cleanStopContact,
+    dataHandling: cleanDataHandling,
+    ...(cleanThirdPartyPermission.length > 0
+      ? { thirdPartyPermission: cleanThirdPartyPermission }
+      : currentRoe?.thirdPartyPermission !== undefined
+        ? { thirdPartyPermission: null }
+        : {}),
+    ...(cleanStopConditions.length > 0
+      ? { stopConditions: cleanStopConditions }
+      : currentRoe?.stopConditions !== undefined
+        ? { stopConditions: null }
+        : {}),
+    ...(signatureFieldsChanged
+      ? {
+          signedBy: cleanSignedBy.length > 0 ? cleanSignedBy : null,
+          signedDate: cleanSignedDate.length > 0 ? cleanSignedDate : null,
+          documentEvidenceId: cleanDocId.length > 0 ? cleanDocId : null,
+        }
+      : {}),
+  };
+}
+
 export function RulesOfEngagementWorkspacePanel({
   audit,
   evidenceList,
@@ -138,28 +267,65 @@ export function RulesOfEngagementWorkspacePanel({
   const [noticeMessage, setNoticeMessage] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const prevRoeSignedRef = useRef(roeSigned);
+  const lastAuditIdRef = useRef(audit.id);
+  const lastServerTermsRef = useRef<RoeTermFieldsSnapshot>(toRoeTermFieldsSnapshot(currentRoe));
 
   useEffect(() => {
     setClientNow(now ?? new Date());
   }, [now]);
 
   useEffect(() => {
-    setAllowedTechniquesText(currentRoe ? currentRoe.allowedTechniques.join('\n') : '');
-    setForbiddenTechniquesText(currentRoe ? currentRoe.forbiddenTechniques.join('\n') : '');
-    setTestingWindows(currentRoe?.testingWindows ?? '');
-    setSourceIpsText(currentRoe ? currentRoe.sourceIps.join('\n') : '');
-    setEmergencyStopContact(currentRoe?.emergencyStopContact ?? '');
-    setDataHandling(currentRoe?.dataHandling ?? '');
-    setThirdPartyPermission(currentRoe?.thirdPartyPermission ?? '');
-    setStopConditions(currentRoe?.stopConditions ?? '');
+    const nextServer = toRoeTermFieldsSnapshot(currentRoe);
+    if (lastAuditIdRef.current !== audit.id) {
+      lastAuditIdRef.current = audit.id;
+      lastServerTermsRef.current = nextServer;
+      setAllowedTechniquesText(nextServer.allowedTechniquesText);
+      setForbiddenTechniquesText(nextServer.forbiddenTechniquesText);
+      setTestingWindows(nextServer.testingWindows);
+      setSourceIpsText(nextServer.sourceIpsText);
+      setEmergencyStopContact(nextServer.emergencyStopContact);
+      setDataHandling(nextServer.dataHandling);
+      setThirdPartyPermission(nextServer.thirdPartyPermission);
+      setStopConditions(nextServer.stopConditions);
+    } else {
+      const prevServer = lastServerTermsRef.current;
+      lastServerTermsRef.current = nextServer;
+      setAllowedTechniquesText((curr) =>
+        curr === prevServer.allowedTechniquesText ? nextServer.allowedTechniquesText : curr,
+      );
+      setForbiddenTechniquesText((curr) =>
+        curr === prevServer.forbiddenTechniquesText ? nextServer.forbiddenTechniquesText : curr,
+      );
+      setTestingWindows((curr) =>
+        curr === prevServer.testingWindows ? nextServer.testingWindows : curr,
+      );
+      setSourceIpsText((curr) =>
+        curr === prevServer.sourceIpsText ? nextServer.sourceIpsText : curr,
+      );
+      setEmergencyStopContact((curr) =>
+        curr === prevServer.emergencyStopContact ? nextServer.emergencyStopContact : curr,
+      );
+      setDataHandling((curr) =>
+        curr === prevServer.dataHandling ? nextServer.dataHandling : curr,
+      );
+      setThirdPartyPermission((curr) =>
+        curr === prevServer.thirdPartyPermission ? nextServer.thirdPartyPermission : curr,
+      );
+      setStopConditions((curr) =>
+        curr === prevServer.stopConditions ? nextServer.stopConditions : curr,
+      );
+    }
+
+    // Signature fields always follow the server so cleared or replaced signatures reflect at once
     setSignedBy(currentRoe?.signedBy ?? '');
     setSignedDate(currentRoe?.signedDate ? currentRoe.signedDate.slice(0, 10) : '');
     setDocumentEvidenceId(currentRoe?.documentEvidenceId ?? '');
+
     if (prevRoeSignedRef.current && !roeSigned) {
       setNoticeMessage(null);
     }
     prevRoeSignedRef.current = roeSigned;
-  }, [currentRoe, roeSigned]);
+  }, [audit.id, currentRoe, roeSigned]);
 
   const canEditRoe = canUpdateAudit && isEditableAudit;
   const canUploadDoc = canManageEvidence && isEditableAudit;
@@ -187,8 +353,8 @@ export function RulesOfEngagementWorkspacePanel({
     return evaluateScopeWindow(audit.scope, effectiveNow);
   }, [audit.scope, effectiveNow]);
 
-  const pendingChangedTerms = useMemo(() => {
-    if (!roeSigned || !canEditRoe) {
+  const unsavedMaterialTerms = useMemo(() => {
+    if (!canEditRoe || !currentRoe) {
       return [];
     }
     return changedEngagementTerms(
@@ -215,8 +381,8 @@ export function RulesOfEngagementWorkspacePanel({
       },
     );
   }, [
-    roeSigned,
     canEditRoe,
+    currentRoe,
     audit.scope,
     audit.objectiveDetails,
     pentestBucket,
@@ -229,6 +395,18 @@ export function RulesOfEngagementWorkspacePanel({
     thirdPartyPermission,
     stopConditions,
   ]);
+
+  const hasUnsavedTermChangesForDocument = useMemo(() => {
+    if (!canEditRoe || !currentRoe) {
+      return false;
+    }
+    if (unsavedMaterialTerms.length > 0) {
+      return true;
+    }
+    return emergencyStopContact.trim() !== currentRoe.emergencyStopContact.trim();
+  }, [canEditRoe, currentRoe, unsavedMaterialTerms, emergencyStopContact]);
+
+  const pendingChangedTerms = roeSigned ? unsavedMaterialTerms : [];
 
   const hasNewSignedDocumentSelected = useMemo(() => {
     const cleanDocId = documentEvidenceId.trim();
@@ -292,12 +470,13 @@ export function RulesOfEngagementWorkspacePanel({
       });
 
       onEvidenceCreated(confirmed.evidence);
+      const previousDocId = documentEvidenceId.trim();
       setDocumentEvidenceId(confirmed.evidence.id);
-      if (signedDate.trim().length === 0) {
-        setSignedDate(new Date().toISOString().slice(0, 10));
+      if (confirmed.evidence.id !== previousDocId) {
+        setSignedDate('');
       }
       setNoticeMessage(
-        `Uploaded signed document "${confirmed.evidence.fileName}". Complete signer fields and save to activate.`,
+        `Uploaded signed document "${confirmed.evidence.fileName}". Complete signer fields and signed date, then save to activate.`,
       );
     } catch (err) {
       setErrorMessage(
@@ -342,13 +521,8 @@ export function RulesOfEngagementWorkspacePanel({
     }
 
     const allowedTechniques = splitNonEmptyLines(allowedTechniquesText);
-    const forbiddenTechniques = splitNonEmptyLines(forbiddenTechniquesText);
-    const sourceIps = splitNonEmptyLines(sourceIpsText);
-    const cleanWindows = testingWindows.trim();
     const cleanStopContact = emergencyStopContact.trim();
     const cleanDataHandling = dataHandling.trim();
-    const cleanThirdPartyPermission = thirdPartyPermission.trim();
-    const cleanStopConditions = stopConditions.trim();
     const cleanSignedBy = signedBy.trim();
     const cleanSignedDate = signedDate.trim();
     const cleanDocId = documentEvidenceId.trim();
@@ -369,57 +543,54 @@ export function RulesOfEngagementWorkspacePanel({
       setErrorMessage('Signer name and title are required when attaching a signed document.');
       return;
     }
+    if (cleanDocId.length > 0 && cleanSignedDate.length === 0) {
+      setErrorMessage('Signed date is required when attaching a signed document.');
+      return;
+    }
 
     setErrorMessage(null);
     setNoticeMessage(null);
     setSavingRoe(true);
     try {
-      const nextRoe: Record<string, unknown> = {
-        allowedTechniques,
-        forbiddenTechniques,
-        ...(cleanWindows.length > 0
-          ? { testingWindows: cleanWindows }
-          : currentRoe?.testingWindows !== undefined
-            ? { testingWindows: null }
-            : {}),
-        sourceIps,
-        emergencyStopContact: cleanStopContact,
-        dataHandling: cleanDataHandling,
-        ...(cleanThirdPartyPermission.length > 0
-          ? { thirdPartyPermission: cleanThirdPartyPermission }
-          : currentRoe?.thirdPartyPermission !== undefined
-            ? { thirdPartyPermission: null }
-            : {}),
-        ...(cleanStopConditions.length > 0
-          ? { stopConditions: cleanStopConditions }
-          : currentRoe?.stopConditions !== undefined
-            ? { stopConditions: null }
-            : {}),
-        ...(cleanSignedBy.length > 0
-          ? { signedBy: cleanSignedBy }
-          : currentRoe?.signedBy !== undefined
-            ? { signedBy: null }
-            : {}),
-        ...(cleanSignedDate.length > 0
-          ? { signedDate: cleanSignedDate }
-          : currentRoe?.signedDate !== undefined
-            ? { signedDate: null }
-            : {}),
-        ...(cleanDocId.length > 0
-          ? { documentEvidenceId: cleanDocId }
-          : currentRoe?.documentEvidenceId !== undefined
-            ? { documentEvidenceId: null }
-            : {}),
-      };
+      const nextRoe = buildRulesOfEngagementPatchPayload({
+        currentRoe,
+        draft: {
+          allowedTechniquesText,
+          forbiddenTechniquesText,
+          testingWindows,
+          sourceIpsText,
+          emergencyStopContact,
+          dataHandling,
+          thirdPartyPermission,
+          stopConditions,
+          signedBy,
+          signedDate,
+          documentEvidenceId,
+        },
+      });
 
       const updatedEnvelope = await apiClient.audits.update(audit.id, {
         objectiveDetails: {
           PENETRATION_SOCIAL_ENGINEERING: {
-            ...pentestBucket,
             rulesOfEngagement: nextRoe,
           },
         },
       });
+      const savedRoe = extractRulesOfEngagementFromDetails(updatedEnvelope.audit.objectiveDetails);
+      const savedTerms = toRoeTermFieldsSnapshot(savedRoe);
+      lastServerTermsRef.current = savedTerms;
+      setAllowedTechniquesText(savedTerms.allowedTechniquesText);
+      setForbiddenTechniquesText(savedTerms.forbiddenTechniquesText);
+      setTestingWindows(savedTerms.testingWindows);
+      setSourceIpsText(savedTerms.sourceIpsText);
+      setEmergencyStopContact(savedTerms.emergencyStopContact);
+      setDataHandling(savedTerms.dataHandling);
+      setThirdPartyPermission(savedTerms.thirdPartyPermission);
+      setStopConditions(savedTerms.stopConditions);
+      setSignedBy(savedRoe?.signedBy ?? '');
+      setSignedDate(savedRoe?.signedDate ? savedRoe.signedDate.slice(0, 10) : '');
+      setDocumentEvidenceId(savedRoe?.documentEvidenceId ?? '');
+      prevRoeSignedRef.current = isRulesOfEngagementSigned(updatedEnvelope.audit.objectiveDetails);
       onAuditEnvelopeUpdated(updatedEnvelope);
       setNoticeMessage(
         isRulesOfEngagementSigned(updatedEnvelope.audit.objectiveDetails)
@@ -467,7 +638,16 @@ export function RulesOfEngagementWorkspacePanel({
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          {hasUnsavedTermChangesForDocument ? (
+            <p
+              role="status"
+              data-testid="roe-unsaved-document-warning"
+              className="rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-xs font-medium text-amber-950"
+            >
+              This document shows the saved terms. Your unsaved changes are not included.
+            </p>
+          ) : null}
           {currentRoe ? (
             <a
               href={documentUrl}
@@ -833,7 +1013,13 @@ export function RulesOfEngagementWorkspacePanel({
                   data-testid="roe-document-evidence-select"
                   disabled={!canEditRoe}
                   value={documentEvidenceId}
-                  onChange={(event) => setDocumentEvidenceId(event.target.value)}
+                  onChange={(event) => {
+                    const nextDocId = event.target.value;
+                    if (nextDocId.trim() !== documentEvidenceId.trim()) {
+                      setSignedDate('');
+                    }
+                    setDocumentEvidenceId(nextDocId);
+                  }}
                   className="block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 disabled:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
                 >
                   <option value="">Select uploaded signed evidence…</option>

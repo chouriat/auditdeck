@@ -288,6 +288,9 @@ describe('packages/report — toHtml security, print CSS & zero-external-asset g
           dataHandling: 'Purge captured tokens and screenshots within 7 days.',
           thirdPartyPermission: 'Cloud provider authorization #CP-2026-77',
           stopConditions: 'Stop immediately on 5xx error spike or SOC request.',
+          signedBy: 'Dana Director, VP Security',
+          signedDate: '2026-12-17',
+          documentEvidenceId: 'ev_roe_01',
         },
       },
       { cspNonce: 'roe-nonce-"42"' },
@@ -306,6 +309,9 @@ describe('packages/report — toHtml security, print CSS & zero-external-asset g
     expect(html).toContain('Cloud provider authorization #CP-2026-77');
     expect(html).toContain('Stop immediately on 5xx error spike or SOC request.');
     expect(html).toContain('Client signature');
+    expect(html).toContain('Dana Director, VP Security');
+    // Client signing date must always print a blank line rather than repeating a prior signedDate
+    expect(html).not.toContain('2026-12-17');
     expect(html).toContain('Test lead signature');
 
     // Escaped technique payload and zero external assets

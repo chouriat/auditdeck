@@ -1674,15 +1674,17 @@ export async function updateAuditForOrg(options: {
                     'The signed terms changed. Upload a newly signed document to save this change.',
                 });
               }
-            } else if (
-              lockedExisting.status === 'DRAFT' &&
-              rawNextRoe?.['signedBy'] !== undefined &&
-              rawNextRoe?.['signedDate'] === undefined
-            ) {
-              effectiveObjectiveDetails =
-                clearRulesOfEngagementSignature(effectiveObjectiveDetails);
-              mustPersistObjectiveDetails = true;
-              txState.signatureOutcome = { kind: 'cleared', changedTerms };
+            } else if (rawNextRoe?.['signedDate'] === undefined) {
+              const msg =
+                'Signed date is required when attaching a newly signed rules of engagement document.';
+              throw new ApiError({
+                code: 'VALIDATION_ERROR',
+                status: 422,
+                message: msg,
+                fields: {
+                  rulesOfEngagement: msg,
+                },
+              });
             } else {
               txState.signatureOutcome = { kind: 'replaced', changedTerms };
             }

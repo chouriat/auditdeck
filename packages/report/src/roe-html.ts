@@ -407,7 +407,7 @@ export function toRulesOfEngagementHtml(
     '<div class="signature-caption">Authorized client signature</div>',
     `<p><strong>Name and title:</strong> ${formatTextOrPlaceholder(roe.signedBy, '______________________________')}</p>`,
     `<p><strong>Client:</strong> ${escapeHtml(doc.clientName)}</p>`,
-    `<p><strong>Date:</strong> ${formatTextOrPlaceholder(roe.signedDate, '______________________________')}</p>`,
+    '<p><strong>Date:</strong> <span class="muted">______________________________</span></p>',
     '</div>',
     '<div class="signature-box">',
     '<h3>Test lead signature</h3>',
