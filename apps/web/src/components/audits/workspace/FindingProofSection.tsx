@@ -264,8 +264,10 @@ export function FindingProofSection({
             <code className="font-mono font-semibold">Cookie</code>,{' '}
             <code className="font-mono font-semibold">Set-Cookie</code>, and{' '}
             <code className="font-mono font-semibold">X-Api-Key</code> header values with{' '}
-            <code className="font-mono font-semibold">[redacted]</code>. Remove personal data and
-            live secrets from request and response bodies before saving.
+            <code className="font-mono font-semibold">[redacted]</code>. Secrets elsewhere — such as
+            in a <code className="font-mono font-semibold">curl -H &apos;...&apos;</code> command, a
+            URL, or the request and response bodies — are not replaced; remove them and any personal
+            data before saving.
           </p>
         </div>
 

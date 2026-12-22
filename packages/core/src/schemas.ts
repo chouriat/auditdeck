@@ -690,6 +690,13 @@ export const Cvss4VectorInputSchema = z
     }
   });
 
+export const HttpProofTextSchema = z
+  .string()
+  .max(MAX_LONG_TEXT_LENGTH)
+  .refine((val) => !val.includes('\u0000'), {
+    message: 'HTTP proof must not contain NUL characters',
+  });
+
 /**
  * Unrefined field set for findings. Zod 4 refuses `.partial()`, `.pick()` and `.omit()` on an
  * object that carries refinements, so update/PATCH schemas derive from this base and re-apply
@@ -709,8 +716,8 @@ export const FindingInputBaseSchema = z.strictObject({
   cvssVector: Cvss4VectorInputSchema.optional(),
   cweId: CweIdSchema.optional(),
   affectedLocations: z.array(FindingLocationSchema).max(MAX_FINDING_LOCATIONS).default([]),
-  proofRequest: z.string().max(MAX_LONG_TEXT_LENGTH).optional(),
-  proofResponse: z.string().max(MAX_LONG_TEXT_LENGTH).optional(),
+  proofRequest: HttpProofTextSchema.optional(),
+  proofResponse: HttpProofTextSchema.optional(),
   classification: FindingClassificationSchema.optional(),
   sharedWithAuditee: z.boolean().default(false),
   stepsToReproduce: longTextString.optional(),
@@ -739,8 +746,8 @@ export const UpdateFindingInputBaseSchema = z.strictObject({
   cvssVector: Cvss4VectorInputSchema.nullable().optional(),
   cweId: CweIdSchema.nullable().optional(),
   affectedLocations: z.array(FindingLocationSchema).max(MAX_FINDING_LOCATIONS).optional(),
-  proofRequest: z.string().max(MAX_LONG_TEXT_LENGTH).nullable().optional(),
-  proofResponse: z.string().max(MAX_LONG_TEXT_LENGTH).nullable().optional(),
+  proofRequest: HttpProofTextSchema.nullable().optional(),
+  proofResponse: HttpProofTextSchema.nullable().optional(),
   classification: FindingClassificationSchema.nullable().optional(),
   sharedWithAuditee: z.boolean().optional(),
   stepsToReproduce: longTextString.nullable().optional(),

@@ -269,6 +269,10 @@ function normalizeProofField(
   if (raw === undefined || raw === null) {
     return null;
   }
+  if (raw.includes('\u0000')) {
+    const msg = `${fieldName} must not contain NUL characters`;
+    throw new RepositoryValidationError(msg, { [fieldName]: msg });
+  }
   if (raw.length > MAX_LONG_TEXT_LENGTH) {
     const msg = `${fieldName} must not exceed ${MAX_LONG_TEXT_LENGTH} characters`;
     throw new RepositoryValidationError(msg, { [fieldName]: msg });
@@ -276,7 +280,12 @@ function normalizeProofField(
   if (raw.trim().length === 0) {
     return null;
   }
-  return redactHttpProof(raw);
+  const redacted = redactHttpProof(raw);
+  if (redacted.length > MAX_LONG_TEXT_LENGTH) {
+    const msg = `${fieldName} must not exceed ${MAX_LONG_TEXT_LENGTH} characters after header redaction`;
+    throw new RepositoryValidationError(msg, { [fieldName]: msg });
+  }
+  return redacted;
 }
 
 function mapFindingRecord(
@@ -643,9 +652,11 @@ export function createFindingsRepository(db: PrismaClient) {
         }
         const computedLevel = riskLevel(computedScore);
 
-        // Only validate and recompute CVSS when `input.cvssVector !== undefined` so legacy rows
-        // with malformed vectors do not break unrelated edits unless the profile requires CVSS
-        // (enforced via `options.validateInTx` / `assertCvssPermittedForProfile`; FR-112).
+        // When `input.cvssVector !== undefined`, strictly validate and recompute `cvssScore`.
+        // When `input.cvssVector === undefined`, still recompute `cvssScore` if the stored
+        // vector is a valid CVSS 4.0 vector (fixing pre-10.3 hand-typed scores), while leaving
+        // legacy malformed vectors untouched so unrelated edits do not fail unless the profile
+        // requires CVSS (enforced via `options.validateInTx`; FR-112).
         let nextCvssVector = existing.cvssVector;
         let nextCvssScore = existing.cvssScore;
         if (input.cvssVector !== undefined) {
@@ -666,6 +677,18 @@ export function createFindingsRepository(db: PrismaClient) {
             }
             nextCvssVector = candidateVector;
             nextCvssScore = scoreCvss4(candidateVector);
+          }
+        } else if (existing.cvssVector !== null) {
+          const trimmedExisting = existing.cvssVector.trim();
+          if (trimmedExisting.length === 0) {
+            nextCvssVector = null;
+            nextCvssScore = null;
+          } else if (
+            trimmedExisting.length <= MAX_SHORT_TEXT_LENGTH &&
+            parseCvss4Vector(trimmedExisting).ok
+          ) {
+            nextCvssVector = trimmedExisting;
+            nextCvssScore = scoreCvss4(trimmedExisting);
           }
         }
 

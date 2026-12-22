@@ -315,6 +315,112 @@ describe('Task 10.3: CVSS 4.0 parser, scorer, builder, severity bands & HTTP pro
         'Cache-Control: no-store',
       ].join('\n'),
     );
+    expect(redactHttpProof(redactHttpProof(rawRequest))).toBe(redactedRequest);
+    expect(redactHttpProof(redactHttpProof(rawResponse))).toBe(redactHttpProof(rawResponse));
+  });
+
+  it('redacts curl -v prefixed pastes, indented pastes, indented folded headers, lone CR, and U+2028/U+2029 idempotently', () => {
+    // 1. curl -v request and response (`>` and `<` prefixes preserved, next headers & blank `> ` kept)
+    const curlVerbosePaste = [
+      '* Connected to staging.example.test (198.51.100.10) port 443',
+      '> GET /api/v1/profile HTTP/1.1',
+      '> Authorization: Bearer CURL_VERBOSE_MARKER_ONE',
+      '> Cookie: sid=CURL_COOKIE_MARKER_TWO',
+      '>   folded_part=CURL_FOLDED_MARKER_THREE',
+      '> Host: staging.example.test',
+      '> ',
+      '< HTTP/1.1 200 OK',
+      '< Set-Cookie: sid=CURL_RESP_MARKER_FOUR; Path=/; HttpOnly',
+      '< Content-Type: application/json',
+      '< ',
+      '{"status":"ok"}',
+    ].join('\n');
+
+    const redactedCurl = redactHttpProof(curlVerbosePaste);
+    expect(redactedCurl).toBe(
+      [
+        '* Connected to staging.example.test (198.51.100.10) port 443',
+        '> GET /api/v1/profile HTTP/1.1',
+        '> Authorization: [redacted]',
+        '> Cookie: [redacted]',
+        '> Host: staging.example.test',
+        '> ',
+        '< HTTP/1.1 200 OK',
+        '< Set-Cookie: [redacted]',
+        '< Content-Type: application/json',
+        '< ',
+        '{"status":"ok"}',
+      ].join('\n'),
+    );
+
+    // 2. Indented request where `Host:` follows `Cookie:` at the same indentation and is kept
+    const indentedRequest = [
+      '    GET /api/v1/orders HTTP/1.1',
+      '    Cookie: sid=INDENT_MARKER_ONE',
+      '    Host: api.staging.example.test',
+      '    Accept: application/json',
+    ].join('\r\n');
+
+    const redactedIndented = redactHttpProof(indentedRequest);
+    expect(redactedIndented).toBe(
+      [
+        '    GET /api/v1/orders HTTP/1.1',
+        '    Cookie: [redacted]',
+        '    Host: api.staging.example.test',
+        '    Accept: application/json',
+      ].join('\r\n'),
+    );
+
+    // 3. Folded header inside an indented paste (extra space or tab after header prefix is swallowed; next header kept)
+    const indentedFoldedPaste = [
+      '    HTTP/1.1 200 OK',
+      '    Set-Cookie: sid=INDENT_FOLD_ONE;',
+      '      continuation=INDENT_FOLD_TWO;',
+      '    \ttab_continuation=INDENT_FOLD_THREE',
+      '    Host: api.staging.example.test',
+      '    X-Api-Key: INDENT_HEADER_FOUR',
+    ].join('\n');
+
+    const redactedIndentedFolded = redactHttpProof(indentedFoldedPaste);
+    expect(redactedIndentedFolded).toBe(
+      [
+        '    HTTP/1.1 200 OK',
+        '    Set-Cookie: [redacted]',
+        '    Host: api.staging.example.test',
+        '    X-Api-Key: [redacted]',
+      ].join('\n'),
+    );
+
+    // 4. Lone `\r` line breaks (both separate lines and folded continuation after lone `\r`)
+    const loneCrLines =
+      'GET / HTTP/1.1\rAuthorization: Bearer LONE_CR_MARKER_ONE\rProxy-Authorization: Basic LONE_CR_TWO\r\tLONE_CR_FOLDED_THREE\rHost: example.test';
+    const redactedLoneCr = redactHttpProof(loneCrLines);
+    expect(redactedLoneCr).toBe(
+      'GET / HTTP/1.1\rAuthorization: [redacted]\rProxy-Authorization: [redacted]\rHost: example.test',
+    );
+    expect(redactHttpProof('Authorization: Bearer\rNEXT_LINE_TEXT')).toBe(
+      'Authorization: [redacted]\rNEXT_LINE_TEXT',
+    );
+
+    // 5. U+2028 (Line Separator) and U+2029 (Paragraph Separator) inside header values
+    const unicodeSeparators =
+      'Authorization: Bearer BEFORE_SEP\u2028AFTER_LS_MARKER\u2029AFTER_PS_MARKER\nHost: example.test';
+    const redactedUnicode = redactHttpProof(unicodeSeparators);
+    expect(redactedUnicode).toBe('Authorization: [redacted]\nHost: example.test');
+    expect(redactedUnicode).not.toContain('AFTER_LS_MARKER');
+    expect(redactedUnicode).not.toContain('AFTER_PS_MARKER');
+
+    // 6. Idempotency: running redactHttpProof twice equals running it once across every case
+    for (const sample of [
+      curlVerbosePaste,
+      indentedRequest,
+      indentedFoldedPaste,
+      loneCrLines,
+      unicodeSeparators,
+    ]) {
+      const once = redactHttpProof(sample);
+      expect(redactHttpProof(once)).toBe(once);
+    }
   });
 
   it('validates cweId, affectedLocations, proofRequest/proofResponse, and rejects client-sent cvssScore in schemas', () => {
@@ -369,6 +475,23 @@ describe('Task 10.3: CVSS 4.0 parser, scorer, builder, severity bands & HTTP pro
     expect(
       UpdateFindingInputSchema.safeParse({
         affectedLocations: [{ url: '/api/v1/orders', method: 'TRACE' }],
+      }).success,
+    ).toBe(false);
+
+    // NUL (\u0000) bytes in proofRequest or proofResponse rejected with validation failure
+    expect(
+      FindingInputSchema.safeParse({
+        title: 'Binary proof',
+        description: 'Recorded raw binary body.',
+        areaKey: 'WSTG-INPV',
+        likelihood: 3,
+        impact: 3,
+        proofRequest: 'POST /upload HTTP/1.1\r\n\r\n\u0000PNG',
+      }).success,
+    ).toBe(false);
+    expect(
+      UpdateFindingInputSchema.safeParse({
+        proofResponse: 'HTTP/1.1 200 OK\r\n\r\n\u0000\u0001\u0002',
       }).success,
     ).toBe(false);
   });

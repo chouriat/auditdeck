@@ -5,6 +5,7 @@ import { z } from 'zod';
 import {
   ActivityAction,
   ActivityEntityType,
+  AuditObjectiveValues,
   AuditOpinionRecordSchema,
   AUDITOR_EXECUTION_ROLES,
   AuthorizationInputSchema,
@@ -1527,16 +1528,75 @@ export async function updateAuditForOrg(options: {
     signatureOutcome: { kind: 'none' },
   };
 
-  function extractRawNextRoeRecord(
-    objectiveDetails: Readonly<Record<string, unknown>>,
+  function liftFlatObjectivePatchForProfile(
+    profile: Pick<ResolvedProfile, 'requiredFields' | 'optionalFields'>,
+    rawPatch: Readonly<Record<string, unknown>>,
+  ): Readonly<Record<string, unknown>> {
+    const hasNestedObjectiveKeys = AuditObjectiveValues.some((objKey) =>
+      Object.hasOwn(rawPatch, objKey),
+    );
+    if (hasNestedObjectiveKeys) {
+      return rawPatch;
+    }
+
+    const objectiveFieldMap = new Map<string, AuditObjective>();
+    for (const field of [...profile.requiredFields, ...profile.optionalFields]) {
+      if (field.source.kind === 'objective') {
+        objectiveFieldMap.set(field.key, field.source.objective);
+      }
+    }
+
+    const lifted: Record<string, unknown> = {};
+    for (const [key, value] of Object.entries(rawPatch)) {
+      const targetObj = objectiveFieldMap.get(key);
+      if (targetObj) {
+        const existingBucket =
+          typeof lifted[targetObj] === 'object' &&
+          lifted[targetObj] !== null &&
+          !Array.isArray(lifted[targetObj])
+            ? (lifted[targetObj] as Record<string, unknown>)
+            : {};
+        lifted[targetObj] = { ...existingBucket, [key]: value };
+      } else {
+        lifted[key] = value;
+      }
+    }
+    return lifted;
+  }
+
+  function extractRoeRecordForProfile(
+    profile: Pick<ResolvedProfile, 'requiredFields' | 'optionalFields'>,
+    rawObjectiveDetails: Readonly<Record<string, unknown>> | undefined,
   ): Readonly<Record<string, unknown>> | null {
-    if (Object.hasOwn(objectiveDetails, 'PENETRATION_SOCIAL_ENGINEERING')) {
-      const bucket = objectiveDetails['PENETRATION_SOCIAL_ENGINEERING'];
+    if (!rawObjectiveDetails) {
+      return null;
+    }
+    const roeField = [...profile.requiredFields, ...profile.optionalFields].find(
+      (field) => field.type === 'rulesOfEngagement',
+    );
+    if (!roeField || roeField.source.kind !== 'objective') {
+      return null;
+    }
+
+    const objKey = roeField.source.objective;
+    if (Object.hasOwn(rawObjectiveDetails, objKey)) {
+      const bucket = rawObjectiveDetails[objKey];
       if (typeof bucket === 'object' && bucket !== null && !Array.isArray(bucket)) {
-        const roe = (bucket as Record<string, unknown>)['rulesOfEngagement'];
+        const roe = (bucket as Record<string, unknown>)[roeField.key];
         if (typeof roe === 'object' && roe !== null && !Array.isArray(roe)) {
           return roe as Readonly<Record<string, unknown>>;
         }
+      }
+      return null;
+    }
+
+    const hasNestedObjectiveKeys = AuditObjectiveValues.some((candidate) =>
+      Object.hasOwn(rawObjectiveDetails, candidate),
+    );
+    if (!hasNestedObjectiveKeys && Object.hasOwn(rawObjectiveDetails, roeField.key)) {
+      const roe = rawObjectiveDetails[roeField.key];
+      if (typeof roe === 'object' && roe !== null && !Array.isArray(roe)) {
+        return roe as Readonly<Record<string, unknown>>;
       }
     }
     return null;
@@ -1611,13 +1671,17 @@ export async function updateAuditForOrg(options: {
                 options.input.partyDetails,
               )
             : toPlainObject(lockedExisting.partyDetails);
+        const canonicalExistingObjective = liftFlatObjectivePatchForProfile(
+          lockedProfile,
+          toPlainObject(lockedExisting.objectiveDetails),
+        );
         const mergedObjective =
           options.input.objectiveDetails !== undefined
             ? mergeDetailPatch(
-                toPlainObject(lockedExisting.objectiveDetails),
-                options.input.objectiveDetails,
+                canonicalExistingObjective,
+                liftFlatObjectivePatchForProfile(lockedProfile, options.input.objectiveDetails),
               )
-            : toPlainObject(lockedExisting.objectiveDetails);
+            : canonicalExistingObjective;
         const nextScope =
           options.input.scope !== undefined ? options.input.scope : lockedExisting.scope;
 
@@ -1652,7 +1716,7 @@ export async function updateAuditForOrg(options: {
             const prevDocId = extractRulesOfEngagementFromDetails(
               lockedExisting.objectiveDetails,
             )?.documentEvidenceId;
-            const rawNextRoe = extractRawNextRoeRecord(effectiveObjectiveDetails);
+            const rawNextRoe = extractRoeRecordForProfile(lockedProfile, effectiveObjectiveDetails);
             const rawNextDocId =
               typeof rawNextRoe?.['documentEvidenceId'] === 'string' &&
               rawNextRoe['documentEvidenceId'].trim().length > 0
@@ -1674,18 +1738,35 @@ export async function updateAuditForOrg(options: {
                     'The signed terms changed. Upload a newly signed document to save this change.',
                 });
               }
-            } else if (rawNextRoe?.['signedDate'] === undefined) {
-              const msg =
-                'Signed date is required when attaching a newly signed rules of engagement document.';
-              throw new ApiError({
-                code: 'VALIDATION_ERROR',
-                status: 422,
-                message: msg,
-                fields: {
-                  rulesOfEngagement: msg,
-                },
-              });
             } else {
+              const requestRoe = extractRoeRecordForProfile(
+                lockedProfile,
+                options.input.objectiveDetails,
+              );
+              const requestHasSignedBy =
+                typeof requestRoe?.['signedBy'] === 'string' &&
+                requestRoe['signedBy'].trim().length > 0;
+              const requestHasSignedDate =
+                typeof requestRoe?.['signedDate'] === 'string' &&
+                requestRoe['signedDate'].trim().length > 0;
+
+              if (!requestHasSignedBy || !requestHasSignedDate) {
+                const msg =
+                  !requestHasSignedBy && !requestHasSignedDate
+                    ? 'Signer and signed date are required when attaching a newly signed rules of engagement document.'
+                    : !requestHasSignedBy
+                      ? 'Signer is required when attaching a newly signed rules of engagement document.'
+                      : 'Signed date is required when attaching a newly signed rules of engagement document.';
+                throw new ApiError({
+                  code: 'VALIDATION_ERROR',
+                  status: 422,
+                  message: msg,
+                  fields: {
+                    rulesOfEngagement: msg,
+                  },
+                });
+              }
+
               txState.signatureOutcome = { kind: 'replaced', changedTerms };
             }
           }
