@@ -17,7 +17,7 @@ import {
   type ReportSectionKey,
 } from '@auditdeck/core';
 
-import { escapeHtml, toHtml, toMarkdown } from '../src/index.js';
+import { escapeHtml, toHtml, toMarkdown, toRulesOfEngagementHtml } from '../src/index.js';
 import {
   buildAllReportFixtures,
   buildExternalIso27001ComplianceReportFixture,
@@ -241,5 +241,83 @@ describe('packages/report — toHtml security, print CSS & zero-external-asset g
     expect(html).not.toMatch(/url\s*\(/i);
 
     expect(escapeHtml(`& < > " '`)).toBe('&amp; &lt; &gt; &quot; &#39;');
+  });
+
+  it('renders printable Rules of engagement HTML for signature with CSP nonce, full HTML escaping, and zero external assets (Task 10.2 / FR-111)', () => {
+    const xssTechnique = `<script>alert("roe")</script><img src=x onerror=alert(1)>`;
+    const html = toRulesOfEngagementHtml(
+      {
+        organizationName: 'RedTeam Labs',
+        clientName: 'Acme Payments Ltd',
+        auditTitle: 'Q4 Customer Portal Penetration Test',
+        leadName: 'Alex Lead',
+        leadEmail: 'alex@redteam.example',
+        clientContacts: [
+          {
+            name: 'Claire Moreau',
+            role: 'CISO',
+            email: 'claire@acme.example',
+          },
+        ],
+        authorization: {
+          name: 'Dana Director',
+          role: 'VP Security',
+          date: '2026-12-16',
+        },
+        targets: [
+          {
+            name: 'Customer Portal API',
+            type: TargetType.WEB_API,
+            environment: 'staging',
+            identifiers: ['https://api.portal.acme.example'],
+          },
+        ],
+        scope: {
+          inScope: ['https://api.portal.acme.example'],
+          outOfScope: ['https://status.acme.example'],
+          windowStart: '2026-12-22',
+          windowEnd: '2026-12-29',
+        },
+        testApproach: 'GREY_BOX',
+        rulesOfEngagement: {
+          allowedTechniques: ['Authenticated OWASP WSTG testing', xssTechnique],
+          forbiddenTechniques: ['Volumetric DoS'],
+          testingWindows: 'Weekdays 09:00-17:00 UTC',
+          sourceIps: ['198.51.100.24/32'],
+          emergencyStopContact: 'SOC Duty Lead (+1-555-0199)',
+          dataHandling: 'Purge captured tokens and screenshots within 7 days.',
+          thirdPartyPermission: 'Cloud provider authorization #CP-2026-77',
+          stopConditions: 'Stop immediately on 5xx error spike or SOC request.',
+        },
+      },
+      { cspNonce: 'roe-nonce-"42"' },
+    );
+
+    expect(html).toContain('<h1>Rules of engagement, for signature</h1>');
+    expect(html).toContain('nonce="roe-nonce-&quot;42&quot;"');
+    expect(html).toContain('RedTeam Labs');
+    expect(html).toContain('Acme Payments Ltd');
+    expect(html).toContain('Customer Portal API');
+    expect(html).toContain('2026-12-22');
+    expect(html).toContain('2026-12-29');
+    expect(html).toContain('Grey-box');
+    expect(html).toContain('198.51.100.24/32');
+    expect(html).toContain('SOC Duty Lead (+1-555-0199)');
+    expect(html).toContain('Cloud provider authorization #CP-2026-77');
+    expect(html).toContain('Stop immediately on 5xx error spike or SOC request.');
+    expect(html).toContain('Client signature');
+    expect(html).toContain('Test lead signature');
+
+    // Escaped technique payload and zero external assets
+    expect(html).not.toContain('<script');
+    expect(html).not.toContain('<img');
+    expect(html).toContain('&lt;script&gt;alert(&quot;roe&quot;)&lt;/script&gt;');
+    expect(html).not.toMatch(/<link\b/i);
+    const openingTags = html.match(/<[a-z][^>]*>/gi) ?? [];
+    for (const tag of openingTags) {
+      expect(tag).not.toMatch(/\b(?:src|href|onerror|onload|onmouseover)\s*=/i);
+    }
+    expect(html).not.toMatch(/@import\b/i);
+    expect(html).not.toMatch(/url\s*\(/i);
   });
 });

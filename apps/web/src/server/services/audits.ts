@@ -10,6 +10,9 @@ import {
   AuthorizationInputSchema,
   can,
   canTransition,
+  changedEngagementTerms,
+  clearRulesOfEngagementSignature,
+  ContactPersonSchema,
   ControlReferenceSchema,
   doesProfileIncludeOpinion,
   doesProfileRequireSignedRulesOfEngagement,
@@ -18,6 +21,7 @@ import {
   extractProfileEventTrigger,
   extractProfileFrameworkKeys,
   extractReferencedEvidenceIdsFromAuditInput,
+  extractRulesOfEngagementFromDetails,
   isAuditChecklistEditable,
   isRulesOfEngagementSigned,
   MAX_LIST_ITEMS,
@@ -30,6 +34,7 @@ import {
   RiskLevelSchema,
   ScopeInputSchema,
   stripActivityMetaForensicDigests,
+  TargetIdentifiersSchema,
   TargetTypeSchema,
   TemplateContentSchema,
   toDraftValidationProfile,
@@ -71,6 +76,7 @@ import {
   type UpdateAuditItemInput,
 } from '@auditdeck/core';
 import { getAuditProfiles, getRepositories, NotFoundError } from '@auditdeck/db';
+import { toRulesOfEngagementHtml } from '@auditdeck/report';
 
 import { recordOrgActivity } from '../activity-log';
 import { ApiError, ForbiddenError } from '../errors';
@@ -1502,94 +1508,39 @@ export async function updateAuditForOrg(options: {
   }
 
   const config = getAuditProfiles();
-  const baseProfile = resolveProfile(config, existing.party, existing.objectives);
-
-  function computeValidatedDetails(
-    currentStatus: AuditStatus,
-    currentPartyDetails: unknown,
-    currentObjectiveDetails: unknown,
-  ): {
-    readonly partyDetails: Readonly<Record<string, unknown>>;
-    readonly objectiveDetails: Readonly<Record<string, unknown>>;
-  } {
-    const mergedParty =
-      options.input.partyDetails !== undefined
-        ? mergeDetailPatch(toPlainObject(currentPartyDetails), options.input.partyDetails)
-        : toPlainObject(currentPartyDetails);
-    const mergedObjective =
-      options.input.objectiveDetails !== undefined
-        ? mergeDetailPatch(toPlainObject(currentObjectiveDetails), options.input.objectiveDetails)
-        : toPlainObject(currentObjectiveDetails);
-
-    const normalized = normalizeWizardDetailsForProfile(
-      baseProfile,
-      existing.auditeeId,
-      mergedParty,
-      mergedObjective,
-    );
-    const effectiveValidationProfile =
-      currentStatus === 'DRAFT' ? toDraftValidationProfile(baseProfile) : baseProfile;
-    const detailsValidation = validateAuditDetails(
-      effectiveValidationProfile,
-      normalized.partyDetails,
-      normalized.objectiveDetails,
-    );
-
-    const combinedFieldErrors: Record<string, string> = {
-      ...normalized.mismatchFieldErrors,
-      ...detailsValidation.fieldErrors,
-    };
-    if (
-      currentStatus !== 'DRAFT' &&
-      doesProfileRequireSignedRulesOfEngagement(baseProfile) &&
-      !isRulesOfEngagementSigned(normalized.objectiveDetails) &&
-      !Object.hasOwn(combinedFieldErrors, 'rulesOfEngagement')
-    ) {
-      combinedFieldErrors['rulesOfEngagement'] =
-        'Rules of engagement must remain signed (with signedBy, signedDate, and documentEvidenceId) once an audit has left DRAFT';
-    }
-    const errorKeys = Object.keys(combinedFieldErrors);
-    if (errorKeys.length > 0) {
-      const firstKey = errorKeys[0]!;
-      throw new ApiError({
-        code: 'VALIDATION_ERROR',
-        status: 422,
-        message: combinedFieldErrors[firstKey] ?? 'Audit profile details validation failed',
-        fields: combinedFieldErrors,
-      });
-    }
-
-    return {
-      partyDetails: normalized.partyDetails,
-      objectiveDetails: normalized.objectiveDetails,
-    };
-  }
-
   const hasDetailInputs =
     options.input.partyDetails !== undefined || options.input.objectiveDetails !== undefined;
-  const prevalidatedDetails = hasDetailInputs
-    ? computeValidatedDetails(existing.status, existing.partyDetails, existing.objectiveDetails)
-    : null;
+  const hasDetailOrScopeInputs = hasDetailInputs || options.input.scope !== undefined;
 
-  const hadIndependenceBefore = (() => {
-    const prev = toPlainObject(existing.partyDetails)['independenceDeclaration'];
-    return typeof prev === 'string' && prev.trim().length > 0;
-  })();
-  const hadSignedRoeBefore = isRulesOfEngagementSigned(existing.objectiveDetails);
+  type SignatureOutcome =
+    | { readonly kind: 'none' }
+    | { readonly kind: 'cleared'; readonly changedTerms: readonly string[] }
+    | { readonly kind: 'replaced'; readonly changedTerms: readonly string[] };
 
-  const verifyEvidenceIds =
-    options.input.authorization !== undefined || prevalidatedDetails !== null
-      ? extractReferencedEvidenceIdsFromAuditInput({
-          profile: baseProfile,
-          partyDetails: prevalidatedDetails?.partyDetails ?? toPlainObject(existing.partyDetails),
-          objectiveDetails:
-            prevalidatedDetails?.objectiveDetails ?? toPlainObject(existing.objectiveDetails),
-          authorization:
-            options.input.authorization !== undefined
-              ? options.input.authorization
-              : parseAuthorizationOrNull(existing.authorization),
-        })
-      : [];
+  const txState: {
+    hadIndependenceBefore: boolean;
+    hadSignedRoeBefore: boolean;
+    signatureOutcome: SignatureOutcome;
+  } = {
+    hadIndependenceBefore: false,
+    hadSignedRoeBefore: false,
+    signatureOutcome: { kind: 'none' },
+  };
+
+  function extractRawNextRoeRecord(
+    objectiveDetails: Readonly<Record<string, unknown>>,
+  ): Readonly<Record<string, unknown>> | null {
+    if (Object.hasOwn(objectiveDetails, 'PENETRATION_SOCIAL_ENGINEERING')) {
+      const bucket = objectiveDetails['PENETRATION_SOCIAL_ENGINEERING'];
+      if (typeof bucket === 'object' && bucket !== null && !Array.isArray(bucket)) {
+        const roe = (bucket as Record<string, unknown>)['rulesOfEngagement'];
+        if (typeof roe === 'object' && roe !== null && !Array.isArray(roe)) {
+          return roe as Readonly<Record<string, unknown>>;
+        }
+      }
+    }
+    return null;
+  }
 
   const updated = await repos.audits.update(
     options.orgId,
@@ -1597,12 +1548,6 @@ export async function updateAuditForOrg(options: {
     {
       ...(options.input.title !== undefined ? { title: options.input.title } : {}),
       ...(options.input.leadId !== undefined ? { leadId: options.input.leadId } : {}),
-      ...(prevalidatedDetails !== null
-        ? {
-            partyDetails: prevalidatedDetails.partyDetails,
-            objectiveDetails: prevalidatedDetails.objectiveDetails,
-          }
-        : {}),
       ...(options.input.scope !== undefined ? { scope: options.input.scope } : {}),
       ...(options.input.authorization !== undefined
         ? { authorization: options.input.authorization }
@@ -1619,8 +1564,14 @@ export async function updateAuditForOrg(options: {
       requireEditableAudit: hasMetadataFields,
       disallowClosedOrArchived: true,
       requireLeadRoleForLeadId: true,
-      verifyEvidenceIds,
       validateInTx: (lockedExisting) => {
+        txState.signatureOutcome = { kind: 'none' };
+        txState.hadIndependenceBefore = (() => {
+          const prev = toPlainObject(lockedExisting.partyDetails)['independenceDeclaration'];
+          return typeof prev === 'string' && prev.trim().length > 0;
+        })();
+        txState.hadSignedRoeBefore = isRulesOfEngagementSigned(lockedExisting.objectiveDetails);
+
         if (options.input.authorization === null && lockedExisting.status !== 'DRAFT') {
           const msg = 'Engagement authorization cannot be cleared once an audit has left DRAFT';
           throw new ApiError({
@@ -1632,27 +1583,179 @@ export async function updateAuditForOrg(options: {
             },
           });
         }
-        if (hasDetailInputs) {
-          const txDetails = computeValidatedDetails(
-            lockedExisting.status,
-            lockedExisting.partyDetails,
-            lockedExisting.objectiveDetails,
-          );
-          const nextFrameworkKeys = extractProfileFrameworkKeys(
-            baseProfile,
-            txDetails.partyDetails,
-            txDetails.objectiveDetails,
-          );
-          return {
-            ...(options.input.partyDetails !== undefined
-              ? { partyDetails: txDetails.partyDetails }
-              : {}),
-            ...(options.input.objectiveDetails !== undefined
-              ? { objectiveDetails: txDetails.objectiveDetails }
-              : {}),
-            frameworkKeys: nextFrameworkKeys,
-          };
+
+        const lockedProfile = resolveProfile(
+          config,
+          lockedExisting.party,
+          lockedExisting.objectives,
+        );
+
+        if (!hasDetailOrScopeInputs) {
+          if (options.input.authorization !== undefined) {
+            return {
+              verifyEvidenceIds: extractReferencedEvidenceIdsFromAuditInput({
+                profile: lockedProfile,
+                partyDetails: toPlainObject(lockedExisting.partyDetails),
+                objectiveDetails: toPlainObject(lockedExisting.objectiveDetails),
+                authorization: options.input.authorization,
+              }),
+            };
+          }
+          return;
         }
+
+        const mergedParty =
+          options.input.partyDetails !== undefined
+            ? mergeDetailPatch(
+                toPlainObject(lockedExisting.partyDetails),
+                options.input.partyDetails,
+              )
+            : toPlainObject(lockedExisting.partyDetails);
+        const mergedObjective =
+          options.input.objectiveDetails !== undefined
+            ? mergeDetailPatch(
+                toPlainObject(lockedExisting.objectiveDetails),
+                options.input.objectiveDetails,
+              )
+            : toPlainObject(lockedExisting.objectiveDetails);
+        const nextScope =
+          options.input.scope !== undefined ? options.input.scope : lockedExisting.scope;
+
+        const normalized = normalizeWizardDetailsForProfile(
+          lockedProfile,
+          lockedExisting.auditeeId,
+          mergedParty,
+          mergedObjective,
+        );
+
+        const effectivePartyDetails = normalized.partyDetails;
+        let effectiveObjectiveDetails: Readonly<Record<string, unknown>> =
+          normalized.objectiveDetails;
+        let mustPersistObjectiveDetails = options.input.objectiveDetails !== undefined;
+
+        if (
+          doesProfileRequireSignedRulesOfEngagement(lockedProfile) &&
+          txState.hadSignedRoeBefore
+        ) {
+          const changedTerms = changedEngagementTerms(
+            {
+              scope: lockedExisting.scope,
+              objectiveDetails: lockedExisting.objectiveDetails,
+            },
+            {
+              scope: nextScope,
+              objectiveDetails: effectiveObjectiveDetails,
+            },
+          );
+
+          if (changedTerms.length > 0) {
+            const prevDocId = extractRulesOfEngagementFromDetails(
+              lockedExisting.objectiveDetails,
+            )?.documentEvidenceId;
+            const rawNextRoe = extractRawNextRoeRecord(effectiveObjectiveDetails);
+            const rawNextDocId =
+              typeof rawNextRoe?.['documentEvidenceId'] === 'string' &&
+              rawNextRoe['documentEvidenceId'].trim().length > 0
+                ? rawNextRoe['documentEvidenceId'].trim()
+                : undefined;
+            const hasDifferentDocId = rawNextDocId !== undefined && rawNextDocId !== prevDocId;
+
+            if (!hasDifferentDocId) {
+              if (lockedExisting.status === 'DRAFT') {
+                effectiveObjectiveDetails =
+                  clearRulesOfEngagementSignature(effectiveObjectiveDetails);
+                mustPersistObjectiveDetails = true;
+                txState.signatureOutcome = { kind: 'cleared', changedTerms };
+              } else {
+                throw new ApiError({
+                  code: 'CONFLICT',
+                  status: 409,
+                  message:
+                    'The signed terms changed. Upload a newly signed document to save this change.',
+                });
+              }
+            } else if (
+              lockedExisting.status === 'DRAFT' &&
+              rawNextRoe?.['signedBy'] !== undefined &&
+              rawNextRoe?.['signedDate'] === undefined
+            ) {
+              effectiveObjectiveDetails =
+                clearRulesOfEngagementSignature(effectiveObjectiveDetails);
+              mustPersistObjectiveDetails = true;
+              txState.signatureOutcome = { kind: 'cleared', changedTerms };
+            } else {
+              txState.signatureOutcome = { kind: 'replaced', changedTerms };
+            }
+          }
+        }
+
+        if (hasDetailInputs || mustPersistObjectiveDetails) {
+          const effectiveValidationProfile =
+            lockedExisting.status === 'DRAFT'
+              ? toDraftValidationProfile(lockedProfile)
+              : lockedProfile;
+          const detailsValidation = validateAuditDetails(
+            effectiveValidationProfile,
+            effectivePartyDetails,
+            effectiveObjectiveDetails,
+          );
+
+          const combinedFieldErrors: Record<string, string> = {
+            ...normalized.mismatchFieldErrors,
+            ...detailsValidation.fieldErrors,
+          };
+          if (
+            lockedExisting.status !== 'DRAFT' &&
+            doesProfileRequireSignedRulesOfEngagement(lockedProfile) &&
+            !isRulesOfEngagementSigned(effectiveObjectiveDetails) &&
+            !Object.hasOwn(combinedFieldErrors, 'rulesOfEngagement')
+          ) {
+            combinedFieldErrors['rulesOfEngagement'] =
+              'Rules of engagement must remain signed (with signedBy, signedDate, and documentEvidenceId) once an audit has left DRAFT';
+          }
+          const errorKeys = Object.keys(combinedFieldErrors);
+          if (errorKeys.length > 0) {
+            const firstKey = errorKeys[0]!;
+            throw new ApiError({
+              code: 'VALIDATION_ERROR',
+              status: 422,
+              message: combinedFieldErrors[firstKey] ?? 'Audit profile details validation failed',
+              fields: combinedFieldErrors,
+            });
+          }
+        }
+
+        const nextFrameworkKeys =
+          hasDetailInputs || mustPersistObjectiveDetails
+            ? extractProfileFrameworkKeys(
+                lockedProfile,
+                effectivePartyDetails,
+                effectiveObjectiveDetails,
+              )
+            : undefined;
+        const txVerifyEvidenceIds =
+          options.input.authorization !== undefined ||
+          hasDetailInputs ||
+          mustPersistObjectiveDetails
+            ? extractReferencedEvidenceIdsFromAuditInput({
+                profile: lockedProfile,
+                partyDetails: effectivePartyDetails,
+                objectiveDetails: effectiveObjectiveDetails,
+                authorization:
+                  options.input.authorization !== undefined
+                    ? options.input.authorization
+                    : parseAuthorizationOrNull(lockedExisting.authorization),
+              })
+            : [];
+
+        return {
+          ...(options.input.partyDetails !== undefined
+            ? { partyDetails: effectivePartyDetails }
+            : {}),
+          ...(mustPersistObjectiveDetails ? { objectiveDetails: effectiveObjectiveDetails } : {}),
+          ...(nextFrameworkKeys !== undefined ? { frameworkKeys: nextFrameworkKeys } : {}),
+          verifyEvidenceIds: txVerifyEvidenceIds,
+        };
       },
     },
   );
@@ -1662,13 +1765,14 @@ export async function updateAuditForOrg(options: {
     return typeof next === 'string' && next.trim().length > 0;
   })();
   const recordedIndependenceDeclaration =
-    !hadIndependenceBefore &&
+    !txState.hadIndependenceBefore &&
     hasIndependenceAfter &&
     options.input.partyDetails !== undefined &&
     Object.keys(options.input.partyDetails).length === 1 &&
     Object.hasOwn(options.input.partyDetails, 'independenceDeclaration');
   const signedRulesOfEngagement =
-    !hadSignedRoeBefore && isRulesOfEngagementSigned(updated.objectiveDetails);
+    !txState.hadSignedRoeBefore && isRulesOfEngagementSigned(updated.objectiveDetails);
+  const signatureOutcome = txState.signatureOutcome;
 
   const updatedFields: string[] = [];
   if (options.input.title !== undefined) {
@@ -1709,6 +1813,18 @@ export async function updateAuditForOrg(options: {
         updatedFields,
         ...(recordedIndependenceDeclaration ? { recordedIndependenceDeclaration: true } : {}),
         ...(signedRulesOfEngagement ? { signedRulesOfEngagement: true } : {}),
+        ...(signatureOutcome.kind === 'cleared'
+          ? {
+              signatureCleared: true,
+              changedTerms: [...signatureOutcome.changedTerms],
+            }
+          : {}),
+        ...(signatureOutcome.kind === 'replaced'
+          ? {
+              signatureReplaced: true,
+              changedTerms: [...signatureOutcome.changedTerms],
+            }
+          : {}),
       },
     });
   }
@@ -1952,4 +2068,96 @@ export async function transitionAuditStatusForOrg(options: {
     ...envelope,
     previousStatus: transitioned.previousStatus,
   };
+}
+
+export async function renderRulesOfEngagementHtmlForOrg(options: {
+  readonly orgId: string;
+  readonly organizationName: string;
+  readonly auditId: string;
+  readonly actorRole: Role;
+  readonly actorUserId: string;
+  readonly cspNonce?: string | undefined;
+}): Promise<string> {
+  const auditRow = await loadAuthorizedAuditRow({
+    orgId: options.orgId,
+    auditId: options.auditId,
+    actorRole: options.actorRole,
+    actorUserId: options.actorUserId,
+    action: 'item.view',
+  });
+
+  const roe = extractRulesOfEngagementFromDetails(auditRow.objectiveDetails);
+  if (roe === null) {
+    const msg = 'Save the rules of engagement before opening the document for signature.';
+    throw new ApiError({
+      code: 'VALIDATION_ERROR',
+      status: 422,
+      message: msg,
+      fields: {
+        rulesOfEngagement: msg,
+      },
+    });
+  }
+
+  const objectiveRec = toPlainObject(auditRow.objectiveDetails);
+  const pentestBucket = Object.hasOwn(objectiveRec, 'PENETRATION_SOCIAL_ENGINEERING')
+    ? toPlainObject(objectiveRec['PENETRATION_SOCIAL_ENGINEERING'])
+    : objectiveRec;
+  const testApproach =
+    typeof pentestBucket['testApproach'] === 'string' ? pentestBucket['testApproach'] : null;
+
+  const parsedScope = ScopeInputSchema.safeParse(auditRow.scope);
+  const scope = parsedScope.success
+    ? {
+        inScope: parsedScope.data.inScope,
+        outOfScope: parsedScope.data.outOfScope,
+        windowStart: parsedScope.data.windowStart ?? null,
+        windowEnd: parsedScope.data.windowEnd ?? null,
+      }
+    : {
+        inScope: [],
+        outOfScope: [],
+        windowStart: null,
+        windowEnd: null,
+      };
+
+  const parsedContacts = z.array(ContactPersonSchema).safeParse(auditRow.auditee.contacts);
+  const clientContacts = parsedContacts.success ? parsedContacts.data : [];
+
+  const targets = auditRow.targets.map((entry) => {
+    const parsedIds = TargetIdentifiersSchema.safeParse(entry.target.identifiers);
+    const identifiers = parsedIds.success
+      ? [
+          ...parsedIds.data.urls,
+          ...parsedIds.data.apiBaseUrls,
+          ...parsedIds.data.domains,
+          ...parsedIds.data.ipRanges,
+          ...parsedIds.data.bundleIds,
+          ...parsedIds.data.cloudAccounts,
+        ]
+      : [];
+    return {
+      name: entry.target.name,
+      type: entry.target.type,
+      environment: entry.target.environment,
+      identifiers,
+    };
+  });
+
+  return toRulesOfEngagementHtml(
+    {
+      organizationName: options.organizationName,
+      clientName: auditRow.auditee.name,
+      auditTitle: auditRow.title,
+      leadName: auditRow.lead.name,
+      leadEmail: auditRow.lead.email,
+      clientContacts,
+      authorization: parseAuthorizationOrNull(auditRow.authorization),
+      targets,
+      scope,
+      testApproach,
+      rulesOfEngagement: roe,
+    },
+    options.cspNonce !== undefined ? { cspNonce: options.cspNonce } : undefined,
+  );
 }

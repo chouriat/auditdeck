@@ -10,12 +10,16 @@ import {
   type AuditEvidenceResponse,
 } from '@auditdeck/api-client';
 import {
+  changedEngagementTerms,
+  evaluateScopeWindow,
   EVIDENCE_FILE_INPUT_ACCEPT,
   extractRulesOfEngagementFromDetails,
   formatEvidenceByteSize,
   isRulesOfEngagementSigned,
   MAX_EVIDENCE_SIZE_BYTES,
 } from '@auditdeck/core';
+
+import { AUDIT_STATUS_META } from './workspace-labels';
 
 export interface RulesOfEngagementWorkspacePanelProps {
   readonly audit: AuditDetailResponse;
@@ -26,6 +30,8 @@ export interface RulesOfEngagementWorkspacePanelProps {
   readonly onAuditEnvelopeUpdated: (envelope: AuditDetailEnvelopeResponse) => void;
   readonly onEvidenceCreated: (evidence: AuditEvidenceResponse) => void;
   readonly onReturnToChecklist: () => void;
+  readonly onEditScopeAndDates?: (() => void) | undefined;
+  readonly now?: Date | undefined;
 }
 
 async function computeBrowserSha256Hex(buffer: ArrayBuffer): Promise<string> {
@@ -82,6 +88,8 @@ export function RulesOfEngagementWorkspacePanel({
   onAuditEnvelopeUpdated,
   onEvidenceCreated,
   onReturnToChecklist,
+  onEditScopeAndDates,
+  now,
 }: RulesOfEngagementWorkspacePanelProps) {
   const pentestBucket = useMemo(
     () => readPentestBucket(audit.objectiveDetails),
@@ -110,6 +118,10 @@ export function RulesOfEngagementWorkspacePanel({
     () => currentRoe?.emergencyStopContact ?? '',
   );
   const [dataHandling, setDataHandling] = useState(() => currentRoe?.dataHandling ?? '');
+  const [thirdPartyPermission, setThirdPartyPermission] = useState(
+    () => currentRoe?.thirdPartyPermission ?? '',
+  );
+  const [stopConditions, setStopConditions] = useState(() => currentRoe?.stopConditions ?? '');
   const [signedBy, setSignedBy] = useState(() => currentRoe?.signedBy ?? '');
   const [signedDate, setSignedDate] = useState(() =>
     currentRoe?.signedDate ? currentRoe.signedDate.slice(0, 10) : '',
@@ -118,12 +130,18 @@ export function RulesOfEngagementWorkspacePanel({
     () => currentRoe?.documentEvidenceId ?? '',
   );
 
+  const [clientNow, setClientNow] = useState<Date | null>(() => now ?? null);
   const [uploadingDoc, setUploadingDoc] = useState(false);
   const [downloadingDoc, setDownloadingDoc] = useState(false);
   const [savingRoe, setSavingRoe] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [noticeMessage, setNoticeMessage] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const prevRoeSignedRef = useRef(roeSigned);
+
+  useEffect(() => {
+    setClientNow(now ?? new Date());
+  }, [now]);
 
   useEffect(() => {
     setAllowedTechniquesText(currentRoe ? currentRoe.allowedTechniques.join('\n') : '');
@@ -132,10 +150,16 @@ export function RulesOfEngagementWorkspacePanel({
     setSourceIpsText(currentRoe ? currentRoe.sourceIps.join('\n') : '');
     setEmergencyStopContact(currentRoe?.emergencyStopContact ?? '');
     setDataHandling(currentRoe?.dataHandling ?? '');
+    setThirdPartyPermission(currentRoe?.thirdPartyPermission ?? '');
+    setStopConditions(currentRoe?.stopConditions ?? '');
     setSignedBy(currentRoe?.signedBy ?? '');
     setSignedDate(currentRoe?.signedDate ? currentRoe.signedDate.slice(0, 10) : '');
     setDocumentEvidenceId(currentRoe?.documentEvidenceId ?? '');
-  }, [currentRoe]);
+    if (prevRoeSignedRef.current && !roeSigned) {
+      setNoticeMessage(null);
+    }
+    prevRoeSignedRef.current = roeSigned;
+  }, [currentRoe, roeSigned]);
 
   const canEditRoe = canUpdateAudit && isEditableAudit;
   const canUploadDoc = canManageEvidence && isEditableAudit;
@@ -148,6 +172,75 @@ export function RulesOfEngagementWorkspacePanel({
     [documentEvidenceId, evidenceList],
   );
 
+  const hasTestingDates = Boolean(
+    audit.scope.windowStart &&
+    audit.scope.windowStart.trim().length > 0 &&
+    audit.scope.windowEnd &&
+    audit.scope.windowEnd.trim().length > 0,
+  );
+
+  const effectiveNow = now ?? clientNow;
+  const scopeWindowVerdict = useMemo(() => {
+    if (!effectiveNow) {
+      return { open: true } as const;
+    }
+    return evaluateScopeWindow(audit.scope, effectiveNow);
+  }, [audit.scope, effectiveNow]);
+
+  const pendingChangedTerms = useMemo(() => {
+    if (!roeSigned || !canEditRoe) {
+      return [];
+    }
+    return changedEngagementTerms(
+      {
+        scope: audit.scope,
+        objectiveDetails: audit.objectiveDetails,
+      },
+      {
+        scope: audit.scope,
+        testApproach:
+          typeof pentestBucket['testApproach'] === 'string'
+            ? pentestBucket['testApproach']
+            : undefined,
+        rulesOfEngagement: {
+          allowedTechniques: splitNonEmptyLines(allowedTechniquesText),
+          forbiddenTechniques: splitNonEmptyLines(forbiddenTechniquesText),
+          testingWindows,
+          sourceIps: splitNonEmptyLines(sourceIpsText),
+          emergencyStopContact,
+          dataHandling,
+          thirdPartyPermission,
+          stopConditions,
+        },
+      },
+    );
+  }, [
+    roeSigned,
+    canEditRoe,
+    audit.scope,
+    audit.objectiveDetails,
+    pentestBucket,
+    allowedTechniquesText,
+    forbiddenTechniquesText,
+    testingWindows,
+    sourceIpsText,
+    emergencyStopContact,
+    dataHandling,
+    thirdPartyPermission,
+    stopConditions,
+  ]);
+
+  const hasNewSignedDocumentSelected = useMemo(() => {
+    const cleanDocId = documentEvidenceId.trim();
+    const prevDocId = currentRoe?.documentEvidenceId ?? '';
+    return (
+      cleanDocId.length > 0 &&
+      cleanDocId !== prevDocId &&
+      signedBy.trim().length > 0 &&
+      signedDate.trim().length > 0
+    );
+  }, [documentEvidenceId, currentRoe?.documentEvidenceId, signedBy, signedDate]);
+
   async function handleUploadSignedDocument(event: React.ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
     if (!file || !canUploadDoc) {
@@ -158,13 +251,13 @@ export function RulesOfEngagementWorkspacePanel({
     setNoticeMessage(null);
 
     if (file.size === 0) {
-      setErrorMessage('Signed Rules of Engagement document must not be empty.');
+      setErrorMessage('Signed rules of engagement document must not be empty.');
       event.target.value = '';
       return;
     }
     if (file.size > MAX_EVIDENCE_SIZE_BYTES) {
       setErrorMessage(
-        `Signed Rules of Engagement document exceeds maximum size of ${formatEvidenceByteSize(MAX_EVIDENCE_SIZE_BYTES)}.`,
+        `Signed rules of engagement document exceeds maximum size of ${formatEvidenceByteSize(MAX_EVIDENCE_SIZE_BYTES)}.`,
       );
       event.target.value = '';
       return;
@@ -204,7 +297,7 @@ export function RulesOfEngagementWorkspacePanel({
         setSignedDate(new Date().toISOString().slice(0, 10));
       }
       setNoticeMessage(
-        `Uploaded signed RoE document "${confirmed.evidence.fileName}". Complete signer fields and save to activate.`,
+        `Uploaded signed document "${confirmed.evidence.fileName}". Complete signer fields and save to activate.`,
       );
     } catch (err) {
       setErrorMessage(
@@ -212,7 +305,7 @@ export function RulesOfEngagementWorkspacePanel({
           ? err.message
           : err instanceof Error
             ? err.message
-            : 'Unable to upload signed Rules of Engagement document right now.',
+            : 'Unable to upload signed rules of engagement document right now.',
       );
     } finally {
       setUploadingDoc(false);
@@ -235,7 +328,7 @@ export function RulesOfEngagementWorkspacePanel({
       setErrorMessage(
         err instanceof ApiClientError
           ? err.message
-          : 'Unable to download signed Rules of Engagement document.',
+          : 'Unable to download signed rules of engagement document.',
       );
     } finally {
       setDownloadingDoc(false);
@@ -254,6 +347,8 @@ export function RulesOfEngagementWorkspacePanel({
     const cleanWindows = testingWindows.trim();
     const cleanStopContact = emergencyStopContact.trim();
     const cleanDataHandling = dataHandling.trim();
+    const cleanThirdPartyPermission = thirdPartyPermission.trim();
+    const cleanStopConditions = stopConditions.trim();
     const cleanSignedBy = signedBy.trim();
     const cleanSignedDate = signedDate.trim();
     const cleanDocId = documentEvidenceId.trim();
@@ -271,7 +366,7 @@ export function RulesOfEngagementWorkspacePanel({
       return;
     }
     if ((cleanSignedDate.length > 0 || cleanDocId.length > 0) && cleanSignedBy.length === 0) {
-      setErrorMessage('Signer name and role are required when attaching a signed RoE document.');
+      setErrorMessage('Signer name and title are required when attaching a signed document.');
       return;
     }
 
@@ -290,6 +385,16 @@ export function RulesOfEngagementWorkspacePanel({
         sourceIps,
         emergencyStopContact: cleanStopContact,
         dataHandling: cleanDataHandling,
+        ...(cleanThirdPartyPermission.length > 0
+          ? { thirdPartyPermission: cleanThirdPartyPermission }
+          : currentRoe?.thirdPartyPermission !== undefined
+            ? { thirdPartyPermission: null }
+            : {}),
+        ...(cleanStopConditions.length > 0
+          ? { stopConditions: cleanStopConditions }
+          : currentRoe?.stopConditions !== undefined
+            ? { stopConditions: null }
+            : {}),
         ...(cleanSignedBy.length > 0
           ? { signedBy: cleanSignedBy }
           : currentRoe?.signedBy !== undefined
@@ -318,19 +423,22 @@ export function RulesOfEngagementWorkspacePanel({
       onAuditEnvelopeUpdated(updatedEnvelope);
       setNoticeMessage(
         isRulesOfEngagementSigned(updatedEnvelope.audit.objectiveDetails)
-          ? 'Saved and signed Rules of Engagement. The engagement may now transition past DRAFT.'
-          : 'Saved draft Rules of Engagement. Upload the signed RoE document and record signer details before starting the audit.',
+          ? 'Saved and signed rules of engagement.'
+          : 'Saved draft rules of engagement. Upload the signed document and record signer details before starting the audit.',
       );
     } catch (err) {
       setErrorMessage(
         err instanceof ApiClientError
           ? err.message
-          : 'Unable to save Rules of Engagement right now.',
+          : 'Unable to save rules of engagement right now.',
       );
     } finally {
       setSavingRoe(false);
     }
   }
+
+  const documentUrl = `/api/v1/audits/${encodeURIComponent(audit.id)}/rules-of-engagement/html`;
+  const statusLabelLower = AUDIT_STATUS_META[audit.status].label.toLowerCase();
 
   return (
     <section
@@ -344,7 +452,7 @@ export function RulesOfEngagementWorkspacePanel({
             <h2 className="text-lg font-semibold text-slate-900">Rules of engagement</h2>
             <span
               data-testid="roe-status-badge"
-              className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-semibold ${
+              className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold ${
                 roeSigned
                   ? 'border-emerald-300 bg-emerald-50 text-emerald-950'
                   : 'border-amber-300 bg-amber-50 text-amber-950'
@@ -354,19 +462,54 @@ export function RulesOfEngagementWorkspacePanel({
             </span>
           </div>
           <p className="text-xs text-slate-700">
-            Authorized penetration testing techniques, emergency stop contact, data-handling rules,
-            and signed RoE evidence document required before transitioning DRAFT → IN_PROGRESS.
+            Authorized testing techniques, emergency stop contact, data-handling rules, and signed
+            authorization document required before starting the audit.
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={onReturnToChecklist}
-          className="min-h-8 rounded-lg bg-brand px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-brand-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
-        >
-          Back to checklist
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          {currentRoe ? (
+            <a
+              href={documentUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              data-testid="roe-open-document-btn"
+              className="inline-flex min-h-8 items-center rounded-lg border border-slate-300 bg-white px-3.5 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+            >
+              Open document for signature
+            </a>
+          ) : (
+            <button
+              type="button"
+              disabled
+              data-testid="roe-open-document-btn"
+              title="Save the rules of engagement first"
+              className="min-h-8 rounded-lg border border-slate-200 bg-slate-100 px-3.5 py-1.5 text-xs font-semibold text-slate-500"
+            >
+              Open document for signature
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={onReturnToChecklist}
+            className="min-h-8 rounded-lg bg-brand px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-brand-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+          >
+            Back to checklist
+          </button>
+        </div>
       </div>
+
+      {!scopeWindowVerdict.open ? (
+        <div
+          role="status"
+          data-testid="roe-scope-window-warning"
+          className="rounded-lg border border-amber-300 bg-amber-50 px-3.5 py-2.5 text-xs font-medium text-amber-950"
+        >
+          {scopeWindowVerdict.reason === 'not_started'
+            ? `Today is before the testing start date (${audit.scope.windowStart ?? ''}). Confirm authorization with the client before running any tests.`
+            : `The testing end date (${audit.scope.windowEnd ?? ''}) has passed. Confirm a written extension before continuing any testing.`}
+        </div>
+      ) : null}
 
       <div className="grid gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4 text-xs sm:grid-cols-3">
         <div>
@@ -376,11 +519,13 @@ export function RulesOfEngagementWorkspacePanel({
           </p>
         </div>
         <div>
-          <p className="font-semibold text-slate-700">Start gate (DRAFT → IN_PROGRESS)</p>
+          <p className="font-semibold text-slate-700">Start gate</p>
           <p className="mt-0.5 font-medium text-slate-900">
             {roeSigned
-              ? `Satisfied — signed by ${currentRoe?.signedBy ?? ''}`
-              : 'Blocked until signed RoE document is attached'}
+              ? hasTestingDates
+                ? `Satisfied — signed by ${currentRoe?.signedBy ?? ''}`
+                : `Signed by ${currentRoe?.signedBy ?? ''} — set testing dates to start`
+              : 'Blocked until a signed document is attached'}
           </p>
         </div>
         <div>
@@ -388,6 +533,84 @@ export function RulesOfEngagementWorkspacePanel({
           <p className="mt-0.5 font-medium text-slate-900">
             {selectedEvidence ? selectedEvidence.fileName : 'No evidence document attached'}
           </p>
+        </div>
+      </div>
+
+      <div
+        data-testid="roe-scope-summary"
+        className="space-y-3 rounded-xl border border-slate-200 bg-slate-50 p-4 text-xs"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 className="text-xs font-semibold text-slate-900">Scope and testing dates</h3>
+            <p className="text-xs text-slate-600">
+              Scope and testing dates are part of the signed engagement terms.
+            </p>
+          </div>
+          {canEditRoe ? (
+            <a
+              href="#audit-scope-editor"
+              data-testid="roe-edit-scope-link"
+              onClick={(event) => {
+                if (onEditScopeAndDates) {
+                  event.preventDefault();
+                  onEditScopeAndDates();
+                }
+              }}
+              className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+            >
+              Edit scope and dates
+            </a>
+          ) : null}
+        </div>
+
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div>
+            <p className="font-semibold text-slate-700">Testing start date</p>
+            <p data-testid="roe-window-start" className="mt-0.5 font-medium text-slate-900">
+              {audit.scope.windowStart ?? 'Not set'}
+            </p>
+          </div>
+          <div>
+            <p className="font-semibold text-slate-700">Testing end date</p>
+            <p data-testid="roe-window-end" className="mt-0.5 font-medium text-slate-900">
+              {audit.scope.windowEnd ?? 'Not set'}
+            </p>
+          </div>
+          <div>
+            <p className="font-semibold text-slate-700">In scope</p>
+            {audit.scope.inScope.length > 0 ? (
+              <ul
+                data-testid="roe-in-scope-list"
+                className="mt-0.5 list-disc space-y-0.5 pl-4 font-mono text-slate-900"
+              >
+                {audit.scope.inScope.map((entry, idx) => (
+                  <li key={`${entry}-${idx}`} className="break-all">
+                    {entry}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="mt-0.5 text-slate-600">None recorded</p>
+            )}
+          </div>
+          <div>
+            <p className="font-semibold text-slate-700">Out of scope</p>
+            {audit.scope.outOfScope.length > 0 ? (
+              <ul
+                data-testid="roe-out-of-scope-list"
+                className="mt-0.5 list-disc space-y-0.5 pl-4 font-mono text-slate-900"
+              >
+                {audit.scope.outOfScope.map((entry, idx) => (
+                  <li key={`${entry}-${idx}`} className="break-all">
+                    {entry}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="mt-0.5 text-slate-600">No explicit exclusions</p>
+            )}
+          </div>
         </div>
       </div>
 
@@ -527,11 +750,49 @@ export function RulesOfEngagementWorkspacePanel({
               className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 placeholder:text-slate-500 disabled:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
             />
           </div>
+
+          <div>
+            <label
+              htmlFor="roe-third-party-permission"
+              className="block text-xs font-semibold text-slate-800"
+            >
+              Third-party permission (optional)
+            </label>
+            <textarea
+              id="roe-third-party-permission"
+              data-testid="roe-third-party-permission-input"
+              rows={2}
+              disabled={!canEditRoe}
+              value={thirdPartyPermission}
+              onChange={(event) => setThirdPartyPermission(event.target.value)}
+              placeholder="e.g. Hosting or cloud provider penetration testing authorization reference"
+              className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 placeholder:text-slate-500 disabled:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+            />
+          </div>
+
+          <div>
+            <label
+              htmlFor="roe-stop-conditions"
+              className="block text-xs font-semibold text-slate-800"
+            >
+              Stop conditions (optional)
+            </label>
+            <textarea
+              id="roe-stop-conditions"
+              data-testid="roe-stop-conditions-input"
+              rows={2}
+              disabled={!canEditRoe}
+              value={stopConditions}
+              onChange={(event) => setStopConditions(event.target.value)}
+              placeholder="e.g. Stop immediately upon service degradation, unexpected data exposure, or emergency contact request"
+              className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 placeholder:text-slate-500 disabled:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+            />
+          </div>
         </div>
 
         <fieldset className="space-y-4 rounded-xl border border-slate-200 bg-slate-50 p-4">
           <legend className="px-1 text-xs font-semibold text-slate-900">
-            Signed Rules of Engagement document &amp; authorization sign-off
+            Signed rules of engagement document &amp; authorization sign-off
           </legend>
 
           <div className="grid gap-4 sm:grid-cols-2">
@@ -540,7 +801,7 @@ export function RulesOfEngagementWorkspacePanel({
                 htmlFor="roe-document-upload"
                 className="block text-xs font-semibold text-slate-800"
               >
-                Upload signed RoE document (evidence)
+                Upload signed document (evidence)
               </label>
               <input
                 ref={fileInputRef}
@@ -553,7 +814,9 @@ export function RulesOfEngagementWorkspacePanel({
                 className="mt-1 block w-full text-xs text-slate-700 file:mr-3 file:min-h-7 file:rounded-lg file:border file:border-slate-300 file:bg-white file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-slate-800 hover:file:bg-slate-100 disabled:opacity-50"
               />
               {uploadingDoc ? (
-                <p className="mt-1 text-xs font-medium text-slate-700">Uploading signed RoE…</p>
+                <p className="mt-1 text-xs font-medium text-slate-700">
+                  Uploading signed document…
+                </p>
               ) : null}
             </div>
 
@@ -562,7 +825,7 @@ export function RulesOfEngagementWorkspacePanel({
                 htmlFor="roe-document-evidence-select"
                 className="block text-xs font-semibold text-slate-800"
               >
-                Signed RoE evidence document
+                Signed evidence document
               </label>
               <div className="mt-1 flex items-center gap-2">
                 <select
@@ -573,7 +836,7 @@ export function RulesOfEngagementWorkspacePanel({
                   onChange={(event) => setDocumentEvidenceId(event.target.value)}
                   className="block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 disabled:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
                 >
-                  <option value="">Select uploaded signed RoE evidence…</option>
+                  <option value="">Select uploaded signed evidence…</option>
                   {evidenceList.map((ev) => (
                     <option key={ev.id} value={ev.id}>
                       {ev.fileName} ({formatEvidenceByteSize(ev.size)})
@@ -630,6 +893,22 @@ export function RulesOfEngagementWorkspacePanel({
           </div>
         </fieldset>
 
+        {pendingChangedTerms.length > 0 ? (
+          <div
+            role="status"
+            data-testid="roe-material-change-warning"
+            className="rounded-lg border border-amber-300 bg-amber-50 px-3.5 py-2.5 text-xs font-medium text-amber-950"
+          >
+            {audit.status === 'DRAFT'
+              ? hasNewSignedDocumentSelected
+                ? 'Signed terms have changed. Saving will record the newly uploaded signed document for these updated terms.'
+                : 'Signed terms have changed. Saving in draft will remove the current signature until a newly signed document is uploaded.'
+              : hasNewSignedDocumentSelected
+                ? 'Signed terms have changed. Saving will replace the signature with the newly uploaded signed document.'
+                : 'Signed terms have changed. A newly signed document is required to save this change once the audit is in progress.'}
+          </div>
+        ) : null}
+
         {canEditRoe ? (
           <div className="flex items-center justify-end gap-3 border-t border-slate-200 pt-4">
             <button
@@ -644,8 +923,8 @@ export function RulesOfEngagementWorkspacePanel({
         ) : (
           <p className="text-xs text-slate-600">
             {isEditableAudit
-              ? 'Only an Owner or Lead Auditor can modify or sign the Rules of Engagement.'
-              : `Rules of Engagement are read-only while the audit is ${audit.status}.`}
+              ? 'Only an Owner or Lead Auditor can modify or sign the rules of engagement.'
+              : `Rules of engagement are read-only while the audit is ${statusLabelLower}.`}
           </p>
         )}
       </form>

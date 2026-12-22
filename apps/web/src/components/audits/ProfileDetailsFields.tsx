@@ -12,6 +12,8 @@ export interface RulesOfEngagementFormDraft {
   readonly sourceIpsText: string;
   readonly emergencyStopContact: string;
   readonly dataHandling: string;
+  readonly thirdPartyPermission: string;
+  readonly stopConditions: string;
   readonly signedBy: string;
   readonly signedDate: string;
 }
@@ -23,6 +25,8 @@ export const EMPTY_ROE_DRAFT: RulesOfEngagementFormDraft = Object.freeze({
   sourceIpsText: '',
   emergencyStopContact: '',
   dataHandling: '',
+  thirdPartyPermission: '',
+  stopConditions: '',
   signedBy: '',
   signedDate: '',
 });
@@ -116,8 +120,8 @@ export function ProfileDetailsFields({
                 {field.help ? <p className="mt-0.5 text-xs text-slate-500">{field.help}</p> : null}
                 {deferrableInDraftKeys?.has(field.key) ? (
                   <p className="mt-0.5 text-xs text-slate-700">
-                    Required before starting the audit (DRAFT → IN_PROGRESS); may be deferred while
-                    creating the DRAFT engagement.
+                    Required before starting the audit; may be deferred while creating the draft
+                    engagement.
                   </p>
                 ) : null}
                 <textarea
@@ -366,8 +370,8 @@ export function ProfileDetailsFields({
                 </legend>
                 <p className="text-xs text-slate-600">
                   {deferrableInDraftKeys?.has(field.key)
-                    ? 'Required before starting the audit (DRAFT → IN_PROGRESS); may be deferred while creating the DRAFT engagement so the signed RoE document can be uploaded in the Rules of engagement tab.'
-                    : 'Signed Rules of Engagement document attachment can be added via Evidence before moving the audit past DRAFT.'}
+                    ? 'Required before starting the audit; may be deferred while creating the draft engagement so the signed document can be uploaded in the Rules of engagement tab.'
+                    : 'A signed rules of engagement document can be attached via Evidence before starting the audit.'}
                 </p>
                 {(() => {
                   const roe =
@@ -472,6 +476,38 @@ export function ProfileDetailsFields({
                           rows={2}
                           value={roe.dataHandling ?? ''}
                           onChange={(event) => updateRoe({ dataHandling: event.target.value })}
+                          className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+                        />
+                      </div>
+                      <div>
+                        <label
+                          htmlFor={`${inputId}-third-party`}
+                          className="block text-xs font-medium text-slate-700"
+                        >
+                          Third-party permission (optional)
+                        </label>
+                        <textarea
+                          id={`${inputId}-third-party`}
+                          rows={2}
+                          value={roe.thirdPartyPermission ?? ''}
+                          onChange={(event) =>
+                            updateRoe({ thirdPartyPermission: event.target.value })
+                          }
+                          className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+                        />
+                      </div>
+                      <div>
+                        <label
+                          htmlFor={`${inputId}-stop-conditions`}
+                          className="block text-xs font-medium text-slate-700"
+                        >
+                          Stop conditions (optional)
+                        </label>
+                        <textarea
+                          id={`${inputId}-stop-conditions`}
+                          rows={2}
+                          value={roe.stopConditions ?? ''}
+                          onChange={(event) => updateRoe({ stopConditions: event.target.value })}
                           className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
                         />
                       </div>
