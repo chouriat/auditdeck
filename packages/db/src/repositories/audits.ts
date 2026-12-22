@@ -1148,7 +1148,9 @@ export function createAuditsRepository(db: PrismaClient) {
         readonly verifyEvidenceIds?: readonly string[];
         readonly validateInTx?: (
           existing: Awaited<ReturnType<typeof requireAuditInOrg>>,
-        ) => Partial<UpdateAuditRepoInput> | void;
+        ) =>
+          | (Partial<UpdateAuditRepoInput> & { readonly verifyEvidenceIds?: readonly string[] })
+          | void;
       },
     ) {
       const cleanOrgId = requireOrgId(orgId);
@@ -1188,8 +1190,9 @@ export function createAuditsRepository(db: PrismaClient) {
         }
 
         const txOverrides = options?.validateInTx?.(existing);
+        const { verifyEvidenceIds: txVerifyEvidenceIds, ...txInputOverrides } = txOverrides ?? {};
         const effectiveInput: UpdateAuditRepoInput = txOverrides
-          ? { ...input, ...txOverrides }
+          ? { ...input, ...txInputOverrides }
           : input;
 
         if (
@@ -1216,7 +1219,10 @@ export function createAuditsRepository(db: PrismaClient) {
           nextLeadId = leadMember.userId;
         }
 
-        const verifyEvidenceIds = dedupeTrimmedIds(options?.verifyEvidenceIds ?? [], 'evidenceId');
+        const verifyEvidenceIds = dedupeTrimmedIds(
+          [...(options?.verifyEvidenceIds ?? []), ...(txVerifyEvidenceIds ?? [])],
+          'evidenceId',
+        );
         if (verifyEvidenceIds.length > 0) {
           const foundEvidenceCount = await tx.evidence.count({
             where: {

@@ -271,4 +271,73 @@ describe('Audit wizard pure helpers (FR-30, FR-90..FR-93 / PLAN 4.1)', () => {
       },
     ]);
   });
+
+  it('drops signedBy, signedDate, and documentEvidenceId from rulesOfEngagement in buildFollowUpWizardPrefill (Task 10.2 / FR-111)', () => {
+    const prefill = buildFollowUpWizardPrefill({
+      followUpId: 'sched_retest_pentest',
+      kind: 'RETEST',
+      dueDate: '2027-01-15',
+      scheduledTarget: {
+        id: 'tgt_api',
+        auditeeId: 'auditee_self',
+        auditeeIsSelf: true,
+      },
+      sourceAudit: {
+        id: 'audit_pentest_src',
+        title: 'Portal Penetration Test',
+        auditeeId: 'auditee_self',
+        party: AuditParty.INTERNAL,
+        objectives: [AuditObjective.PENETRATION_SOCIAL_ENGINEERING],
+        targetIds: ['tgt_api'],
+        templateVersionIds: ['tpl_ver_wstg_v1'],
+        templateKeys: ['owasp-wstg-4-2'],
+        partyDetails: {
+          purpose: 'ROUTINE_CONTROL_CHECK',
+          independenceNote: 'Dedicated offensive security team.',
+        },
+        objectiveDetails: {
+          PENETRATION_SOCIAL_ENGINEERING: {
+            testApproach: 'GREY_BOX',
+            rulesOfEngagement: {
+              allowedTechniques: ['Authenticated OWASP WSTG testing'],
+              forbiddenTechniques: ['Volumetric DoS'],
+              sourceIps: ['198.51.100.10/32'],
+              testingWindows: 'Weekdays 09:00-17:00 UTC',
+              emergencyStopContact: 'soc@example.test',
+              dataHandling: 'Purge artifacts within 7 days.',
+              thirdPartyPermission: 'Hosting authorization #HP-42',
+              stopConditions: 'Stop on emergency contact request.',
+              signedBy: 'Dana Director, VP Security',
+              signedDate: '2026-12-17',
+              documentEvidenceId: 'ev_prior_signed_roe',
+            },
+          },
+        },
+        scope: {
+          inScope: ['https://api.portal.example.test'],
+          outOfScope: [],
+          windowStart: '2026-12-18',
+          windowEnd: '2026-12-22',
+        },
+        authorization: {
+          name: 'Dana Director',
+          role: 'VP Security',
+          date: '2026-12-16',
+        },
+        items: [],
+      },
+    });
+
+    const pentestDetails = prefill.objectiveDetails['PENETRATION_SOCIAL_ENGINEERING'] as Record<
+      string,
+      unknown
+    >;
+    const roe = pentestDetails['rulesOfEngagement'] as Record<string, unknown>;
+    expect(roe['allowedTechniques']).toEqual(['Authenticated OWASP WSTG testing']);
+    expect(roe['thirdPartyPermission']).toBe('Hosting authorization #HP-42');
+    expect(roe['stopConditions']).toBe('Stop on emergency contact request.');
+    expect(roe['signedBy']).toBeUndefined();
+    expect(roe['signedDate']).toBeUndefined();
+    expect(roe['documentEvidenceId']).toBeUndefined();
+  });
 });

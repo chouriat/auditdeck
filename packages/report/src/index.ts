@@ -2,6 +2,12 @@ export type ReportFormat = 'markdown' | 'html' | 'pdf';
 
 export { escapeHtml, toHtml, type ToHtmlOptions } from './html.js';
 export {
+  toRulesOfEngagementHtml,
+  type RulesOfEngagementHtmlContact,
+  type RulesOfEngagementHtmlDocument,
+  type RulesOfEngagementHtmlTarget,
+} from './roe-html.js';
+export {
   ACTION_STATUS_LABELS,
   CAP_DECISION_LABELS,
   CLASSIFICATION_LABELS,

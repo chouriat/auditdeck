@@ -196,6 +196,8 @@ function serializeDetailValuesForPayload(
             roe.testingWindows.trim().length > 0 ||
             roe.emergencyStopContact.trim().length > 0 ||
             roe.dataHandling.trim().length > 0 ||
+            roe.thirdPartyPermission.trim().length > 0 ||
+            roe.stopConditions.trim().length > 0 ||
             roe.signedBy.trim().length > 0 ||
             roe.signedDate.trim().length > 0;
 
@@ -209,6 +211,12 @@ function serializeDetailValuesForPayload(
               sourceIps,
               emergencyStopContact: roe.emergencyStopContact.trim(),
               dataHandling: roe.dataHandling.trim(),
+              ...(roe.thirdPartyPermission.trim().length > 0
+                ? { thirdPartyPermission: roe.thirdPartyPermission.trim() }
+                : {}),
+              ...(roe.stopConditions.trim().length > 0
+                ? { stopConditions: roe.stopConditions.trim() }
+                : {}),
               ...(roe.signedBy.trim().length > 0 ? { signedBy: roe.signedBy.trim() } : {}),
               ...(roe.signedDate.trim().length > 0 ? { signedDate: roe.signedDate.trim() } : {}),
             };
@@ -270,6 +278,9 @@ function hydrateWizardFieldValue(fieldType: ResolvedProfileField['type'], raw: u
       emergencyStopContact:
         typeof rec['emergencyStopContact'] === 'string' ? rec['emergencyStopContact'] : '',
       dataHandling: typeof rec['dataHandling'] === 'string' ? rec['dataHandling'] : '',
+      thirdPartyPermission:
+        typeof rec['thirdPartyPermission'] === 'string' ? rec['thirdPartyPermission'] : '',
+      stopConditions: typeof rec['stopConditions'] === 'string' ? rec['stopConditions'] : '',
       signedBy: typeof rec['signedBy'] === 'string' ? rec['signedBy'] : '',
       signedDate: typeof rec['signedDate'] === 'string' ? rec['signedDate'] : '',
     };

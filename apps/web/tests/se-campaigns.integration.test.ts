@@ -381,6 +381,8 @@ describe.skipIf(!canRun)('Social engineering campaigns integration (FR-99 / PLAN
           scope: {
             inScope: ['All full-time corporate employees'],
             outOfScope: [],
+            windowStart: '2026-12-12',
+            windowEnd: '2026-12-20',
           },
           authorization: {
             name: 'Dana Director',

@@ -15,6 +15,7 @@ import {
   type ScheduledAuditKind as ScheduledAuditKindType,
   type TargetType,
 } from './enums.js';
+import { clearRulesOfEngagementSignature } from './pentest.js';
 import { resolveProfile, type ResolvedProfile, type ResolvedProfileField } from './profile.js';
 import {
   type AuditProfilesConfig,
@@ -513,10 +514,24 @@ export function buildFollowUpWizardPrefill(options: {
     source && isPlainRecord(source.partyDetails)
       ? Object.freeze({ ...source.partyDetails })
       : Object.freeze({});
-  const objectiveDetails =
-    source && isPlainRecord(source.objectiveDetails)
-      ? Object.freeze({ ...source.objectiveDetails })
-      : Object.freeze({});
+  const objectiveDetails = (() => {
+    if (!source || !isPlainRecord(source.objectiveDetails)) {
+      return Object.freeze({});
+    }
+    const sanitized = clearRulesOfEngagementSignature(source.objectiveDetails);
+    for (const [key, val] of Object.entries(sanitized)) {
+      if (isPlainRecord(val)) {
+        const innerClone: Record<string, unknown> = { ...val };
+        for (const [innerKey, innerVal] of Object.entries(innerClone)) {
+          if (isPlainRecord(innerVal)) {
+            innerClone[innerKey] = Object.freeze({ ...innerVal });
+          }
+        }
+        sanitized[key] = Object.freeze(innerClone);
+      }
+    }
+    return Object.freeze(sanitized);
+  })();
 
   const rawScope = source && isPlainRecord(source.scope) ? source.scope : null;
   const scope = Object.freeze({

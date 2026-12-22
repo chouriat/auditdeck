@@ -5270,6 +5270,67 @@
         }
       }
     },
+    "/audits/{id}/rules-of-engagement/html": {
+      "get": {
+        "operationId": "getAuditsByIdRulesOfEngagementHtml",
+        "tags": [
+          "audits"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-permission": "item.view",
+        "x-mfa": "required for Owner and Lead Auditor accounts",
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401",
+            "description": "Not signed in (`UNAUTHORIZED`)."
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403",
+            "description": "Signed in without permission, or MFA is required (`FORBIDDEN`, `MFA_REQUIRED`)."
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404",
+            "description": "Not found in your organization (`NOT_FOUND`)."
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409",
+            "description": "Conflicts with the current state, e.g. a locked audit (`CONFLICT`)."
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422",
+            "description": "Input failed validation (`VALIDATION_ERROR`, with `fields`)."
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429",
+            "description": "Rate limited (`RATE_LIMITED`, with `Retry-After`)."
+          }
+        }
+      }
+    },
     "/audits/{id}/scanner-imports": {
       "post": {
         "operationId": "postAuditsByIdScannerImports",

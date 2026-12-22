@@ -92,6 +92,8 @@ export const RulesOfEngagementBaseSchema = z.strictObject({
   sourceIps: z.array(shortString).max(MAX_LIST_ITEMS).default([]),
   emergencyStopContact: singleLineString,
   dataHandling: longTextString,
+  thirdPartyPermission: longTextString.optional(),
+  stopConditions: longTextString.optional(),
   signedBy: shortString.optional(),
   signedDate: isoDateOrDateTime.optional(),
   documentEvidenceId: shortString.optional(),

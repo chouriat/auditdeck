@@ -36,6 +36,7 @@ import {
   buildChecklistSections,
   buildDraftFindingFromItem,
   can,
+  changedEngagementTerms,
   computeAuditComplianceControls,
   countWorkspaceFilterMatches,
   coverage,
@@ -51,12 +52,14 @@ import {
   doesProfileIncludeTimeline,
   doesProfileIncludeTriggerEvent,
   doesProfileRequireIndependenceDeclaration,
+  doesProfileRequireSignedRulesOfEngagement,
   doesProfileSupportAuditResponders,
   enqueueItemPatch,
   evaluatePublishGate,
   EVIDENCE_FILE_INPUT_ACCEPT,
   extractAuditRiskAppetite,
   extractProfileDeadlineInfo,
+  extractRulesOfEngagementFromDetails,
   filterWorkspaceItems,
   formatEvidenceByteSize,
   getPermittedNextAuditStatuses,
@@ -395,6 +398,28 @@ export function AuditWorkspaceClient({
   const [authDocumentEvidenceId, setAuthDocumentEvidenceId] = useState('');
   const [savingAuthorization, setSavingAuthorization] = useState(false);
   const [authorizationError, setAuthorizationError] = useState<string | null>(null);
+
+  // Engagement scope & testing dates inline editor state (FR-111 / PENTEST-SPEC 10.2)
+  const [scopePanelOpen, setScopePanelOpen] = useState(false);
+  const [scopeInScopeText, setScopeInScopeText] = useState(() => audit.scope.inScope.join('\n'));
+  const [scopeOutOfScopeText, setScopeOutOfScopeText] = useState(() =>
+    audit.scope.outOfScope.join('\n'),
+  );
+  const [scopeWindowStart, setScopeWindowStart] = useState(() =>
+    audit.scope.windowStart ? audit.scope.windowStart.slice(0, 10) : '',
+  );
+  const [scopeWindowEnd, setScopeWindowEnd] = useState(() =>
+    audit.scope.windowEnd ? audit.scope.windowEnd.slice(0, 10) : '',
+  );
+  const [scopeWindowStartTouched, setScopeWindowStartTouched] = useState(false);
+  const [scopeWindowEndTouched, setScopeWindowEndTouched] = useState(false);
+  const [scopeReplacementDocId, setScopeReplacementDocId] = useState('');
+  const [scopeReplacementSignedBy, setScopeReplacementSignedBy] = useState('');
+  const [scopeReplacementSignedDate, setScopeReplacementSignedDate] = useState('');
+  const [savingScope, setSavingScope] = useState(false);
+  const [scopeError, setScopeError] = useState<string | null>(null);
+  const scopeFormRef = useRef<HTMLFormElement | null>(null);
+  const scopeInScopeInputRef = useRef<HTMLTextAreaElement | null>(null);
 
   // Status transition state (FR-31 / PLAN 4.5)
   const [transitioningToStatus, setTransitioningToStatus] = useState<AuditStatus | null>(null);
@@ -1368,6 +1393,168 @@ export function AuditWorkspaceClient({
     }
   }
 
+  const canEditScope = canUpdateAudit && isAuditChecklistEditable(currentAudit.status);
+
+  function syncScopeDraftFromCurrentAudit() {
+    const existingRoe = extractRulesOfEngagementFromDetails(currentAudit.objectiveDetails);
+    setScopeInScopeText(currentAudit.scope.inScope.join('\n'));
+    setScopeOutOfScopeText(currentAudit.scope.outOfScope.join('\n'));
+    setScopeWindowStart(
+      currentAudit.scope.windowStart ? currentAudit.scope.windowStart.slice(0, 10) : '',
+    );
+    setScopeWindowEnd(
+      currentAudit.scope.windowEnd ? currentAudit.scope.windowEnd.slice(0, 10) : '',
+    );
+    setScopeWindowStartTouched(false);
+    setScopeWindowEndTouched(false);
+    setScopeReplacementDocId('');
+    setScopeReplacementSignedBy(existingRoe?.signedBy ?? '');
+    setScopeReplacementSignedDate('');
+    setScopeError(null);
+  }
+
+  function handleToggleScopePanel() {
+    if (!scopePanelOpen) {
+      syncScopeDraftFromCurrentAudit();
+    }
+    setScopePanelOpen((prev) => !prev);
+  }
+
+  function handleOpenScopeEditor() {
+    if (!canEditScope) {
+      return;
+    }
+    syncScopeDraftFromCurrentAudit();
+    setScopePanelOpen(true);
+    setTimeout(() => {
+      if (typeof scopeFormRef.current?.scrollIntoView === 'function') {
+        scopeFormRef.current.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }
+      scopeInScopeInputRef.current?.focus();
+    }, 0);
+  }
+
+  async function handleSaveScope(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!canEditScope) {
+      return;
+    }
+
+    const inScope = scopeInScopeText
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter((line) => line.length > 0);
+    const outOfScope = scopeOutOfScopeText
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter((line) => line.length > 0);
+    const effectiveStart = scopeWindowStartTouched
+      ? scopeWindowStart.trim().length > 0
+        ? scopeWindowStart.trim()
+        : undefined
+      : currentAudit.scope.windowStart;
+    const effectiveEnd = scopeWindowEndTouched
+      ? scopeWindowEnd.trim().length > 0
+        ? scopeWindowEnd.trim()
+        : undefined
+      : currentAudit.scope.windowEnd;
+
+    if (inScope.length === 0) {
+      setScopeError('Enter at least one in-scope item.');
+      return;
+    }
+    if (
+      effectiveStart !== undefined &&
+      effectiveEnd !== undefined &&
+      Date.parse(effectiveEnd) < Date.parse(effectiveStart)
+    ) {
+      setScopeError('Testing end date must not be earlier than testing start date.');
+      return;
+    }
+
+    const nextScopePayload = {
+      inScope,
+      outOfScope,
+      ...(effectiveStart !== undefined ? { windowStart: effectiveStart } : {}),
+      ...(effectiveEnd !== undefined ? { windowEnd: effectiveEnd } : {}),
+    };
+
+    const existingRoe = extractRulesOfEngagementFromDetails(currentAudit.objectiveDetails);
+    const changedScopeTerms =
+      doesProfileRequireSignedRulesOfEngagement(profile) && hasSignedRulesOfEngagement
+        ? changedEngagementTerms(
+            {
+              scope: currentAudit.scope,
+              objectiveDetails: currentAudit.objectiveDetails,
+            },
+            {
+              scope: nextScopePayload,
+              objectiveDetails: currentAudit.objectiveDetails,
+            },
+          )
+        : [];
+
+    const needsReplacementSignature =
+      currentAudit.status !== 'DRAFT' && changedScopeTerms.length > 0;
+    const cleanReplacementDocId = scopeReplacementDocId.trim();
+    const cleanReplacementSignedBy = scopeReplacementSignedBy.trim();
+    const cleanReplacementSignedDate = scopeReplacementSignedDate.trim();
+
+    if (needsReplacementSignature) {
+      if (
+        cleanReplacementDocId.length === 0 ||
+        cleanReplacementDocId === (existingRoe?.documentEvidenceId ?? '')
+      ) {
+        setScopeError('Select a newly uploaded signed document before saving this change.');
+        return;
+      }
+      if (cleanReplacementSignedBy.length === 0) {
+        setScopeError('Signer name and title are required for the newly signed document.');
+        return;
+      }
+      if (cleanReplacementSignedDate.length === 0) {
+        setScopeError('Signed date is required for the newly signed document.');
+        return;
+      }
+    }
+
+    setScopeError(null);
+    setSavingScope(true);
+    try {
+      const updatedEnvelope = await apiClient.audits.update(currentAudit.id, {
+        scope: nextScopePayload,
+        ...(needsReplacementSignature
+          ? {
+              objectiveDetails: {
+                PENETRATION_SOCIAL_ENGINEERING: {
+                  rulesOfEngagement: {
+                    documentEvidenceId: cleanReplacementDocId,
+                    signedBy: cleanReplacementSignedBy,
+                    signedDate: cleanReplacementSignedDate,
+                  },
+                },
+              },
+            }
+          : {}),
+      });
+      setCurrentAudit(updatedEnvelope.audit);
+      setGateSnapshot(updatedEnvelope.gateSnapshot);
+      setScopePanelOpen(false);
+      setScopeReplacementDocId('');
+      setScopeReplacementSignedDate('');
+      setTransitionError(null);
+      void refreshActivityFeed();
+    } catch (err) {
+      setScopeError(
+        err instanceof ApiClientError
+          ? err.message
+          : 'Unable to update engagement scope and dates right now.',
+      );
+    } finally {
+      setSavingScope(false);
+    }
+  }
+
   async function handleTransitionStatus(nextStatus: AuditStatus) {
     if (!canTransitionAudit || transitioningToStatus !== null) {
       return;
@@ -1387,6 +1574,7 @@ export function AuditWorkspaceClient({
       if (!isAuditChecklistEditable(transitioned.audit.status)) {
         setCustomItemFormOpen(false);
         setAuthFormOpen(false);
+        setScopePanelOpen(false);
       }
       if (transitioned.audit.status === 'PUBLISHED') {
         void apiClient.followUps
@@ -1473,6 +1661,60 @@ export function AuditWorkspaceClient({
     () => isRulesOfEngagementSigned(currentAudit.objectiveDetails),
     [currentAudit.objectiveDetails],
   );
+  const scopePendingChangedTerms = useMemo(() => {
+    if (
+      !scopePanelOpen ||
+      !doesProfileRequireSignedRulesOfEngagement(profile) ||
+      !hasSignedRulesOfEngagement
+    ) {
+      return [];
+    }
+    const nextInScope = scopeInScopeText
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter((line) => line.length > 0);
+    const nextOutOfScope = scopeOutOfScopeText
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter((line) => line.length > 0);
+    const effectiveStart = scopeWindowStartTouched
+      ? scopeWindowStart.trim().length > 0
+        ? scopeWindowStart.trim()
+        : undefined
+      : currentAudit.scope.windowStart;
+    const effectiveEnd = scopeWindowEndTouched
+      ? scopeWindowEnd.trim().length > 0
+        ? scopeWindowEnd.trim()
+        : undefined
+      : currentAudit.scope.windowEnd;
+    return changedEngagementTerms(
+      {
+        scope: currentAudit.scope,
+        objectiveDetails: currentAudit.objectiveDetails,
+      },
+      {
+        scope: {
+          inScope: nextInScope,
+          outOfScope: nextOutOfScope,
+          ...(effectiveStart !== undefined ? { windowStart: effectiveStart } : {}),
+          ...(effectiveEnd !== undefined ? { windowEnd: effectiveEnd } : {}),
+        },
+        objectiveDetails: currentAudit.objectiveDetails,
+      },
+    );
+  }, [
+    scopePanelOpen,
+    profile,
+    hasSignedRulesOfEngagement,
+    scopeInScopeText,
+    scopeOutOfScopeText,
+    scopeWindowStart,
+    scopeWindowEnd,
+    scopeWindowStartTouched,
+    scopeWindowEndTouched,
+    currentAudit.scope,
+    currentAudit.objectiveDetails,
+  ]);
   const effectiveCanManageSeCampaigns =
     canManageSeCampaigns ?? can(actorRole, 'seCampaign.manage', { isAssignedToAudit });
   const effectiveCanManageAssets =
@@ -2091,6 +2333,20 @@ export function AuditWorkspaceClient({
                     ) : null}
                   </div>
                 ) : null}
+
+                {canEditScope ? (
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                    <button
+                      type="button"
+                      data-testid="toggle-scope-panel-btn"
+                      aria-expanded={scopePanelOpen}
+                      onClick={handleToggleScopePanel}
+                      className={`rounded font-semibold text-brand-sky underline-offset-4 hover:text-white hover:underline ${FOCUS_RING_ON_DARK}`}
+                    >
+                      {scopePanelOpen ? 'Close' : 'Edit scope and dates'}
+                    </button>
+                  </div>
+                ) : null}
               </div>
             </div>
 
@@ -2473,6 +2729,227 @@ export function AuditWorkspaceClient({
           />
         ) : null}
 
+        {scopePanelOpen && canEditScope ? (
+          <form
+            ref={scopeFormRef}
+            id="audit-scope-editor"
+            data-testid="audit-scope-panel"
+            onSubmit={(event) => void handleSaveScope(event)}
+            className="space-y-3 rounded-xl border border-slate-300 bg-slate-50 p-4"
+          >
+            <div>
+              <h2 className="text-sm font-semibold text-slate-900">
+                Edit engagement scope and testing dates
+              </h2>
+              <p className="text-xs text-slate-700">
+                Update the in-scope targets, exclusions, and authorized testing start and end dates.
+              </p>
+            </div>
+
+            {scopeError ? (
+              <p
+                role="alert"
+                data-testid="audit-scope-error"
+                className="rounded-lg border border-rose-300 bg-rose-50 px-3 py-1.5 text-xs font-medium text-rose-950"
+              >
+                {scopeError}
+              </p>
+            ) : null}
+
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div>
+                <label
+                  htmlFor="audit-scope-in-scope"
+                  className="block text-xs font-semibold text-slate-800"
+                >
+                  In-scope items (one per line) *
+                </label>
+                <textarea
+                  ref={scopeInScopeInputRef}
+                  id="audit-scope-in-scope"
+                  data-testid="audit-scope-in-scope-input"
+                  rows={3}
+                  disabled={savingScope}
+                  value={scopeInScopeText}
+                  onChange={(event) => setScopeInScopeText(event.target.value)}
+                  placeholder="e.g. https://portal.example.com"
+                  className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 font-mono text-xs text-slate-900 placeholder:text-slate-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="audit-scope-out-of-scope"
+                  className="block text-xs font-semibold text-slate-800"
+                >
+                  Out-of-scope exclusions (one per line, optional)
+                </label>
+                <textarea
+                  id="audit-scope-out-of-scope"
+                  data-testid="audit-scope-out-of-scope-input"
+                  rows={3}
+                  disabled={savingScope}
+                  value={scopeOutOfScopeText}
+                  onChange={(event) => setScopeOutOfScopeText(event.target.value)}
+                  placeholder="e.g. https://status.example.com"
+                  className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 font-mono text-xs text-slate-900 placeholder:text-slate-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="audit-scope-window-start"
+                  className="block text-xs font-semibold text-slate-800"
+                >
+                  Testing start date
+                </label>
+                <input
+                  id="audit-scope-window-start"
+                  data-testid="audit-scope-window-start-input"
+                  type="date"
+                  disabled={savingScope}
+                  value={scopeWindowStart}
+                  onChange={(event) => {
+                    setScopeWindowStart(event.target.value);
+                    setScopeWindowStartTouched(true);
+                  }}
+                  className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="audit-scope-window-end"
+                  className="block text-xs font-semibold text-slate-800"
+                >
+                  Testing end date
+                </label>
+                <input
+                  id="audit-scope-window-end"
+                  data-testid="audit-scope-window-end-input"
+                  type="date"
+                  disabled={savingScope}
+                  value={scopeWindowEnd}
+                  onChange={(event) => {
+                    setScopeWindowEnd(event.target.value);
+                    setScopeWindowEndTouched(true);
+                  }}
+                  className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+                />
+              </div>
+            </div>
+
+            {scopePendingChangedTerms.length > 0 ? (
+              <div
+                role="status"
+                data-testid="audit-scope-signed-warning"
+                className="space-y-3 rounded-lg border border-amber-300 bg-amber-50 px-3.5 py-2.5 text-xs font-medium text-amber-950"
+              >
+                <p>
+                  {currentAudit.status === 'DRAFT'
+                    ? 'Signed terms have changed. Saving in draft will remove the current rules of engagement signature unless you attach a newly signed document.'
+                    : 'Signed terms have changed. Select a newly uploaded signed document and record its signer and date below before saving while the audit is in progress.'}
+                </p>
+                {currentAudit.status !== 'DRAFT' ? (
+                  <div className="grid gap-3 sm:grid-cols-3">
+                    <div>
+                      <label
+                        htmlFor="audit-scope-replacement-doc"
+                        className="block text-xs font-semibold text-amber-950"
+                      >
+                        Newly signed evidence document *
+                      </label>
+                      <select
+                        id="audit-scope-replacement-doc"
+                        data-testid="audit-scope-replacement-doc-select"
+                        disabled={savingScope}
+                        value={scopeReplacementDocId}
+                        onChange={(event) => {
+                          const nextId = event.target.value;
+                          if (nextId.trim() !== scopeReplacementDocId.trim()) {
+                            setScopeReplacementSignedDate('');
+                          }
+                          setScopeReplacementDocId(nextId);
+                        }}
+                        className="mt-1 block w-full rounded-lg border border-amber-300 bg-white px-3 py-1.5 text-xs text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+                      >
+                        <option value="">Select newly uploaded signed document…</option>
+                        {evidenceList
+                          .filter(
+                            (ev) =>
+                              ev.id !==
+                              extractRulesOfEngagementFromDetails(currentAudit.objectiveDetails)
+                                ?.documentEvidenceId,
+                          )
+                          .map((ev) => (
+                            <option key={ev.id} value={ev.id}>
+                              {ev.fileName} ({formatEvidenceByteSize(ev.size)})
+                            </option>
+                          ))}
+                      </select>
+                    </div>
+
+                    <div>
+                      <label
+                        htmlFor="audit-scope-replacement-signed-by"
+                        className="block text-xs font-semibold text-amber-950"
+                      >
+                        Signed by (name and title) *
+                      </label>
+                      <input
+                        id="audit-scope-replacement-signed-by"
+                        data-testid="audit-scope-replacement-signed-by-input"
+                        type="text"
+                        disabled={savingScope}
+                        value={scopeReplacementSignedBy}
+                        onChange={(event) => setScopeReplacementSignedBy(event.target.value)}
+                        placeholder="e.g. Dana Director, VP Security"
+                        className="mt-1 block w-full rounded-lg border border-amber-300 bg-white px-3 py-1.5 text-xs text-slate-900 placeholder:text-slate-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+                      />
+                    </div>
+
+                    <div>
+                      <label
+                        htmlFor="audit-scope-replacement-signed-date"
+                        className="block text-xs font-semibold text-amber-950"
+                      >
+                        Signed date *
+                      </label>
+                      <input
+                        id="audit-scope-replacement-signed-date"
+                        data-testid="audit-scope-replacement-signed-date-input"
+                        type="date"
+                        disabled={savingScope}
+                        value={scopeReplacementSignedDate}
+                        onChange={(event) => setScopeReplacementSignedDate(event.target.value)}
+                        className="mt-1 block w-full rounded-lg border border-amber-300 bg-white px-3 py-1.5 text-xs text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+                      />
+                    </div>
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
+
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setScopePanelOpen(false)}
+                className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={savingScope}
+                data-testid="save-scope-btn"
+                className="rounded-lg bg-brand px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-brand-hover disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+              >
+                {savingScope ? 'Saving…' : 'Save scope and dates'}
+              </button>
+            </div>
+          </form>
+        ) : null}
+
         {/* Inline Record Engagement Authorization form (FR-11 / PLAN 4.5) */}
         {authFormOpen && canRecordAuthorization ? (
           <form
@@ -2703,6 +3180,7 @@ export function AuditWorkspaceClient({
             onAuditEnvelopeUpdated={handleAuditEnvelopeUpdated}
             onEvidenceCreated={handleFindingEvidenceCreated}
             onReturnToChecklist={() => setActiveModuleKey(null)}
+            onEditScopeAndDates={handleOpenScopeEditor}
           />
         ) : activeModuleKey === 'attack_narrative' ? (
           <AttackNarrativeWorkspacePanel

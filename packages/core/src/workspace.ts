@@ -530,6 +530,20 @@ export function describeAuditActivityEntry(entry: AuditActivityDescriptorInput):
       }
       if (
         meta !== null &&
+        Object.hasOwn(meta, 'signatureCleared') &&
+        meta.signatureCleared === true
+      ) {
+        return `${actorLabel} updated engagement terms and cleared the rules of engagement signature`;
+      }
+      if (
+        meta !== null &&
+        Object.hasOwn(meta, 'signatureReplaced') &&
+        meta.signatureReplaced === true
+      ) {
+        return `${actorLabel} updated engagement terms with a newly signed rules of engagement document`;
+      }
+      if (
+        meta !== null &&
         Object.hasOwn(meta, 'signedRulesOfEngagement') &&
         meta.signedRulesOfEngagement === true
       ) {

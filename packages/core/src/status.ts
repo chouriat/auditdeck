@@ -975,6 +975,15 @@ function allowedRolesForAuditTransition(
   return Object.freeze([]);
 }
 
+function hasValidScopeTestingDates(scope: unknown): boolean {
+  if (!isPlainRecord(scope)) {
+    return false;
+  }
+  const rawStart = Object.hasOwn(scope, 'windowStart') ? scope['windowStart'] : undefined;
+  const rawEnd = Object.hasOwn(scope, 'windowEnd') ? scope['windowEnd'] : undefined;
+  return isValidDateOrIso(rawStart) && isValidDateOrIso(rawEnd);
+}
+
 function collectDraftExitReasons(
   audit: AuditForStatusCheck,
   profile: Pick<
@@ -992,6 +1001,15 @@ function collectDraftExitReasons(
   const scopeBlocker = validateScopeRecordIfPresent(audit.scope);
   if (scopeBlocker !== null) {
     reasons.push(scopeBlocker.message);
+  }
+
+  if (
+    profile.publishGates.includes(GateKey.rules_of_engagement_signed) &&
+    !hasValidScopeTestingDates(audit.scope)
+  ) {
+    reasons.push(
+      'Testing start and end dates must be set in the audit scope before starting the audit.',
+    );
   }
 
   const ctx: GateEvaluationContext = { audit, profile, data: {} };
