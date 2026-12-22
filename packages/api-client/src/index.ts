@@ -37,6 +37,8 @@ import {
   type CreateShareLinkRequestInput,
   type CreateTimelineEntryRequestInput,
   type CustomAuditItemCreateInput,
+  type Cvss4Metrics,
+  type Cvss4Severity,
   type DashboardQuery,
   type DashboardSummary,
   type DecideCorrectiveActionPlanRequestInput,
@@ -45,6 +47,7 @@ import {
   type ExternalOwner,
   type FindingClassification,
   type FindingCreateRequestInput,
+  type FindingLocation,
   type FindingStatus,
   type FollowUpListQuery,
   type FollowUpWizardPrefill,
@@ -53,6 +56,7 @@ import {
   type GateFindingInput,
   type GateRiskEntryInput,
   type GateSeCampaignInput,
+  type HttpMethod,
   type ImportFrameworkInput,
   type ImportTemplateInput,
   type InviteAuditResponderInput,
@@ -593,6 +597,11 @@ export interface AuditFindingResponse {
   readonly riskLevel: RiskLevel;
   readonly cvssVector: string | null;
   readonly cvssScore: number | null;
+  readonly cvssSeverity: Cvss4Severity | null;
+  readonly cweId: string | null;
+  readonly affectedLocations: readonly FindingLocation[];
+  readonly proofRequest: string | null;
+  readonly proofResponse: string | null;
   readonly classification: FindingClassification | null;
   readonly sharedWithAuditee: boolean;
   readonly stepsToReproduce: string | null;
@@ -1214,6 +1223,14 @@ export interface ResponderPortalSharedFindingResponse {
   readonly areaKey: string;
   readonly riskLevel: RiskLevel;
   readonly riskScore: number;
+  readonly cvssVector?: string | null;
+  readonly cvssScore?: number | null;
+  readonly cvssSeverity?: Cvss4Severity | null;
+  readonly cweId?: string | null;
+  readonly affectedLocations?: readonly FindingLocation[];
+  readonly stepsToReproduce?: string | null;
+  readonly proofRequest?: string | null;
+  readonly proofResponse?: string | null;
   readonly classification: FindingClassification | null;
   readonly remediation: string | null;
   readonly status: FindingStatus;
@@ -2595,7 +2612,14 @@ export function createApiClient(options?: ApiClientOptions) {
   };
 }
 
-export type { DashboardQuery, FollowUpListQuery };
+export type {
+  Cvss4Metrics,
+  Cvss4Severity,
+  DashboardQuery,
+  FindingLocation,
+  FollowUpListQuery,
+  HttpMethod,
+};
 
 export type ApiClient = ReturnType<typeof createApiClient>;
 

@@ -2974,7 +2974,16 @@ export interface operations {
                     likelihood: number;
                     impact: number;
                     cvssVector?: string;
-                    cvssScore?: number;
+                    cweId?: string;
+                    /** @default [] */
+                    affectedLocations?: {
+                        url: string;
+                        /** @enum {string} */
+                        method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE" | "HEAD" | "OPTIONS";
+                        parameter?: string;
+                    }[];
+                    proofRequest?: string;
+                    proofResponse?: string;
                     /** @enum {string} */
                     classification?: "MAJOR_NONCONFORMITY" | "MINOR_NONCONFORMITY" | "OBSERVATION" | "OPPORTUNITY_FOR_IMPROVEMENT";
                     /** @default false */
@@ -4339,7 +4348,15 @@ export interface operations {
                     likelihood?: number;
                     impact?: number;
                     cvssVector?: string | null;
-                    cvssScore?: number | null;
+                    cweId?: string | null;
+                    affectedLocations?: {
+                        url: string;
+                        /** @enum {string} */
+                        method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE" | "HEAD" | "OPTIONS";
+                        parameter?: string;
+                    }[];
+                    proofRequest?: string | null;
+                    proofResponse?: string | null;
                     classification?: ("MAJOR_NONCONFORMITY" | "MINOR_NONCONFORMITY" | "OBSERVATION" | "OPPORTUNITY_FOR_IMPROVEMENT") | null;
                     sharedWithAuditee?: boolean;
                     stepsToReproduce?: string | null;

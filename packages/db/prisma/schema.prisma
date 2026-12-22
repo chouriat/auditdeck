@@ -450,6 +450,10 @@ model Finding {
   riskLevel            RiskLevel
   cvssVector           String?
   cvssScore            Float?
+  cweId                String?
+  affectedLocations    Json                   @default("[]")
+  proofRequest         String?
+  proofResponse        String?
   classification       FindingClassification?
   sharedWithAuditee    Boolean                @default(false)
   stepsToReproduce     String?

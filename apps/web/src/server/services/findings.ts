@@ -5,16 +5,21 @@ import {
   ActivityEntityType,
   can,
   canTransitionFinding,
+  cvss4Severity,
   doesFindingRequireCvssForProfile,
   doesProfileUseConformityScheme,
   isAuditChecklistEditable,
   isValidCvss4Vector,
+  parseCvss4Vector,
   resolveProfile,
+  scoreCvss4,
   summarizeFindingsRiskMatrix,
   TemplateContentSchema,
   type AuditFindingListQuery,
+  type Cvss4Severity,
   type FindingClassification,
   type FindingInput,
+  type FindingLocation,
   type FindingStatus,
   type PermissionContext,
   type RiskLevel,
@@ -52,6 +57,11 @@ export interface AuditFindingDto {
   readonly riskLevel: RiskLevel;
   readonly cvssVector: string | null;
   readonly cvssScore: number | null;
+  readonly cvssSeverity: Cvss4Severity | null;
+  readonly cweId: string | null;
+  readonly affectedLocations: readonly FindingLocation[];
+  readonly proofRequest: string | null;
+  readonly proofResponse: string | null;
   readonly classification: FindingClassification | null;
   readonly sharedWithAuditee: boolean;
   readonly stepsToReproduce: string | null;
@@ -82,6 +92,27 @@ export interface AuditRiskMatrixDto {
 type FindingScopedPermissionAction =
   'finding.view' | 'finding.update' | 'finding.delete' | 'finding.verify';
 
+export function deriveFindingCvssSeverity(row: {
+  readonly cvssScore: number | null;
+  readonly cvssVector: string | null;
+}): Cvss4Severity | null {
+  if (
+    typeof row.cvssScore === 'number' &&
+    Number.isFinite(row.cvssScore) &&
+    row.cvssScore >= 0 &&
+    row.cvssScore <= 10
+  ) {
+    return cvss4Severity(row.cvssScore);
+  }
+  if (typeof row.cvssVector === 'string') {
+    const clean = row.cvssVector.trim();
+    if (clean.length > 0 && parseCvss4Vector(clean).ok) {
+      return cvss4Severity(scoreCvss4(clean));
+    }
+  }
+  return null;
+}
+
 function toAuditFindingDto(
   row: Awaited<ReturnType<ReturnType<typeof getRepositories>['findings']['getById']>>,
 ): AuditFindingDto {
@@ -107,6 +138,15 @@ function toAuditFindingDto(
     riskLevel: row.riskLevel,
     cvssVector: row.cvssVector,
     cvssScore: row.cvssScore,
+    cvssSeverity: deriveFindingCvssSeverity(row),
+    cweId: row.cweId,
+    affectedLocations: row.affectedLocations.map((loc) => ({
+      url: loc.url,
+      ...(loc.method !== undefined ? { method: loc.method } : {}),
+      ...(loc.parameter !== undefined ? { parameter: loc.parameter } : {}),
+    })),
+    proofRequest: row.proofRequest,
+    proofResponse: row.proofResponse,
     classification: row.classification,
     sharedWithAuditee: row.sharedWithAuditee,
     stepsToReproduce: row.stepsToReproduce,
@@ -432,7 +472,14 @@ export async function createAuditFindingForOrg(options: {
       likelihood: options.input.likelihood,
       impact: options.input.impact,
       ...(options.input.cvssVector !== undefined ? { cvssVector: options.input.cvssVector } : {}),
-      ...(options.input.cvssScore !== undefined ? { cvssScore: options.input.cvssScore } : {}),
+      ...(options.input.cweId !== undefined ? { cweId: options.input.cweId } : {}),
+      affectedLocations: options.input.affectedLocations,
+      ...(options.input.proofRequest !== undefined
+        ? { proofRequest: options.input.proofRequest }
+        : {}),
+      ...(options.input.proofResponse !== undefined
+        ? { proofResponse: options.input.proofResponse }
+        : {}),
       ...(options.input.classification !== undefined
         ? { classification: options.input.classification }
         : {}),
@@ -561,7 +608,16 @@ export async function updateFindingForOrg(options: {
       ...(options.input.likelihood !== undefined ? { likelihood: options.input.likelihood } : {}),
       ...(options.input.impact !== undefined ? { impact: options.input.impact } : {}),
       ...(options.input.cvssVector !== undefined ? { cvssVector: options.input.cvssVector } : {}),
-      ...(options.input.cvssScore !== undefined ? { cvssScore: options.input.cvssScore } : {}),
+      ...(options.input.cweId !== undefined ? { cweId: options.input.cweId } : {}),
+      ...(options.input.affectedLocations !== undefined
+        ? { affectedLocations: options.input.affectedLocations }
+        : {}),
+      ...(options.input.proofRequest !== undefined
+        ? { proofRequest: options.input.proofRequest }
+        : {}),
+      ...(options.input.proofResponse !== undefined
+        ? { proofResponse: options.input.proofResponse }
+        : {}),
       ...(options.input.classification !== undefined
         ? { classification: options.input.classification }
         : {}),

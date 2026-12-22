@@ -1,0 +1,188 @@
+{
+  "source": "FIRST CVSS v4.0 Official Reference Calculator (https://github.com/FIRSTdotorg/cvss-v4-calculator, https://www.first.org/cvss/calculator/4.0)",
+  "referenceCommit": "c5b0d409ae9f57c44264c6ce5f27d89298e1d32a",
+  "license": "BSD-2-Clause",
+  "recordedDate": "2026-12-22",
+  "vectors": [
+    {
+      "vector": "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:H/VA:H/SC:H/SI:H/SA:H",
+      "score": 10,
+      "severity": "CRITICAL",
+      "note": "Maximum base impact across vulnerable and subsequent systems (FIRST scoring table)"
+    },
+    {
+      "vector": "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N",
+      "score": 9.3,
+      "severity": "CRITICAL",
+      "note": "Unauthenticated remote code execution confined to vulnerable system (FIRST scoring table)"
+    },
+    {
+      "vector": "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:N/VI:N/VA:N/SC:N/SI:N/SA:N",
+      "score": 0,
+      "severity": "NONE",
+      "note": "Zero impact shortcut on vulnerable and subsequent systems (FIRST scoring rules)"
+    },
+    {
+      "vector": "CVSS:4.0/AV:N/AC:L/AT:N/PR:L/UI:N/VC:H/VI:H/VA:N/SC:N/SI:N/SA:N",
+      "score": 8.6,
+      "severity": "HIGH",
+      "note": "Authenticated SSRF / vertical privilege escalation reading and modifying data"
+    },
+    {
+      "vector": "CVSS:4.0/AV:N/AC:L/AT:N/PR:L/UI:N/VC:H/VI:L/VA:N/SC:N/SI:N/SA:N",
+      "score": 7.1,
+      "severity": "HIGH",
+      "note": "Authenticated IDOR reading sensitive records with limited modification"
+    },
+    {
+      "vector": "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:P/VC:N/VI:N/VA:N/SC:L/SI:L/SA:N",
+      "score": 5.3,
+      "severity": "MEDIUM",
+      "note": "Reflected XSS executing in victim browser context (UI:P, subsequent system L/L/N)"
+    },
+    {
+      "vector": "CVSS:4.0/AV:N/AC:L/AT:N/PR:L/UI:A/VC:L/VI:L/VA:N/SC:L/SI:L/SA:N",
+      "score": 4.8,
+      "severity": "MEDIUM",
+      "note": "Stored XSS requiring active user interaction (UI:A) and low privileges (PR:L)"
+    },
+    {
+      "vector": "CVSS:4.0/AV:A/AC:L/AT:N/PR:N/UI:N/VC:H/VI:H/VA:L/SC:N/SI:N/SA:N",
+      "score": 8.7,
+      "severity": "HIGH",
+      "note": "Adjacent network (AV:A) unauthenticated service compromise with VA:L"
+    },
+    {
+      "vector": "CVSS:4.0/AV:L/AC:L/AT:N/PR:L/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N",
+      "score": 8.5,
+      "severity": "HIGH",
+      "note": "Local privilege escalation (AV:L, PR:L) to full host compromise"
+    },
+    {
+      "vector": "CVSS:4.0/AV:P/AC:L/AT:N/PR:N/UI:N/VC:H/VI:N/VA:N/SC:N/SI:N/SA:N",
+      "score": 5.1,
+      "severity": "MEDIUM",
+      "note": "Physical debug port disclosure (AV:P) exposing device secrets"
+    },
+    {
+      "vector": "CVSS:4.0/AV:N/AC:H/AT:P/PR:N/UI:N/VC:H/VI:H/VA:N/SC:N/SI:N/SA:N",
+      "score": 9.1,
+      "severity": "CRITICAL",
+      "note": "TLS/race condition attack with high complexity (AC:H) and attack requirements present (AT:P)"
+    },
+    {
+      "vector": "CVSS:4.0/AV:N/AC:L/AT:P/PR:H/UI:N/VC:H/VI:H/VA:H/SC:H/SI:L/SA:L",
+      "score": 8.8,
+      "severity": "HIGH",
+      "note": "High-privilege admin (PR:H) attack with AT:P crossing into subsequent systems (SC:H/SI:L/SA:L)"
+    },
+    {
+      "vector": "CVSS:4.0/AV:N/AC:H/AT:N/PR:H/UI:A/VC:L/VI:N/VA:N/SC:N/SI:N/SA:N",
+      "score": 1.8,
+      "severity": "LOW",
+      "note": "Low-severity authenticated information leak under AC:H, PR:H, UI:A"
+    },
+    {
+      "vector": "CVSS:4.0/AV:P/AC:H/AT:P/PR:H/UI:A/VC:N/VI:N/VA:L/SC:N/SI:N/SA:L",
+      "score": 1,
+      "severity": "LOW",
+      "note": "Minimum non-zero exploitability & availability impact (AV:P/AC:H/AT:P/PR:H/UI:A/VA:L/SA:L)"
+    },
+    {
+      "vector": "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:H",
+      "score": 9.2,
+      "severity": "CRITICAL",
+      "note": "Remote unauthenticated denial of service cascading to subsequent systems (VA:H, SA:H)"
+    },
+    {
+      "vector": "CVSS:4.0/AV:L/AC:H/AT:N/PR:N/UI:P/VC:L/VI:H/VA:L/SC:L/SI:H/SA:N",
+      "score": 7,
+      "severity": "HIGH",
+      "note": "Malicious local file opened passively (AV:L, AC:H, UI:P, SI:H)"
+    },
+    {
+      "vector": "CVSS:4.0/AV:A/AC:H/AT:P/PR:L/UI:N/VC:L/VI:L/VA:L/SC:L/SI:L/SA:L",
+      "score": 2.1,
+      "severity": "LOW",
+      "note": "Uniform low impact across vulnerable and subsequent systems on adjacent segment"
+    },
+    {
+      "vector": "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N/E:A",
+      "score": 9.3,
+      "severity": "CRITICAL",
+      "note": "Threat metric E:A (Attacked) matches worst-case default base score"
+    },
+    {
+      "vector": "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N/E:P",
+      "score": 8.9,
+      "severity": "HIGH",
+      "note": "Threat metric E:P (Proof-of-Concept) lowers score from 9.3"
+    },
+    {
+      "vector": "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N/E:U",
+      "score": 8.1,
+      "severity": "HIGH",
+      "note": "Threat metric E:U (Unreported) lowers score further"
+    },
+    {
+      "vector": "CVSS:4.0/AV:N/AC:L/AT:N/PR:L/UI:N/VC:H/VI:H/VA:N/SC:N/SI:N/SA:N/E:P/CR:H/IR:M/AR:L",
+      "score": 7.2,
+      "severity": "HIGH",
+      "note": "Threat E:P combined with environmental security requirements CR:H/IR:M/AR:L"
+    },
+    {
+      "vector": "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N/CR:L/IR:L/AR:L",
+      "score": 8.9,
+      "severity": "HIGH",
+      "note": "Low confidentiality, integrity, and availability requirements (CR:L/IR:L/AR:L)"
+    },
+    {
+      "vector": "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:L/VI:H/VA:L/SC:N/SI:H/SA:N/MSI:S",
+      "score": 9.7,
+      "severity": "CRITICAL",
+      "note": "Modified Subsequent System Integrity Safety impact (MSI:S -> EQ4=0)"
+    },
+    {
+      "vector": "CVSS:4.0/AV:A/AC:L/AT:N/PR:L/UI:N/VC:N/VI:L/VA:H/SC:N/SI:L/SA:H/E:P/MSA:S",
+      "score": 8.5,
+      "severity": "HIGH",
+      "note": "Modified Subsequent System Availability Safety impact (MSA:S -> EQ4=0) with E:P"
+    },
+    {
+      "vector": "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:H/VA:H/SC:H/SI:H/SA:H/MAV:L/MAC:H/MAT:P/MPR:H/MUI:A",
+      "score": 7.3,
+      "severity": "HIGH",
+      "note": "Compensating network & auth controls via modified exploitability metrics (MAV..MUI)"
+    },
+    {
+      "vector": "CVSS:4.0/AV:L/AC:H/AT:P/PR:H/UI:A/VC:L/VI:L/VA:L/SC:N/SI:N/SA:N/MAV:N/MAC:L/MAT:N/MPR:N/MUI:N/MVC:H/MVI:H/MVA:H/MSC:H/MSI:S/MSA:S",
+      "score": 10,
+      "severity": "CRITICAL",
+      "note": "Environmental override escalating local low issue to maximum safety-critical network risk"
+    },
+    {
+      "vector": "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N/MVC:N/MVI:N/MVA:N/MSC:N/MSI:N/MSA:N",
+      "score": 0,
+      "severity": "NONE",
+      "note": "Modified impact metrics zeroing out all impacts in target environment (score 0.0)"
+    },
+    {
+      "vector": "CVSS:4.0/AV:N/AC:L/AT:N/PR:L/UI:N/VC:H/VI:L/VA:N/SC:N/SI:N/SA:N/S:P/AU:Y/R:I/V:C/RE:H/U:Red",
+      "score": 7.1,
+      "severity": "HIGH",
+      "note": "Supplemental metrics present (S:P/AU:Y/R:I/V:C/RE:H/U:Red) — score unchanged from base"
+    },
+    {
+      "vector": "CVSS:4.0/AV:A/AC:L/AT:P/PR:N/UI:P/VC:L/VI:N/VA:L/SC:N/SI:N/SA:N/E:U/CR:M/IR:M/AR:M/S:N/AU:N/R:A/V:D/RE:L/U:Clear",
+      "score": 0.5,
+      "severity": "LOW",
+      "note": "Combined base, threat (E:U), environmental (CR:M/IR:M/AR:M), and supplemental (U:Clear) metrics"
+    },
+    {
+      "vector": "CVSS:4.0/AV:L/AC:L/AT:N/PR:H/UI:N/VC:L/VI:L/VA:N/SC:N/SI:N/SA:N/R:U/RE:M/U:Amber",
+      "score": 4.6,
+      "severity": "MEDIUM",
+      "note": "Local high-privilege issue with supplemental R:U, RE:M, U:Amber"
+    }
+  ]
+}

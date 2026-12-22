@@ -665,6 +665,22 @@ export function ResponderAuditDetailClient({ initialData }: ResponderAuditDetail
                       {statusMeta.icon ? <span aria-hidden="true">{statusMeta.icon}</span> : null}
                       <span>{statusMeta.label}</span>
                     </span>
+                    {typeof finding.cvssScore === 'number' ? (
+                      <span
+                        data-testid={`responder-shared-finding-cvss-${finding.id}`}
+                        className="inline-flex items-center rounded-full border border-slate-300 bg-white px-2.5 py-0.5 text-xs font-semibold text-slate-800"
+                      >
+                        CVSS {finding.cvssScore.toFixed(1)}
+                      </span>
+                    ) : null}
+                    {finding.cweId ? (
+                      <code
+                        data-testid={`responder-shared-finding-cwe-${finding.id}`}
+                        className="rounded border border-slate-300 bg-white px-2 py-0.5 font-mono text-xs text-slate-800"
+                      >
+                        {finding.cweId}
+                      </code>
+                    ) : null}
                     {finding.affectedAsset ? (
                       <span className="text-xs text-slate-700">
                         Asset:{' '}
@@ -677,6 +693,60 @@ export function ResponderAuditDetailClient({ initialData }: ResponderAuditDetail
                   <p className="whitespace-pre-wrap text-xs text-slate-800">
                     {finding.description}
                   </p>
+
+                  {finding.affectedLocations && finding.affectedLocations.length > 0 ? (
+                    <div
+                      data-testid={`responder-shared-finding-locations-${finding.id}`}
+                      className="rounded-lg border border-slate-200 bg-white p-3 text-xs"
+                    >
+                      <p className="font-semibold text-slate-900">Affected locations</p>
+                      <ul className="mt-1 space-y-1">
+                        {finding.affectedLocations.map((loc, idx) => (
+                          <li key={`${loc.url}-${idx}`} className="font-mono text-slate-800">
+                            {loc.method ? `${loc.method} ` : ''}
+                            {loc.url}
+                            {loc.parameter ? ` (parameter: ${loc.parameter})` : ''}
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  ) : null}
+
+                  {finding.stepsToReproduce ? (
+                    <div
+                      data-testid={`responder-shared-finding-steps-${finding.id}`}
+                      className="rounded-lg border border-slate-200 bg-white p-3 text-xs"
+                    >
+                      <p className="font-semibold text-slate-900">Steps to reproduce</p>
+                      <p className="mt-1 whitespace-pre-wrap text-slate-700">
+                        {finding.stepsToReproduce}
+                      </p>
+                    </div>
+                  ) : null}
+
+                  {finding.proofRequest || finding.proofResponse ? (
+                    <div
+                      data-testid={`responder-shared-finding-proof-${finding.id}`}
+                      className="grid gap-2 sm:grid-cols-2"
+                    >
+                      {finding.proofRequest ? (
+                        <div className="rounded-lg border border-slate-200 bg-white p-3 text-xs">
+                          <p className="font-semibold text-slate-900">HTTP request proof</p>
+                          <pre className="mt-1 overflow-x-auto whitespace-pre-wrap font-mono text-xs text-slate-800">
+                            {finding.proofRequest}
+                          </pre>
+                        </div>
+                      ) : null}
+                      {finding.proofResponse ? (
+                        <div className="rounded-lg border border-slate-200 bg-white p-3 text-xs">
+                          <p className="font-semibold text-slate-900">HTTP response proof</p>
+                          <pre className="mt-1 overflow-x-auto whitespace-pre-wrap font-mono text-xs text-slate-800">
+                            {finding.proofResponse}
+                          </pre>
+                        </div>
+                      ) : null}
+                    </div>
+                  ) : null}
 
                   {finding.remediation ? (
                     <div className="rounded-lg border border-slate-200 bg-white p-3 text-xs">

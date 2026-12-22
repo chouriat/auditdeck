@@ -1177,6 +1177,8 @@ export function buildPentestWithSeReportFixture(): ReportFixtureBundle {
       cvssVector: 'CVSS:4.0/AV:N/AC:L/AT:N/PR:L/UI:N/VC:H/VI:H/VA:N/SC:N/SI:N/SA:N',
       cvssScore: 8.7,
       classification: FindingClassification.MAJOR_NONCONFORMITY,
+      stepsToReproduce:
+        '1. Obtain a refresh token scoped to read:balances.\n2. POST /oauth/token with grant_type=refresh_token&scope=payments:initiate.',
       remediation:
         'Intersect requested refresh scopes strictly against the original authorization grant persisted server-side.',
       references: ['RFC 6749 §6', 'ASVS 5.0 V4.1.3'],
@@ -1197,6 +1199,8 @@ export function buildPentestWithSeReportFixture(): ReportFixtureBundle {
       cvssVector: 'CVSS:4.0/AV:N/AC:L/AT:N/PR:L/UI:N/VC:H/VI:L/VA:N/SC:N/SI:N/SA:N',
       cvssScore: 7.1,
       classification: FindingClassification.MINOR_NONCONFORMITY,
+      stepsToReproduce:
+        '1. Issue an API refresh token for test customer account.\n2. Complete POST /auth/reset and replay the refresh token against /oauth/token.',
       remediation:
         'Revoke all refresh token families for the user ID atomically inside the password-reset transaction.',
       references: ['ASVS 5.0 V3.3.2'],

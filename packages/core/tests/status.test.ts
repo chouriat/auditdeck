@@ -647,7 +647,7 @@ describe('Task 1.4: publishBlockers, all 13 GateKeys, and publishWarnings', () =
       'F-002',
     );
 
-    // Technical pentest with 0 SE campaigns and valid CVSS 4.0 passes
+    // Technical pentest with 0 SE campaigns, valid CVSS 4.0, and repro steps passes
     const passedZeroSe = publishBlockers(validAudit, pentestProfile, {
       findings: [
         {
@@ -656,6 +656,7 @@ describe('Task 1.4: publishBlockers, all 13 GateKeys, and publishWarnings', () =
           impact: 4,
           manuallyVerified: true,
           cvssVector: 'CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:H/VA:N/SC:N/SI:N/SA:N',
+          hasReproSteps: true,
         },
       ],
       seCampaigns: [],

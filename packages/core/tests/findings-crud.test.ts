@@ -108,7 +108,7 @@ describe('Task 5.1 Findings CRUD core helpers & schemas (FR-34, FR-40)', () => {
       likelihood: 5,
       impact: 5,
       cvssVector: 'CVSS:4.0/AV:N/AC:L/AT:N/PR:L/UI:N/VC:H/VI:H/VA:N/SC:N/SI:N/SA:N',
-      cvssScore: 8.7,
+      cweId: 'CWE-285',
       references: ['ASVS 5.0 V8'],
     });
     expect(validCreate.success).toBe(true);
@@ -128,7 +128,6 @@ describe('Task 5.1 Findings CRUD core helpers & schemas (FR-34, FR-40)', () => {
 
     expect(
       UpdateFindingInputSchema.safeParse({
-        cvssVector: null,
         cvssScore: 7.5,
       }).success,
     ).toBe(false);
@@ -138,7 +137,7 @@ describe('Task 5.1 Findings CRUD core helpers & schemas (FR-34, FR-40)', () => {
       impact: 3,
       status: FindingStatus.IN_REMEDIATION,
       cvssVector: null,
-      cvssScore: null,
+      cweId: null,
     });
     expect(validPatch.success).toBe(true);
 

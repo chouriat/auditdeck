@@ -957,6 +957,13 @@ async function loadReportSourceTx(
     evidenceIds: row.evidenceIds,
   }));
 
+  const findingIdsWithEvidence = new Set<string>();
+  for (const ev of evidenceRows) {
+    if (ev.findingId !== null) {
+      findingIdsWithEvidence.add(ev.findingId);
+    }
+  }
+
   const gateData: PublishGateData = {
     summaryOverviewIsAiDraft: auditRow.summaryOverviewIsAiDraft,
     items: itemRows.map((row) => ({
@@ -976,6 +983,12 @@ async function loadReportSourceTx(
       classification: row.classification,
       remediation: row.remediation,
       remediationIsAiDraft: row.remediationIsAiDraft,
+      hasReproSteps:
+        typeof row.stepsToReproduce === 'string' && row.stepsToReproduce.trim().length > 0,
+      hasProof:
+        (typeof row.proofRequest === 'string' && row.proofRequest.trim().length > 0) ||
+        (typeof row.proofResponse === 'string' && row.proofResponse.trim().length > 0) ||
+        findingIdsWithEvidence.has(row.id),
     })),
     controlStatuses: gateControlStatuses,
     riskEntries: riskRows.map((row) => ({
