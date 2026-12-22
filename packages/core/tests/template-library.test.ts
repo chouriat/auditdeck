@@ -52,7 +52,7 @@ describe('Template library YAML export/import & editor helpers (FR-21, FR-23 / P
   const { loaded, rawYamlByKey, validControlRefs } = loadSeedContent();
 
   it('losslessly round-trips every seeded system template (export → import equals original)', () => {
-    expect(loaded.templates).toHaveLength(11);
+    expect(loaded.templates).toHaveLength(12);
 
     for (const originalTemplate of loaded.templates) {
       // 1. Raw seed YAML (including x-* anchors) parses cleanly via parseAndValidateTemplateYaml

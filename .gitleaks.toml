@@ -1,0 +1,8 @@
+[extend]
+useDefault = true
+
+# OWASP WSTG test IDs are public names, not secrets. The generic rule trips on
+# `key: WSTG-INPV-13A` and `key: WSTG-INPV-13B`.
+[[allowlists]]
+description = "OWASP WSTG test IDs"
+regexes = ['''^WSTG-[A-Z]{4}-\d{2}[AB]?$''']

@@ -187,6 +187,47 @@ describe.skipIf(!canRunIntegration)('PLAN 8.1 passive checks API (FR-80)', () =>
     expect(activity.some((a) => a.action === ActivityAction.PASSIVE_CHECKS_RUN)).toBe(true);
   });
 
+  it('succeeds on a WSTG-only audit without pre-filling any checklist items or writing evidence (Task 10.1)', async () => {
+    const owner = await createOwnerWithMfa('pc-wstg');
+    const audit = await createWebsiteAudit(owner, {
+      templateKey: 'owasp-wstg-4-2',
+      urls: ['https://wstg.example.com'],
+      inScope: ['wstg.example.com'],
+    });
+    expect(audit.items).toHaveLength(98);
+
+    const res = await run(audit.auditId, owner.jar);
+    expect(res.status).toBe(200);
+    const { run: result } = (await res.json()) as {
+      run: {
+        hosts: string[];
+        items: unknown[];
+        unmatchedItemKeys: string[];
+        results: { itemKey: string; outcome: string }[];
+      };
+    };
+    expect(result.hosts).toEqual(['wstg.example.com']);
+    expect(observedHosts).toEqual(['wstg.example.com']);
+    expect(result.items).toEqual([]);
+    expect(result.results.length).toBeGreaterThan(0);
+    expect([...result.unmatchedItemKeys].sort()).toEqual([
+      'EH-05',
+      'IG-06',
+      'SC-01',
+      'SC-02',
+      'SC-03',
+      'SC-04',
+      'SC-05',
+    ]);
+
+    const items = await getRepositories().items.listByAudit(owner.orgId, audit.auditId);
+    expect(items).toHaveLength(98);
+    expect(items.every((i) => i.result === 'NOT_STARTED')).toBe(true);
+
+    const evidence = await getRepositories().evidence.listByAudit(owner.orgId, audit.auditId);
+    expect(evidence).toHaveLength(0);
+  });
+
   it('refuses without authorization, out of scope, or without web targets (409)', async () => {
     const owner = await createOwnerWithMfa('pc-gates');
     const unauthorized = await createWebsiteAudit(owner, { authorized: false });

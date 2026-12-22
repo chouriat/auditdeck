@@ -21,6 +21,7 @@ describe('loadContentFromDir (@auditdeck/db)', () => {
       'iso-27001-annex-a',
       'owasp-asvs-5-level-1',
       'owasp-asvs-5-level-2',
+      'owasp-wstg-4-2',
       'pci-dss-4',
       'risk-assessment',
       'security-program-compliance',
@@ -33,6 +34,6 @@ describe('loadContentFromDir (@auditdeck/db)', () => {
       (sum, tpl) => sum + tpl.areas.reduce((areaSum, area) => areaSum + area.items.length, 0),
       0,
     );
-    expect(itemCount).toBe(765);
+    expect(itemCount).toBe(863);
   });
 });

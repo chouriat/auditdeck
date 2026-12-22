@@ -78,14 +78,14 @@ describe.skipIf(!canRunDatabaseIntegrationTests())(
         rmSync(badDir, { recursive: true, force: true });
       }
 
-      // 2. First production seed: 11 system templates (1 version each), 7 frameworks (470 controls), 0 demo orgs
+      // 2. First production seed: 12 system templates (1 version each), 7 frameworks (470 controls), 0 demo orgs
       const firstRun = await seedDatabase({
         nodeEnv: 'production',
         prisma: testDb.handle.prisma,
       });
       expect(firstRun).toEqual({
-        systemTemplatesSeeded: 11,
-        systemTemplateVersionsSeeded: 11,
+        systemTemplatesSeeded: 12,
+        systemTemplateVersionsSeeded: 12,
         systemFrameworksSeeded: 7,
         systemControlsSeeded: 470,
         devDemoSeeded: false,
@@ -93,8 +93,8 @@ describe.skipIf(!canRunDatabaseIntegrationTests())(
       });
 
       expect(await testDb.handle.prisma.organization.count()).toBe(0);
-      expect(await testDb.handle.prisma.template.count({ where: { orgId: null } })).toBe(11);
-      expect(await testDb.handle.prisma.templateVersion.count()).toBe(11);
+      expect(await testDb.handle.prisma.template.count({ where: { orgId: null } })).toBe(12);
+      expect(await testDb.handle.prisma.templateVersion.count()).toBe(12);
       expect(await testDb.handle.prisma.framework.count({ where: { orgId: null } })).toBe(7);
       expect(await testDb.handle.prisma.frameworkControl.count()).toBe(470);
 
@@ -116,14 +116,14 @@ describe.skipIf(!canRunDatabaseIntegrationTests())(
         },
       });
 
-      // 3. Second production seed: idempotent — still 11 templates, 11 versions, 7 frameworks, 470 controls
+      // 3. Second production seed: idempotent — still 12 templates, 12 versions, 7 frameworks, 470 controls
       const secondRun = await seedDatabase({
         nodeEnv: 'production',
         prisma: testDb.handle.prisma,
       });
-      expect(secondRun.systemTemplateVersionsSeeded).toBe(11);
-      expect(await testDb.handle.prisma.template.count({ where: { orgId: null } })).toBe(11);
-      expect(await testDb.handle.prisma.templateVersion.count()).toBe(11);
+      expect(secondRun.systemTemplateVersionsSeeded).toBe(12);
+      expect(await testDb.handle.prisma.template.count({ where: { orgId: null } })).toBe(12);
+      expect(await testDb.handle.prisma.templateVersion.count()).toBe(12);
       expect(await testDb.handle.prisma.framework.count({ where: { orgId: null } })).toBe(7);
       expect(await testDb.handle.prisma.frameworkControl.count()).toBe(470);
 

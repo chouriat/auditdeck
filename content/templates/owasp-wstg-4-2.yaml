@@ -1,0 +1,1592 @@
+# AuditDeck system template: OWASP Web Security Testing Guide (WSTG) v4.2.
+# Test IDs, category structure and titles are adapted from the OWASP Web Security Testing Guide v4.2,
+# (c) OWASP Foundation, licensed under CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/).
+# Source: https://github.com/OWASP/wstg/tree/v4.2.
+# Reasons, test steps, pass criteria and remediation hints were written for AuditDeck and are shared under CC BY-SA 4.0.
+# Schema: docs/SPEC.md §8.1.
+
+key: owasp-wstg-4-2
+name: OWASP WSTG 4.2 Web Penetration Test
+version: 1
+description: All 98 tests across the 12 categories of the OWASP Web Security Testing Guide v4.2 for websites and web APIs. Test catalog and titles adapted from OWASP WSTG v4.2, (c) OWASP Foundation, CC BY-SA 4.0.
+objectives:
+  - PENETRATION_SOCIAL_ENGINEERING
+  - VULNERABILITY_CONFIGURATION
+recommendedParties:
+  - INTERNAL
+  - SECOND_PARTY
+  - EXTERNAL
+reportTitle: Penetration Test Report for {target}
+areas:
+  - key: WSTG-INFO
+    number: 1
+    title: Information Gathering
+    objective: Map the exposed attack surface, server software, entry points and application architecture before active testing.
+    items:
+      - key: WSTG-INFO-01
+        title: Conduct Search Engine Discovery Reconnaissance for Information Leakage
+        why: Cached pages, indexed directories and public code repositories often expose credentials, internal URLs or configuration files without touching the target directly.
+        howToTest:
+          - "Query search engines with site:, filetype:, intitle: and inurl: operators for the in-scope domains to locate indexed admin panels, backups, logs and documents."
+          - Check public archives and code-hosting search results referencing the target domain for leaked secrets, internal hostnames or API specifications.
+          - Inspect document metadata in publicly indexed PDF or office files for internal usernames, software versions and file paths.
+        passCriteria: Public search indices, web caches and public repositories do not expose credentials, internal-only endpoints, directory listings or confidential documents for in-scope domains.
+        tools:
+          - Search engines
+          - ExifTool
+          - GitHub search
+        references:
+          - WSTG-v42-INFO-01
+        defaultSeverity: LOW
+        appliesTo: &a1
+          - WEBSITE
+          - WEB_API
+        remediationHint: Remove sensitive files and secrets from public hosts, rotate any exposed credentials, disable directory indexing, and request cache removal after restricting access.
+      - key: WSTG-INFO-02
+        title: Fingerprint Web Server
+        why: Exact web server product and patch versions let attackers match known CVEs, parser quirks and reverse-proxy desynchronization behaviors.
+        howToTest:
+          - Send standard, malformed and non-existent HTTP requests and record Server, Via and X-Powered-By headers as well as header ordering.
+          - Compare default error pages, HTTP status line formatting and protocol behavior (HTTP/1.1 vs HTTP/2) against known server signatures.
+        passCriteria: HTTP headers and default error responses do not disclose exact web server or reverse-proxy version numbers.
+        tools:
+          - Burp Suite
+          - OWASP ZAP
+          - curl
+          - httpx
+        references:
+          - WSTG-v42-INFO-02
+        defaultSeverity: LOW
+        appliesTo: *a1
+        remediationHint: Suppress version tokens in web server and reverse-proxy banners (such as ServerTokens Prod or server_tokens off) and replace default server error pages.
+      - key: WSTG-INFO-03
+        title: Review Webserver Metafiles for Information Leakage
+        why: Metafiles such as robots.txt, sitemap.xml, security.txt and humans.txt frequently reveal unlinked administrative routes, staging paths or internal contacts.
+        howToTest:
+          - Fetch /robots.txt, /sitemap.xml, /.well-known/security.txt, /humans.txt and /.well-known/openid-configuration on each in-scope origin.
+          - Request every Disallow or unlinked path found in metafiles to verify whether authentication and authorization are enforced rather than relying on obscurity.
+        passCriteria: Webserver metafiles do not disclose sensitive internal routes or environments, and any paths listed in robots.txt or sitemaps enforce proper access control.
+        tools:
+          - curl
+          - Burp Suite
+          - OWASP ZAP
+        references:
+          - WSTG-v42-INFO-03
+        defaultSeverity: LOW
+        appliesTo: *a1
+        remediationHint: Keep sensitive administrative or non-public routes out of robots.txt and public sitemaps, and protect restricted paths with authentication rather than crawler directives.
+      - key: WSTG-INFO-04
+        title: Enumerate Applications on Webserver
+        why: Co-hosted legacy applications, virtual hosts or management services on the same IP or host can provide an indirect foothold into the primary target.
+        howToTest:
+          - Review DNS records, certificate Subject Alternative Names (SANs) and passive DNS data to identify virtual hosts sharing the target IP addresses.
+          - Probe in-scope web ports and common context roots (/admin, /api, /v1, /portal) to catalog every distinct web application reachable on the host.
+        passCriteria: Only intended, maintained applications and virtual hosts are exposed on in-scope servers, with no forgotten test deployments or unauthenticated management consoles.
+        tools:
+          - crt.sh
+          - dig
+          - httpx
+          - Burp Suite
+        references:
+          - WSTG-v42-INFO-04
+        defaultSeverity: LOW
+        appliesTo: *a1
+        remediationHint: Decommission unused virtual hosts and context paths, isolate administrative interfaces onto restricted networks, and configure a strict default virtual host that rejects unknown Host headers.
+      - key: WSTG-INFO-05
+        title: Review Webpage Content for Information Leakage
+        why: HTML comments, bundled JavaScript source maps and embedded state objects often leak API keys, unreleased feature routes, SQL fragments or internal hostnames.
+        howToTest:
+          - Inspect raw HTML responses and inline state blobs for developer comments, debug flags, stack hints and hardcoded credentials or internal URLs.
+          - Download all JavaScript bundles, check whether .map source map files are served in production, and search scripts for API endpoints, tokens and hidden parameters.
+        passCriteria: Production responses and client-side bundles contain no secrets, internal infrastructure addresses, sensitive developer comments or publicly accessible source maps.
+        tools:
+          - Burp Suite
+          - Browser DevTools
+          - OWASP ZAP
+        references:
+          - WSTG-v42-INFO-05
+        defaultSeverity: LOW
+        appliesTo: *a1
+        remediationHint: Strip comments and source maps from production asset builds, move secrets entirely server-side, and scan client bundles in CI for accidental token or internal URL disclosure.
+      - key: WSTG-INFO-06
+        title: Identify Application Entry Points
+        why: Hidden query parameters, custom HTTP headers, JSON fields and file/multipart inputs represent the full input surface where injection and access-control flaws hide.
+        howToTest:
+          - Exercise every authenticated and unauthenticated user workflow through an intercepting proxy and catalog URL paths, query strings, body formats, cookies and custom headers.
+          - Review OpenAPI/Swagger definitions, GraphQL schemas or client-side API wrappers to uncover undocumented endpoints and optional parameters.
+        passCriteria: All reachable HTTP entry points, parameter encodings, custom headers and undocumented API routes in scope are inventoried and gated by appropriate authentication.
+        tools:
+          - Burp Suite
+          - OWASP ZAP
+          - Browser DevTools
+        references:
+          - WSTG-v42-INFO-06
+        defaultSeverity: LOW
+        appliesTo: *a1
+        remediationHint: Disable unused or debug endpoints in production, validate incoming requests against an explicit API schema, and reject unexpected parameters or unsupported content types.
+      - key: WSTG-INFO-07
+        title: Map Execution Paths Through Application
+        why: Understanding multi-step workflows, state transitions and role-specific branches is essential to spot skipped checks, race conditions and authorization gaps.
+        howToTest:
+          - Walk through each major functional flow (onboarding, login, checkout, approvals, exports, administration) across every test role while recording request sequences.
+          - Document branching paths, asynchronous callbacks and error transitions to identify steps that rely on client-enforced ordering.
+        passCriteria: Principal workflows and state transitions are mapped for each role, and no debug or unintended execution path is reachable in production.
+        tools:
+          - Burp Suite
+          - OWASP ZAP
+        references:
+          - WSTG-v42-INFO-07
+        defaultSeverity: LOW
+        appliesTo: *a1
+        remediationHint: Enforce server-side workflow state machines on multi-step operations and remove dead routes or diagnostic execution branches from production deployments.
+      - key: WSTG-INFO-08
+        title: Fingerprint Web Application Framework
+        why: Framework-specific cookies, headers, error templates and static asset paths identify the underlying stack and its framework-level advisories or deserialization gadgets.
+        howToTest:
+          - Inspect session cookie names, CSRF token names, response headers, URL extensions and static asset paths (/static, /assets, /bundles, /wp-content, /_next, /vendor) for framework indicators.
+          - Trigger benign 404 and 400 responses to observe framework-specific validation messages or template signatures.
+        passCriteria: Framework banners, debug headers and default framework error templates do not reveal detailed framework versions or development-mode diagnostics.
+        tools:
+          - Burp Suite
+          - WhatWeb
+          - Wappalyzer
+        references:
+          - WSTG-v42-INFO-08
+        defaultSeverity: LOW
+        appliesTo: *a1
+        remediationHint: Remove X-Powered-By and framework version headers, rename generic framework session cookies where practical, and use custom production error handlers.
+      - key: WSTG-INFO-09
+        title: Fingerprint Web Application
+        why: Identifying packaged CMS, portal or commerce software and its exact release exposes known plugin vulnerabilities and default administrative paths.
+        howToTest:
+          - Check static asset hashes, changelog/readme files, generator meta tags and login page markup to determine whether a commercial or open-source application is deployed.
+          - Compare discovered application and plugin versions against public vulnerability databases without exploiting out-of-scope components.
+        passCriteria: Packaged web applications and plugins run supported, patched releases and do not expose version manifest files or generator metadata.
+        tools:
+          - WhatWeb
+          - Burp Suite
+          - OWASP ZAP
+        references:
+          - WSTG-v42-INFO-09
+        defaultSeverity: LOW
+        appliesTo: *a1
+        remediationHint: Keep packaged applications and plugins patched, remove readme/changelog/version files from web roots, and strip HTML generator meta tags.
+      - key: WSTG-INFO-10
+        title: Map Application Architecture
+        why: Reverse proxies, WAFs, caches, microservices and identity providers introduce trust boundaries where header spoofing, cache poisoning or SSRF can cross tiers.
+        howToTest:
+          - Analyze response timing, Via/X-Cache headers, cookie domains, OAuth/OIDC redirects and API subdomains to identify proxies, CDNs, auth servers and backend tiers.
+          - Record trust boundaries between edge components, application services and third-party integrations to guide downstream authorization and injection tests.
+        passCriteria: Architecture tiers and trust boundaries are documented, internal backend services are not directly reachable bypassing edge controls, and proxy headers are not blindly trusted.
+        tools:
+          - Burp Suite
+          - dig
+          - curl
+        references:
+          - WSTG-v42-INFO-10
+        defaultSeverity: LOW
+        appliesTo: *a1
+        remediationHint: Restrict direct network access to origin and internal services so traffic traverses the hardened gateway, and strip untrusted forwarding headers at the network edge.
+  - key: WSTG-CONF
+    number: 2
+    title: Configuration and Deployment Management Testing
+    objective: Verify that servers, platforms, administrative interfaces, HTTP methods, transport policies and cloud storage are hardened for production.
+    items:
+      - key: WSTG-CONF-01
+        title: Test Network Infrastructure Configuration
+        why: Unnecessary open services, management ports or unpatched network middleware on web hosts expand the reachable attack surface and enable lateral movement.
+        howToTest:
+          - Review exposed services and TLS/HTTP listeners on in-scope hosts to confirm only required web ports and protocols are reachable.
+          - Check reverse proxies, load balancers and gateways for default pages, diagnostic status endpoints (/server-status, /metrics) and known misconfigurations.
+        passCriteria: Only required, patched network services are exposed on in-scope hosts, and proxy or load-balancer status/diagnostic endpoints are inaccessible from untrusted networks.
+        tools:
+          - nmap
+          - httpx
+          - Burp Suite
+        references:
+          - WSTG-v42-CONF-01
+        defaultSeverity: MEDIUM
+        appliesTo: *a1
+        remediationHint: Close unused ports at the firewall and security-group layer, disable public proxy status endpoints, and patch edge infrastructure on a regular cadence.
+      - key: WSTG-CONF-02
+        title: Test Application Platform Configuration
+        why: Sample pages, debug consoles, verbose phpinfo/actuator routes and misconfigured security headers can leak environment secrets or grant remote code execution.
+        howToTest:
+          - Probe for framework and runtime debug endpoints (such as /actuator, /_profiler, /debug, /elmah.axd, /phpinfo.php) and default installation pages.
+          - Review baseline HTTP security headers (CSP, X-Content-Type-Options, Referrer-Policy, Permissions-Policy) and verify production mode is active.
+        passCriteria: Default sample files and runtime debug/telemetry endpoints are disabled or restricted, production mode is enabled, and defensive HTTP response headers are present.
+        tools:
+          - Burp Suite
+          - OWASP ZAP
+          - ffuf
+        references:
+          - WSTG-v42-CONF-02
+        defaultSeverity: HIGH
+        appliesTo: *a1
+        remediationHint: Disable debug modes and diagnostic endpoints in production builds, remove default platform sample files, and enforce standard HTTP security headers at the app or edge.
+      - key: WSTG-CONF-03
+        title: Test File Extensions Handling for Sensitive Information
+        why: Misconfigured MIME mappings or fallback handlers may return raw source code, configuration files (.env, .config, .yml) or key material instead of blocking them.
+        howToTest:
+          - Request common configuration and source extensions (.env, .bak, .config, .ini, .yml, .json, .sql, .pem, .log) and alternate extension casings or trailing dots.
+          - Test whether appending unexpected extensions or path parameters causes the server or proxy to serve dynamic scripts as plain text.
+        passCriteria: Web servers never serve raw source code, dot-files, configuration files or private keys, and unhandled file extensions are denied by default.
+        tools:
+          - Burp Suite
+          - ffuf
+          - curl
+        references:
+          - WSTG-v42-CONF-03
+        defaultSeverity: HIGH
+        appliesTo: *a1
+        remediationHint: Store configuration and source files outside the public web root, block access to hidden dot-files and sensitive extensions at the web server, and allowlist static asset types.
+      - key: WSTG-CONF-04
+        title: Review Old Backup and Unreferenced Files for Sensitive Information
+        why: Editor swap files, archive tarballs (.zip, .tar.gz), .git directories and old copies (.old, ~, .bak) left in web roots frequently expose full source code and credentials.
+        howToTest:
+          - Check for exposed version-control metadata (/.git/HEAD, /.svn/entries) and common archive names matching the domain, hostname or application name.
+          - Probe discovered page names with backup suffixes (.bak, .old, .orig, ~, .swp, .copy) to detect unreferenced copies lacking authentication or returning raw source.
+        passCriteria: No backup archives, editor swap files, version-control directories or unreferenced legacy scripts are accessible on in-scope hosts.
+        tools:
+          - ffuf
+          - Burp Suite
+          - OWASP ZAP
+        references:
+          - WSTG-v42-CONF-04
+        defaultSeverity: HIGH
+        appliesTo: *a1
+        remediationHint: Deploy from clean immutable build artifacts excluding .git, backups and editor temp files, and add web-server rules blocking VCS and backup file patterns.
+      - key: WSTG-CONF-05
+        title: Enumerate Infrastructure and Application Admin Interfaces
+        why: Publicly reachable admin portals—especially infrastructure consoles, database UIs or tenant back-offices—are prime targets for credential stuffing and privilege abuse.
+        howToTest:
+          - Search for administrative paths (/admin, /manage, /console, /internal, /graphql-playground), alternate ports and admin subdomains discovered during reconnaissance.
+          - Verify whether discovered admin interfaces require strong authentication (including MFA), rate limiting and network/IP restrictions where expected.
+        passCriteria: Infrastructure management consoles are not exposed to the public internet, and application admin interfaces enforce strong authentication, MFA and strict authorization.
+        tools:
+          - Burp Suite
+          - ffuf
+          - httpx
+        references:
+          - WSTG-v42-CONF-05
+        defaultSeverity: HIGH
+        appliesTo: *a1
+        remediationHint: Place infrastructure admin consoles behind VPN or zero-trust access proxies, and require MFA, strict RBAC and audit logging on all application admin routes.
+      - key: WSTG-CONF-06
+        title: Test HTTP Methods
+        why: Dangerous HTTP verbs (PUT, DELETE, TRACE, CONNECT, WebDAV methods) or method-override headers can bypass route-level ACLs or enable arbitrary file modification.
+        howToTest:
+          - Confirm the rules of engagement allow this test and send state-changing HTTP methods only against a test resource you created.
+          - Send OPTIONS and explicit requests with PUT, DELETE, PATCH, TRACE, TRACK and WebDAV verbs (PROPFIND, COPY, MOVE) to representative endpoints and your test resource.
+          - Test X-HTTP-Method-Override, X-Method-Override and _method parameters to see whether reverse-proxy or WAF verb restrictions can be bypassed.
+        passCriteria: TRACE/WebDAV and unused HTTP verbs are rejected with 405 or 501, and method-override headers cannot bypass authentication or authorization checks.
+        tools:
+          - Burp Suite
+          - curl
+          - OWASP ZAP
+        references:
+          - WSTG-v42-CONF-06
+        defaultSeverity: MEDIUM
+        appliesTo: *a1
+        remediationHint: Disable TRACE and WebDAV modules, restrict each route to its explicit HTTP verbs, and ignore X-HTTP-Method-Override headers unless strictly required and authorized.
+      - key: WSTG-CONF-07
+        title: Test HTTP Strict Transport Security
+        why: Without a long-lived Strict-Transport-Security policy on HTTPS responses, first-visit or subdomain HTTP requests remain vulnerable to SSL-stripping downgrade attacks.
+        howToTest:
+          - Inspect HTTPS responses across apex and subdomain hosts for the Strict-Transport-Security header and parse max-age, includeSubDomains and preload directives.
+          - Verify that plain HTTP requests redirect immediately to HTTPS on the same host before setting cookies or serving content, and that HSTS is not sent only over HTTP.
+        passCriteria: All HTTPS endpoints send Strict-Transport-Security with max-age of at least 31536000 seconds (one year), and plain HTTP requests redirect permanently to HTTPS.
+        tools:
+          - curl
+          - Burp Suite
+          - OWASP ZAP
+        references:
+          - WSTG-v42-CONF-07
+        defaultSeverity: MEDIUM
+        appliesTo: *a1
+        remediationHint: "Return Strict-Transport-Security: max-age=31536000; includeSubDomains on all HTTPS responses and redirect port 80 directly to HTTPS."
+      - key: WSTG-CONF-08
+        title: Test RIA Cross Domain Policy
+        why: Overly permissive crossdomain.xml or clientaccesspolicy.xml files with wildcard domains let legacy Flash or Silverlight clients read authenticated responses cross-origin.
+        howToTest:
+          - Mark N/A unless Flash or Silverlight content is still served, or check /crossdomain.xml and /clientaccesspolicy.xml to confirm no wildcard policy remains exposed.
+          - If either XML policy file exists, inspect allow-access-from and allow-http-request-headers-from entries for domain="*" or overly broad subdomain wildcards.
+        passCriteria: No crossdomain.xml or clientaccesspolicy.xml file grants wildcard cross-origin access, or retired RIA policy files have been removed completely.
+        tools:
+          - curl
+          - Burp Suite
+        references:
+          - WSTG-v42-CONF-08
+        defaultSeverity: LOW
+        appliesTo: *a1
+        remediationHint: Delete legacy crossdomain.xml and clientaccesspolicy.xml files, or restrict allow-access-from strictly to explicitly trusted HTTPS origins if legacy clients still exist.
+      - key: WSTG-CONF-09
+        title: Test File Permission
+        why: World-readable or writable application files, upload directories or service configs allow local privilege escalation or overwriting executable web scripts.
+        howToTest:
+          - In white-box or grey-box engagements, review filesystem ownership and mode bits on web roots, config secrets, TLS private keys and upload directories.
+          - In black-box engagements, test whether uploaded or generated files land inside web-executable directories or overwrite existing static assets.
+        passCriteria: Application binaries and configs are not writable by the web runtime user, secret files are restricted to owner-read permissions, and upload paths do not execute scripts.
+        tools:
+          - Burp Suite
+          - SSH / config review
+        references:
+          - WSTG-v42-CONF-09
+        defaultSeverity: MEDIUM
+        appliesTo: *a1
+        remediationHint: Run the web process as a least-privilege account with read-only code directories, 0600/0640 secret files, and non-executable object storage for user uploads.
+      - key: WSTG-CONF-10
+        title: Test for Subdomain Takeover
+        why: Dangling CNAME, NS or alias DNS records pointing to deprovisioned cloud resources let attackers claim the subdomain, steal cookies and bypass CSP/CORS allowlists.
+        howToTest:
+          - Enumerate in-scope subdomains and inspect CNAME, A/AAAA and NS targets pointing to third-party cloud, CDN, SaaS or hosting providers.
+          - Check any NXDOMAIN or provider "NoSuchBucket / There isn't a GitHub Pages site here" responses against known takeover fingerprints without claiming live customer domains.
+        passCriteria: Every in-scope DNS record resolves to an actively owned resource, with zero unclaimed cloud buckets, CDN distributions, PaaS apps or delegated nameservers.
+        tools:
+          - dig
+          - subfinder
+          - httpx
+          - nuclei
+        references:
+          - WSTG-v42-CONF-10
+        defaultSeverity: HIGH
+        appliesTo: *a1
+        remediationHint: Delete DNS CNAME/alias/NS records before tearing down external cloud or SaaS resources, and automate periodic DNS-to-asset reconciliation.
+      - key: WSTG-CONF-11
+        title: Test Cloud Storage
+        why: Misconfigured S3, GCS or Azure Blob buckets can allow anonymous listing, sensitive object reads or unauthenticated file writes/overwrites onto trusted origins.
+        howToTest:
+          - Confirm the rules of engagement allow this test, and if testing write permissions upload and delete only your own benign marker file.
+          - Identify object-storage URLs referenced in pages, API responses, CSP directives and mobile/JS bundles (such as s3.amazonaws.com, storage.googleapis.com, blob.core.windows.net).
+          - Test unauthenticated GET (object read and bucket root XML listing) and verify that anonymous PUT, POST and DELETE operations using a benign marker filename are denied.
+        passCriteria: Cloud storage buckets block public directory listing and anonymous writes, and private objects require short-lived signed URLs or authenticated access.
+        tools:
+          - curl
+          - Burp Suite
+          - AWS CLI
+        references:
+          - WSTG-v42-CONF-11
+        defaultSeverity: HIGH
+        appliesTo: *a1
+        remediationHint: Enable block-public-access on all private storage buckets, disable bucket ACL listing, and serve private files exclusively via short-lived presigned URLs.
+  - key: WSTG-IDNT
+    number: 3
+    title: Identity Management Testing
+    objective: Assess how roles, registration, account provisioning and user identifiers are defined and protected against enumeration or unauthorized creation.
+    items:
+      - key: WSTG-IDNT-01
+        title: Test Role Definitions
+        why: Coarse, undocumented or client-writable role attributes allow users to self-assign elevated privileges or access administrative duties violating least privilege.
+        howToTest:
+          - Document every application role and permission tier, and inspect JWTs, session payloads, profile endpoints and cookies for role or permission flags.
+          - Tamper with role identifiers, group IDs or boolean admin flags in profile updates and token claims to verify roles are enforced purely server-side.
+        passCriteria: Roles follow least privilege with clear separation of duties, and client requests cannot modify role assignments or forge role claims.
+        tools:
+          - Burp Suite
+          - OWASP ZAP
+        references:
+          - WSTG-v42-IDNT-01
+        defaultSeverity: HIGH
+        appliesTo: *a1
+        remediationHint: Bind roles to server-side authorization records, reject role/permission fields in self-service profile schemas, and restrict role changes to dedicated admin endpoints.
+      - key: WSTG-IDNT-02
+        title: Test User Registration Process
+        why: Weak registration checks let attackers claim unverified email addresses, overwrite existing accounts, bypass domain restrictions or automate mass account creation.
+        howToTest:
+          - Attempt to register duplicate, case-varied or Unicode-normalized email addresses/usernames belonging to an existing test account.
+          - Verify that email/domain ownership is confirmed via a high-entropy single-use token before granting access to organization or tenant data, and check anti-automation controls.
+        passCriteria: Registration enforces unique canonicalized identifiers, verifies email ownership before granting privileged/org access, and prevents overwriting existing accounts.
+        tools:
+          - Burp Suite
+          - OWASP ZAP
+        references:
+          - WSTG-v42-IDNT-02
+        defaultSeverity: MEDIUM
+        appliesTo: *a1
+        remediationHint: Normalize and enforce case-insensitive uniqueness on email addresses, require time-limited cryptographic verification tokens, and rate-limit sign-up endpoints.
+      - key: WSTG-IDNT-03
+        title: Test Account Provisioning Process
+        why: Flawed admin invite or user-provisioning flows can let low-privileged members invite administrators, hijack pending invitations or retain access after deprovisioning.
+        howToTest:
+          - Test invitation and user-creation endpoints from non-admin and cross-tenant accounts, attempting to assign elevated roles (such as administrator or account owner) or foreign tenant identifiers.
+          - Verify that accepting an invitation binds strictly to the invited identity, expires promptly, and that deprovisioning immediately revokes active sessions and tokens.
+        passCriteria: Only authorized administrators can provision or invite users within their own tenant, invite tokens are cryptographically bound and expiring, and deprovisioned users lose access immediately.
+        tools:
+          - Burp Suite
+          - OWASP ZAP
+        references:
+          - WSTG-v42-IDNT-03
+        defaultSeverity: HIGH
+        appliesTo: *a1
+        remediationHint: Authorize provisioning by actor role and tenant ID, sign single-use expiring invite tokens bound to recipient email, and invalidate sessions upon member removal.
+      - key: WSTG-IDNT-04
+        title: Testing for Account Enumeration and Guessable User Account
+        why: Distinct HTTP status codes, messages or response times on login, registration and password-reset endpoints let attackers harvest valid account lists for targeted attacks.
+        howToTest:
+          - Compare HTTP status codes, response bodies, headers and response latency between valid and non-existent accounts across login, sign-up, MFA and password-reset endpoints.
+          - Check API profile lookups and sequential numeric user IDs to determine whether valid usernames or emails can be enumerated without authentication.
+        passCriteria: Unauthenticated login, password-reset and lookup flows return uniform status codes, generic messages and consistent timing for existing and non-existent accounts.
+        tools:
+          - Burp Suite
+          - OWASP ZAP
+        references:
+          - WSTG-v42-IDNT-04
+        defaultSeverity: LOW
+        appliesTo: *a1
+        remediationHint: Return identical generic responses and status codes on authentication and password-reset flows, equalize background hash/email work, and use non-sequential public user IDs.
+      - key: WSTG-IDNT-05
+        title: Testing for Weak or Unenforced Username Policy
+        why: Predictable employee IDs or auto-generated sequential usernames make mass credential-stuffing and password-spraying trivial without prior reconnaissance.
+        howToTest:
+          - Inspect sample accounts, invitations and public responses to see whether usernames follow a predictable sequential or formulaic pattern.
+          - Test whether username validation messages reveal existing accounts or accept control characters and spoofing lookalikes.
+        passCriteria: Account identifiers avoid easily sequential patterns, reject control/spoofing characters, and do not leak existing usernames during validation.
+        tools:
+          - Burp Suite
+        references:
+          - WSTG-v42-IDNT-05
+        defaultSeverity: LOW
+        appliesTo: *a1
+        remediationHint: Use verified email addresses or random non-sequential identifiers rather than sequential account numbers, and combine login endpoints with rate limiting and MFA.
+  - key: WSTG-ATHN
+    number: 4
+    title: Authentication Testing
+    objective: Verify that credential transport, password policies, lockout defenses, MFA, recovery flows and alternative channels resist bypass and brute force.
+    items:
+      - key: WSTG-ATHN-01
+        title: Testing for Credentials Transported over an Encrypted Channel
+        why: Submitting passwords, API keys or MFA codes over plain HTTP—or posting from an HTTP login page—exposes credentials to passive network interception and form tampering.
+        howToTest:
+          - Request login, registration, token-issuance and password-reset endpoints over plain HTTP to confirm they refuse cleartext submissions and redirect before accepting credentials.
+          - Inspect login pages and API clients to verify all form actions, XHR/fetch targets and subresources load exclusively over HTTPS without mixed content.
+        passCriteria: All authentication pages, token endpoints and credential submissions require HTTPS, with zero cleartext login forms or credential query parameters.
+        tools:
+          - Burp Suite
+          - curl
+          - OWASP ZAP
+        references:
+          - WSTG-v42-ATHN-01
+        defaultSeverity: HIGH
+        appliesTo: *a1
+        remediationHint: Serve all authentication views and APIs exclusively over HTTPS with HSTS, reject credentials in URL query strings, and block plain HTTP POST requests at the edge.
+      - key: WSTG-ATHN-02
+        title: Testing for Default Credentials
+        why: Vendor-default, seed or demo accounts left active in production give attackers immediate authenticated or administrative access without exploitation.
+        howToTest:
+          - Check identified web software, admin panels and APIs against vendor documentation for default usernames, passwords, API keys or demo accounts.
+          - Verify whether newly provisioned accounts start with shared static temporary passwords instead of unique single-use setup links.
+        passCriteria: No default, vendor, demo or shared static passwords exist in the target environment, and newly provisioned accounts require unique secret setup.
+        tools:
+          - Burp Suite
+          - nuclei
+        references:
+          - WSTG-v42-ATHN-02
+        defaultSeverity: CRITICAL
+        appliesTo: *a1
+        remediationHint: Disable or remove demo/seed accounts outside local development, force unique credential setup via expiring invite tokens, and block default passwords at boot.
+      - key: WSTG-ATHN-03
+        title: Testing for Weak Lock Out Mechanism
+        why: Missing rate limits allow high-speed password brute forcing, while permanent unthrottled account lockouts let attackers deny service to legitimate users.
+        howToTest:
+          - Confirm the rules of engagement allow this test and use dedicated test accounts only so real users are never locked out.
+          - Submit repeated invalid login and 2FA attempts to test per-account and per-IP rate limiting, exponential backoff and X-Forwarded-For spoofing resistance.
+          - Verify that unlock mechanisms cannot be bypassed by client parameters and do not permanently lock out accounts without timed recovery.
+        passCriteria: Authentication and MFA endpoints enforce per-account and trusted-IP rate limiting or progressive backoff that blocks brute-force bursts without enabling mass permanent lockout.
+        tools:
+          - Burp Suite
+          - OWASP ZAP
+        references:
+          - WSTG-v42-ATHN-03
+        defaultSeverity: MEDIUM
+        appliesTo: *a1
+        remediationHint: Enforce server-side token-bucket rate limiting and timed backoff per account and trusted proxy IP across login, MFA and recovery routes.
+      - key: WSTG-ATHN-04
+        title: Testing for Bypassing Authentication Schema
+        why: Flaws in middleware ordering, path normalization, URL-rewrite header handling, JWT verification or multi-step MFA state let unauthenticated attackers reach protected endpoints directly.
+        howToTest:
+          - Request protected pages and API endpoints without session cookies or tokens, testing path variations (trailing slashes, case changes, URL-encoded segments) and URL-override headers such as X-Original-URL and X-Rewrite-URL.
+          - Test multi-step login and MFA flows to see if a partial pre-MFA session token can call authenticated APIs, or if JWT alg:none or unverified signatures are accepted.
+        passCriteria: Every protected route enforces complete authentication (including required MFA completion) on all HTTP methods and normalized path variants while ignoring untrusted URL-override headers.
+        tools:
+          - Burp Suite
+          - OWASP ZAP
+        references:
+          - WSTG-v42-ATHN-04
+        defaultSeverity: CRITICAL
+        appliesTo: *a1
+        remediationHint: Centralize fail-closed authentication and MFA checks in shared server middleware, strip untrusted X-Original-URL and X-Rewrite-URL headers at the edge, verify token signatures strictly, and separate pre-MFA from full sessions.
+      - key: WSTG-ATHN-05
+        title: Testing for Vulnerable Remember Password
+        why: Long-lived "remember me" cookies or localStorage tokens built from predictable values or raw credentials expose persistent account takeover if stolen or guessed.
+        howToTest:
+          - Sign in with "Remember me" enabled and inspect all persistent cookies, localStorage and sessionStorage entries for encoded usernames, passwords or predictable tokens.
+          - Verify that persistent remember-me tokens are high-entropy, HttpOnly + Secure, rotated on use and revoked on logout or password change.
+        passCriteria: Persistent sign-in tokens use opaque high-entropy secrets in Secure HttpOnly cookies (never raw credentials or Web Storage) and are invalidated on logout and password reset.
+        tools:
+          - Burp Suite
+          - Browser DevTools
+        references:
+          - WSTG-v42-ATHN-05
+        defaultSeverity: MEDIUM
+        appliesTo: &a2
+          - WEBSITE
+        remediationHint: Implement persistent sessions with hashed random selector/validator tokens in Secure, HttpOnly, SameSite cookies with bounded expiry and server-side revocation.
+      - key: WSTG-ATHN-06
+        title: Testing for Browser Cache Weaknesses
+        why: "Missing Cache-Control: no-store directives on authenticated pages or sensitive responses leave personal data and tokens readable from shared browser or proxy caches."
+        howToTest:
+          - Inspect Cache-Control, Pragma and Expires headers on authenticated HTML views, profile responses, tokens and sensitive downloads.
+          - Sign out in the browser, use Back navigation and inspect disk cache to verify authenticated content is not re-displayed or stored after logout.
+        passCriteria: "Authenticated pages and sensitive API responses send Cache-Control: no-store and do not expose confidential content from browser history after sign-out."
+        tools:
+          - Browser DevTools
+          - Burp Suite
+        references:
+          - WSTG-v42-ATHN-06
+        defaultSeverity: LOW
+        appliesTo: *a2
+        remediationHint: "Set Cache-Control: no-store on all authenticated pages and API responses, and clear client-side in-memory state on sign-out."
+      - key: WSTG-ATHN-07
+        title: Testing for Weak Password Policy
+        why: Accepting short, common or breached passwords without minimum length checks exposes accounts to credential-stuffing and low-rate password-spraying attacks.
+        howToTest:
+          - Attempt registration and password changes using short passwords (< 12 characters), common dictionary passwords, email/username derivatives and overly long strings (truncation check).
+          - Confirm that long passphrases with spaces and Unicode characters are accepted without silent bcrypt 72-byte or fixed-length truncation weaknesses.
+        passCriteria: Password creation and change flows enforce at least 12 characters (aligned with NIST SP 800-63B / ASVS), reject trivial passwords, and handle full passphrases safely.
+        tools:
+          - Burp Suite
+        references:
+          - WSTG-v42-ATHN-07
+        defaultSeverity: MEDIUM
+        appliesTo: *a1
+        remediationHint: Require a minimum password length of 12 characters up to at least 128 characters, screen against breached password lists, and hash with Argon2id, scrypt or bcrypt.
+      - key: WSTG-ATHN-08
+        title: Testing for Weak Security Question Answer
+        why: Knowledge-based security questions rely on low-entropy, publicly researchable or easily guessed answers that weaken primary authentication to its weakest link.
+        howToTest:
+          - Check registration, MFA fallback and account-recovery flows for static or user-chosen security questions.
+          - If security questions exist, test answer entropy rules, case/whitespace handling, rate limiting and whether answers alone can reset passwords or bypass MFA.
+        passCriteria: Account recovery and step-up verification do not rely on static knowledge-based security questions, using cryptographic reset tokens and MFA recovery codes instead.
+        tools:
+          - Burp Suite
+        references:
+          - WSTG-v42-ATHN-08
+        defaultSeverity: MEDIUM
+        appliesTo: *a1
+        remediationHint: Eliminate knowledge-based security questions in favor of high-entropy single-use recovery codes, verified email reset tokens and FIDO2/TOTP factors.
+      - key: WSTG-ATHN-09
+        title: Testing for Weak Password Change or Reset Functionalities
+        why: Predictable reset tokens, Host-header poisoned reset links, reusable links or password changes lacking current-password verification enable full account takeover.
+        howToTest:
+          - Test authenticated password change to confirm the current password is required and that other active sessions and tokens are invalidated on change.
+          - Trigger password reset, test Host/X-Forwarded-Host header poisoning on link generation, inspect token entropy/expiry, and verify the token is single-use and revokes prior sessions.
+        passCriteria: Password changes require current authentication verification, reset links use configured canonical origins with single-use short-lived cryptographic tokens, and active sessions are rotated/revoked.
+        tools:
+          - Burp Suite
+          - OWASP ZAP
+        references:
+          - WSTG-v42-ATHN-09
+        defaultSeverity: HIGH
+        appliesTo: *a1
+        remediationHint: Require current password on changes, generate >= 128-bit single-use reset tokens expiring within 30 minutes using a fixed, configured site address, and revoke existing sessions on reset.
+      - key: WSTG-ATHN-10
+        title: Testing for Weaker Authentication in Alternative Channel
+        why: Mobile APIs, legacy REST versions, OAuth callbacks, SSO endpoints or support portals often omit MFA, rate limiting or account-lockout rules enforced on the main web login.
+        howToTest:
+          - Identify all alternative authentication paths (bearer token endpoints, mobile/CLI login routes, legacy /v0 routes, magic links, OAuth/SSO callbacks, backup-code entry).
+          - Test whether any alternative channel skips mandatory MFA, accepts weaker credentials, lacks rate limiting or issues over-privileged tokens.
+        passCriteria: Every authentication channel—web, API, mobile, backup-code and SSO—enforces equivalent credential strength, rate limiting and mandatory MFA policies.
+        tools:
+          - Burp Suite
+          - Postman
+        references:
+          - WSTG-v42-ATHN-10
+        defaultSeverity: HIGH
+        appliesTo: *a1
+        remediationHint: Route all web, mobile and API sign-in flows through the same authentication core, rate limiters and mandatory role/org MFA enforcement checks.
+  - key: WSTG-ATHZ
+    number: 5
+    title: Authorization Testing
+    objective: Confirm that filesystem paths, horizontal tenant boundaries, vertical role permissions and direct object references are strictly enforced server-side.
+    items:
+      - key: WSTG-ATHZ-01
+        title: Testing Directory Traversal File Include
+        why: Unvalidated file or template path parameters allow ../ traversal or local/remote file inclusion, exposing server secrets (/etc/passwd, .env) or executing code.
+        howToTest:
+          - Locate all parameters referencing filenames, templates, download keys, locales or export formats across query strings, JSON bodies, cookies and headers.
+          - Test relative path sequences (../, ..\), URL/double-URL encoding, Unicode normalization and null/extension tricks to verify canonical path confinement.
+        passCriteria: File and template lookups reject path traversal sequences and resolve strictly against allowlisted identifiers or canonicalized base directories.
+        tools:
+          - Burp Suite
+          - OWASP ZAP
+          - ffuf
+        references:
+          - WSTG-v42-ATHZ-01
+        defaultSeverity: HIGH
+        appliesTo: *a1
+        remediationHint: Reference files by opaque database IDs rather than raw paths, or canonicalize resolved paths (such as realpath in PHP/C, Path.toRealPath in Java, or path.resolve + realpath in Node) and verify they remain inside the intended base directory.
+      - key: WSTG-ATHZ-02
+        title: Testing for Bypassing Authorization Schema
+        why: Missing or inconsistent server-side authorization checks let lower-privileged users or unauthenticated visitors call restricted endpoints simply by knowing the URL or API route.
+        howToTest:
+          - Build an endpoint-by-role matrix (administrator, standard user, read-only user, unauthenticated visitor) and replay privileged requests with lower-role session tokens or no credentials.
+          - Test both read (GET) and state-changing (POST, PUT, PATCH, DELETE) routes as well as unassigned resource contexts to verify server-side deny-by-default enforcement.
+        passCriteria: Every API route and page enforces server-side role and resource-level authorization on all HTTP verbs, returning 401, 403 or 404 to unauthorized callers.
+        tools:
+          - Burp Suite
+          - Autorize
+        references:
+          - WSTG-v42-ATHZ-02
+        defaultSeverity: HIGH
+        appliesTo: *a1
+        remediationHint: Enforce declarative server-side permission checks in every route handler against a central permission matrix, failing closed when context attributes are missing.
+      - key: WSTG-ATHZ-03
+        title: Testing for Privilege Escalation
+        why: Mass-assignment fields, self-approval actions or unguarded role-change endpoints let an authenticated user elevate their own or a collaborator's role to administrator.
+        howToTest:
+          - Attempt vertical privilege escalation by injecting role, permissions, groupId, isAdmin or accountTier fields into user profile, settings and resource update payloads.
+          - Test role-management and approval endpoints with a standard user account to confirm users cannot elevate their own role, grant permissions above their tier or invoke administrative actions.
+        passCriteria: Users cannot escalate their own or another account's privileges via mass assignment, parameter tampering or restricted administrative actions.
+        tools:
+          - Burp Suite
+          - OWASP ZAP
+        references:
+          - WSTG-v42-ATHZ-03
+        defaultSeverity: HIGH
+        appliesTo: *a1
+        remediationHint: Validate all input payloads against an explicit field allowlist that omits privilege attributes, isolate administrative role-change endpoints, and verify caller permissions server-side before every role transition.
+      - key: WSTG-ATHZ-04
+        title: Testing for Insecure Direct Object References
+        why: Looking up or updating records by primary key alone without checking that the record belongs to the signed-in user or tenant exposes other users' confidential data (IDOR / BOLA).
+        howToTest:
+          - Sign in as two separate standard users (and across two separate tenants if the application is multi-tenant), then replay primary and nested resource IDs (orders, invoices, files, messages, profiles) from one account using the other account's session.
+          - Also test nested foreign-key IDs inside POST, PUT and PATCH request bodies (such as attaching another user's file ID, address ID or payment method ID) to verify writes check ownership on every referenced object.
+        passCriteria: All reads and writes verify that every target and referenced object belongs to the authenticated user or tenant, denying cross-account and cross-tenant IDs with 403 or 404 without leaking data.
+        tools:
+          - Burp Suite
+          - Autorize
+        references:
+          - WSTG-v42-ATHZ-04
+        defaultSeverity: HIGH
+        appliesTo: *a1
+        remediationHint: Scope every database query and mutation by the authenticated owner or tenant alongside the object ID, verify ownership of all referenced foreign keys before writing, and deny mismatched records cleanly.
+  - key: WSTG-SESS
+    number: 6
+    title: Session Management Testing
+    objective: Ensure session tokens, cookies, CSRF defenses, logout handlers and timeouts resist prediction, fixation, leakage and hijacking.
+    items:
+      - key: WSTG-SESS-01
+        title: Testing for Session Management Schema
+        why: Low-entropy, predictable or unsigned structured session tokens let attackers forge valid session identifiers and impersonate arbitrary users.
+        howToTest:
+          - Collect multiple session tokens or bearer tokens across sequential logins and accounts, inspecting structure, encoding, signature verification and randomness.
+          - Modify bits and decoded claims in cookies or tokens to verify they are opaque server-backed secrets or cryptographically signed/MACed with strict verification.
+        passCriteria: Session identifiers use at least 128 bits of cryptographic randomness (or strictly verified server keys) with no predictable fields or unsigned client-trusted claims.
+        tools:
+          - Burp Suite Sequencer
+          - OWASP ZAP
+        references:
+          - WSTG-v42-SESS-01
+        defaultSeverity: HIGH
+        appliesTo: *a1
+        remediationHint: Generate opaque session tokens with a CSPRNG (>= 128 bits) backed by server-side session storage, or sign tokens with strong rotated server secrets.
+      - key: WSTG-SESS-02
+        title: Testing for Cookies Attributes
+        why: Session cookies missing HttpOnly, Secure, SameSite or tight Path/Domain scoping can be read by XSS scripts, leaked over plain HTTP or sent to untrusted subdomains.
+        howToTest:
+          - Inspect every Set-Cookie header issued during sign-in, MFA and normal browsing for Secure, HttpOnly, SameSite (Lax or Strict), Domain, Path and reasonable Max-Age/Expires.
+          - Confirm sensitive session cookies avoid broad parent Domain attributes (unless cross-subdomain sharing is intentionally required) and use __Host- or HTTPS-only flags.
+        passCriteria: All authentication and session cookies set HttpOnly, Secure (on HTTPS) and SameSite=Lax or Strict, with narrow Domain/Path scope and bounded lifetimes.
+        tools:
+          - Burp Suite
+          - Browser DevTools
+        references:
+          - WSTG-v42-SESS-02
+        defaultSeverity: MEDIUM
+        appliesTo: *a1
+        remediationHint: Configure session cookies with HttpOnly, Secure, SameSite=Lax (or Strict), Path=/ and omit overly broad Domain attributes so cookies remain host-only.
+      - key: WSTG-SESS-03
+        title: Testing for Session Fixation
+        why: If a pre-authentication session identifier remains valid without rotation after sign-in or MFA elevation, an attacker who plants a known cookie hijacks the authenticated session.
+        howToTest:
+          - Record any session cookie issued before login, complete authentication (and MFA where applicable), and verify whether the session token value rotates.
+          - Supply an arbitrary or pre-login session cookie value during authentication and check whether that fixed value becomes authenticated afterward.
+        passCriteria: Authentication and privilege/MFA elevation always issue a fresh session identifier and invalidate any pre-authentication token.
+        tools:
+          - Burp Suite
+          - OWASP ZAP
+        references:
+          - WSTG-v42-SESS-03
+        defaultSeverity: HIGH
+        appliesTo: *a1
+        remediationHint: Regenerate the session identifier upon login, MFA verification and privilege changes, discarding any pre-existing or client-supplied session ID.
+      - key: WSTG-SESS-04
+        title: Testing for Exposed Session Variables
+        why: Passing session tokens, OAuth access tokens or magic-link secrets in URLs, Referer headers or logs leaks active credentials to proxies, analytics scripts and third-party links.
+        howToTest:
+          - Review all request URLs, redirects, client logs and response bodies during login and normal navigation to ensure session/bearer tokens never appear in query strings.
+          - Check pages that handle sensitive tokens (such as password reset, email verification or shared-document links) for strict Referrer-Policy headers and zero third-party script/asset leakage.
+        passCriteria: Session and bearer tokens are transmitted exclusively in HTTP headers or cookies (never URL query parameters), and token-bearing routes prevent Referer leakage.
+        tools:
+          - Burp Suite
+          - Browser DevTools
+        references:
+          - WSTG-v42-SESS-04
+        defaultSeverity: MEDIUM
+        appliesTo: *a1
+        remediationHint: "Transmit session identifiers only via cookies or Authorization headers, exchange one-time URL tokens immediately via POST, and set Referrer-Policy: no-referrer on token pages."
+      - key: WSTG-SESS-05
+        title: Testing for Cross Site Request Forgery
+        why: Cookie-authenticated state-changing endpoints that do not validate Origin/Sec-Fetch-Site or CSRF tokens let a malicious third-party page trigger actions as the victim.
+        howToTest:
+          - Identify cookie-authenticated POST, PUT, PATCH and DELETE requests (and verify GET requests never mutate server state).
+          - "Replay state-changing requests with a cross-site Origin header, missing Origin with Sec-Fetch-Site: cross-site, or missing/forged CSRF tokens across form and JSON content types."
+        passCriteria: GET/HEAD requests are side-effect free, and all cookie-authenticated state-changing requests reject cross-origin submissions via strict Origin/CSRF validation plus SameSite cookies.
+        tools:
+          - Burp Suite
+          - OWASP ZAP
+        references:
+          - WSTG-v42-SESS-05
+        defaultSeverity: MEDIUM
+        appliesTo: *a2
+        remediationHint: Validate Origin (and Sec-Fetch-Site fallback) or synchronizer CSRF tokens on every cookie-authenticated mutation alongside SameSite=Lax/Strict cookies.
+      - key: WSTG-SESS-06
+        title: Testing for Logout Functionality
+        why: Client-only logout that merely clears browser cookies without revoking the server session leaves captured tokens usable until natural expiration.
+        howToTest:
+          - Capture an active session cookie or bearer token, trigger the sign-out action in the UI/API, and replay the captured token against an authenticated API endpoint.
+          - Verify that sign-out controls are accessible on authenticated views and protected against unauthenticated cross-site nuisance logout where appropriate.
+        passCriteria: Signing out immediately invalidates the session record server-side and clears session cookies so replayed tokens return 401.
+        tools:
+          - Burp Suite
+          - Browser DevTools
+        references:
+          - WSTG-v42-SESS-06
+        defaultSeverity: MEDIUM
+        appliesTo: *a1
+        remediationHint: Delete or revoke the server-side session row on sign-out in addition to clearing client cookies.
+      - key: WSTG-SESS-07
+        title: Testing Session Timeout
+        why: Indefinite sessions without idle or absolute expiration give stolen cookies or unattended workstations permanent access to the account.
+        howToTest:
+          - Inspect session cookie expiration, server session TTL configuration and token exp claims to determine idle and absolute timeout durations.
+          - Allow a test session to exceed its configured timeout (or inspect server session expiry enforcement) and confirm expired tokens are rejected with 401.
+        passCriteria: Sessions enforce bounded idle and absolute server-side expiration appropriate to the application's risk profile and reject expired tokens.
+        tools:
+          - Burp Suite
+          - Code / config review
+        references:
+          - WSTG-v42-SESS-07
+        defaultSeverity: LOW
+        appliesTo: *a1
+        remediationHint: Enforce server-side idle and absolute expiration timestamps on session records and refresh tokens rather than relying solely on client cookie deletion.
+      - key: WSTG-SESS-08
+        title: Testing for Session Puzzling
+        why: Reusing identically named session state variables across password reset, registration, MFA challenge and full login flows lets attackers populate state in one flow and consume it in another.
+        howToTest:
+          - Initiate password-reset, sign-up or pre-MFA verification for a target identity and, before completing it, call authenticated or profile endpoints in the same browser session.
+          - Interleave multi-step wizards in parallel tabs using the same session cookie to check whether temporary session attributes confuse authorization or target identity.
+        passCriteria: Temporary recovery, registration and pre-MFA states are isolated from authenticated session state and cannot satisfy authorization checks out of sequence.
+        tools:
+          - Burp Suite
+        references:
+          - WSTG-v42-SESS-08
+        defaultSeverity: MEDIUM
+        appliesTo: *a1
+        remediationHint: Use distinct, purpose-scoped tokens or isolated state namespaces for password reset, MFA challenge and full authenticated sessions.
+      - key: WSTG-SESS-09
+        title: Testing for Session Hijacking
+        why: Weak transport protection, XSS-readable tokens or lack of session invalidation on suspicious credential events allows attackers to take over and maintain stolen sessions.
+        howToTest:
+          - Verify that session tokens cannot be downgraded onto plain HTTP requests, read via document.cookie, or replayed after password reset or member removal.
+          - Check whether active sessions can be viewed or revoked when credentials change or an account's MFA/role policy is updated.
+        passCriteria: Session tokens are protected against script and cleartext interception and are invalidated when passwords reset, MFA requirements tighten or memberships are revoked.
+        tools:
+          - Burp Suite
+          - Browser DevTools
+        references:
+          - WSTG-v42-SESS-09
+        defaultSeverity: HIGH
+        appliesTo: *a1
+        remediationHint: Enforce HTTPS-only HttpOnly cookies, re-evaluate membership and MFA state on every request, and revoke active sessions upon password change or account revocation.
+  - key: WSTG-INPV
+    number: 7
+    title: Input Validation Testing
+    objective: Test every HTTP input vector against client-side and server-side injection, deserialization, protocol smuggling and request forgery.
+    items:
+      - key: WSTG-INPV-01
+        title: Testing for Reflected Cross Site Scripting
+        why: Echoing unencoded query, path, header or body input into HTML or JavaScript responses lets an attacker execute arbitrary browser script in a victim's session.
+        howToTest:
+          - Submit benign reflection probes containing HTML/attribute/JS metacharacters ('"<>`${}) across query parameters, path segments, error messages and reflected headers.
+          - For every reflection point, inspect the exact output context (HTML text, attribute, script block, URL) and test whether contextual encoding or sanitization can be broken.
+        passCriteria: "All reflected user input is contextually output-encoded (or returned with non-HTML JSON Content-Type and X-Content-Type-Options: nosniff) and protected by a strict CSP."
+        tools:
+          - Burp Suite
+          - OWASP ZAP
+          - Browser DevTools
+        references:
+          - WSTG-v42-INPV-01
+        defaultSeverity: HIGH
+        appliesTo: *a1
+        remediationHint: "Rely on contextual auto-escaping in HTML templates, avoid raw unescaped HTML output helpers, serve APIs as application/json with X-Content-Type-Options: nosniff, and enforce a strict Content-Security-Policy."
+      - key: WSTG-INPV-02
+        title: Testing for Stored Cross Site Scripting
+        why: Persisted unencoded input in profiles, comments, titles, filenames or Markdown renders executable script to every user or administrator who later views the record.
+        howToTest:
+          - "Store HTML/script payloads, SVG/event-handler tags and javascript:/data: links in every persisted text field, rich-text/Markdown editor, filename and audit log label."
+          - View the stored records across all consuming views—including admin dashboards, portals and exported HTML previews—to confirm payloads render inert.
+        passCriteria: Persisted user fields, filenames and Markdown/HTML previews escape or sanitize all untrusted markup and disallow dangerous URI schemes across every reader view.
+        tools:
+          - Burp Suite
+          - OWASP ZAP
+          - Browser DevTools
+        references:
+          - WSTG-v42-INPV-02
+        defaultSeverity: HIGH
+        appliesTo: *a1
+        remediationHint: Render stored text via auto-escaping UI components, sanitize any rich-text/Markdown HTML with a strict tag/attribute/protocol allowlist, and escape dynamic text in HTML exports.
+      - key: WSTG-INPV-03
+        title: Testing for HTTP Verb Tampering
+        why: Security filters that match only GET or POST while underlying handlers accept HEAD, PUT or arbitrary verbs allow attackers to bypass authentication or WAF rules.
+        howToTest:
+          - Replay authenticated and restricted endpoints with alternative HTTP methods (HEAD, OPTIONS, PUT, PATCH, custom verbs) while omitting credentials or role privileges.
+          - Check whether route handlers fall back to a catch-all method handler that executes business logic when an unexpected HTTP verb is used.
+        passCriteria: Routes bind explicitly to their intended HTTP methods, apply identical authentication/authorization across supported verbs, and return 405 for unsupported methods.
+        tools:
+          - Burp Suite
+          - curl
+        references:
+          - WSTG-v42-INPV-03
+        defaultSeverity: MEDIUM
+        appliesTo: *a1
+        remediationHint: Export explicit per-method route handlers (GET, POST, PATCH, DELETE) wrapped in uniform auth middleware rather than verb-agnostic catch-all handlers.
+      - key: WSTG-INPV-04
+        title: Testing for HTTP Parameter Pollution
+        why: Discrepancies in how proxies, validators and backend frameworks merge duplicate query or form parameters (first vs last vs array) can bypass validation or poison internal calls.
+        howToTest:
+          - Send duplicate query and form parameters (?id=safe&id=other) to search, filter, redirect and authorization-checked endpoints to observe precedence.
+          - "Inject URL delimiters (&, ?, #, %26, %23) into parameters that the backend forwards to internal REST services or OAuth redirects."
+        passCriteria: Duplicate parameters are rejected or parsed deterministically after validation, and user values forwarded to internal URLs are properly percent-encoded.
+        tools:
+          - Burp Suite
+          - OWASP ZAP
+        references:
+          - WSTG-v42-INPV-04
+        defaultSeverity: MEDIUM
+        appliesTo: *a1
+        remediationHint: Validate parsed query/body schemas strictly (rejecting unexpected arrays on scalar fields) and build outbound URLs with standard URL builders and percent-encoding helpers.
+      - key: WSTG-INPV-05
+        title: Testing for SQL Injection
+        why: Concatenating untrusted input into SQL or NoSQL queries allows attackers to read or modify entire databases, bypass authentication or execute database commands.
+        howToTest:
+          - Probe search queries, sort/order columns, filter operators, pagination cursors and JSON/header inputs with syntax, boolean-differential and benign time-delay SQL payloads.
+          - In grey-box or white-box tests, audit all raw query helpers and string-built SQL (including dynamic ORDER BY, GROUP BY and identifier clauses) to verify strict parameterization.
+        passCriteria: All database queries use bound parameters or safe query builders, dynamic sort/filter keys are validated against strict allowlists, and SQL syntax probes never alter query logic.
+        tools:
+          - Burp Suite
+          - OWASP ZAP
+          - code review
+        references:
+          - WSTG-v42-INPV-05
+        defaultSeverity: CRITICAL
+        appliesTo: *a1
+        remediationHint: Use parameterized queries or prepared statements exclusively across the data layer, and validate dynamic column or sort identifiers against a fixed server allowlist.
+      - key: WSTG-INPV-06
+        title: Testing for LDAP Injection
+        why: Unescaped input interpolated into LDAP directory filters lets attackers alter boolean filter logic to bypass login or enumerate directory attributes.
+        howToTest:
+          - Identify login, user-lookup or directory-sync endpoints backed by LDAP/Active Directory and submit LDAP filter metacharacters (*, (, ), \, NUL).
+          - Compare responses between balanced boolean filters such as *)(uid=*))(|(uid=* and invalid filter syntax to detect unescaped filter construction.
+        passCriteria: Directory lookups escape all RFC 4515 LDAP filter and DN special characters (or no LDAP integration is used) so metacharacters are treated purely as literal text.
+        tools:
+          - Burp Suite
+          - code review
+        references:
+          - WSTG-v42-INPV-06
+        defaultSeverity: HIGH
+        appliesTo: *a1
+        remediationHint: Encode all user input with a standard RFC 4515 LDAP filter/DN escaping function and bind with a least-privilege read-only directory service account.
+      - key: WSTG-INPV-07
+        title: Testing for XML Injection
+        why: Unsafe XML parsers that allow DOCTYPE declarations or external entities (XXE) expose local server files, internal SSRF targets and entity-expansion denial of service.
+        howToTest:
+          - Confirm the rules of engagement allow this test and avoid recursive entity-expansion bombs on live systems.
+          - Locate endpoints or file imports accepting XML, SOAP, SAML, SVG or Office (DOCX/XLSX) payloads and test malformed tags plus benign DOCTYPE/ENTITY declarations.
+          - Check whether Content-Type switching from application/json to application/xml or text/xml invokes an unintended XML body parser.
+        passCriteria: XML and XML-based file parsers disable DOCTYPE, DTDs and external entity resolution completely, and JSON endpoints reject unexpected XML Content-Types.
+        tools:
+          - Burp Suite
+          - OWASP ZAP
+        references:
+          - WSTG-v42-INPV-07
+        defaultSeverity: HIGH
+        appliesTo: *a1
+        remediationHint: Disable DTDs and external general/parameter entities in every XML/SVG/SAML parser configuration, and enforce explicit Content-Type checks on API routes.
+      - key: WSTG-INPV-08
+        title: Testing for SSI Injection
+        why: Applications that write user input into Server-Side Include (.shtml/.stm) pages or enable SSI parsing on dynamic responses allow arbitrary file inclusion or command execution.
+        howToTest:
+          - Check whether the server processes .shtml, .shtm or .stm resources or Edge-Side Include (ESI) headers/tags in cached responses.
+          - Submit benign SSI/ESI directives (such as <!--#echo var="DATE_LOCAL" -->) in reflected and stored fields to verify directives are never evaluated by the server or CDN.
+        passCriteria: SSI and untrusted ESI directive evaluation are disabled on user-influenced responses, and directive strings render strictly as escaped literal text.
+        tools:
+          - Burp Suite
+          - curl
+        references:
+          - WSTG-v42-INPV-08
+        defaultSeverity: HIGH
+        appliesTo: *a1
+        remediationHint: Disable Server-Side Includes (Options -Includes) and untrusted ESI parsing at the web server/CDN, and HTML-encode `<`, `>` and quotes in all rendered user data.
+      - key: WSTG-INPV-09
+        title: Testing for XPath Injection
+        why: Building XPath queries via string concatenation lets attackers inject tautologies or XPath functions to extract unauthorized nodes from XML data stores.
+        howToTest:
+          - Test search, import and lookup fields that query XML documents using single/double quotes and balanced XPath boolean expressions (' or '1'='1 vs ' and '1'='2).
+          - Observe syntax error responses or differential record counts indicating raw user input is evaluated inside an XPath expression.
+        passCriteria: XPath queries use parameterized XPath variable resolvers or precompiled expressions, and quote/operator probes do not alter query semantics.
+        tools:
+          - Burp Suite
+          - code review
+        references:
+          - WSTG-v42-INPV-09
+        defaultSeverity: HIGH
+        appliesTo: *a1
+        remediationHint: Pass user values through parameterized XPath variable bindings or strict allowlist validation rather than concatenating strings into XPath expressions.
+      - key: WSTG-INPV-10
+        title: Testing for IMAP SMTP Injection
+        why: CR/LF characters or unvalidated recipient/subject headers passed to mail libraries allow attackers to inject arbitrary Bcc recipients, spoof headers or send spam through the server.
+        howToTest:
+          - Identify features that trigger outbound email (invitations, password resets, notifications, contact forms) and test CR/LF sequences (\r\n, %0d%0a) in names, emails and subjects.
+          - Verify that email schemas reject multiline strings and header delimiters and that mail transport libraries serialize headers safely.
+        passCriteria: All inputs feeding email addresses, display names or subjects reject CR/LF control characters and conform to strict single-line address validation.
+        tools:
+          - Burp Suite
+          - SMTP inspection
+        references:
+          - WSTG-v42-INPV-10
+        defaultSeverity: MEDIUM
+        appliesTo: *a1
+        remediationHint: Reject \r and \n characters in all single-line strings and email fields at schema validation, and use structured SMTP client libraries rather than raw socket templates.
+      - key: WSTG-INPV-11
+        title: Testing for Code Injection
+        why: Passing untrusted input into dynamic code evaluators or unsafe deserializers grants immediate remote code execution on the application server.
+        howToTest:
+          - Inspect expression, filter, formula, template or serialization inputs for dynamic server-side evaluation behavior using harmless arithmetic or syntax probes.
+          - In grey-box or white-box reviews, audit the codebase for dynamic evaluation sinks (such as eval/exec in Python, PHP, Ruby or JavaScript, SpEL/OGNL in Java, or unsafe native object deserialization) fed by request data.
+        passCriteria: Server code never passes request-derived data into dynamic code evaluation or unsafe deserializers, and expression inputs use safe non-Turing data parsers.
+        tools:
+          - Burp Suite
+          - code review
+        references:
+          - WSTG-v42-INPV-11
+        defaultSeverity: CRITICAL
+        appliesTo: *a1
+        remediationHint: Remove dynamic code evaluation and unsafe native deserialization on untrusted input, parse data with safe non-executable formats such as JSON, and block dangerous eval/deserialization sinks with static analysis in CI.
+      - key: WSTG-INPV-12
+        title: Testing for Command Injection
+        why: Invoking operating-system shells with user-supplied filenames, URLs, hostnames or export options lets attackers run arbitrary OS commands as the server user.
+        howToTest:
+          - Identify features that may invoke external OS binaries (PDF or document conversion, image/media processing, network diagnostics, archive extraction, version-control or CLI wrappers).
+          - Test shell metacharacters (;, |, &&, $(), backticks, newline, leading --option flags) and, where source is available, verify subprocess calls pass argument arrays directly without invoking a shell.
+        passCriteria: No feature invokes a system shell with user-influenced strings; in-process libraries or shell-free argument-array process calls with strict input validation are used instead.
+        tools:
+          - Burp Suite
+          - OWASP ZAP
+          - code review
+        references:
+          - WSTG-v42-INPV-12
+        defaultSeverity: CRITICAL
+        appliesTo: *a1
+        remediationHint: Prefer in-process library APIs over OS subprocesses; where external binaries are unavoidable, invoke them without a shell using argument arrays (such as subprocess.run(..., shell=False) in Python, ProcessBuilder in Java, or execFile in Node), pass "--" before positional values, and validate inputs against strict allowlists.
+      - key: WSTG-INPV-13A
+        title: Testing for Buffer Overflow
+        why: Native C/C++ addons, image codecs, PDF engines or legacy CGI binaries that mishandle oversized inputs or integer lengths can crash workers or allow memory-corruption exploits.
+        howToTest:
+          - Confirm the rules of engagement allow this test before sending boundary-length payloads so live worker processes are not disrupted.
+          - Test schema maximum-length boundaries on strings, arrays and binary file uploads (especially native image/PDF/crypto parsers) and check that over-limit inputs fail cleanly with 413 or 422.
+        passCriteria: Strict byte and character length bounds are enforced before invoking native parsers, oversized payloads return clean 4xx errors without worker crashes, and native dependencies are patched.
+        tools:
+          - Burp Suite
+          - curl
+        references:
+          - WSTG-v42-INPV-13
+        defaultSeverity: HIGH
+        appliesTo: *a1
+        remediationHint: Enforce explicit request-body byte caps and string/array schema maximums upfront, prefer memory-safe parsers, and keep native runtime/image/PDF libraries patched.
+      - key: WSTG-INPV-13B
+        title: Testing for Format String Injection
+        why: Passing raw user input as the format template to printf-style C/native logging or string-formatting routines can leak stack memory or crash the service.
+        howToTest:
+          - Confirm the rules of engagement allow this test before probing native formatting sinks.
+          - Submit format specifiers (%s%s%s%s, %x, %p, {0}) in fields processed by native modules, logging bridges or custom template formatters (avoiding %n write specifiers on shared environments).
+        passCriteria: Format specifiers in user input are logged and rendered literally without memory hex disclosure, interpolation side effects or process crashes.
+        tools:
+          - Burp Suite
+          - code review
+        references:
+          - WSTG-v42-INPV-13
+        defaultSeverity: HIGH
+        appliesTo: *a1
+        remediationHint: Always pass constant literal format strings (such as printf("%s", input) or structured JSON loggers) and use single-pass placeholder replacement for user templates.
+      - key: WSTG-INPV-14
+        title: Testing for Incubated Vulnerability
+        why: Payloads stored silently via imports, webhooks or file metadata may detonate later inside background jobs, scheduled PDF exports, admin batch views or email digests.
+        howToTest:
+          - Identify asynchronous or deferred consumers of stored data (CSV/XML batch imports, webhook processors, PDF/HTML report generators, admin moderation queues, scheduled email digests).
+          - Store benign XSS, CSV-formula or template-placeholder markers via primary APIs or file imports and trigger the downstream batch, preview or export step to verify safe handling.
+        passCriteria: Deferred jobs, report renderers, imports and administrative views sanitize or escape persisted payloads with the same rigor as synchronous endpoints.
+        tools:
+          - Burp Suite
+          - Browser DevTools
+        references:
+          - WSTG-v42-INPV-14
+        defaultSeverity: HIGH
+        appliesTo: *a1
+        remediationHint: Validate imported and persisted records at ingestion AND contextually escape all dynamic values inside asynchronous PDF, HTML, CSV and email renderers.
+      - key: WSTG-INPV-15
+        title: Testing for HTTP Splitting Smuggling
+        why: CR/LF injection in response headers or Content-Length / Transfer-Encoding parsing mismatches between edge proxies and origin servers let attackers poison caches or hijack other users' requests.
+        howToTest:
+          - Confirm the rules of engagement allow this test and never run cross-user desynchronization payloads against shared production connection pools.
+          - Test CR/LF (%0d%0a) sequences in inputs reflected into Location, Set-Cookie or Content-Disposition headers to verify HTTP response splitting is impossible.
+          - Inspect front-end proxy and origin HTTP/1.1 vs HTTP/2 configuration for ambiguous Content-Length / Transfer-Encoding handling.
+        passCriteria: Header values reject or strip CR/LF characters, and edge/origin HTTP parsers normalize HTTP/2-to-HTTP/1.1 framing unambiguously while rejecting conflicting CL/TE headers.
+        tools:
+          - Burp Suite
+          - http2smugl / config review
+        references:
+          - WSTG-v42-INPV-15
+        defaultSeverity: HIGH
+        appliesTo: *a1
+        remediationHint: Sanitize filenames and redirect targets placed in headers, reject CR/LF in header APIs, keep edge proxies and origin HTTP servers patched, and prefer end-to-end HTTP/2 or strict framing.
+      - key: WSTG-INPV-16
+        title: Testing for HTTP Incoming Requests
+        why: Inspecting every HTTP request arriving at the server or crossing reverse-proxy and microservice hops exposes undocumented background calls, untrusted proxy headers and malformed traffic that client-side proxy views alone can miss.
+        howToTest:
+          - In grey-box, white-box or staging engagements, capture incoming HTTP requests at the web server, reverse proxy or port-forwarded socket (or inspect full client-to-edge traffic in an intercepting proxy during black-box tests) across complete user sessions.
+          - Catalog automatic background requests, polling calls, third-party callbacks and inter-service headers added or forwarded by load balancers and gateways.
+          - Replay observed requests with altered headers, unexpected content encodings or direct origin-port connections to verify the server validates all incoming HTTP fields rather than trusting upstream intermediaries.
+        passCriteria: All incoming HTTP requests are accounted for, background and inter-tier calls carry no exposed secrets, and the origin server validates headers, hostnames and framing on every incoming connection.
+        tools:
+          - Wireshark
+          - tcpdump
+          - Burp Suite
+          - socat
+        references:
+          - WSTG-v42-INPV-16
+        defaultSeverity: MEDIUM
+        appliesTo: *a1
+        remediationHint: Remove unnecessary background HTTP calls, restrict origin servers so traffic enters only through authenticated edge proxies, strip untrusted forwarding headers at the perimeter, and validate every incoming request against a fixed, configured site address and strict HTTP parser rules.
+      - key: WSTG-INPV-17
+        title: Testing for Host Header Injection
+        why: Applications that build password-reset links, invitation URLs, presigned callbacks or cache keys from the incoming Host header enable account-takeover link poisoning and web-cache poisoning.
+        howToTest:
+          - Send modified Host headers, duplicate Host headers, absolute-form request targets and X-Forwarded-Host headers to password-reset, invitation and redirect endpoints.
+          - Inspect generated emails, Location headers and rendered HTML links to verify untrusted Host values never appear in outbound URLs.
+        passCriteria: Unknown Host headers are rejected or ignored, and all security-sensitive emails, links and callbacks use the server's static configured origin.
+        tools:
+          - Burp Suite
+          - curl
+        references:
+          - WSTG-v42-INPV-17
+        defaultSeverity: HIGH
+        appliesTo: *a1
+        remediationHint: Generate all password-reset, invitation, callback and redirect URLs from a fixed, configured site address rather than the incoming Host or X-Forwarded-Host header, and reject unrecognized Host headers at the reverse proxy.
+      - key: WSTG-INPV-18
+        title: Testing for Server-side Template Injection
+        why: Rendering user-supplied strings as server-side template source (Jinja2, Handlebars, EJS, Pug, Velocity) lets attackers escape the template sandbox and achieve remote code execution.
+        howToTest:
+          - Identify customizable titles, report templates, email templates or notification strings and submit inert template-syntax markers ({{7*7}}, ${7*7}, <%= 7*7 %>).
+          - Verify whether template placeholders use safe data-context binding or single-pass key lookup rather than compiling user input as executable template code.
+        passCriteria: User input is passed strictly as data context (never compiled as template source), and template expression markers render verbatim without arithmetic or object evaluation.
+        tools:
+          - Burp Suite
+          - code review
+        references:
+          - WSTG-v42-INPV-18
+        defaultSeverity: CRITICAL
+        appliesTo: *a1
+        remediationHint: Never compile or render user-controlled strings as server templates; pass user values as bound data variables or perform fixed single-pass placeholder substitution.
+      - key: WSTG-INPV-19
+        title: Testing for Server-Side Request Forgery
+        why: Server features that fetch attacker-influenced URLs, webhooks, redirects or headless-browser assets can reach cloud metadata services (169.254.169.254), loopback ports or internal networks.
+        howToTest:
+          - Locate every feature where the server initiates outbound HTTP fetches or headless-browser renders (webhooks, URL/avatar previews, file imports from URL, PDF/image generators, OIDC discovery).
+          - Test loopback (127.0.0.1, [::1]), cloud metadata (169.254.169.254), RFC 1918/ULA private ranges, IPv4-mapped IPv6, non-HTTP schemes (file://) and HTTP 302 redirects to private IPs.
+        passCriteria: Outbound server fetches and headless browsers enforce DNS/IP public-unicast validation on every hop (including redirects), restrict schemes/origins and block internal/metadata addresses.
+        tools:
+          - Burp Suite
+          - code review
+        references:
+          - WSTG-v42-INPV-19
+        defaultSeverity: HIGH
+        appliesTo: *a1
+        remediationHint: Resolve and pin DNS results against a public-unicast IP guard on every request and redirect hop, enforce short timeouts/byte caps, and sandbox headless browser egress to allowlisted routes.
+  - key: WSTG-ERRH
+    number: 8
+    title: Testing for Error Handling
+    objective: Verify that malformed requests and server faults fail closed with consistent, non-disclosing error envelopes.
+    items:
+      - key: WSTG-ERRH-01
+        title: Testing for Improper Error Handling
+        why: Inconsistent error handlers may leak SQL queries, internal table names, filesystem paths or secret values—or fail open when an unexpected exception occurs.
+        howToTest:
+          - Send malformed JSON, invalid UTF-8 sequences, wrong data types, missing required headers and boundary values across API routes and page routes.
+          - Inspect 400, 404, 409, 422 and 500 responses to confirm structured error codes/messages never expose database internals, file paths or environment variables.
+        passCriteria: All error responses use a uniform sanitized schema without leaking SQL details, filesystem paths or secrets, and exceptions always fail closed.
+        tools:
+          - Burp Suite
+          - OWASP ZAP
+        references:
+          - WSTG-v42-ERRH-01
+        defaultSeverity: LOW
+        appliesTo: *a1
+        remediationHint: Wrap route handlers in a centralized error boundary that maps known domain/validation errors to safe 4xx payloads and logs unexpected exceptions internally while returning a generic 500.
+      - key: WSTG-ERRH-02
+        title: Testing for Stack Traces
+        why: Unhandled exception stack traces in HTTP responses reveal exact file paths, library versions, middleware order and internal function names to attackers.
+        howToTest:
+          - Trigger validation failures, invalid route parameters, unsupported Content-Types, division/null edge cases and unexpected query types against the target environment.
+          - Check HTML error pages and JSON/XML error payloads for runtime stack frames, framework debug overlays (such as Werkzeug, Laravel Ignition, Django debug, ASP.NET Developer Exception Page or Express traces), ORM query dumps and internal file paths.
+        passCriteria: Production responses never include stack traces, source-code snippets or internal module file paths in HTML or JSON bodies.
+        tools:
+          - Burp Suite
+          - curl
+        references:
+          - WSTG-v42-ERRH-02
+        defaultSeverity: LOW
+        appliesTo: *a1
+        remediationHint: Disable framework debug modes in production configuration (for example APP_DEBUG=false, DEBUG=False or production environment settings), omit stack trace properties from API error serializers, and serve generic custom 4xx/5xx error responses.
+  - key: WSTG-CRYP
+    number: 9
+    title: Testing for Weak Cryptography
+    objective: Assess transport encryption, cipher suites, padding/oracle exposure, cleartext channels and cryptographic primitives used for secrets and tokens.
+    items:
+      - key: WSTG-CRYP-01
+        title: Testing for Weak Transport Layer Security
+        why: Legacy TLS 1.0/1.1 protocols, weak cipher suites, expired/untrusted certificates or mixed content undermine confidentiality and integrity of HTTPS traffic.
+        howToTest:
+          - Scan in-scope HTTPS endpoints to verify only TLS 1.2 (with AEAD forward-secret ciphers) and TLS 1.3 are accepted while SSLv3/TLS 1.0/TLS 1.1 are rejected.
+          - Validate certificate chain trust, SAN hostname coverage, key strength and expiration lead time.
+        passCriteria: HTTPS listeners support only TLS 1.2+ with strong forward-secret AEAD cipher suites and present a valid, trusted certificate covering all in-scope hostnames.
+        tools:
+          - testssl.sh
+          - nmap ssl-enum-ciphers
+          - openssl s_client
+        references:
+          - WSTG-v42-CRYP-01
+        defaultSeverity: MEDIUM
+        appliesTo: *a1
+        remediationHint: Restrict TLS listeners to TLS 1.2 (ECDHE + AES-GCM / ChaCha20-Poly1305) and TLS 1.3, disable TLS 1.0/1.1, and automate certificate renewal well ahead of expiry.
+      - key: WSTG-CRYP-02
+        title: Testing for Padding Oracle
+        why: Unauthenticated CBC-encrypted cookies, tokens or URL parameters that reveal padding validity through distinct errors or timing let attackers decrypt and forge ciphertexts byte by byte.
+        howToTest:
+          - Identify any base64- or hex-encoded encrypted values passed to clients (cookies, view-state blobs, anti-forgery tokens, URL state parameters) and flip bytes across block boundaries.
+          - Compare HTTP status codes, error messages and response timing on modified ciphertexts, and where code is available verify that authenticated encryption or encrypt-then-MAC is used.
+        passCriteria: Client-visible tokens and encrypted blobs are protected by authenticated encryption (such as AES-GCM) or constant-time HMAC verification before any decryption or parsing.
+        tools:
+          - Burp Suite
+          - code review
+        references:
+          - WSTG-v42-CRYP-02
+        defaultSeverity: HIGH
+        appliesTo: *a1
+        remediationHint: Replace unauthenticated CBC encryption with an AEAD cipher such as AES-GCM or ChaCha20-Poly1305, or verify an HMAC over the ciphertext using a constant-time comparison function (such as hash_equals in PHP, hmac.compare_digest in Python, MessageDigest.isEqual in Java, or timingSafeEqual in Node) before decrypting.
+      - key: WSTG-CRYP-03
+        title: Testing for Sensitive Information Sent via Unencrypted Channels
+        why: Transmitting API tokens, personal data, report exports or webhook payloads over unencrypted HTTP or insecure subresources exposes confidential data in transit.
+        howToTest:
+          - Monitor all network requests, file downloads, presigned storage URLs and outbound links during full workflows to confirm HTTPS is used end-to-end.
+          - Check that plain HTTP requests for API routes or shared links do not leak sensitive payloads before redirecting or refusing the connection.
+        passCriteria: All application traffic, API calls, presigned downloads and external integrations use encrypted TLS channels with zero sensitive data sent over plain HTTP.
+        tools:
+          - Burp Suite
+          - Browser DevTools
+        references:
+          - WSTG-v42-CRYP-03
+        defaultSeverity: HIGH
+        appliesTo: *a1
+        remediationHint: Enforce HTTPS across all web, API and object-storage presigned endpoints in production, enable HSTS, and refuse cleartext API traffic at the ingress proxy.
+      - key: WSTG-CRYP-04
+        title: Testing for Weak Encryption
+        why: Fast unsalted hashes (MD5 or SHA-1) for passwords, non-cryptographic PRNGs for tokens, hardcoded keys or deprecated ciphers (DES, RC4, AES-ECB) let attackers crack credentials or predict security tokens.
+        howToTest:
+          - Review password hashing, secret storage, reset/session token generation and data-at-rest encryption in source code, configuration or observable token outputs.
+          - Confirm cryptographic random number generators are used for secrets, memory-hard hashing (Argon2id, scrypt or bcrypt) protects passwords, modern AEAD ciphers protect encrypted data, and keys are managed outside source code.
+        passCriteria: Passwords use memory-hard hashing, security tokens use >= 128-bit CSPRNG entropy, hashes/MACs use SHA-256+, and production rejects placeholder or hardcoded cryptographic keys.
+        tools:
+          - Code review
+          - Burp Suite
+        references:
+          - WSTG-v42-CRYP-04
+        defaultSeverity: HIGH
+        appliesTo: *a1
+        remediationHint: Hash passwords with Argon2id (or scrypt/bcrypt with strong work factors), generate tokens from an OS-backed CSPRNG (such as secrets in Python, random_bytes in PHP, SecureRandom in Java, or Web/Node CSPRNG APIs), use AES-GCM or ChaCha20-Poly1305 with managed keys, and retire MD5, SHA-1 and ECB modes.
+  - key: WSTG-BUSL
+    number: 10
+    title: Business Logic Testing
+    objective: Challenge domain invariants, state machines, integrity checks, race windows, usage limits and file-upload handling against realistic abuse.
+    items:
+      - key: WSTG-BUSL-01
+        title: Test Business Logic Data Validation
+        why: Syntactically valid inputs—such as negative item quantities, tampered unit prices or discounts, end dates earlier than start dates, or transfers exceeding business limits—corrupt transactions when business rules are enforced only in the browser UI.
+        howToTest:
+          - Intercept checkout, booking, transfer, form-submission and update requests, then submit negative or zero quantities, client-modified prices or discount percentages, inverted start/end dates and values outside documented business limits.
+          - Test cross-field rules (such as a discount code incompatible with a selected plan, or a refund exceeding the paid amount) directly against the API bypassing client-side form checks.
+        passCriteria: The server independently validates all numeric bounds, date ordering and cross-field business rules, computing prices, discounts and totals from authoritative server records rather than client-submitted values.
+        tools:
+          - Burp Suite
+          - OWASP ZAP
+          - Postman
+        references:
+          - WSTG-v42-BUSL-01
+        defaultSeverity: MEDIUM
+        appliesTo: *a1
+        remediationHint: Enforce business limits, positive quantity bounds and cross-field date/amount rules on the server in domain logic, and always look up prices, tax rates and discounts from server-side records rather than request fields.
+      - key: WSTG-BUSL-02
+        title: Test Ability to Forge Requests
+        why: Applications that bind request parameters directly onto domain models or trust hidden form fields let attackers forge internal attributes such as price, discount, order status, account owner or debug flags.
+        howToTest:
+          - Inspect HTML forms, API responses and client scripts for hidden, disabled or read-only fields, and probe predictable parameter names (price, discount, paid, status, ownerId, approved, debug, testMode) in POST, PUT and PATCH requests.
+          - Test whether predictable parameter values or unsigned client state allow forging an unexposed internal state transition or acting on behalf of another user.
+        passCriteria: Server endpoints ignore or reject unexpected and internal-only fields (such as price overrides, payment status, record owner or debug flags) and derive authoritative state purely on the server.
+        tools:
+          - Burp Suite
+          - OWASP ZAP
+        references:
+          - WSTG-v42-BUSL-02
+        defaultSeverity: HIGH
+        appliesTo: *a1
+        remediationHint: Bind incoming requests through explicit server-side data-transfer schemas or field allowlists (never auto-binding raw request bodies onto database models) and compute ownership, pricing and status transitions exclusively on the server.
+      - key: WSTG-BUSL-03
+        title: Test Integrity Checks
+        why: Missing server-side integrity checks allow users to modify completed or read-only records (such as paid orders, approved applications or audit logs), tamper with disabled UI fields or alter signed client parameters.
+        howToTest:
+          - Replay update and delete requests against finalized or read-only records (such as a paid order, issued invoice, submitted application or historical log entry) and attempt to modify fields the UI renders as disabled or read-only.
+          - Check cookies, hidden form inputs, multi-step state blobs and file-download tokens for unsigned or unverified values whose modification alters application data without detection.
+        passCriteria: Read-only fields, finalized records and audit logs cannot be modified or deleted through direct API calls, and any client-carried state tokens are protected against tampering by server-side cryptographic verification.
+        tools:
+          - Burp Suite
+          - curl
+        references:
+          - WSTG-v42-BUSL-03
+        defaultSeverity: HIGH
+        appliesTo: *a1
+        remediationHint: Enforce record-immutability rules and per-field edit permissions on the server for finalized states and logs, keep authoritative workflow state server-side, and sign or MAC any multi-step token passed through the client.
+      - key: WSTG-BUSL-04
+        title: Test for Process Timing
+        why: Observable response-time differences can leak sensitive backend decisions, while time-of-check/time-of-use (TOCTOU) race windows let concurrent requests redeem a single-use coupon multiple times, overdraw balances or oversell limited stock.
+        howToTest:
+          - Confirm the rules of engagement allow this test before sending bursts of parallel requests against live workflows.
+          - Measure response-time differences across valid versus invalid inputs on sensitive lookups to detect timing side channels that disclose account, voucher or record existence.
+          - Send synchronized parallel requests (for example HTTP/2 single-packet bursts) against single-use coupons, gift-card redemptions, wallet transfers, inventory reservations or seat bookings, and test holding a quoted price or reservation open past expiry.
+        passCriteria: Sensitive lookups avoid exploitable timing leaks, timed quotes and reservations expire reliably on the server, and concurrent requests cannot double-spend balances, reuse single-use coupons or exceed available stock.
+        tools:
+          - Burp Suite Turbo Intruder
+          - curl
+        references:
+          - WSTG-v42-BUSL-04
+        defaultSeverity: MEDIUM
+        appliesTo: *a1
+        remediationHint: Pad or equalize processing paths that would leak secrets via timing, enforce server-side expiration on quotes and holds, and serialize balance, coupon and inventory updates inside atomic database transactions with row locks or conditional atomic updates.
+      - key: WSTG-BUSL-05
+        title: Test Number of Times a Function Can Be Used Limits
+        why: Functions intended to run a bounded number of times per user or transaction—such as redeeming promotional coupons, starting free trials, casting votes, claiming refunds or requesting SMS/email codes—can be abused for financial loss or spam if per-user business limits are missing.
+        howToTest:
+          - Confirm the rules of engagement allow this test and keep repetition counts just above the expected business limit so live messaging or billing services are not strained.
+          - Identify functions with business-usage limits (promo codes, referral bonuses, free-trial activations, polls/votes, refund claims, export quotas, password-reset emails and SMS verification codes).
+          - Attempt to exceed each limit by repeating requests, varying letter case or whitespace, re-applying after cart updates, rotating IPs or splitting actions across sessions.
+        passCriteria: Every usage-limited business function enforces its per-account, per-resource and rate limits server-side across sessions and parameter variations, rejecting excess invocations cleanly.
+        tools:
+          - Burp Suite
+          - curl
+        references:
+          - WSTG-v42-BUSL-05
+        defaultSeverity: MEDIUM
+        appliesTo: *a1
+        remediationHint: Track and enforce per-user and per-entity usage counters atomically in persistent server storage alongside rate limits on messaging and high-cost endpoints.
+      - key: WSTG-BUSL-06
+        title: Testing for the Circumvention of Work Flows
+        why: Multi-step workflows that trust step URLs or client flags let attackers jump straight to fulfillment without paying, skip mandatory identity or manager approvals, replay a completed step, or retain benefits after cancelling.
+        howToTest:
+          - Map multi-step business workflows (checkout and payment, identity verification, manager approval, subscription upgrade, refund or return) and request later-stage endpoints directly while skipping earlier steps.
+          - Test repeating a single step out of order, modifying items or amounts after approval or payment authorization, and cancelling or rolling back an order to verify granted entitlements or downloads are revoked.
+        passCriteria: The server enforces step sequence and completion preconditions on every transition, invalidates prior approvals when critical parameters change, and revokes entitlements when an order or action is cancelled.
+        tools:
+          - Burp Suite
+          - Postman
+        references:
+          - WSTG-v42-BUSL-06
+        defaultSeverity: HIGH
+        appliesTo: *a1
+        remediationHint: Maintain authoritative workflow progress in server-side state, verify all prerequisite steps and parameter hashes inside a transaction before advancing, and revoke granted access or credits atomically upon cancellation or refund.
+      - key: WSTG-BUSL-07
+        title: Test Defenses Against Application Misuse
+        why: Applications that silently ignore obvious attack indicators—such as tampered hidden parameters, repeated access-control errors, injection probes or automated request speeds—give attackers unlimited attempts to probe business logic undetected.
+        howToTest:
+          - Review notes taken during all the other tests in the assessment to see whether any tampered parameters, unexpected input types, authorization failures or injection probes triggered warnings, challenges, forced sign-out or blocks.
+          - Send benign anomalous requests on a test account—such as altered read-only parameters, invalid state transitions or rapid automated navigation—and observe whether the application logs the misuse, adds step-up verification, invalidates the session or throttles further requests.
+        passCriteria: Abnormal parameter tampering, repeated authorization violations and automated probing are detected, logged with actor and request context for security monitoring, and met with proportionate active defenses such as throttling, step-up challenges or session termination.
+        tools:
+          - Burp Suite
+          - OWASP ZAP
+        references:
+          - WSTG-v42-BUSL-07
+        defaultSeverity: MEDIUM
+        appliesTo: *a1
+        remediationHint: Log tampered parameters, unexpected fields, repeated 401/403 responses and malformed state requests as structured security events, alert monitoring systems on threshold spikes, and apply progressive throttling, step-up verification or session revocation on abusive sessions.
+      - key: WSTG-BUSL-08
+        title: Test Upload of Unexpected File Types
+        why: Relying solely on the client-declared Content-Type or filename extension allows attackers to upload active HTML, SVG, JS or executable polyglots disguised as images or documents.
+        howToTest:
+          - Confirm the rules of engagement allow this test and use benign file payloads only.
+          - Attempt to upload disallowed file extensions and MIME types (.html, .svg, .exe, .js, .php, .jsp, .aspx) as well as allowed extensions (.png, .pdf) whose actual file bytes contain HTML or mismatched magic bytes.
+          - Check filename handling for path traversal (../), null bytes, control characters and oversized file payloads.
+        passCriteria: "Upload endpoints enforce a strict extension and MIME allowlist, verify actual file magic bytes and structure server-side, cap file byte size, and serve user downloads safely with Content-Disposition: attachment."
+        tools:
+          - Burp Suite
+          - curl
+        references:
+          - WSTG-v42-BUSL-08
+        defaultSeverity: HIGH
+        appliesTo: *a1
+        remediationHint: "Allowlist expected file types, verify magic bytes and file structure on the server rather than trusting client Content-Type headers, store uploads with server-generated filenames outside executable web roots, and serve downloads with Content-Disposition: attachment and X-Content-Type-Options: nosniff."
+      - key: WSTG-BUSL-09
+        title: Test Upload of Malicious Files
+        why: Uploaded files containing malware, Office macros, embedded scripts, archive decompression bombs or server-executable web shells can compromise back-office staff who open them, exhaust server resources or achieve code execution.
+        howToTest:
+          - Confirm the rules of engagement allow this test—especially before testing archive decompression limits—and never upload live malware.
+          - Upload the standard inert EICAR antivirus test string, benign macro-bearing or active-content test documents (PDF, SVG or HTML with harmless script markers) and a harmless text placeholder named like a server script (such as test.php or test.aspx) to verify malware scanning and non-executable storage.
+          - If explicitly agreed in the rules of engagement, test small bounded nested archives for zip-slip path traversal and decompression ratio limits, and verify how downloaded files are served to other users.
+        passCriteria: Uploaded files are scanned by antimalware controls (rejecting or quarantining the EICAR test file), cannot be executed as server code, enforce safe archive extraction bounds, and are served from an isolated domain or as non-inline attachments.
+        tools:
+          - Burp Suite
+          - curl
+        references:
+          - WSTG-v42-BUSL-09
+        defaultSeverity: HIGH
+        appliesTo: *a1
+        remediationHint: "Scan uploaded files inline or asynchronously with an updated antimalware engine, block archive path traversal and excessive decompression ratios, store files outside the web root on a separate non-executable storage origin, and serve downloads with Content-Disposition: attachment."
+  - key: WSTG-CLNT
+    number: 11
+    title: Client-side Testing
+    objective: Examine browser DOM sinks, client redirects, framing, CORS, WebSockets, postMessage handlers, Web Storage and cross-site script inclusion.
+    items:
+      - key: WSTG-CLNT-01
+        title: Testing for DOM-Based Cross Site Scripting
+        why: Client-side scripts that read location.search, location.hash, document.referrer or postMessage data and write into innerHTML or document.write execute XSS without server reflection.
+        howToTest:
+          - Audit client-side scripts and frontend components for raw HTML DOM sinks (innerHTML, outerHTML, document.write, insertAdjacentHTML, or framework raw-HTML directives such as v-html or dangerouslySetInnerHTML) fed from URL parameters, hash fragments or storage.
+          - Supply XSS probe strings in URL query parameters and hash fragments across interactive client pages while monitoring DOM mutations and CSP violation events.
+        passCriteria: Client code avoids raw HTML DOM sinks for untrusted URL, hash or storage values, rendering dynamic values strictly as text nodes under an active CSP.
+        tools:
+          - Browser DevTools
+          - Burp Suite DOM Invader
+        references:
+          - WSTG-v42-CLNT-01
+        defaultSeverity: HIGH
+        appliesTo: *a2
+        remediationHint: Render client-side data through textContent or auto-escaped template bindings rather than raw HTML DOM sinks, and enforce a strict Content-Security-Policy.
+      - key: WSTG-CLNT-02
+        title: Testing for JavaScript Execution
+        why: Client-side use of eval(), new Function(), setTimeout(string) or dynamic script URLs allows attacker-controlled strings to run arbitrary JavaScript in the user's origin.
+        howToTest:
+          - "Search bundled client scripts and components for eval, new Function, string-argument setTimeout/setInterval and javascript: href assignments."
+          - Verify that the page's Content-Security-Policy omits 'unsafe-eval' and 'unsafe-inline' in production builds so dynamic string evaluation is blocked by the browser.
+        passCriteria: Client bundles contain no untrusted string-to-code evaluation sinks, and production Content-Security-Policy forbids unsafe-eval and unsafe-inline in script-src.
+        tools:
+          - Browser DevTools
+          - Burp Suite
+        references:
+          - WSTG-v42-CLNT-02
+        defaultSeverity: HIGH
+        appliesTo: *a2
+        remediationHint: Refactor client code and dependencies to eliminate eval(), new Function() and string-based timers, and deploy a Content-Security-Policy whose script-src omits unsafe-eval and unsafe-inline.
+      - key: WSTG-CLNT-03
+        title: Testing for HTML Injection
+        why: Even when CSP blocks inline script execution, injecting arbitrary HTML forms, links or UI overlays enables credential phishing, form-action hijacking and content spoofing inside the trusted origin.
+        howToTest:
+          - Test client-rendered query parameters, search banners, markdown previews and user-controlled labels with non-script HTML markup (`<h1>`, `<a href=...>`, `<form action=...>`).
+          - Check whether injected tags alter the DOM structure or whether CSP `form-action 'self'` and output escaping keep markup inert.
+        passCriteria: Untrusted input cannot inject arbitrary HTML elements or forms into client views, and CSP restricts form-action and base-uri to 'self'.
+        tools:
+          - Browser DevTools
+          - Burp Suite
+        references:
+          - WSTG-v42-CLNT-03
+        defaultSeverity: MEDIUM
+        appliesTo: *a2
+        remediationHint: Escape all user strings as plain text in DOM components and set base-uri 'self' and form-action 'self' in Content-Security-Policy.
+      - key: WSTG-CLNT-04
+        title: Testing for Client-side URL Redirect
+        why: "Unvalidated returnTo, next or redirect query parameters passed to window.location or router.push enable open redirects to phishing sites or javascript: URI execution."
+        howToTest:
+          - Locate post-login, post-MFA, invite-acceptance and navigation redirect parameters (?next=, ?redirect=, ?callbackUrl=, ?returnTo=).
+          - "Test external origins (https://evil.example), protocol-relative URLs (//evil.example), backslash variants (/\\evil.example) and javascript:/data: schemes."
+        passCriteria: Client and server redirects accept only validated same-origin relative paths (starting with a single `/` and not `//` or `/\`) or explicitly allowlisted origins.
+        tools:
+          - Burp Suite
+          - Browser DevTools
+        references:
+          - WSTG-v42-CLNT-04
+        defaultSeverity: MEDIUM
+        appliesTo: *a2
+        remediationHint: Validate redirect targets so only same-origin relative paths (starting with a single "/" and not "//" or "/\") or URLs matching a fixed, configured site address are accepted.
+      - key: WSTG-CLNT-05
+        title: Testing for CSS Injection
+        why: Injecting attacker-controlled CSS rules or `<style>` blocks lets attackers exfiltrate CSRF tokens or page attributes via CSS attribute selectors and background-image URLs.
+        howToTest:
+          - Check whether any theme, branding, query parameter or user-supplied text is interpolated into `<style>` tags, inline `style` attributes or CSS custom properties.
+          - Confirm CSP `img-src` / `font-src` / `style-src` directives restrict external URL exfiltration targets.
+        passCriteria: User-controlled strings are never interpolated raw into stylesheet rules or unvalidated inline style strings, and CSP restricts external resource origins.
+        tools:
+          - Browser DevTools
+          - Burp Suite
+        references:
+          - WSTG-v42-CLNT-05
+        defaultSeverity: MEDIUM
+        appliesTo: *a2
+        remediationHint: Map visual states to fixed CSS classes rather than dynamic user-supplied style strings, and keep CSP img-src/font-src/connect-src locked to 'self' and explicit storage origins.
+      - key: WSTG-CLNT-06
+        title: Testing for Client-side Resource Manipulation
+        why: Allowing URL parameters or DOM state to control script, worker, iframe, fetch or object `src`/`href` attributes enables data poisoning, SSRF-like browser fetches or XSS.
+        howToTest:
+          - Inspect client code for dynamic `src`, `href`, `data` or `fetch()` URLs constructed from query strings, route fragments or untrusted API fields.
+          - Attempt to point any configurable client resource path to an external origin, `blob:` or `data:` URI and verify CSP (`object-src 'none'`, `connect-src`, `script-src`) blocks unauthorized loads.
+        passCriteria: Client scripts do not load scripts, workers, frames or API data from attacker-controlled URLs, and CSP enforces `object-src 'none'` and narrow `connect-src`/`script-src`.
+        tools:
+          - Browser DevTools
+          - Burp Suite
+        references:
+          - WSTG-v42-CLNT-06
+        defaultSeverity: MEDIUM
+        appliesTo: *a2
+        remediationHint: Construct client fetch and asset URLs from fixed base paths with encoded path segments, and enforce strict CSP `connect-src`, `script-src` and `object-src 'none'`.
+      - key: WSTG-CLNT-07
+        title: Testing Cross Origin Resource Sharing
+        why: "Reflecting arbitrary `Origin` headers (or allowing `Origin: null` / prefix/suffix regexes) alongside `Access-Control-Allow-Credentials: true` lets malicious sites read authenticated API data."
+        howToTest:
+          - "Send API requests with `Origin: https://evil.example`, `Origin: null`, and lookalike prefix/suffix origins (`https://target.com.evil.example`, `https://eviltarget.com`)."
+          - "Inspect `Access-Control-Allow-Origin`, `Access-Control-Allow-Credentials` and `Vary: Origin` headers on both normal and preflight `OPTIONS` responses."
+        passCriteria: "Authenticated APIs do not reflect untrusted or `null` origins in `Access-Control-Allow-Origin`, never pair wildcard access with credentials, and include `Vary: Origin` when allowlisting specific origins."
+        tools:
+          - Burp Suite
+          - curl
+        references:
+          - WSTG-v42-CLNT-07
+        defaultSeverity: HIGH
+        appliesTo: *a1
+        remediationHint: "Keep authenticated APIs same-origin by default (omitting CORS headers), or match `Origin` by exact string equality against an explicit allowlist and set `Vary: Origin`."
+      - key: WSTG-CLNT-08
+        title: Testing for Cross Site Flashing
+        why: Legacy Flash (.swf) or Silverlight applets still hosted on an origin can be invoked with attacker-controlled flashvars to execute DOM XSS in the hosting domain.
+        howToTest:
+          - Mark N/A unless Flash or Silverlight content is still served, after checking that no forgotten .swf or .xap files remain hosted on in-scope origins.
+          - If any legacy .swf/.xap file is discovered, inspect ExternalInterface/navigateToURL sinks and confirm `object-src 'none'` is set in Content-Security-Policy.
+        passCriteria: No legacy .swf or .xap files are hosted on in-scope domains, and Content-Security-Policy sets `object-src 'none'`.
+        tools:
+          - Burp Suite
+          - ffuf
+        references:
+          - WSTG-v42-CLNT-08
+        defaultSeverity: LOW
+        appliesTo: *a2
+        remediationHint: Delete any legacy .swf or .xap files from static asset directories and enforce `object-src 'none'` in Content-Security-Policy.
+      - key: WSTG-CLNT-09
+        title: Testing for Clickjacking
+        why: Pages that can be embedded in a transparent cross-origin `<iframe>` let an attacker trick signed-in users into clicking destructive or approval buttons (UI redressing).
+        howToTest:
+          - Inspect `Content-Security-Policy` (`frame-ancestors`) and `X-Frame-Options` headers on authenticated pages, approval views and sign-in/MFA screens.
+          - Attempt to embed an in-scope page inside a local cross-origin HTML `<iframe>` harness in a real browser and confirm framing is blocked.
+        passCriteria: "All interactive pages enforce `Content-Security-Policy: frame-ancestors 'none'` (or explicit trusted ancestors) alongside `X-Frame-Options: DENY` or `SAMEORIGIN`."
+        tools:
+          - Browser DevTools
+          - Burp Suite
+        references:
+          - WSTG-v42-CLNT-09
+        defaultSeverity: MEDIUM
+        appliesTo: *a2
+        remediationHint: "Send `frame-ancestors 'none'` in Content-Security-Policy (and `X-Frame-Options: DENY` for defense in depth) across all web responses."
+      - key: WSTG-CLNT-10
+        title: Testing WebSockets
+        why: WebSocket handshakes lack automatic browser CORS protection, so missing `Origin` checks, unencrypted `ws://` transport or unvalidated message payloads enable Cross-Site WebSocket Hijacking and injection.
+        howToTest:
+          - Identify any WebSocket (`ws://` or `wss://`) upgrades used by the application or API; if WebSockets are used, replay the upgrade handshake with a cross-site `Origin` header.
+          - Fuzz authenticated and unauthenticated WebSocket message frames for missing per-message authorization, tenant IDOR and injection payloads.
+        passCriteria: No insecure `ws://` or Origin-unchecked WebSocket endpoints exist; any `wss://` endpoint validates handshake `Origin`, authenticates the session and authorizes every message.
+        tools:
+          - Burp Suite
+          - Browser DevTools
+        references:
+          - WSTG-v42-CLNT-10
+        defaultSeverity: HIGH
+        appliesTo: *a1
+        remediationHint: Use `wss://` exclusively, verify the handshake `Origin` against a fixed, configured site address, authenticate upgrades, and validate every incoming WebSocket message against strict schemas and user/tenant permissions.
+      - key: WSTG-CLNT-11
+        title: Testing Web Messaging
+        why: '`window.addEventListener("message", ...)` handlers that fail to check `event.origin`—or `postMessage(secret, "*")` calls—allow cross-origin tabs or frames to inject data or steal tokens.'
+        howToTest:
+          - Inspect active `message` event listeners in Browser DevTools and search client bundles for `addEventListener("message"` and `.postMessage(`.
+          - For every listener found, verify exact `event.origin` comparison before processing `event.data` and test malformed/XSS message payloads from a cross-origin window.
+        passCriteria: All `postMessage` senders specify an exact target origin (never `"*"` for sensitive data) and all `message` listeners verify `event.origin` against an explicit allowlist and validate payload shape.
+        tools:
+          - Browser DevTools
+          - Burp Suite
+        references:
+          - WSTG-v42-CLNT-11
+        defaultSeverity: MEDIUM
+        appliesTo: *a2
+        remediationHint: Check `event.origin === expectedOrigin` at the top of every `message` listener, validate `event.data` with a strict schema, and pass an explicit target origin to `postMessage`.
+      - key: WSTG-CLNT-12
+        title: Testing Browser Storage
+        why: Storing bearer tokens, session secrets, payment details or sensitive personal data in `localStorage`, `sessionStorage` or `IndexedDB` exposes them to any XSS payload and leaves data behind on shared browsers.
+        howToTest:
+          - Sign in, exercise sensitive workflows across the application, and inspect `localStorage`, `sessionStorage`, `IndexedDB` and Cache Storage in Browser DevTools.
+          - Verify that session credentials are kept in `HttpOnly` cookies rather than Web Storage, and confirm that any sensitive cached user data in browser storage is cleared on sign-out.
+        passCriteria: Session tokens, passwords, MFA secrets and sensitive personal or financial records are not persisted in plaintext browser Web Storage or IndexedDB, and client caches are cleared upon sign-out.
+        tools:
+          - Browser DevTools
+        references:
+          - WSTG-v42-CLNT-12
+        defaultSeverity: MEDIUM
+        appliesTo: *a2
+        remediationHint: Store web session tokens in `Secure`, `HttpOnly`, `SameSite` cookies rather than `localStorage` or `sessionStorage`, minimize sensitive data cached in `IndexedDB`, and purge client storage on logout.
+      - key: WSTG-CLNT-13
+        title: Testing for Cross Site Script Inclusion
+        why: Authenticated endpoints that return JSONP, executable JavaScript or non-strict responses on cookie-only GET requests can leak private data when included via `<script src="...">` on a third-party site.
+        howToTest:
+          - Check authenticated GET endpoints for `callback=` / `jsonp=` parameters, `text/javascript` responses or dynamic JS/CSS files containing user-specific data.
+          - "Verify that authenticated API responses return `application/json`, `X-Content-Type-Options: nosniff`, `Cross-Origin-Resource-Policy` / `SameSite` cookie protections and never support JSONP."
+        passCriteria: "No authenticated endpoint supports JSONP or serves user-specific data inside executable JS/CSS, and all API responses send `Content-Type: application/json` with `X-Content-Type-Options: nosniff`."
+        tools:
+          - Burp Suite
+          - Browser DevTools
+        references:
+          - WSTG-v42-CLNT-13
+        defaultSeverity: MEDIUM
+        appliesTo: *a2
+        remediationHint: "Remove JSONP endpoints completely, return strict `application/json` with `X-Content-Type-Options: nosniff` on APIs, and set `SameSite=Lax` or `Strict` on session cookies."
+  - key: WSTG-APIT
+    number: 12
+    title: API Testing
+    objective: Test GraphQL and structured API query endpoints for introspection exposure, query depth/batching abuse, injection and field-level authorization.
+    items:
+      - key: WSTG-APIT-01
+        title: Testing GraphQL
+        why: Unrestricted GraphQL endpoints often expose full schema introspection, allow brute-force query batching or deeply nested DoS queries, and omit resolver-level tenant authorization on nested edges.
+        howToTest:
+          - Confirm the rules of engagement allow this test before sending nested-depth or query-batching probes, or mark N/A if the target exposes no GraphQL endpoint.
+          - Probe common GraphQL paths (`/graphql`, `/api/graphql`, `/v1/graphql`) for unauthenticated `__schema` introspection, GraphiQL/Playground UIs and verbose field-suggestion errors.
+          - Test alias/array query batching on auth mutations, query depth/cost limits, input scalar injection, and cross-tenant object traversal through nested GraphQL resolvers.
+        passCriteria: No unprotected GraphQL introspection/IDE is exposed in production, query depth/complexity/batching limits are enforced, and every resolver enforces tenant and role authorization (or no GraphQL endpoint is deployed).
+        tools:
+          - Burp Suite
+          - InQL
+          - Postman
+        references:
+          - WSTG-v42-APIT-01
+        defaultSeverity: HIGH
+        appliesTo: *a1
+        remediationHint: Disable unauthenticated GraphQL introspection and Playground UIs in production, enforce query depth, cost and alias/batching limits, and authorize every field resolver by tenant and role.

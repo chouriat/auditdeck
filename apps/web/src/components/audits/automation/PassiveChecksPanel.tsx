@@ -19,6 +19,7 @@ export interface PassiveChecksPanelProps {
   };
   /** Checklist item titles by item key, for grouping results. */
   readonly itemTitles: Readonly<Record<string, string>>;
+  readonly initialRun?: PassiveCheckRunResponse | null;
 }
 
 const CHECKS_SENT = [
@@ -45,10 +46,15 @@ function countLabel(counts: Readonly<Record<PassiveCheckOutcome, number>>): stri
   return parts.join(', ');
 }
 
-export function PassiveChecksPanel({ auditId, readiness, itemTitles }: PassiveChecksPanelProps) {
+export function PassiveChecksPanel({
+  auditId,
+  readiness,
+  itemTitles,
+  initialRun = null,
+}: PassiveChecksPanelProps) {
   const [running, setRunning] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [run, setRun] = useState<PassiveCheckRunResponse | null>(null);
+  const [run, setRun] = useState<PassiveCheckRunResponse | null>(initialRun);
 
   const grouped = useMemo(() => {
     if (!run) {
@@ -159,7 +165,7 @@ export function PassiveChecksPanel({ auditId, readiness, itemTitles }: PassiveCh
         <div className="space-y-4" data-testid="passive-check-results">
           <p role="status" className="text-sm text-slate-800">
             {run.items.length === 0
-              ? 'Checks ran, but none of their checklist items is in this audit.'
+              ? 'Checks ran, and no checklist items were pre-filled because none of their matching items is in this audit.'
               : `${run.items.length} checklist ${run.items.length === 1 ? 'item' : 'items'} updated with evidence. Items an auditor had already marked kept their result.`}
           </p>
           {grouped.map(([itemKey, results]) => {
