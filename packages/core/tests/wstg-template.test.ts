@@ -230,11 +230,14 @@ describe('Task 10.1: OWASP WSTG 4.2 system template (FR-110)', () => {
 
     // Potentially harmful techniques guard on RoE first
     for (const key of [
+      'WSTG-CONF-06',
+      'WSTG-CONF-11',
       'WSTG-ATHN-03',
       'WSTG-INPV-07',
       'WSTG-INPV-13A',
       'WSTG-INPV-13B',
       'WSTG-INPV-15',
+      'WSTG-BUSL-04',
       'WSTG-BUSL-05',
       'WSTG-BUSL-08',
       'WSTG-BUSL-09',
@@ -243,6 +246,26 @@ describe('Task 10.1: OWASP WSTG 4.2 system template (FR-110)', () => {
       expect(
         byKey.get(key)?.howToTest[0]?.startsWith('Confirm the rules of engagement allow this test'),
       ).toBe(true);
+    }
+  });
+
+  it('contains no AuditDeck-internal or single-stack terms across any item text', () => {
+    const auditDeckTerms =
+      /z\.strictObject|\bZod\b|\bAPP_URL\b|\bPrisma\b|\$queryRaw|verifiedById|actorUserId|\borgId\b|[Pp]ublish[- ]gate|\bCAPs?\b|SE metrics|[Pp]assive (checks?|probes?)|AI draft|IN_REVIEW|[Rr]esponder/;
+
+    for (const item of allItems) {
+      const texts = [
+        item.title,
+        item.why,
+        ...item.howToTest,
+        item.passCriteria,
+        item.remediationHint ?? '',
+        ...item.tools,
+        ...item.references,
+      ];
+      for (const text of texts) {
+        expect(text, `${item.key}: ${text}`).not.toMatch(auditDeckTerms);
+      }
     }
   });
 
