@@ -17,9 +17,11 @@ import {
   type AuditStatus,
   type CapDeadlineInfo,
   type CreateEvidenceRequestInput,
+  type Cvss4Severity,
   type EvidenceRequestStatus,
   type EvidenceRequestSummary,
   type FindingClassification,
+  type FindingLocation,
   type FindingStatus,
   type InviteAuditResponderInput,
   type PermissionContext,
@@ -39,6 +41,7 @@ import { signInvitationToken } from '../invitation-token';
 import { type AuthenticatedActor } from '../session';
 import { resolveProfileForAuditRow } from './audits';
 import { toCorrectiveActionPlanDto, type CorrectiveActionPlanDto } from './corrective-action-plans';
+import { deriveFindingCvssSeverity } from './findings';
 import { ensureSystemCatalogSeeded } from './templates';
 
 export interface AuditResponderDto {
@@ -135,6 +138,14 @@ export interface ResponderPortalSharedFindingDto {
   readonly areaKey: string;
   readonly riskLevel: RiskLevel;
   readonly riskScore: number;
+  readonly cvssVector: string | null;
+  readonly cvssScore: number | null;
+  readonly cvssSeverity: Cvss4Severity | null;
+  readonly cweId: string | null;
+  readonly affectedLocations: readonly FindingLocation[];
+  readonly stepsToReproduce: string | null;
+  readonly proofRequest: string | null;
+  readonly proofResponse: string | null;
   readonly classification: FindingClassification | null;
   readonly remediation: string | null;
   readonly status: FindingStatus;
@@ -943,6 +954,18 @@ export async function getResponderPortalAuditDetailForOrg(options: {
       areaKey: finding.areaKey,
       riskLevel: finding.riskLevel,
       riskScore: finding.riskScore,
+      cvssVector: finding.cvssVector,
+      cvssScore: finding.cvssScore,
+      cvssSeverity: deriveFindingCvssSeverity(finding),
+      cweId: finding.cweId,
+      affectedLocations: finding.affectedLocations.map((loc) => ({
+        url: loc.url,
+        ...(loc.method !== undefined ? { method: loc.method } : {}),
+        ...(loc.parameter !== undefined ? { parameter: loc.parameter } : {}),
+      })),
+      stepsToReproduce: finding.stepsToReproduce,
+      proofRequest: finding.proofRequest,
+      proofResponse: finding.proofResponse,
       classification: finding.classification,
       remediation: finding.remediation,
       status: finding.status,

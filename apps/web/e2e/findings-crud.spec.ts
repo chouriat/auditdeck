@@ -181,10 +181,11 @@ test.describe('Findings CRUD, AC-03 CRITICAL 5×5 pre-fill, live risk badge, CVS
       await page.getByTestId('save-finding-btn').click();
       await expect(page.getByTestId('finding-form-error')).toContainText('CVSS 4.0 vector');
 
-      // Enter valid CVSS 4.0 vector + score and save F-001
+      // Enter valid CVSS 4.0 vector (server computes score 8.6 High) and save F-001
       const validCvss4 = 'CVSS:4.0/AV:N/AC:L/AT:N/PR:L/UI:N/VC:H/VI:H/VA:N/SC:N/SI:N/SA:N';
       await page.getByTestId('finding-cvss-vector-input').fill(validCvss4);
-      await page.getByTestId('finding-cvss-score-input').fill('8.7');
+      await expect(page.getByTestId('finding-cvss-live-score')).toContainText('CVSS 8.6 · High');
+      await expect(page.getByTestId('finding-cvss-risk-mismatch-note')).toBeVisible();
       await page
         .getByTestId('finding-affected-asset-input')
         .fill('https://portal.aegis.example/admin/roles');
@@ -194,6 +195,7 @@ test.describe('Findings CRUD, AC-03 CRITICAL 5×5 pre-fill, live risk badge, CVS
       await expect(page.getByTestId('editor-finding-code')).toHaveText('F-001');
       await expect(page.getByTestId('finding-row-F-001')).toBeVisible();
       await expect(page.getByTestId('finding-row-risk-F-001')).toContainText('Critical · 25 (5×5)');
+      await expect(page.getByTestId('finding-row-cvss-F-001')).toContainText('CVSS 8.6 · High');
       await expect(page.getByTestId('workspace-tab-findings')).toHaveText('Findings 1');
 
       // Live publish-gate sync: unverified Critical finding F-001 immediately appears in publish blockers
@@ -236,7 +238,7 @@ test.describe('Findings CRUD, AC-03 CRITICAL 5×5 pre-fill, live risk badge, CVS
       await expect(page.getByTestId('editor-finding-code')).toHaveText('F-001');
       await expect(page.getByTestId('finding-status-select')).toHaveValue('IN_REMEDIATION');
       await expect(page.getByTestId('finding-cvss-vector-input')).toHaveValue(validCvss4);
-      await expect(page.getByTestId('finding-cvss-score-input')).toHaveValue('8.7');
+      await expect(page.getByTestId('finding-cvss-live-score')).toContainText('CVSS 8.6 · High');
 
       // 8. Create a second Low finding F-002 (2×2) and delete it with confirmation
       await page.getByTestId('new-finding-btn').click();

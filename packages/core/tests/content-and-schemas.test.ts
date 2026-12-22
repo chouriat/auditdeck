@@ -311,14 +311,15 @@ describe('Task 1.1: domain enums, input schemas, and OrgSettings', () => {
     ).toThrow();
     expect(() =>
       FindingInput.parse({
-        title: 'Score without vector',
-        description: 'cvssScore requires cvssVector',
+        title: 'Client-supplied cvssScore rejected',
+        description: 'cvssScore is computed exclusively by the server',
         areaKey: 'AC',
         likelihood: 3,
         impact: 3,
+        cvssVector: 'CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:L/VA:N/SC:N/SI:N/SA:N',
         cvssScore: 7.5,
       }),
-    ).toThrow(/cvssVector is required when cvssScore is provided/);
+    ).toThrow(/cvssScore/);
 
     const action = ActionInput.parse({
       title: 'Add IP and account token-bucket rate limiter',

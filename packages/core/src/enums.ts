@@ -197,6 +197,7 @@ export const GateKeyValues = [
   'high_findings_manually_verified',
   'rules_of_engagement_signed',
   'high_findings_have_cvss',
+  'high_findings_have_repro_steps',
   'social_engineering_approved',
   'risks_above_appetite_have_treatment',
   'accepted_risks_have_approver',
@@ -205,6 +206,19 @@ export const GateKeyValues = [
 export const GateKeySchema = z.enum(GateKeyValues);
 export type GateKey = z.infer<typeof GateKeySchema>;
 export const GateKey = GateKeySchema.enum;
+
+export const HttpMethodValues = [
+  'GET',
+  'POST',
+  'PUT',
+  'PATCH',
+  'DELETE',
+  'HEAD',
+  'OPTIONS',
+] as const;
+export const HttpMethodSchema = z.enum(HttpMethodValues);
+export type HttpMethod = z.infer<typeof HttpMethodSchema>;
+export const HttpMethod = HttpMethodSchema.enum;
 
 export const ReportSectionKeyValues = [
   'internal_readiness',

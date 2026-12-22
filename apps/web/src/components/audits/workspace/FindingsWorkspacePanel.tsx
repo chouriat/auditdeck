@@ -15,8 +15,10 @@ import {
   ALLOWED_FINDING_TRANSITIONS,
   can,
   canTransitionFinding,
-  Cvss4VectorRegex,
+  cvss4Severity,
+  CweIdRegex,
   doesFindingRequireCvssForProfile,
+  doesFindingRequireReproStepsForProfile,
   doesProfileSupportAuditResponders,
   doesProfileUseConformityScheme,
   EVIDENCE_FILE_INPUT_ACCEPT,
@@ -26,11 +28,15 @@ import {
   formatEvidenceByteSize,
   isFindingSharedWithAuditee,
   MAX_EVIDENCE_SIZE_BYTES,
+  MAX_LONG_TEXT_LENGTH,
+  parseCvss4Vector,
   riskLevel,
   riskScore,
   RiskLevelValues,
+  scoreCvss4,
   type DraftFindingPrefill,
   type FindingClassification,
+  type FindingLocation,
   type FindingStatus,
   type ResolvedProfile,
   type RiskLevel,
@@ -39,6 +45,12 @@ import {
 } from '@auditdeck/core';
 
 import { SEVERITY_BADGE_META } from '../../templates/template-labels';
+import { CVSS4_SEVERITY_META, Cvss4CalculatorSection } from './Cvss4CalculatorSection';
+import {
+  FindingProofSection,
+  toEditableFindingLocations,
+  type EditableFindingLocation,
+} from './FindingProofSection';
 import {
   FINDING_CLASSIFICATION_META,
   FINDING_STATUS_META,
@@ -192,9 +204,13 @@ export function FindingsWorkspacePanel({
     () => pendingDraft?.prefill.remediation ?? initialFinding?.remediation ?? '',
   );
   const [cvssVector, setCvssVector] = useState(() => initialFinding?.cvssVector ?? '');
-  const [cvssScoreText, setCvssScoreText] = useState(() =>
-    initialFinding && initialFinding.cvssScore !== null ? String(initialFinding.cvssScore) : '',
+  const [partialCvssCount, setPartialCvssCount] = useState(0);
+  const [cweId, setCweId] = useState(() => initialFinding?.cweId ?? '');
+  const [locations, setLocations] = useState<readonly EditableFindingLocation[]>(() =>
+    toEditableFindingLocations(initialFinding?.affectedLocations),
   );
+  const [proofRequest, setProofRequest] = useState(() => initialFinding?.proofRequest ?? '');
+  const [proofResponse, setProofResponse] = useState(() => initialFinding?.proofResponse ?? '');
   const [classification, setClassification] = useState<FindingClassification | ''>(
     () => initialFinding?.classification ?? '',
   );
@@ -283,7 +299,11 @@ export function FindingsWorkspacePanel({
     setStepsToReproduce(finding.stepsToReproduce ?? '');
     setRemediation(finding.remediation ?? '');
     setCvssVector(finding.cvssVector ?? '');
-    setCvssScoreText(finding.cvssScore !== null ? String(finding.cvssScore) : '');
+    setPartialCvssCount(0);
+    setCweId(finding.cweId ?? '');
+    setLocations(toEditableFindingLocations(finding.affectedLocations));
+    setProofRequest(finding.proofRequest ?? '');
+    setProofResponse(finding.proofResponse ?? '');
     setClassification(finding.classification ?? '');
     setReferencesText(finding.references.join('\n'));
     setLinkedItemIds([...finding.linkedItemIds]);
@@ -310,7 +330,11 @@ export function FindingsWorkspacePanel({
     setStepsToReproduce('');
     setRemediation('');
     setCvssVector('');
-    setCvssScoreText('');
+    setPartialCvssCount(0);
+    setCweId('');
+    setLocations([]);
+    setProofRequest('');
+    setProofResponse('');
     setClassification('');
     setReferencesText('');
     setLinkedItemIds([]);
@@ -342,7 +366,11 @@ export function FindingsWorkspacePanel({
     setStepsToReproduce('');
     setRemediation(prefill.remediation);
     setCvssVector('');
-    setCvssScoreText('');
+    setPartialCvssCount(0);
+    setCweId('');
+    setLocations([]);
+    setProofRequest('');
+    setProofResponse('');
     setClassification('');
     setReferencesText(prefill.references.join('\n'));
     setLinkedItemIds([...prefill.linkedItemIds]);
@@ -425,6 +453,61 @@ export function FindingsWorkspacePanel({
   const liveScore = useMemo(() => riskScore(likelihood, impact), [likelihood, impact]);
   const liveRiskLevel = useMemo(() => riskLevel(liveScore), [liveScore]);
   const liveRiskBadgeMeta = SEVERITY_BADGE_META[liveRiskLevel];
+
+  const effectiveFormStatus: FindingStatus = editorMode === 'edit' ? status : 'OPEN';
+
+  const requiresCvssForCurrentFinding = useMemo(
+    () =>
+      Boolean(
+        profile?.publishGates &&
+        doesFindingRequireCvssForProfile(
+          { publishGates: profile.publishGates },
+          {
+            likelihood,
+            impact,
+            status: effectiveFormStatus,
+          },
+        ),
+      ),
+    [profile?.publishGates, likelihood, impact, effectiveFormStatus],
+  );
+
+  const requiresReproStepsForCurrentFinding = useMemo(
+    () =>
+      Boolean(
+        profile?.publishGates &&
+        doesFindingRequireReproStepsForProfile(
+          { publishGates: profile.publishGates },
+          {
+            likelihood,
+            impact,
+            status: effectiveFormStatus,
+          },
+        ),
+      ),
+    [profile?.publishGates, likelihood, impact, effectiveFormStatus],
+  );
+
+  const liveCvssSummary = useMemo(() => {
+    const clean = cvssVector.trim();
+    if (clean.length === 0) {
+      return null;
+    }
+    const parsed = parseCvss4Vector(clean);
+    if (!parsed.ok) {
+      return null;
+    }
+    const score = scoreCvss4(clean);
+    return {
+      score,
+      severity: cvss4Severity(score),
+    };
+  }, [cvssVector]);
+
+  const cvssCalculatorResetKey =
+    editorMode === 'create'
+      ? `create-${prefillSourceItemKey ?? 'blank'}`
+      : (selectedFinding?.id ?? 'none');
 
   const canSaveInCurrentMode =
     isEditableAudit && (editorMode === 'create' ? canCreateFindings : canUpdateFindings);
@@ -530,7 +613,7 @@ export function FindingsWorkspacePanel({
     const cleanSteps = stepsToReproduce.trim();
     const cleanRemediation = remediation.trim();
     const cleanCvssVector = cvssVector.trim();
-    const cleanCvssScoreRaw = cvssScoreText.trim();
+    const cleanCweId = cweId.trim();
     const cleanReferences = referencesText
       .split(/\r?\n/)
       .map((line) => line.trim())
@@ -541,23 +624,54 @@ export function FindingsWorkspacePanel({
       return;
     }
 
-    if (cleanCvssVector.length > 0 && !Cvss4VectorRegex.test(cleanCvssVector)) {
-      setFormError('CVSS vector must be a valid CVSS 4.0 vector (starting with CVSS:4.0/...).');
+    if (partialCvssCount > 0 && cleanCvssVector.length === 0) {
+      setFormError('Complete all 11 CVSS 4.0 base metrics or clear the selection before saving.');
       return;
     }
 
-    let parsedCvssScore: number | undefined;
-    if (cleanCvssScoreRaw.length > 0) {
-      const numeric = Number(cleanCvssScoreRaw);
-      if (Number.isNaN(numeric) || numeric < 0 || numeric > 10) {
-        setFormError('CVSS score must be a number between 0.0 and 10.0.');
+    const cvssVectorChanged =
+      editorMode === 'create' || cleanCvssVector !== (selectedFinding?.cvssVector ?? '').trim();
+
+    if (cleanCvssVector.length > 0 && (cvssVectorChanged || requiresCvssForCurrentFinding)) {
+      const parsedVec = parseCvss4Vector(cleanCvssVector);
+      if (!parsedVec.ok) {
+        setFormError(parsedVec.message);
         return;
       }
-      if (cleanCvssVector.length === 0) {
-        setFormError('CVSS 4.0 vector is required when a CVSS score is entered.');
+    }
+
+    if (cleanCweId.length > 0 && !CweIdRegex.test(cleanCweId)) {
+      setFormError('Weakness identifier must match CWE-<number> (for example, CWE-89).');
+      return;
+    }
+
+    const nonBlankLocationRows = locations.filter(
+      (row) => row.url.trim().length > 0 || row.method !== '' || row.parameter.trim().length > 0,
+    );
+    const normalizedLocations: FindingLocation[] = [];
+    for (const row of nonBlankLocationRows) {
+      const cleanUrl = row.url.trim();
+      const cleanParam = row.parameter.trim();
+      if (cleanUrl.length === 0) {
+        setFormError('Each affected location requires a URL or path.');
         return;
       }
-      parsedCvssScore = numeric;
+      if (/[\r\n]/.test(cleanUrl) || /[\r\n]/.test(cleanParam)) {
+        setFormError('Affected location URLs and parameters must be single-line text.');
+        return;
+      }
+      normalizedLocations.push({
+        url: cleanUrl,
+        ...(row.method !== '' ? { method: row.method } : {}),
+        ...(cleanParam.length > 0 ? { parameter: cleanParam } : {}),
+      });
+    }
+
+    if (proofRequest.length > MAX_LONG_TEXT_LENGTH || proofResponse.length > MAX_LONG_TEXT_LENGTH) {
+      setFormError(
+        `HTTP request and response proof must each be at most ${MAX_LONG_TEXT_LENGTH} characters.`,
+      );
+      return;
     }
 
     setFormError(null);
@@ -575,7 +689,10 @@ export function FindingsWorkspacePanel({
           likelihood,
           impact,
           ...(cleanCvssVector.length > 0 ? { cvssVector: cleanCvssVector } : {}),
-          ...(parsedCvssScore !== undefined ? { cvssScore: parsedCvssScore } : {}),
+          ...(cleanCweId.length > 0 ? { cweId: cleanCweId } : {}),
+          ...(normalizedLocations.length > 0 ? { affectedLocations: normalizedLocations } : {}),
+          ...(proofRequest.trim().length > 0 ? { proofRequest } : {}),
+          ...(proofResponse.trim().length > 0 ? { proofResponse } : {}),
           ...(isConformityScheme && classification !== '' ? { classification } : {}),
           ...(supportsAuditeeSharing && canShareFindingsWithAuditee
             ? { sharedWithAuditee: sharedWithAuditee && !internalOnly }
@@ -602,8 +719,13 @@ export function FindingsWorkspacePanel({
           linkedItemIds: [...linkedItemIds],
           likelihood,
           impact,
-          cvssVector: cleanCvssVector.length > 0 ? cleanCvssVector : null,
-          cvssScore: parsedCvssScore !== undefined ? parsedCvssScore : null,
+          ...(cvssVectorChanged || requiresCvssForCurrentFinding
+            ? { cvssVector: cleanCvssVector.length > 0 ? cleanCvssVector : null }
+            : {}),
+          cweId: cleanCweId.length > 0 ? cleanCweId : null,
+          affectedLocations: normalizedLocations,
+          proofRequest: proofRequest.trim().length > 0 ? proofRequest : null,
+          proofResponse: proofResponse.trim().length > 0 ? proofResponse : null,
           ...(isConformityScheme
             ? { classification: classification !== '' ? classification : null }
             : {}),
@@ -980,19 +1102,46 @@ export function FindingsWorkspacePanel({
                       }`}
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <code className="rounded border border-slate-300 bg-slate-100 px-1.5 py-0.5 font-mono text-xs font-semibold text-slate-900">
-                          {finding.code}
-                        </code>
-                        <span
-                          data-testid={`finding-row-risk-${finding.code}`}
-                          className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-semibold ${sevMeta.className}`}
-                        >
-                          {sevMeta.icon ? <span aria-hidden="true">{sevMeta.icon}</span> : null}
-                          <span>
-                            {sevMeta.label} · {finding.riskScore} ({finding.likelihood}×
-                            {finding.impact})
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <code className="rounded border border-slate-300 bg-slate-100 px-1.5 py-0.5 font-mono text-xs font-semibold text-slate-900">
+                            {finding.code}
+                          </code>
+                          {finding.cweId ? (
+                            <code
+                              data-testid={`finding-row-cwe-${finding.code}`}
+                              className="rounded border border-slate-300 bg-slate-50 px-1.5 py-0.5 font-mono text-xs text-slate-800"
+                            >
+                              {finding.cweId}
+                            </code>
+                          ) : null}
+                        </div>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {finding.cvssScore !== null ? (
+                            <span
+                              data-testid={`finding-row-cvss-${finding.code}`}
+                              className={`inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-semibold ${
+                                finding.cvssSeverity
+                                  ? CVSS4_SEVERITY_META[finding.cvssSeverity].className
+                                  : 'border-slate-300 bg-slate-100 text-slate-800'
+                              }`}
+                            >
+                              CVSS {finding.cvssScore.toFixed(1)}
+                              {finding.cvssSeverity
+                                ? ` · ${CVSS4_SEVERITY_META[finding.cvssSeverity].label}`
+                                : ''}
+                            </span>
+                          ) : null}
+                          <span
+                            data-testid={`finding-row-risk-${finding.code}`}
+                            className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-semibold ${sevMeta.className}`}
+                          >
+                            {sevMeta.icon ? <span aria-hidden="true">{sevMeta.icon}</span> : null}
+                            <span>
+                              {sevMeta.label} · {finding.riskScore} ({finding.likelihood}×
+                              {finding.impact})
+                            </span>
                           </span>
-                        </span>
+                        </div>
                       </div>
 
                       <p className="text-sm font-semibold text-slate-900">{finding.title}</p>
@@ -1125,17 +1274,30 @@ export function FindingsWorkspacePanel({
                   ) : null}
                 </div>
 
-                {/* LIVE RISK BADGE (icon + text + color per PLAN 5.1 & NFR-4) */}
-                <div
-                  data-testid="finding-live-risk-badge"
-                  className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1 text-xs font-semibold ${liveRiskBadgeMeta.className}`}
-                >
-                  {liveRiskBadgeMeta.icon ? (
-                    <span aria-hidden="true">{liveRiskBadgeMeta.icon}</span>
+                {/* LIVE RISK & CVSS BADGES */}
+                <div className="flex flex-wrap items-center gap-2">
+                  {liveCvssSummary ? (
+                    <div
+                      data-testid="finding-live-cvss-badge"
+                      className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold ${CVSS4_SEVERITY_META[liveCvssSummary.severity].className}`}
+                    >
+                      <span>
+                        CVSS {liveCvssSummary.score.toFixed(1)} ·{' '}
+                        {CVSS4_SEVERITY_META[liveCvssSummary.severity].label}
+                      </span>
+                    </div>
                   ) : null}
-                  <span>
-                    {liveRiskBadgeMeta.label} · Score {liveScore} ({likelihood}×{impact})
-                  </span>
+                  <div
+                    data-testid="finding-live-risk-badge"
+                    className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1 text-xs font-semibold ${liveRiskBadgeMeta.className}`}
+                  >
+                    {liveRiskBadgeMeta.icon ? (
+                      <span aria-hidden="true">{liveRiskBadgeMeta.icon}</span>
+                    ) : null}
+                    <span>
+                      {liveRiskBadgeMeta.label} · Score {liveScore} ({likelihood}×{impact})
+                    </span>
+                  </div>
                 </div>
               </div>
 
@@ -1212,8 +1374,9 @@ export function FindingsWorkspacePanel({
                       <strong className="font-semibold text-slate-950">
                         {selectedFinding.verifiedBy?.name ?? 'Audit team'}
                       </strong>
-                      . Modifying the finding&rsquo;s title, description, asset, area, reproduction
-                      steps, or 5×5 risk rating will require re-verification.
+                      . Modifying the finding&rsquo;s title, description, asset, area, affected
+                      locations, reproduction steps, HTTP proof, or 5×5 risk rating will require
+                      re-verification.
                     </p>
                   ) : null}
 
@@ -1587,7 +1750,9 @@ export function FindingsWorkspacePanel({
                       htmlFor="finding-steps-input"
                       className="block text-xs font-semibold text-slate-800"
                     >
-                      Steps to reproduce (optional)
+                      {requiresReproStepsForCurrentFinding
+                        ? 'Steps to reproduce (required before publish for High and Critical findings)'
+                        : 'Steps to reproduce (optional)'}
                     </label>
                     <textarea
                       id="finding-steps-input"
@@ -1633,63 +1798,27 @@ export function FindingsWorkspacePanel({
                   </div>
                 </div>
 
-                <div className="grid gap-3 sm:grid-cols-3">
-                  <div className="sm:col-span-2">
-                    <label
-                      htmlFor="finding-cvss-vector-input"
-                      className="block text-xs font-semibold text-slate-800"
-                    >
-                      {profile?.publishGates &&
-                      doesFindingRequireCvssForProfile(
-                        { publishGates: profile.publishGates },
-                        {
-                          likelihood,
-                          impact,
-                          status: editorMode === 'edit' ? status : 'OPEN',
-                        },
-                      ) ? (
-                        <>
-                          CVSS 4.0 vector (required for High/Critical findings){' '}
-                          <span className="text-rose-700">*</span>
-                        </>
-                      ) : (
-                        'CVSS 4.0 vector (optional)'
-                      )}
-                    </label>
-                    <input
-                      id="finding-cvss-vector-input"
-                      type="text"
-                      disabled={!canSaveInCurrentMode}
-                      value={cvssVector}
-                      data-testid="finding-cvss-vector-input"
-                      onChange={(event) => setCvssVector(event.target.value)}
-                      placeholder="CVSS:4.0/AV:N/AC:L/AT:N/PR:L/UI:N/VC:H/VI:H/VA:N/SC:N/SI:N/SA:N"
-                      className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 font-mono text-xs text-slate-900 placeholder:text-slate-600 disabled:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
-                    />
-                  </div>
+                <Cvss4CalculatorSection
+                  resetKey={cvssCalculatorResetKey}
+                  cvssVector={cvssVector}
+                  onCvssVectorChange={setCvssVector}
+                  onPartialSelectionCountChange={setPartialCvssCount}
+                  liveRiskLevel={liveRiskLevel}
+                  requiredForProfile={requiresCvssForCurrentFinding}
+                  disabled={!canSaveInCurrentMode}
+                />
 
-                  <div>
-                    <label
-                      htmlFor="finding-cvss-score-input"
-                      className="block text-xs font-semibold text-slate-800"
-                    >
-                      CVSS score (0.0–10.0, optional)
-                    </label>
-                    <input
-                      id="finding-cvss-score-input"
-                      type="number"
-                      min={0}
-                      max={10}
-                      step="0.1"
-                      disabled={!canSaveInCurrentMode}
-                      value={cvssScoreText}
-                      data-testid="finding-cvss-score-input"
-                      onChange={(event) => setCvssScoreText(event.target.value)}
-                      placeholder="e.g. 8.7"
-                      className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-900 placeholder:text-slate-600 disabled:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
-                    />
-                  </div>
-                </div>
+                <FindingProofSection
+                  cweId={cweId}
+                  onCweIdChange={setCweId}
+                  locations={locations}
+                  onLocationsChange={setLocations}
+                  proofRequest={proofRequest}
+                  onProofRequestChange={setProofRequest}
+                  proofResponse={proofResponse}
+                  onProofResponseChange={setProofResponse}
+                  disabled={!canSaveInCurrentMode}
+                />
 
                 <div>
                   <label

@@ -681,7 +681,7 @@ describe.skipIf(!canRun)(
       expect(prefill.riskScore).toBe(25);
       expect(prefill.riskLevel).toBe(RiskLevel.CRITICAL);
 
-      // Persist F-001 from AC-03 prefill with optional CVSS 4.0 vector + entered score
+      // Persist F-001 from AC-03 prefill with optional CVSS 4.0 vector (server computes cvssScore & cvssSeverity)
       const validCvss4 = 'CVSS:4.0/AV:N/AC:L/AT:N/PR:L/UI:N/VC:H/VI:H/VA:N/SC:N/SI:N/SA:N';
       const createF1Res = await createAuditFindingRoute(
         buildRequest(`/api/v1/audits/${auditA.id}/findings`, {
@@ -697,7 +697,6 @@ describe.skipIf(!canRun)(
             remediation: prefill.remediation,
             references: [...prefill.references],
             cvssVector: validCvss4,
-            cvssScore: 8.7,
             affectedAsset: 'https://portal.example.test/admin/roles',
           },
         }),
@@ -715,6 +714,7 @@ describe.skipIf(!canRun)(
             riskLevel: string;
             cvssVector: string | null;
             cvssScore: number | null;
+            cvssSeverity: string | null;
             linkedItemIds: string[];
             linkedItems: Array<{ id: string; itemKey: string }>;
           };
@@ -727,7 +727,8 @@ describe.skipIf(!canRun)(
       expect(f1.riskScore).toBe(25);
       expect(f1.riskLevel).toBe(RiskLevel.CRITICAL);
       expect(f1.cvssVector).toBe(validCvss4);
-      expect(f1.cvssScore).toBe(8.7);
+      expect(f1.cvssScore).toBe(8.6);
+      expect(f1.cvssSeverity).toBe('HIGH');
       expect(f1.linkedItemIds).toEqual([ac03!.id]);
       expect(f1.linkedItems).toEqual([expect.objectContaining({ id: ac03!.id, itemKey: 'AC-03' })]);
 
@@ -849,6 +850,24 @@ describe.skipIf(!canRun)(
         { params: Promise.resolve({ id: auditA.id }) },
       );
       expect(badCvss3Res.status).toBe(422);
+
+      const clientSentScoreCreateRes = await createAuditFindingRoute(
+        buildRequest(`/api/v1/audits/${auditA.id}/findings`, {
+          method: 'POST',
+          jar: owner.jar,
+          body: {
+            title: 'Client-sent cvssScore rejected on create',
+            description: 'Server computes cvssScore exclusively',
+            areaKey: 'AC',
+            likelihood: 3,
+            impact: 3,
+            cvssVector: validCvss4,
+            cvssScore: 8.6,
+          },
+        }),
+        { params: Promise.resolve({ id: auditA.id }) },
+      );
+      expect(clientSentScoreCreateRes.status).toBe(422);
 
       const scoreWithoutVectorRes = await patchFindingRoute(
         buildRequest(`/api/v1/findings/${f2.id}`, {

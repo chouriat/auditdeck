@@ -164,7 +164,11 @@ describe('buildReportModel — six PLAN 1.7 fixture audits', () => {
         },
         fixture.profile,
         {
-          findings: fixture.findings,
+          findings: fixture.findings.map((f) => ({
+            ...f,
+            hasReproSteps:
+              typeof f.stepsToReproduce === 'string' && f.stepsToReproduce.trim().length > 0,
+          })),
           controlStatuses,
           seCampaigns,
           riskEntries,

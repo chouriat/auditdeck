@@ -90,7 +90,7 @@ See docs/PLAN.md for tasks. Mark each task done here when its PR merges.
 
 - [x] 10.1 OWASP WSTG 4.2 template
 - [x] 10.2 Signed scope and rules of engagement
-- [ ] 10.3 CVSS 4.0 scoring and finding proof
+- [x] 10.3 CVSS 4.0 scoring and finding proof
 - [ ] 10.4 Re-test flow
 - [ ] 10.5 Pen test report
 

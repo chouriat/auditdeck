@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import { parseCvss4Vector } from './cvss.js';
 import {
   ActionStatusSchema,
   AuditObjectiveSchema,
@@ -16,6 +17,7 @@ import {
   FindingStatusSchema,
   FrameworkKindSchema,
   GateKeySchema,
+  HttpMethodSchema,
   ItemResultSchema,
   ModuleKeySchema,
   ProfileFieldTypeSchema,
@@ -644,12 +646,57 @@ export const AuthorizationInputSchema = z.strictObject({
 export const AuthorizationInput = AuthorizationInputSchema;
 export type AuthorizationInput = z.infer<typeof AuthorizationInputSchema>;
 
-export const Cvss4VectorRegex = /^CVSS:4\.0\/[A-Za-z0-9:/._-]+$/;
+export const MAX_FINDING_LOCATIONS = 50;
+export const CweIdRegex = /^CWE-[1-9][0-9]{0,5}$/;
+
+export const CweIdSchema = z
+  .string()
+  .trim()
+  .regex(CweIdRegex, 'cweId must match CWE-<number> (e.g. CWE-89)');
+
+const singleLineLocationUrl = z
+  .string()
+  .refine((raw) => !/[\r\n]/.test(raw), 'Location url must be a single line')
+  .trim()
+  .min(1, 'Location url must not be empty')
+  .max(MAX_SINGLE_LINE_TEXT_LENGTH);
+
+const singleLineLocationParameter = z
+  .string()
+  .refine((raw) => !/[\r\n]/.test(raw), 'Location parameter must be a single line')
+  .trim()
+  .min(1, 'Location parameter must not be empty')
+  .max(MAX_SHORT_TEXT_LENGTH);
+
+export const FindingLocationSchema = z.strictObject({
+  url: singleLineLocationUrl,
+  method: HttpMethodSchema.optional(),
+  parameter: singleLineLocationParameter.optional(),
+});
+export const FindingLocation = FindingLocationSchema;
+export type FindingLocation = z.infer<typeof FindingLocationSchema>;
+
+export const Cvss4VectorInputSchema = z
+  .string()
+  .trim()
+  .max(MAX_SHORT_TEXT_LENGTH)
+  .superRefine((val, ctx) => {
+    const parsed = parseCvss4Vector(val);
+    if (!parsed.ok) {
+      ctx.addIssue({
+        code: 'custom',
+        message: parsed.message,
+      });
+    }
+  });
 
 /**
  * Unrefined field set for findings. Zod 4 refuses `.partial()`, `.pick()` and `.omit()` on an
  * object that carries refinements, so update/PATCH schemas derive from this base and re-apply
  * `refineFindingInput`.
+ *
+ * Note (`FR-112`): `cvssScore` is intentionally omitted — the server computes and persists the
+ * score exclusively from `cvssVector` via `scoreCvss4`.
  */
 export const FindingInputBaseSchema = z.strictObject({
   title: z.string().trim().min(1).max(300),
@@ -659,13 +706,11 @@ export const FindingInputBaseSchema = z.strictObject({
   linkedItemIds: z.array(shortString).max(MAX_LIST_ITEMS).default([]),
   likelihood: z.number().int().min(1).max(5),
   impact: z.number().int().min(1).max(5),
-  cvssVector: z
-    .string()
-    .trim()
-    .max(MAX_SHORT_TEXT_LENGTH)
-    .regex(Cvss4VectorRegex, 'cvssVector must be a valid CVSS:4.0/... vector')
-    .optional(),
-  cvssScore: z.number().min(0).max(10).optional(),
+  cvssVector: Cvss4VectorInputSchema.optional(),
+  cweId: CweIdSchema.optional(),
+  affectedLocations: z.array(FindingLocationSchema).max(MAX_FINDING_LOCATIONS).default([]),
+  proofRequest: z.string().max(MAX_LONG_TEXT_LENGTH).optional(),
+  proofResponse: z.string().max(MAX_LONG_TEXT_LENGTH).optional(),
   classification: FindingClassificationSchema.optional(),
   sharedWithAuditee: z.boolean().default(false),
   stepsToReproduce: longTextString.optional(),
@@ -674,17 +719,8 @@ export const FindingInputBaseSchema = z.strictObject({
   internalOnly: z.boolean().default(false),
 });
 
-export function refineFindingInput(
-  finding: { readonly cvssScore?: number | undefined; readonly cvssVector?: string | undefined },
-  ctx: z.RefinementCtx,
-): void {
-  if (finding.cvssScore !== undefined && finding.cvssVector === undefined) {
-    ctx.addIssue({
-      code: 'custom',
-      path: ['cvssVector'],
-      message: 'cvssVector is required when cvssScore is provided',
-    });
-  }
+export function refineFindingInput(_finding: unknown, _ctx: z.RefinementCtx): void {
+  // Retained as a composable refinement hook for partial/derived finding schemas.
 }
 
 export const FindingInputSchema = FindingInputBaseSchema.superRefine(refineFindingInput);
@@ -700,14 +736,11 @@ export const UpdateFindingInputBaseSchema = z.strictObject({
   linkedItemIds: z.array(shortString).max(MAX_LIST_ITEMS).optional(),
   likelihood: z.number().int().min(1).max(5).optional(),
   impact: z.number().int().min(1).max(5).optional(),
-  cvssVector: z
-    .string()
-    .trim()
-    .max(MAX_SHORT_TEXT_LENGTH)
-    .regex(Cvss4VectorRegex, 'cvssVector must be a valid CVSS:4.0/... vector')
-    .nullable()
-    .optional(),
-  cvssScore: z.number().min(0).max(10).nullable().optional(),
+  cvssVector: Cvss4VectorInputSchema.nullable().optional(),
+  cweId: CweIdSchema.nullable().optional(),
+  affectedLocations: z.array(FindingLocationSchema).max(MAX_FINDING_LOCATIONS).optional(),
+  proofRequest: z.string().max(MAX_LONG_TEXT_LENGTH).nullable().optional(),
+  proofResponse: z.string().max(MAX_LONG_TEXT_LENGTH).nullable().optional(),
   classification: FindingClassificationSchema.nullable().optional(),
   sharedWithAuditee: z.boolean().optional(),
   stepsToReproduce: longTextString.nullable().optional(),
@@ -727,7 +760,10 @@ export const UpdateFindingInputSchema = UpdateFindingInputBaseSchema.superRefine
     val.likelihood !== undefined ||
     val.impact !== undefined ||
     val.cvssVector !== undefined ||
-    val.cvssScore !== undefined ||
+    val.cweId !== undefined ||
+    val.affectedLocations !== undefined ||
+    val.proofRequest !== undefined ||
+    val.proofResponse !== undefined ||
     val.classification !== undefined ||
     val.sharedWithAuditee !== undefined ||
     val.stepsToReproduce !== undefined ||
@@ -739,13 +775,6 @@ export const UpdateFindingInputSchema = UpdateFindingInputBaseSchema.superRefine
     ctx.addIssue({
       code: 'custom',
       message: 'At least one finding field must be provided',
-    });
-  }
-  if (val.cvssVector === null && val.cvssScore !== undefined && val.cvssScore !== null) {
-    ctx.addIssue({
-      code: 'custom',
-      path: ['cvssVector'],
-      message: 'cvssVector is required when cvssScore is provided',
     });
   }
 });

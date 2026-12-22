@@ -1837,6 +1837,14 @@ export function AuditWorkspaceClient({
                   cvssVector: f.cvssVector,
                   classification: f.classification,
                   remediation: f.remediation,
+                  remediationIsAiDraft: f.remediationIsAiDraft === true,
+                  hasReproSteps:
+                    typeof f.stepsToReproduce === 'string' && f.stepsToReproduce.trim().length > 0,
+                  hasProof:
+                    (typeof f.proofRequest === 'string' && f.proofRequest.trim().length > 0) ||
+                    (typeof f.proofResponse === 'string' && f.proofResponse.trim().length > 0) ||
+                    f.evidenceCount > 0 ||
+                    evidenceList.some((ev) => ev.findingId === f.id),
                 })),
           controlStatuses: liveComplianceControls
             ? liveComplianceControls.gateControlStatuses
@@ -1845,7 +1853,16 @@ export function AuditWorkspaceClient({
           seCampaigns: gateSnapshot.seCampaigns,
         },
       ),
-    [currentAudit, profile, items, actorRole, findings, gateSnapshot, liveComplianceControls],
+    [
+      currentAudit,
+      profile,
+      items,
+      actorRole,
+      findings,
+      evidenceList,
+      gateSnapshot,
+      liveComplianceControls,
+    ],
   );
   const currentPublishBlockers = publishReadiness.blockers;
   const currentPublishWarnings = publishReadiness.warnings;

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import { parseCvss4Vector } from './cvss.js';
 import {
   AuditObjectiveValues,
   AuditOpinionSchema,
@@ -35,7 +36,6 @@ import { RulesOfEngagementSchema, validateAuditDetails, type ResolvedProfile } f
 import { riskLevel, riskScore } from './risk.js';
 import {
   AuthorizationInputSchema,
-  Cvss4VectorRegex,
   MAX_LONG_TEXT_LENGTH,
   MAX_SHORT_TEXT_LENGTH,
   ScopeInputSchema,
@@ -110,6 +110,10 @@ export interface GateFindingInput {
   readonly remediation?: string | null;
   /** True while `remediation` is an unreviewed AI draft (FR-82). */
   readonly remediationIsAiDraft?: boolean;
+  /** True when non-empty `stepsToReproduce` is recorded (`FR-112`; boolean only in `gateSnapshot`). */
+  readonly hasReproSteps?: boolean;
+  /** True when `proofRequest`, `proofResponse`, or linked evidence exists (`FR-112`; boolean only). */
+  readonly hasProof?: boolean;
 }
 
 export interface GateControlStatusInput {
@@ -165,7 +169,8 @@ export interface PublishBlocker {
   readonly field?: string;
 }
 
-export type PublishWarningCode = 'items_not_started' | 'findings_without_remediation';
+export type PublishWarningCode =
+  'items_not_started' | 'findings_without_remediation' | 'high_findings_without_proof';
 
 export interface PublishWarning {
   readonly code: PublishWarningCode;
@@ -594,7 +599,7 @@ export const gates: Readonly<Record<GateKeyType, GateEvaluator>> = Object.freeze
         if (
           vector.length === 0 ||
           vector.length > MAX_SHORT_TEXT_LENGTH ||
-          !Cvss4VectorRegex.test(vector)
+          !parseCvss4Vector(vector).ok
         ) {
           missingCvss.push(findingLabel(finding, idx));
         }
@@ -605,6 +610,28 @@ export const gates: Readonly<Record<GateKeyType, GateEvaluator>> = Object.freeze
         makeGateBlocker(
           GateKey.high_findings_have_cvss,
           `High and Critical findings require a valid CVSS 4.0 vector (missing or invalid on: ${joinLabels(missingCvss)}).`,
+        ),
+      ]);
+    }
+    return Object.freeze([]);
+  },
+
+  high_findings_have_repro_steps: ({ data }) => {
+    const findings = data.findings ?? [];
+    const missingSteps: string[] = [];
+    for (const [idx, finding] of findings.entries()) {
+      if (!isActiveReportableFinding(finding)) {
+        continue;
+      }
+      if (isHighOrCriticalOrInvalid(finding) && finding.hasReproSteps !== true) {
+        missingSteps.push(findingLabel(finding, idx));
+      }
+    }
+    if (missingSteps.length > 0) {
+      return Object.freeze([
+        makeGateBlocker(
+          GateKey.high_findings_have_repro_steps,
+          `High and Critical findings require steps to reproduce before publishing (missing on: ${joinLabels(missingSteps)}).`,
         ),
       ]);
     }
@@ -862,11 +889,16 @@ function unreviewedAiDraftBlockers(data: PublishGateData): PublishBlocker[] {
 }
 
 /**
- * Computes non-blocking publish warnings (PLAN 1.4):
+ * Computes non-blocking publish warnings (PLAN 1.4 & PENTEST-SPEC 10.3):
  * - Checklist items still `NOT_STARTED`
  * - Reportable (non-`FALSE_POSITIVE`) findings without remediation text
+ * - High or Critical findings without HTTP request/response proof or linked evidence, evaluated
+ *   only when `profile` includes `high_findings_have_repro_steps` (`FR-112`)
  */
-export function publishWarnings(data: PublishGateData = {}): readonly PublishWarning[] {
+export function publishWarnings(
+  data: PublishGateData = {},
+  profile?: Pick<ResolvedProfile, 'publishGates'>,
+): readonly PublishWarning[] {
   const warnings: PublishWarning[] = [];
 
   const notStartedCount = (data.items ?? []).filter(
@@ -897,6 +929,29 @@ export function publishWarnings(data: PublishGateData = {}): readonly PublishWar
     );
   }
 
+  if (profile?.publishGates.includes(GateKey.high_findings_have_repro_steps) === true) {
+    const missingProofLabels: string[] = [];
+    for (const [idx, finding] of (data.findings ?? []).entries()) {
+      if (!isActiveReportableFinding(finding)) {
+        continue;
+      }
+      if (isHighOrCriticalOrInvalid(finding) && finding.hasProof !== true) {
+        missingProofLabels.push(findingLabel(finding, idx));
+      }
+    }
+    if (missingProofLabels.length > 0) {
+      const count = missingProofLabels.length;
+      warnings.push(
+        Object.freeze({
+          code: 'high_findings_without_proof',
+          severity: 'warning',
+          count,
+          message: `${count} High or Critical ${count === 1 ? 'finding has' : 'findings have'} no HTTP request/response proof or linked evidence (${joinLabels(missingProofLabels)}).`,
+        }),
+      );
+    }
+  }
+
   return Object.freeze(warnings);
 }
 
@@ -912,7 +967,7 @@ export function evaluatePublishGate(
   data: PublishGateData = {},
 ): PublishReadiness {
   const blockers = publishBlockers(audit, profile, data);
-  const warnings = publishWarnings(data);
+  const warnings = publishWarnings(data, profile);
   return Object.freeze({
     canPublish: blockers.length === 0,
     blockers,

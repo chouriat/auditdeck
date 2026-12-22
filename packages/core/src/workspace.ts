@@ -18,7 +18,7 @@ import { deadlineStatus } from './modules.js';
 import { AUDITOR_EXECUTION_ROLES, LEAD_ONLY_ROLES } from './permissions.js';
 import { type ResolvedProfile, type ResolvedProfileField } from './profile.js';
 import { riskLevel, riskScore, severityToLikelihoodImpact } from './risk.js';
-import { type TemplateContent } from './schemas.js';
+import { type FindingLocation, type TemplateContent } from './schemas.js';
 import { ALLOWED_AUDIT_TRANSITIONS } from './status.js';
 
 export const WorkspaceItemFilterValues = [
@@ -1077,15 +1077,42 @@ export interface FindingVerificationClaimSnapshot {
   readonly likelihood: number;
   readonly impact: number;
   readonly stepsToReproduce: string | null;
+  readonly affectedLocations?: readonly FindingLocation[] | undefined;
+  readonly proofRequest?: string | null | undefined;
+  readonly proofResponse?: string | null | undefined;
+}
+
+function areFindingLocationsEqual(
+  left: readonly FindingLocation[] | undefined,
+  right: readonly FindingLocation[] | undefined,
+): boolean {
+  const a = left ?? [];
+  const b = right ?? [];
+  if (a.length !== b.length) {
+    return false;
+  }
+  for (let i = 0; i < a.length; i += 1) {
+    const locA = a[i]!;
+    const locB = b[i]!;
+    if (
+      locA.url !== locB.url ||
+      (locA.method ?? undefined) !== (locB.method ?? undefined) ||
+      (locA.parameter ?? undefined) !== (locB.parameter ?? undefined)
+    ) {
+      return false;
+    }
+  }
+  return true;
 }
 
 /**
- * Returns `true` when an update modifies a verified finding's core technical claim or 5×5 risk
- * rating (`title`, `description`, `affectedAsset`, `areaKey`, `likelihood`, `impact`, or
- * `stepsToReproduce`), invalidating prior manual verification so an altered or escalated finding
- * cannot retain a stale verifier sign-off (SPEC FR-43). Workflow updates (`status`,
- * `sharedWithAuditee`, `internalOnly`, `classification`, `remediation`, `references`,
- * `cvssVector`/`cvssScore`, `linkedItemIds`) preserve manual verification.
+ * Returns `true` when an update modifies a verified finding's core technical claim, proof, or 5×5
+ * risk rating (`title`, `description`, `affectedAsset`, `areaKey`, `likelihood`, `impact`,
+ * `stepsToReproduce`, `affectedLocations`, `proofRequest`, or `proofResponse`), invalidating prior
+ * manual verification so an altered or escalated finding cannot retain a stale verifier sign-off
+ * (`FR-43`, `FR-112`). Workflow updates (`status`, `sharedWithAuditee`, `internalOnly`,
+ * `classification`, `remediation`, `references`, `cvssVector`, `cweId`, `linkedItemIds`) preserve
+ * manual verification.
  */
 export function doesFindingEditInvalidateVerification(
   previous: FindingVerificationClaimSnapshot,
@@ -1098,7 +1125,10 @@ export function doesFindingEditInvalidateVerification(
     previous.areaKey !== next.areaKey ||
     previous.likelihood !== next.likelihood ||
     previous.impact !== next.impact ||
-    previous.stepsToReproduce !== next.stepsToReproduce
+    previous.stepsToReproduce !== next.stepsToReproduce ||
+    !areFindingLocationsEqual(previous.affectedLocations, next.affectedLocations) ||
+    (previous.proofRequest ?? null) !== (next.proofRequest ?? null) ||
+    (previous.proofResponse ?? null) !== (next.proofResponse ?? null)
   );
 }
 

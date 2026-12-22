@@ -156,6 +156,7 @@ describe('Task 1.8: resolveProfile & REPORT_SECTION_ORDER (FR-90, FR-91, FR-95, 
           expect(pentestProfile.publishGates).toContain('rules_of_engagement_signed');
           expect(pentestProfile.publishGates).toContain('high_findings_manually_verified');
           expect(pentestProfile.publishGates).toContain('high_findings_have_cvss');
+          expect(pentestProfile.publishGates).toContain('high_findings_have_repro_steps');
           expect(pentestProfile.publishGates).toContain('social_engineering_approved');
           expect(pentestProfile.modules).toContain('rules_of_engagement');
           expect(pentestProfile.modules).toContain('attack_narrative');

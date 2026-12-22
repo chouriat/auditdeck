@@ -2,24 +2,30 @@ import {
   buildActionFromAcceptedCap,
   CapDecisionOutcomeSchema,
   CapDecisionSchema,
-  Cvss4VectorRegex,
+  CweIdSchema,
   doesFindingEditInvalidateVerification,
   FindingClassificationSchema,
   FindingInputSchema,
+  FindingLocationSchema,
   FindingStatusSchema,
   formatManualVerificationCommentBody,
   isAuditAcceptingCaps,
   isAuditChecklistEditable,
   isOpenFindingStatus,
+  MAX_FINDING_LOCATIONS,
   MAX_LONG_TEXT_LENGTH,
   MAX_SHORT_TEXT_LENGTH,
   OPEN_FINDING_STATUSES,
+  parseCvss4Vector,
+  redactHttpProof,
   riskLevel,
   riskScore,
+  scoreCvss4,
   type AuditStatus,
   type CapDecision,
   type CapDecisionOutcome,
   type FindingClassification,
+  type FindingLocation,
   type FindingStatus,
   type RiskLevel,
 } from '@auditdeck/core';
@@ -37,8 +43,9 @@ import {
 } from './_guards.js';
 
 /**
- * Note: `riskScore` and `riskLevel` are intentionally OMITTED from both create and update inputs;
- * the repository always computes them via `@auditdeck/core` (`riskScore` / `riskLevel`).
+ * Note: `riskScore`, `riskLevel`, and `cvssScore` are intentionally OMITTED from both create and
+ * update inputs; the repository always computes them via `@auditdeck/core` (`riskScore` /
+ * `riskLevel` / `scoreCvss4`).
  */
 export interface CreateFindingRepoInput {
   readonly code?: string;
@@ -50,7 +57,10 @@ export interface CreateFindingRepoInput {
   readonly likelihood: number;
   readonly impact: number;
   readonly cvssVector?: string | null;
-  readonly cvssScore?: number | null;
+  readonly cweId?: string | null;
+  readonly affectedLocations?: readonly FindingLocation[];
+  readonly proofRequest?: string | null;
+  readonly proofResponse?: string | null;
   readonly classification?: FindingClassification | null;
   readonly sharedWithAuditee?: boolean;
   readonly stepsToReproduce?: string | null;
@@ -70,7 +80,10 @@ export interface UpdateFindingRepoInput {
   readonly likelihood?: number;
   readonly impact?: number;
   readonly cvssVector?: string | null;
-  readonly cvssScore?: number | null;
+  readonly cweId?: string | null;
+  readonly affectedLocations?: readonly FindingLocation[];
+  readonly proofRequest?: string | null;
+  readonly proofResponse?: string | null;
   readonly classification?: FindingClassification | null;
   readonly sharedWithAuditee?: boolean;
   readonly stepsToReproduce?: string | null;
@@ -235,6 +248,37 @@ type FindingWithRelations = Awaited<ReturnType<PrismaClient['finding']['findFirs
   };
 };
 
+function parseStoredFindingLocations(raw: unknown): readonly FindingLocation[] {
+  if (!Array.isArray(raw)) {
+    return [];
+  }
+  const parsed: FindingLocation[] = [];
+  for (const item of raw) {
+    const res = FindingLocationSchema.safeParse(item);
+    if (res.success) {
+      parsed.push(res.data);
+    }
+  }
+  return parsed;
+}
+
+function normalizeProofField(
+  raw: string | null | undefined,
+  fieldName: 'proofRequest' | 'proofResponse',
+): string | null {
+  if (raw === undefined || raw === null) {
+    return null;
+  }
+  if (raw.length > MAX_LONG_TEXT_LENGTH) {
+    const msg = `${fieldName} must not exceed ${MAX_LONG_TEXT_LENGTH} characters`;
+    throw new RepositoryValidationError(msg, { [fieldName]: msg });
+  }
+  if (raw.trim().length === 0) {
+    return null;
+  }
+  return redactHttpProof(raw);
+}
+
 function mapFindingRecord(
   row: FindingWithRelations,
   options?: { readonly responderMode?: boolean },
@@ -245,6 +289,7 @@ function mapFindingRecord(
 
   return {
     ...row,
+    affectedLocations: parseStoredFindingLocations(row.affectedLocations),
     verifiedBy,
     verifiedByName: verifiedBy?.name ?? null,
     linkedItems: findingItems.map((fi) => ({
@@ -398,8 +443,13 @@ export function createFindingsRepository(db: PrismaClient) {
         linkedItemIds: input.linkedItemIds ? [...input.linkedItemIds] : [],
         likelihood: input.likelihood,
         impact: input.impact,
-        ...(input.cvssVector != null ? { cvssVector: input.cvssVector } : {}),
-        ...(input.cvssScore != null ? { cvssScore: input.cvssScore } : {}),
+        ...(input.cvssVector != null && input.cvssVector.trim().length > 0
+          ? { cvssVector: input.cvssVector }
+          : {}),
+        ...(input.cweId != null && input.cweId.trim().length > 0 ? { cweId: input.cweId } : {}),
+        affectedLocations: input.affectedLocations ? [...input.affectedLocations] : [],
+        ...(input.proofRequest != null ? { proofRequest: input.proofRequest } : {}),
+        ...(input.proofResponse != null ? { proofResponse: input.proofResponse } : {}),
         ...(input.classification != null ? { classification: input.classification } : {}),
         sharedWithAuditee: input.sharedWithAuditee ?? false,
         ...(input.stepsToReproduce != null ? { stepsToReproduce: input.stepsToReproduce } : {}),
@@ -413,9 +463,13 @@ export function createFindingsRepository(db: PrismaClient) {
         );
       }
 
-      // Always derive riskScore and riskLevel from @auditdeck/core — never trust caller values
+      // Always derive riskScore, riskLevel, and cvssScore from @auditdeck/core — never trust caller values
       const computedScore = riskScore(parsed.data.likelihood, parsed.data.impact);
       const computedLevel = riskLevel(computedScore);
+      const cleanCvssVector = parsed.data.cvssVector ?? null;
+      const computedCvssScore = cleanCvssVector !== null ? scoreCvss4(cleanCvssVector) : null;
+      const cleanProofRequest = normalizeProofField(parsed.data.proofRequest, 'proofRequest');
+      const cleanProofResponse = normalizeProofField(parsed.data.proofResponse, 'proofResponse');
 
       try {
         return await db.$transaction(async (tx) => {
@@ -472,8 +526,12 @@ export function createFindingsRepository(db: PrismaClient) {
               impact: parsed.data.impact,
               riskScore: computedScore,
               riskLevel: computedLevel,
-              cvssVector: parsed.data.cvssVector ?? null,
-              cvssScore: parsed.data.cvssScore ?? null,
+              cvssVector: cleanCvssVector,
+              cvssScore: computedCvssScore,
+              cweId: parsed.data.cweId ?? null,
+              affectedLocations: toInputJson(parsed.data.affectedLocations),
+              proofRequest: cleanProofRequest,
+              proofResponse: cleanProofResponse,
               classification: parsed.data.classification ?? null,
               sharedWithAuditee: parsed.data.sharedWithAuditee,
               stepsToReproduce: parsed.data.stepsToReproduce ?? null,
@@ -585,37 +643,74 @@ export function createFindingsRepository(db: PrismaClient) {
         }
         const computedLevel = riskLevel(computedScore);
 
-        const nextCvssVector =
-          input.cvssVector !== undefined ? input.cvssVector?.trim() || null : existing.cvssVector;
-        if (
-          nextCvssVector !== null &&
-          (nextCvssVector.length > MAX_SHORT_TEXT_LENGTH || !Cvss4VectorRegex.test(nextCvssVector))
-        ) {
-          throw new RepositoryValidationError('cvssVector must be a valid CVSS:4.0/... vector', {
-            cvssVector: 'cvssVector must be a valid CVSS:4.0/... vector',
-          });
+        // Only validate and recompute CVSS when `input.cvssVector !== undefined` so legacy rows
+        // with malformed vectors do not break unrelated edits unless the profile requires CVSS
+        // (enforced via `options.validateInTx` / `assertCvssPermittedForProfile`; FR-112).
+        let nextCvssVector = existing.cvssVector;
+        let nextCvssScore = existing.cvssScore;
+        if (input.cvssVector !== undefined) {
+          const candidateVector = input.cvssVector?.trim() || null;
+          if (candidateVector === null) {
+            nextCvssVector = null;
+            nextCvssScore = null;
+          } else {
+            if (candidateVector.length > MAX_SHORT_TEXT_LENGTH) {
+              const msg = `cvssVector must not exceed ${MAX_SHORT_TEXT_LENGTH} characters`;
+              throw new RepositoryValidationError(msg, { cvssVector: msg });
+            }
+            const parsedVector = parseCvss4Vector(candidateVector);
+            if (!parsedVector.ok) {
+              throw new RepositoryValidationError(parsedVector.message, {
+                cvssVector: parsedVector.message,
+              });
+            }
+            nextCvssVector = candidateVector;
+            nextCvssScore = scoreCvss4(candidateVector);
+          }
         }
 
-        const nextCvssScore =
-          input.cvssScore !== undefined
-            ? input.cvssScore
-            : nextCvssVector === null
-              ? null
-              : existing.cvssScore;
-        if (
-          nextCvssScore !== null &&
-          (Number.isNaN(nextCvssScore) || nextCvssScore < 0 || nextCvssScore > 10)
-        ) {
-          throw new RepositoryValidationError('cvssScore must be between 0 and 10', {
-            cvssScore: 'cvssScore must be between 0 and 10',
-          });
+        let nextCweId = existing.cweId;
+        if (input.cweId !== undefined) {
+          const candidateCwe = input.cweId?.trim() || null;
+          if (candidateCwe === null) {
+            nextCweId = null;
+          } else {
+            const parsedCwe = CweIdSchema.safeParse(candidateCwe);
+            if (!parsedCwe.success) {
+              const msg = parsedCwe.error.issues[0]?.message ?? 'Invalid CWE identifier';
+              throw new RepositoryValidationError(msg, { cweId: msg });
+            }
+            nextCweId = parsedCwe.data;
+          }
         }
-        if (nextCvssScore !== null && nextCvssVector === null) {
-          throw new RepositoryValidationError(
-            'cvssVector is required whenever cvssScore is provided',
-            { cvssVector: 'cvssVector is required whenever cvssScore is provided' },
-          );
+
+        const existingLocations = parseStoredFindingLocations(existing.affectedLocations);
+        let nextAffectedLocations: readonly FindingLocation[] = existingLocations;
+        if (input.affectedLocations !== undefined) {
+          if (input.affectedLocations.length > MAX_FINDING_LOCATIONS) {
+            const msg = `affectedLocations must contain at most ${MAX_FINDING_LOCATIONS} entries`;
+            throw new RepositoryValidationError(msg, { affectedLocations: msg });
+          }
+          const validatedLocations: FindingLocation[] = [];
+          for (const rawLoc of input.affectedLocations) {
+            const parsedLoc = FindingLocationSchema.safeParse(rawLoc);
+            if (!parsedLoc.success) {
+              const msg = parsedLoc.error.issues[0]?.message ?? 'Invalid affected location';
+              throw new RepositoryValidationError(msg, { affectedLocations: msg });
+            }
+            validatedLocations.push(parsedLoc.data);
+          }
+          nextAffectedLocations = validatedLocations;
         }
+
+        const nextProofRequest =
+          input.proofRequest !== undefined
+            ? normalizeProofField(input.proofRequest, 'proofRequest')
+            : existing.proofRequest;
+        const nextProofResponse =
+          input.proofResponse !== undefined
+            ? normalizeProofField(input.proofResponse, 'proofResponse')
+            : existing.proofResponse;
 
         let nextStatus = existing.status;
         if (input.status !== undefined) {
@@ -704,6 +799,9 @@ export function createFindingsRepository(db: PrismaClient) {
               likelihood: existing.likelihood,
               impact: existing.impact,
               stepsToReproduce: existing.stepsToReproduce,
+              affectedLocations: existingLocations,
+              proofRequest: existing.proofRequest,
+              proofResponse: existing.proofResponse,
             },
             {
               title: nextTitle,
@@ -713,6 +811,9 @@ export function createFindingsRepository(db: PrismaClient) {
               likelihood: nextLikelihood,
               impact: nextImpact,
               stepsToReproduce: nextStepsToReproduce,
+              affectedLocations: nextAffectedLocations,
+              proofRequest: nextProofRequest,
+              proofResponse: nextProofResponse,
             },
           );
 
@@ -739,6 +840,12 @@ export function createFindingsRepository(db: PrismaClient) {
             riskLevel: computedLevel,
             cvssVector: nextCvssVector,
             cvssScore: nextCvssScore,
+            cweId: nextCweId,
+            ...(input.affectedLocations !== undefined
+              ? { affectedLocations: toInputJson(nextAffectedLocations) }
+              : {}),
+            proofRequest: nextProofRequest,
+            proofResponse: nextProofResponse,
             classification: nextClassification,
             ...(input.sharedWithAuditee !== undefined
               ? { sharedWithAuditee: input.sharedWithAuditee }

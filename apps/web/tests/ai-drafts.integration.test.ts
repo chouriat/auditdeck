@@ -42,6 +42,11 @@ interface StateResponse {
 }
 
 const SECRET = 'steps-secret-token-7731';
+const CANARY_CWE = 'CWE-798';
+const CANARY_LOC_URL = 'https://example.test/secret-loc-9912';
+const CANARY_LOC_PARAM = 'secretParam9912';
+const CANARY_PROOF_REQ = 'req-body-canary-9912';
+const CANARY_PROOF_RESP = 'resp-body-canary-9912';
 
 describe.skipIf(!canRunIntegration)('PLAN 8.3 AI drafts API (FR-82)', () => {
   const harness = createHarness();
@@ -97,6 +102,16 @@ describe.skipIf(!canRunIntegration)('PLAN 8.3 AI drafts API (FR-82)', () => {
       areaKey: 'SC',
       likelihood: 3,
       impact: 3,
+      cweId: CANARY_CWE,
+      affectedLocations: [
+        {
+          method: 'POST',
+          url: CANARY_LOC_URL,
+          parameter: CANARY_LOC_PARAM,
+        },
+      ],
+      proofRequest: `POST /login HTTP/1.1\r\nHost: example.test\r\n\r\n${CANARY_PROOF_REQ}`,
+      proofResponse: `HTTP/1.1 200 OK\r\n\r\n${CANARY_PROOF_RESP}`,
       stepsToReproduce: `curl -H "Authorization: ${SECRET}" https://example.test`,
       ...(remediation ? { remediation } : {}),
     });
@@ -128,14 +143,32 @@ describe.skipIf(!canRunIntegration)('PLAN 8.3 AI drafts API (FR-82)', () => {
     expect(requests).toHaveLength(1);
     expect(requests[0]!.prompt).toContain('Missing HSTS header');
     expect(requests[0]!.prompt).toContain('Disable CBC suites.');
-    expect(requests[0]!.prompt).not.toContain(SECRET);
+    for (const canary of [
+      SECRET,
+      CANARY_CWE,
+      CANARY_LOC_URL,
+      CANARY_LOC_PARAM,
+      CANARY_PROOF_REQ,
+      CANARY_PROOF_RESP,
+    ]) {
+      expect(requests[0]!.prompt).not.toContain(canary);
+    }
 
     const remediation = await post(audit.auditId, owner.jar, {
       target: 'remediation',
       findingId: missing.id,
     });
     expect(remediation.status).toBe(200);
-    expect(requests[1]!.prompt).not.toContain(SECRET);
+    for (const canary of [
+      SECRET,
+      CANARY_CWE,
+      CANARY_LOC_URL,
+      CANARY_LOC_PARAM,
+      CANARY_PROOF_REQ,
+      CANARY_PROOF_RESP,
+    ]) {
+      expect(requests[1]!.prompt).not.toContain(canary);
+    }
     const stored = await getRepositories().findings.getById(owner.orgId, missing.id);
     expect(stored).toMatchObject({ remediationIsAiDraft: true });
     // Re-saving the finding form without touching the draft keeps the mark.

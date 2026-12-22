@@ -335,6 +335,14 @@ async function loadPublishGateDataTx(
           classification: true,
           remediation: true,
           remediationIsAiDraft: true,
+          stepsToReproduce: true,
+          proofRequest: true,
+          proofResponse: true,
+          _count: {
+            select: {
+              evidence: true,
+            },
+          },
         },
         orderBy: [{ code: 'asc' }],
       }),
@@ -513,6 +521,12 @@ async function loadPublishGateDataTx(
       classification: row.classification,
       remediation: row.remediation,
       remediationIsAiDraft: row.remediationIsAiDraft,
+      hasReproSteps:
+        typeof row.stepsToReproduce === 'string' && row.stepsToReproduce.trim().length > 0,
+      hasProof:
+        (typeof row.proofRequest === 'string' && row.proofRequest.trim().length > 0) ||
+        (typeof row.proofResponse === 'string' && row.proofResponse.trim().length > 0) ||
+        row._count.evidence > 0,
     })),
     controlStatuses: mergedControlStatuses,
     riskEntries: riskRows.map((row) => ({
