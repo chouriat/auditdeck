@@ -275,6 +275,18 @@ Full requirements, rules and "Verify" steps are in `docs/PENTEST-SPEC.md`. Build
 - 10.4 Re-test flow (FR-113).
 - 10.5 Pen test report (FR-114).
 
+## Milestone 11 — Built-in scanning
+
+Full requirements, safety rules and "Verify" steps are in `docs/SCANNING-SPEC.md`. Build in order, one PR at a time.
+
+- 11.1 Signed permission to scan (FR-120).
+- 11.2 Scan jobs (FR-121).
+- 11.3 Scan server and nuclei (FR-122).
+- 11.4 Results and scan screen (FR-123).
+- 11.5 Website scan with ZAP (FR-124).
+- 11.6 Port scan (FR-125).
+- 11.7 Website scan behind a login (FR-126).
+
 ---
 
 ## Suggested order and rough size
