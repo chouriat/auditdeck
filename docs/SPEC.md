@@ -22,7 +22,7 @@ A web app (and later a mobile app) that security auditors use **while performing
 
 ### 1.1 Non-goals (v1)
 
-- It is **not a vulnerability scanner**. It does not run active attacks (SQLi, XSS, brute force) against targets. Auditors use their own tools (OWASP ZAP, Burp Suite, nuclei, sqlmap, etc.) and record results here.
+- It is **not a vulnerability scanner**. It does not run active attacks (SQLi, XSS, brute force) against targets. Auditors use their own tools (OWASP ZAP, Burp Suite, nuclei, sqlmap, etc.) and record results here. Milestone 11 changes this for signed penetration tests only: see `docs/SCANNING-SPEC.md`.
 - It does **not send phishing emails, place calls or run physical intrusions**. Social engineering tests are run with approved external tools; results are recorded here.
 - It does not issue certificates or attestation opinions on its own: an external assessor records their opinion in it.
 - No billing, no public marketplace of templates, no real-time collaborative editing.
@@ -181,6 +181,7 @@ IDs are referenced by the plan and by review comments.
 - **FR-102 Reports adapt to the profile.** Title: from the primary objective's `reportTitle` pattern (the original `🔒 Website Security Audit Checklist for {target}` stays for Vulnerability & configuration). A cover block shows party, objectives, auditee, targets, auditors, assessor firm and period where present. Every report still has: per-area checkbox lists (all templates used), **Audit Summary** with risk matrix, **Next Steps**. Profile sections are inserted from `reportSections` in a fixed order: assessor statement and opinion → trigger summary and timeline → control conformity and coverage → risk register and treatment plan → attack narrative and social engineering results → area checklists → corrective action plan → evidence request status.
 - **FR-103** Audit lists, dashboard and search filter by party and objective; the dashboard shows open audits per type and overdue event-driven deadlines.
 - **FR-110 to FR-114 Penetration test module.** WSTG template, signed scope and rules of engagement, CVSS 4.0 and finding proof, re-test flow, pen test report. Defined in `docs/PENTEST-SPEC.md`, which wins over FR-61 and FR-102 on the section order of pen test reports.
+- **FR-120 to FR-126 Built-in scanning.** Signed permission to scan, scan jobs, a separate scan server, results as draft findings, website scan, port scan, website scan behind a login. Defined in `docs/SCANNING-SPEC.md`.
 
 ---
 

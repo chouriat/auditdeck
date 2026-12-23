@@ -95,6 +95,16 @@ See docs/PLAN.md for tasks. Mark each task done here when its PR merges.
 - [x] 10.5 Pen test report
 - [x] 10.5b Report polish (client-readable dates, enum labels, Key Recommendations lists, A4 table widths)
 
+## Milestone 11 — Built-in scanning (docs/SCANNING-SPEC.md)
+
+- [ ] 11.1 Signed permission to scan
+- [ ] 11.2 Scan jobs
+- [ ] 11.3 Scan server and nuclei
+- [ ] 11.4 Results and scan screen
+- [ ] 11.5 Website scan with ZAP
+- [ ] 11.6 Port scan
+- [ ] 11.7 Website scan behind a login
+
 ## MVP acceptance walkthrough (Task 7.3, 2026-12-18)
 
 Walked through SPEC §11 on the `claude/project-thread-oz4pjt` branch (Tasks 7.1 and 7.2 applied).

@@ -95,7 +95,7 @@ Review output: a verdict (Approve / Request changes), a list of issues tagged **
 | Users | Multi-user, multi-org with roles | Single-user (simpler; drop Membership/roles) |
 | Stack | TypeScript monorepo: Next.js + Postgres/Prisma + Better Auth, Expo later | Supabase backend; Flutter for mobile |
 | Hosting | Vercel + Neon + R2, or one Docker Compose VPS | Any Node host |
-| Scope of automation | Checklist + findings + reports; no active scanning; passive checks in Phase 2 | — |
+| Scope of automation | Checklist + findings + reports; passive checks in Phase 2; scanning only on signed pen tests, from Milestone 11 | — |
 | "Generative" | Generic template engine for any target; optional AI drafts in Phase 2 | AI-generated checklists per target (could be added to 8.3) |
 | Audit types | 3 parties × 5 objectives, any combination, behaviour driven by `content/audit-profiles.yaml` | Fixed list of audit kinds |
 | Social engineering | Recorded from external tools, aggregate results only | Built-in phishing sender (not recommended) |
