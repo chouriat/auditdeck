@@ -9,18 +9,33 @@ import { parse } from 'yaml';
 import { type AuditReportPreviewResponse } from '@auditdeck/api-client';
 import {
   AuditObjective,
+  AuditOpinionValues,
   AuditParty,
+  AuditPartyValues,
   buildReportModel,
   ControlStatus,
+  ControlStatusValues,
+  DeadlineStatusValues,
+  EventTriggerValues,
   FindingClassification,
+  FindingClassificationValues,
   FindingStatus,
   ItemResult,
+  ItemResultValues,
   loadContent,
   resolveProfile,
   RetestOutcome,
+  ScheduledAuditKindValues,
   TargetType,
   type ReportModel,
 } from '@auditdeck/core';
+import {
+  ACCREDITATION_LABELS,
+  AUDIT_PURPOSE_LABELS,
+  ENGAGEMENT_TYPE_LABELS,
+  RISK_METHODOLOGY_LABELS,
+  TEST_APPROACH_LABELS,
+} from '@auditdeck/report';
 
 import { ReportModelDocumentView } from '../src/components/audits/workspace/ReportModelDocumentView';
 import { ReportWorkspacePanel } from '../src/components/audits/workspace/ReportWorkspacePanel';
@@ -269,7 +284,8 @@ describe('Task 6.2: report-render-token HMAC verification & ReportWorkspacePanel
     expect(html).toContain('data-testid="download-latest-report-pdf"');
     expect(html).toContain('href="/api/v1/reports/rep_snap_1.pdf"');
     expect(html).toContain('data-testid="report-section-opinion"');
-    expect(html).toContain('CONFORMS_WITH_EXCEPTIONS');
+    expect(html).toContain('Conforms with Exceptions');
+    expect(html).not.toContain('CONFORMS_WITH_EXCEPTIONS');
     expect(html).toContain('data-testid="report-section-control_conformity"');
     expect(html).toContain('A.5.1');
   });
@@ -580,5 +596,487 @@ describe('Task 6.2: report-render-token HMAC verification & ReportWorkspacePanel
       />,
     );
     expect(panelPublishedHtml).not.toContain('data-testid="report-executive-summary-input"');
+  });
+
+  it('renders Task 10.5b polish in ReportModelDocumentView SSR: multi-step shared Key Recommendations, zero ISO timestamps/raw codes across all 7 fixtures, and legacy snapshot fallbacks', () => {
+    const catalog = loadRealCatalog();
+    const webTemplate = catalog.templates.find((t) => t.key === 'web-app-security-audit')!;
+    const profile = resolveProfile(catalog.auditProfiles, AuditParty.INTERNAL, [
+      AuditObjective.VULNERABILITY_CONFIGURATION,
+    ]);
+
+    const sharedRemediation = [
+      'Apply all of these before promoting to production:',
+      '1. Intersect requested scopes <script>alert("ssr")</script>',
+      '2. Reject unknown `grant_type` parameters',
+      '3. Rotate client secrets',
+      '',
+      'Verify with automated regression tests.',
+    ].join('\n');
+
+    const model = buildReportModel(
+      {
+        id: 'aud_polish_ssr_1',
+        party: AuditParty.INTERNAL,
+        objectives: [AuditObjective.VULNERABILITY_CONFIGURATION],
+        partyDetails: {
+          purpose: 'ROUTINE_CONTROL_CHECK',
+          independenceNote: 'Independent security team.',
+        },
+        auditee: { id: 'auditee_a', name: 'Acme Corp', isSelf: true },
+        targets: [
+          {
+            id: 'target_portal',
+            name: 'Acme Customer Portal',
+            type: TargetType.WEBSITE,
+            environment: 'production',
+          },
+        ],
+        templates: [webTemplate],
+        scope: {
+          inScope: ['https://portal.acme.example'],
+          outOfScope: [],
+          windowStart: '2026-04-01T08:00:00.000Z',
+          windowEnd: '2026-04-09T18:00:00.000Z',
+        },
+        publishedAt: '2026-04-10T15:00:00.000Z',
+      },
+      profile,
+      [
+        {
+          id: 'item_1',
+          templateKey: webTemplate.key,
+          areaKey: 'IG',
+          itemKey: 'IG-01',
+          title: 'Scope and written authorization are recorded',
+          result: ItemResult.FAIL,
+          sortOrder: 1,
+        },
+      ],
+      [
+        {
+          id: 'f_1',
+          code: 'F-001',
+          title: 'OAuth scope escalation',
+          description: 'Token refresh trusts client scope.',
+          areaKey: 'AC',
+          linkedItemKeys: ['AC-03'],
+          likelihood: 5,
+          impact: 5,
+          remediation: sharedRemediation,
+          status: FindingStatus.OPEN,
+          manuallyVerified: true,
+        },
+        {
+          id: 'f_4',
+          code: 'F-004',
+          title: 'Partner grant scope escalation',
+          description: 'Partner grant trusts client scope.',
+          areaKey: 'AC',
+          linkedItemKeys: ['AC-03'],
+          likelihood: 4,
+          impact: 5,
+          remediation: sharedRemediation,
+          status: FindingStatus.OPEN,
+          manuallyVerified: true,
+        },
+      ],
+      [
+        {
+          id: 'act_1',
+          title: 'Harden OAuth refresh handler',
+          description: '1. Intersect scopes\n2. Add tests\n\nDeploy to staging.',
+          linkedFindingIds: ['f_1', 'f_4'],
+          ownerName: 'Koenraad van den Berghe',
+          dueDate: '2026-04-21T18:00:00.000Z',
+          resources: '2 IAM engineers',
+          status: 'IN_PROGRESS',
+        },
+      ],
+      [
+        {
+          kind: 'RETEST',
+          dueDate: '2026-05-21T18:00:00.000Z',
+          targetIds: ['target_portal'],
+        },
+      ],
+      {},
+      { id: 'org_acme', name: 'Acme Corp' },
+    );
+
+    const ssr = renderToStaticMarkup(<ReportModelDocumentView model={model} />);
+    expect(ssr).toContain('<strong>F-001, F-004: </strong>Apply all of these before promoting');
+    expect(ssr).toContain(
+      '1. Intersect requested scopes &lt;script&gt;alert(&quot;ssr&quot;)&lt;/script&gt;\n2. Reject unknown `grant_type` parameters\n3. Rotate client secrets</p><p class="whitespace-pre-line break-words [overflow-wrap:anywhere]">Verify with automated regression tests.</p>',
+    );
+    expect(ssr).toContain('1. Intersect scopes\n2. Add tests');
+    expect(ssr).toContain('Acme Customer Portal');
+    expect(ssr).not.toContain('target_portal');
+    expect(ssr).not.toContain('<script');
+
+    // Legacy snapshot without keyRecommendationFindingCodes / targetNames + unknown enum values
+    const legacyRaw = JSON.parse(JSON.stringify(model)) as {
+      title: string;
+      summary: { keyRecommendationFindingCodes?: unknown };
+      nextSteps: { followUps: Array<{ targetNames?: unknown }> };
+      checklists: { templates: Array<{ areas: Array<{ items: Array<{ result: string }> }> }> };
+      sections: Array<Record<string, unknown>>;
+    };
+    legacyRaw.title = 'Event-Driven Security Review: SECURITY_INCIDENT at Acme Corp';
+    delete legacyRaw.summary.keyRecommendationFindingCodes;
+    delete legacyRaw.nextSteps.followUps[0]!.targetNames;
+    legacyRaw.checklists.templates[0]!.areas[0]!.items[0]!.result = 'FUTURE_ITEM_STATUS';
+    const areaChecklistsSec = legacyRaw.sections.find((s) => s['key'] === 'area_checklists') as
+      { templates: Array<{ areas: Array<{ items: Array<{ result: string }> }> }> } | undefined;
+    if (areaChecklistsSec) {
+      areaChecklistsSec.templates[0]!.areas[0]!.items[0]!.result = 'FUTURE_ITEM_STATUS';
+    }
+    legacyRaw.sections[0]!['purpose'] = 'FUTURE_PURPOSE';
+
+    const legacySsr = renderToStaticMarkup(
+      <ReportModelDocumentView model={legacyRaw as unknown as ReportModel} />,
+    );
+    expect(legacySsr).toContain('Event-Driven Security Review: Security Incident at Acme Corp');
+    expect(legacySsr).not.toContain('SECURITY_INCIDENT');
+    expect(legacySsr).toContain('<strong>F-001, F-004: </strong>');
+    expect(legacySsr).toContain('target_portal');
+    expect(legacySsr).toContain('FUTURE_ITEM_STATUS');
+    expect(legacySsr).toContain('FUTURE_PURPOSE');
+
+    // Representative models across all party & objective profiles in ReportModelDocumentView SSR: zero ISO timestamps & zero raw enum codes
+    const rawEnumTokens = Array.from(
+      new Set<string>([
+        ...AuditPartyValues,
+        ...AuditOpinionValues,
+        ...FindingClassificationValues,
+        ...ScheduledAuditKindValues,
+        ...EventTriggerValues,
+        ...DeadlineStatusValues,
+        ...ItemResultValues,
+        ...ControlStatusValues,
+        ...Object.keys(AUDIT_PURPOSE_LABELS),
+        ...Object.keys(ACCREDITATION_LABELS),
+        ...Object.keys(ENGAGEMENT_TYPE_LABELS),
+        ...Object.keys(RISK_METHODOLOGY_LABELS),
+        ...Object.keys(TEST_APPROACH_LABELS),
+      ]),
+    );
+
+    const isoFramework = catalog.frameworks.frameworks.find((f) => f.key === 'ISO27001-2022')!;
+    const complianceTpl = catalog.templates.find((t) => t.key === 'security-program-compliance')!;
+    const eventTpl = catalog.templates.find((t) => t.key === 'event-driven-review')!;
+    const riskTpl = catalog.templates.find((t) => t.key === 'risk-assessment')!;
+
+    const externalPentestProfile = resolveProfile(
+      catalog.auditProfiles,
+      AuditParty.EXTERNAL,
+      [AuditObjective.PENETRATION_SOCIAL_ENGINEERING],
+      { auditee: 'Helios Bank NV', targets: ['Helios Portal'], targetTypes: [TargetType.WEBSITE] },
+    );
+    const externalPentestModel = buildReportModel(
+      {
+        id: 'aud_ext_pt',
+        party: AuditParty.EXTERNAL,
+        objectives: [AuditObjective.PENETRATION_SOCIAL_ENGINEERING],
+        partyDetails: {
+          assessorFirm: 'RedShield BV',
+          accreditation: 'OTHER_ACCREDITED',
+          engagementType: 'INDEPENDENT_PENTEST',
+          independenceDeclaration: 'Independent CREST assessor.',
+          periodUnderReview: { start: '2026-03-30', end: '2026-04-10' },
+        },
+        objectiveDetails: {
+          PENETRATION_SOCIAL_ENGINEERING: {
+            testApproach: 'GREY_BOX',
+            rulesOfEngagement: {
+              allowedTechniques: ['Authenticated testing'],
+              forbiddenTechniques: ['DoS'],
+              sourceIps: ['198.51.100.24/32'],
+              dataHandling: 'Purge after 14 days.',
+              signedBy: 'Hendrik van Dijk',
+              signedDate: '2026-03-24',
+            },
+          },
+        },
+        opinion: {
+          value: 'DOES_NOT_CONFORM',
+          statement: 'Critical OAuth finding blocks promotion.',
+          decidedByName: 'Sander Visser',
+          decidedAt: '2026-04-14T16:00:00.000Z',
+        },
+        auditee: { id: 'auditee_h', name: 'Helios Bank NV', isSelf: false },
+        targets: [
+          {
+            id: 'target_h',
+            name: 'Helios Portal',
+            type: TargetType.WEBSITE,
+            environment: 'staging',
+          },
+        ],
+        templates: [webTemplate],
+        scope: {
+          inScope: ['https://staging.helios.example'],
+          outOfScope: [],
+          windowStart: '2026-03-30T08:00:00.000Z',
+          windowEnd: '2026-04-10T18:00:00.000Z',
+        },
+        authorization: { name: 'Hendrik van Dijk', role: 'CISO', date: '2026-03-24' },
+        publishedAt: '2026-04-14T18:00:00.000Z',
+      },
+      externalPentestProfile,
+      [],
+      [],
+      [],
+      [{ kind: 'PERIODIC', dueDate: '2027-04-14T18:00:00.000Z', targetIds: ['target_h'] }],
+      {
+        pentest: {
+          seCampaigns: [
+            {
+              type: 'PHISHING',
+              populationSize: 200,
+              startAt: '2026-04-06T08:30:00.000Z',
+              endAt: '2026-04-08T17:00:00.000Z',
+              metrics: {
+                sent: 200,
+                delivered: 190,
+                opened: 76,
+                clicked: 19,
+                submitted: 4,
+                reported: 57,
+                minutesToFirstReport: 6,
+              },
+            },
+          ],
+        },
+      },
+      { id: 'org_rs', name: 'RedShield BV' },
+    );
+
+    const secondPartyProfile = resolveProfile(
+      catalog.auditProfiles,
+      AuditParty.SECOND_PARTY,
+      [AuditObjective.COMPLIANCE],
+      { auditee: 'PayFlow Ltd', frameworks: [isoFramework.name] },
+    );
+    const secondPartyModel = buildReportModel(
+      {
+        id: 'aud_2p',
+        party: AuditParty.SECOND_PARTY,
+        objectives: [AuditObjective.COMPLIANCE],
+        partyDetails: {
+          contractReference: 'DPA-2026',
+          dataShared: ['Billing metadata'],
+          contractualRequirements: ['24h breach notice', '14d High CVE patch SLA'],
+        },
+        objectiveDetails: { COMPLIANCE: { frameworks: ['ISO27001-2022'] } },
+        auditee: { id: 'auditee_pf', name: 'PayFlow Ltd', isSelf: false },
+        targets: [
+          {
+            id: 'target_pf',
+            name: 'PayFlow Checkout',
+            type: TargetType.ORGANIZATION,
+            environment: 'production',
+          },
+        ],
+        templates: [complianceTpl],
+        scope: { inScope: ['Checkout'], outOfScope: [] },
+        publishedAt: '2026-04-12T12:00:00.000Z',
+      },
+      secondPartyProfile,
+      [],
+      [
+        {
+          id: 'vf_1',
+          code: 'VF-001',
+          title: 'Patch SLA gap',
+          description: 'Container rebuilds run monthly.',
+          areaKey: 'OPS',
+          linkedItemKeys: [],
+          likelihood: 3,
+          impact: 4,
+          remediation: 'Automate weekly image rebuilds.',
+          status: FindingStatus.IN_REMEDIATION,
+          manuallyVerified: true,
+        },
+      ],
+      [],
+      [],
+      {
+        compliance: {
+          frameworks: [
+            {
+              key: isoFramework.key,
+              name: isoFramework.name,
+              controls: isoFramework.controls.slice(0, 2).map((c) => ({
+                controlId: c.id,
+                title: c.title,
+                derivedStatus: ControlStatus.MET,
+              })),
+            },
+          ],
+          evidenceRequests: [
+            {
+              id: 'er_1',
+              title: 'Signed SoA',
+              controlRefs: ['ISO27001-2022/A.5.1'],
+              requestedFromName: 'Head of GRC',
+              dueDate: '2026-04-07',
+              status: 'ACCEPTED',
+            },
+          ],
+        },
+        secondParty: {
+          requirementResults: [
+            { requirement: '24h breach notice', status: 'MET', note: 'Verified.' },
+            { requirement: '14d High CVE patch SLA', status: 'NOT_MET', note: 'Monthly cadence.' },
+          ],
+          correctiveActionPlans: [
+            {
+              findingId: 'vf_1',
+              plannedAction: 'Weekly rebuild workflow.',
+              ownerName: 'Priya Nair',
+              targetDate: '2026-05-10',
+              decision: 'ACCEPTED',
+            },
+          ],
+        },
+      },
+      { id: 'org_acme', name: 'Acme Corp' },
+    );
+
+    const riskProfile = resolveProfile(
+      catalog.auditProfiles,
+      AuditParty.INTERNAL,
+      [AuditObjective.RISK_ASSESSMENT],
+      { auditee: 'Acme Corp' },
+    );
+    const riskModel = buildReportModel(
+      {
+        id: 'aud_risk',
+        party: AuditParty.INTERNAL,
+        objectives: [AuditObjective.RISK_ASSESSMENT],
+        partyDetails: { purpose: 'MANAGEMENT_REQUEST', independenceNote: 'Independent GRC.' },
+        objectiveDetails: { RISK_ASSESSMENT: { methodology: 'ISO_27005', riskAppetite: 9 } },
+        auditee: { id: 'auditee_a', name: 'Acme Corp', isSelf: true },
+        targets: [
+          {
+            id: 'target_ops',
+            name: 'Acme Cloud Ops',
+            type: TargetType.ORGANIZATION,
+            environment: 'production',
+          },
+        ],
+        templates: [riskTpl],
+        scope: { inScope: ['Cloud Ops'], outOfScope: [] },
+        methodology: 'ISO_27005',
+        publishedAt: '2026-04-13T14:00:00.000Z',
+      },
+      riskProfile,
+      [],
+      [],
+      [],
+      [],
+      {
+        riskAssessment: {
+          riskEntries: [
+            {
+              id: 'r_1',
+              code: 'R-001',
+              title: 'Shared backup admin boundary',
+              assetIds: [],
+              threat: 'Compromised primary cloud admin role',
+              vulnerability: 'Shared IAM boundary across primary and backup accounts',
+              inherentLikelihood: 4,
+              inherentImpact: 5,
+              residualLikelihood: 3,
+              residualImpact: 5,
+              treatment: 'MITIGATE',
+              treatmentDetails: 'Isolate DR AWS account.',
+              ownerName: 'Thomas Weber',
+              dueDate: '2026-05-13',
+              status: 'TREATING',
+            },
+          ],
+        },
+      },
+      { id: 'org_acme', name: 'Acme Corp' },
+    );
+
+    const eventProfile = resolveProfile(
+      catalog.auditProfiles,
+      AuditParty.INTERNAL,
+      [AuditObjective.EVENT_DRIVEN],
+      { auditee: 'Acme Corp', trigger: 'SECURITY_INCIDENT' },
+    );
+    const eventModel = buildReportModel(
+      {
+        id: 'aud_evt',
+        party: AuditParty.INTERNAL,
+        objectives: [AuditObjective.EVENT_DRIVEN],
+        partyDetails: { purpose: 'MANAGEMENT_REQUEST', independenceNote: 'Independent IR.' },
+        objectiveDetails: {
+          EVENT_DRIVEN: {
+            trigger: 'SECURITY_INCIDENT',
+            triggerDate: '2026-04-02',
+            deadline: '2026-04-16',
+            triggerReference: 'INC-2026-0412',
+            rootCause: 'Unrotated contractor CI token.',
+            lessonsLearned: 'Migrate to OIDC federation.',
+          },
+        },
+        auditee: { id: 'auditee_a', name: 'Acme Corp', isSelf: true },
+        targets: [
+          {
+            id: 'target_ci',
+            name: 'Acme CI/CD',
+            type: TargetType.ORGANIZATION,
+            environment: 'production',
+          },
+        ],
+        templates: [eventTpl],
+        scope: { inScope: ['CI/CD'], outOfScope: [] },
+        publishedAt: '2026-04-14T10:00:00.000Z',
+      },
+      eventProfile,
+      [],
+      [],
+      [],
+      [],
+      {
+        referenceNow: '2026-04-14T10:00:00.000Z',
+        eventDriven: {
+          timeline: [
+            {
+              at: '2026-04-02T18:24:00.000Z',
+              description: 'Anomalous CI token queried staging metadata.',
+              source: 'CloudTrail',
+              evidenceIds: [],
+            },
+          ],
+        },
+      },
+      { id: 'org_acme', name: 'Acme Corp' },
+    );
+
+    for (const [label, candidateModel] of [
+      ['internal-vulnerability', model],
+      ['external-pentest-se', externalPentestModel],
+      ['second-party-compliance', secondPartyModel],
+      ['risk-assessment', riskModel],
+      ['event-driven', eventModel],
+    ] as const) {
+      const fixtureSsr = renderToStaticMarkup(<ReportModelDocumentView model={candidateModel} />);
+      expect(fixtureSsr, `${label} React SSR has ISO timestamp`).not.toMatch(
+        /\b\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/,
+      );
+      expect(fixtureSsr, `${label} React SSR has raw YYYY-MM-DD date`).not.toMatch(
+        /\b\d{4}-\d{2}-\d{2}\b/,
+      );
+      for (const code of rawEnumTokens) {
+        expect(fixtureSsr, `${label} React SSR leaked raw code ${code}`).not.toMatch(
+          new RegExp(`\\b${code}\\b`),
+        );
+      }
+    }
   });
 });

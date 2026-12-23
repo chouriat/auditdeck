@@ -21,17 +21,26 @@ import {
   DEADLINE_STATUS_LABELS,
   EVIDENCE_REQUEST_STATUS_LABELS,
   FINDING_STATUS_LABELS,
+  formatAccreditationLabel,
+  formatAuditPurposeLabel,
   formatByteCount,
+  formatDisplayReportTitle,
+  formatEngagementTypeLabel,
   formatHumanDateOrDateTime,
+  formatItemResultLabel,
   formatNotRepeatedChecksLabel,
   formatRatePercent,
+  formatRiskMethodologyLabel,
   formatTestApproachLabel,
   IMPACT_AXIS_LABELS,
   LIKELIHOOD_AXIS_LABELS,
+  lookupLabel,
   OBJECTIVE_LABELS,
   OPINION_LABELS,
   PARTY_LABELS,
   resolveAttackStepEvidenceLabels,
+  resolveFollowUpTargetLabels,
+  resolveKeyRecommendationFindingCodes,
   RETEST_OUTCOME_LABELS,
   RISK_LEVEL_LABELS,
   RISK_STATUS_LABELS,
@@ -70,8 +79,10 @@ function htmlCell(value: string | number | null | undefined): string {
 }
 
 function riskBadgeHtml(level: RiskLevel, detail?: string): string {
-  const cls = `badge badge-risk-${level.toLowerCase()}`;
-  const label = detail ? `${RISK_LEVEL_LABELS[level]} (${detail})` : RISK_LEVEL_LABELS[level];
+  const safeLevel = String(level).toLowerCase();
+  const cls = `badge badge-risk-${safeLevel}`;
+  const baseLabel = lookupLabel(RISK_LEVEL_LABELS, level);
+  const label = detail ? `${baseLabel} (${detail})` : baseLabel;
   return `<span class="${cls}">${escapeHtml(label)}</span>`;
 }
 
@@ -208,21 +219,29 @@ const EMBEDDED_REPORT_CSS = `
     padding: 6px 8px;
     text-align: left;
     vertical-align: top;
-    word-break: break-word;
   }
   th {
     background: #f1f5f9;
     color: #0f172a;
     font-weight: 700;
+    word-break: normal;
+    overflow-wrap: normal;
+  }
+  td {
+    overflow-wrap: anywhere;
+    word-break: normal;
   }
   td.num, th.num {
     text-align: right;
     font-variant-numeric: tabular-nums;
-  }
-  th.nowrap, td.nowrap {
     white-space: nowrap;
   }
-  th.nowrap code, td.nowrap code {
+  th.nowrap, td.nowrap, span.nowrap {
+    white-space: nowrap;
+    overflow-wrap: normal;
+    word-break: normal;
+  }
+  th.nowrap code, td.nowrap code, span.nowrap code {
     word-break: normal;
   }
   td.wrap-anywhere {
@@ -347,6 +366,42 @@ const EMBEDDED_REPORT_CSS = `
     overflow-wrap: anywhere;
     word-break: break-word;
   }
+  .recommendation-list li {
+    margin-bottom: 8px;
+  }
+  .recommendation-list p.multiline-para {
+    margin: 0 0 6px;
+  }
+  .recommendation-list p.multiline-para:last-child {
+    margin-bottom: 0;
+  }
+  .actions-table .col-action {
+    width: 32%;
+  }
+  .actions-table .col-findings {
+    min-width: 72px;
+  }
+  .actions-table .col-owner {
+    width: 15%;
+    min-width: 84px;
+  }
+  .actions-table .col-resources {
+    width: 15%;
+    min-width: 84px;
+  }
+  .actions-table .action-title {
+    overflow-wrap: anywhere;
+    word-break: break-word;
+  }
+  .actions-table .action-desc {
+    margin: 4px 0 0;
+  }
+  .se-table {
+    font-size: 8.5pt;
+  }
+  .se-table th, .se-table td {
+    padding: 4px 5px;
+  }
   .finding-meta {
     display: flex;
     flex-wrap: wrap;
@@ -406,6 +461,12 @@ const EMBEDDED_REPORT_CSS = `
     th, td {
       padding: 4px 6px;
     }
+    .se-table {
+      font-size: 8pt;
+    }
+    .se-table th, .se-table td {
+      padding: 3px 4px;
+    }
   }
 `.trim();
 
@@ -445,7 +506,7 @@ function renderMatrixHtmlTable(matrix: RiskMatrix, caption: string): string {
 function renderChecklistItemHtml(item: ReportChecklistItemLine): string {
   const customTag = item.isCustom ? ' <span class="badge badge-neutral">Custom</span>' : '';
   const noteHtml = item.note ? ` <span class="muted">— ${escapeHtml(item.note)}</span>` : '';
-  return `<li class="checklist-item"><span aria-hidden="true">${escapeHtml(item.icon)}</span> <strong>${escapeHtml(item.itemKey)}</strong> ${escapeHtml(item.title)} <span class="badge badge-neutral">${escapeHtml(item.result)}</span>${customTag}${noteHtml}</li>`;
+  return `<li class="checklist-item"><span aria-hidden="true">${escapeHtml(item.icon)}</span> <strong>${escapeHtml(item.itemKey)}</strong> ${escapeHtml(item.title)} <span class="badge badge-neutral">${escapeHtml(formatItemResultLabel(item.result))}</span>${customTag}${noteHtml}</li>`;
 }
 
 function renderChecklistsHtml(checklists: ReportChecklistsBlock): string {
@@ -516,16 +577,23 @@ function renderProfileSectionHtml(
         `<li><strong>Assessing Firm:</strong> ${htmlCell(section.assessorFirm)}</li>`,
       ];
       if (section.accreditation) {
-        items.push(`<li><strong>Accreditation:</strong> ${escapeHtml(section.accreditation)}</li>`);
+        items.push(
+          `<li><strong>Accreditation:</strong> ${escapeHtml(formatAccreditationLabel(section.accreditation))}</li>`,
+        );
       }
       if (section.engagementType) {
         items.push(
-          `<li><strong>Engagement Type:</strong> ${escapeHtml(section.engagementType)}</li>`,
+          `<li><strong>Engagement Type:</strong> ${escapeHtml(formatEngagementTypeLabel(section.engagementType))}</li>`,
         );
       }
       if (section.periodUnderReview) {
+        const startLabel =
+          formatHumanDateOrDateTime(section.periodUnderReview.start) ??
+          section.periodUnderReview.start;
+        const endLabel =
+          formatHumanDateOrDateTime(section.periodUnderReview.end) ?? section.periodUnderReview.end;
         items.push(
-          `<li><strong>Period Under Review:</strong> ${escapeHtml(section.periodUnderReview.start)} to ${escapeHtml(section.periodUnderReview.end)}</li>`,
+          `<li><strong>Period Under Review:</strong> ${escapeHtml(startLabel)} to ${escapeHtml(endLabel)}</li>`,
         );
       }
       if (section.samplingMethod) {
@@ -547,15 +615,17 @@ function renderProfileSectionHtml(
         '<h2>Audit Opinion &amp; Conformity Summary</h2>',
       ];
       if (section.opinion) {
+        const decidedAtLabel =
+          formatHumanDateOrDateTime(section.opinion.decidedAt) ?? section.opinion.decidedAt;
         parts.push(
           '<div class="opinion-box">',
-          `<p><strong>Overall Opinion:</strong> ${escapeHtml(OPINION_LABELS[section.opinion.value])} (<code>${escapeHtml(section.opinion.value)}</code>)</p>`,
+          `<p><strong>Overall Opinion:</strong> ${escapeHtml(lookupLabel(OPINION_LABELS, section.opinion.value))}</p>`,
           `<p><strong>Opinion Statement:</strong> ${escapeHtml(section.opinion.statement)}</p>`,
           ...(section.opinion.decidedBy
             ? [`<p><strong>Decided By:</strong> ${escapeHtml(section.opinion.decidedBy)}</p>`]
             : []),
-          ...(section.opinion.decidedAt
-            ? [`<p><strong>Decision Date:</strong> ${escapeHtml(section.opinion.decidedAt)}</p>`]
+          ...(decidedAtLabel
+            ? [`<p><strong>Decision Date:</strong> ${escapeHtml(decidedAtLabel)}</p>`]
             : []),
           '</div>',
         );
@@ -567,7 +637,7 @@ function renderProfileSectionHtml(
         '<table><thead><tr><th scope="col">Conformity Classification</th><th scope="col" class="num">Count</th></tr></thead><tbody>',
         ...FindingClassificationValues.map(
           (cls) =>
-            `<tr><td>${escapeHtml(CLASSIFICATION_LABELS[cls])} (<code>${escapeHtml(cls)}</code>)</td><td class="num">${section.classificationCounts[cls]}</td></tr>`,
+            `<tr><td>${escapeHtml(lookupLabel(CLASSIFICATION_LABELS, cls))}</td><td class="num">${section.classificationCounts[cls]}</td></tr>`,
         ),
         '</tbody></table></section>',
       );
@@ -578,19 +648,22 @@ function renderProfileSectionHtml(
       const items: string[] = [
         `<li><strong>Trigger:</strong> ${
           section.trigger
-            ? `${escapeHtml(TRIGGER_LABELS[section.trigger])} (<code>${escapeHtml(section.trigger)}</code>)`
+            ? escapeHtml(lookupLabel(TRIGGER_LABELS, section.trigger))
             : '<span class="muted">—</span>'
         }</li>`,
       ];
       if (section.triggerDate) {
-        items.push(`<li><strong>Event Date:</strong> ${escapeHtml(section.triggerDate)}</li>`);
+        const eventDateLabel =
+          formatHumanDateOrDateTime(section.triggerDate) ?? section.triggerDate;
+        items.push(`<li><strong>Event Date:</strong> ${escapeHtml(eventDateLabel)}</li>`);
       }
       if (section.deadline) {
+        const deadlineLabel = formatHumanDateOrDateTime(section.deadline) ?? section.deadline;
         const statusBadge = section.deadlineStatus
-          ? ` — <strong>${escapeHtml(DEADLINE_STATUS_LABELS[section.deadlineStatus])}</strong> (<code>${escapeHtml(section.deadlineStatus)}</code>)`
+          ? ` — <strong>${escapeHtml(lookupLabel(DEADLINE_STATUS_LABELS, section.deadlineStatus))}</strong>`
           : '';
         items.push(
-          `<li><strong>Review Deadline:</strong> ${escapeHtml(section.deadline)}${statusBadge}</li>`,
+          `<li><strong>Review Deadline:</strong> ${escapeHtml(deadlineLabel)}${statusBadge}</li>`,
         );
       }
       if (section.triggerReference) {
@@ -612,10 +685,10 @@ function renderProfileSectionHtml(
         return parts.join('\n');
       }
       parts.push(
-        '<table><thead><tr><th scope="col">Timestamp (UTC)</th><th scope="col">Description</th><th scope="col">Source</th><th scope="col">Evidence IDs</th></tr></thead><tbody>',
+        '<table><thead><tr><th scope="col" class="nowrap">Timestamp (UTC)</th><th scope="col">Description</th><th scope="col">Source</th><th scope="col">Evidence IDs</th></tr></thead><tbody>',
         ...section.entries.map(
           (entry) =>
-            `<tr><td>${htmlCell(entry.at)}</td><td>${htmlCell(entry.description)}</td><td>${htmlCell(entry.source)}</td><td>${htmlCell(entry.evidenceIds.join(', ') || null)}</td></tr>`,
+            `<tr><td class="nowrap">${htmlCell(formatHumanDateOrDateTime(entry.at))}</td><td>${htmlCell(entry.description)}</td><td>${htmlCell(entry.source)}</td><td>${htmlCell(entry.evidenceIds.join(', ') || null)}</td></tr>`,
         ),
         '</tbody></table></section>',
       );
@@ -651,7 +724,7 @@ function renderProfileSectionHtml(
           '<table><thead><tr><th scope="col">Contractual Requirement</th><th scope="col">Status</th><th scope="col">Notes</th></tr></thead><tbody>',
           ...section.contractualRequirements.map(
             (req) =>
-              `<tr><td>${htmlCell(req.requirement)}</td><td>${htmlCell(req.status)}</td><td>${htmlCell(req.note)}</td></tr>`,
+              `<tr><td>${htmlCell(req.requirement)}</td><td class="nowrap">${htmlCell(lookupLabel(CONTROL_STATUS_LABELS, req.status))}</td><td>${htmlCell(req.note)}</td></tr>`,
           ),
           '</tbody></table>',
         );
@@ -683,7 +756,7 @@ function renderProfileSectionHtml(
           '<table><thead><tr><th scope="col">Control ID</th><th scope="col">Control Title</th><th scope="col">Derived Status</th><th scope="col">Override</th><th scope="col">Effective Status</th><th scope="col">Mapped Items</th><th scope="col">Justification</th></tr></thead><tbody>',
           ...fw.controls.map(
             (ctrl) =>
-              `<tr><td><code>${escapeHtml(ctrl.controlId)}</code></td><td>${htmlCell(ctrl.title)}</td><td>${escapeHtml(CONTROL_STATUS_LABELS[ctrl.derivedStatus])}</td><td>${htmlCell(ctrl.overrideStatus ? CONTROL_STATUS_LABELS[ctrl.overrideStatus] : null)}</td><td><strong>${escapeHtml(CONTROL_STATUS_LABELS[ctrl.effectiveStatus])}</strong></td><td>${htmlCell(ctrl.mappedItemKeys.join(', ') || null)}</td><td>${htmlCell(ctrl.overrideJustification)}</td></tr>`,
+              `<tr><td class="nowrap"><code>${escapeHtml(ctrl.controlId)}</code></td><td>${htmlCell(ctrl.title)}</td><td>${escapeHtml(lookupLabel(CONTROL_STATUS_LABELS, ctrl.derivedStatus))}</td><td>${htmlCell(ctrl.overrideStatus ? lookupLabel(CONTROL_STATUS_LABELS, ctrl.overrideStatus) : null)}</td><td><strong>${escapeHtml(lookupLabel(CONTROL_STATUS_LABELS, ctrl.effectiveStatus))}</strong></td><td>${htmlCell(ctrl.mappedItemKeys.join(', ') || null)}</td><td>${htmlCell(ctrl.overrideJustification)}</td></tr>`,
           ),
           '</tbody></table>',
         );
@@ -715,7 +788,9 @@ function renderProfileSectionHtml(
     case 'internal_readiness': {
       const items: string[] = [];
       if (section.purpose) {
-        items.push(`<li><strong>Purpose:</strong> ${escapeHtml(section.purpose)}</li>`);
+        items.push(
+          `<li><strong>Purpose:</strong> ${escapeHtml(formatAuditPurposeLabel(section.purpose))}</li>`,
+        );
       }
       if (section.independenceNote) {
         items.push(
@@ -743,7 +818,7 @@ function renderProfileSectionHtml(
             '<table><thead><tr><th scope="col">Framework</th><th scope="col">Control ID</th><th scope="col">Title</th><th scope="col">Current Status</th></tr></thead><tbody>',
             ...section.nonConformingControls.map(
               (ctrl) =>
-                `<tr><td><code>${escapeHtml(ctrl.frameworkKey)}</code></td><td><code>${escapeHtml(ctrl.controlId)}</code></td><td>${htmlCell(ctrl.title)}</td><td>${escapeHtml(CONTROL_STATUS_LABELS[ctrl.effectiveStatus])}</td></tr>`,
+                `<tr><td class="nowrap"><code>${escapeHtml(ctrl.frameworkKey)}</code></td><td class="nowrap"><code>${escapeHtml(ctrl.controlId)}</code></td><td>${htmlCell(ctrl.title)}</td><td>${escapeHtml(lookupLabel(CONTROL_STATUS_LABELS, ctrl.effectiveStatus))}</td></tr>`,
             ),
             '</tbody></table>',
           );
@@ -758,7 +833,7 @@ function renderProfileSectionHtml(
         '<section data-section="risk_register">',
         '<h2>Risk Register &amp; Asset Inventory</h2>',
         '<ul class="kv-list">',
-        `<li><strong>Methodology:</strong> ${htmlCell(section.methodology)}</li>`,
+        `<li><strong>Methodology:</strong> ${htmlCell(section.methodology ? formatRiskMethodologyLabel(section.methodology) : null)}</li>`,
         `<li><strong>Risk Appetite Threshold:</strong> ${
           section.riskAppetite !== null
             ? `${section.riskAppetite} / 25`
@@ -787,7 +862,7 @@ function renderProfileSectionHtml(
           '<table><thead><tr><th scope="col">Code</th><th scope="col">Risk Title</th><th scope="col">Assets</th><th scope="col">Threat</th><th scope="col">Vulnerability</th><th scope="col">Inherent</th><th scope="col">Residual</th><th scope="col">Above Appetite</th><th scope="col">Treatment</th><th scope="col">Owner</th><th scope="col">Due Date</th><th scope="col">Status</th></tr></thead><tbody>',
           ...section.entries.map(
             (entry) =>
-              `<tr><td><code>${escapeHtml(entry.code)}</code></td><td>${htmlCell(entry.title)}</td><td>${htmlCell(entry.assetNames.join(', ') || null)}</td><td>${htmlCell(entry.threat)}</td><td>${htmlCell(entry.vulnerability)}</td><td>${riskBadgeHtml(entry.inherentLevel, String(entry.inherentScore))}</td><td>${riskBadgeHtml(entry.residualLevel, String(entry.residualScore))}</td><td>${entry.aboveAppetite ? '<strong>Yes</strong>' : 'No'}</td><td>${htmlCell(entry.treatment ? RISK_TREATMENT_LABELS[entry.treatment] : null)}</td><td>${htmlCell(entry.ownerName)}</td><td>${htmlCell(entry.dueDate)}</td><td>${escapeHtml(RISK_STATUS_LABELS[entry.status])}</td></tr>`,
+              `<tr><td class="nowrap"><code>${escapeHtml(entry.code)}</code></td><td>${htmlCell(entry.title)}</td><td>${htmlCell(entry.assetNames.join(', ') || null)}</td><td>${htmlCell(entry.threat)}</td><td>${htmlCell(entry.vulnerability)}</td><td>${riskBadgeHtml(entry.inherentLevel, String(entry.inherentScore))}</td><td>${riskBadgeHtml(entry.residualLevel, String(entry.residualScore))}</td><td>${entry.aboveAppetite ? '<strong>Yes</strong>' : 'No'}</td><td>${htmlCell(entry.treatment ? lookupLabel(RISK_TREATMENT_LABELS, entry.treatment) : null)}</td><td>${htmlCell(entry.ownerName)}</td><td class="nowrap">${htmlCell(formatHumanDateOrDateTime(entry.dueDate))}</td><td class="nowrap">${escapeHtml(lookupLabel(RISK_STATUS_LABELS, entry.status))}</td></tr>`,
           ),
           '</tbody></table>',
         );
@@ -823,12 +898,14 @@ function renderProfileSectionHtml(
       parts.push(
         '<table><thead><tr><th scope="col">Code</th><th scope="col">Risk</th><th scope="col">Residual Risk</th><th scope="col">Above Appetite</th><th scope="col">Treatment</th><th scope="col">Plan / Acceptance</th><th scope="col">Owner</th><th scope="col">Due Date</th><th scope="col">Status</th></tr></thead><tbody>',
         ...section.entries.map((entry) => {
+          const acceptedAtLabel =
+            formatHumanDateOrDateTime(entry.acceptedAt) ?? entry.acceptedAt ?? null;
           const detailsText =
             entry.treatmentDetails ??
             (entry.acceptedBy
-              ? `Accepted by ${entry.acceptedBy}${entry.acceptedAt ? ` (${entry.acceptedAt})` : ''}`
+              ? `Accepted by ${entry.acceptedBy}${acceptedAtLabel ? ` (${acceptedAtLabel})` : ''}`
               : null);
-          return `<tr><td><code>${escapeHtml(entry.code)}</code></td><td>${htmlCell(entry.title)}</td><td>${riskBadgeHtml(entry.residualLevel, String(entry.residualScore))}</td><td>${entry.aboveAppetite ? '<strong>Yes</strong>' : 'No'}</td><td>${htmlCell(entry.treatment ? RISK_TREATMENT_LABELS[entry.treatment] : null)}</td><td>${htmlCell(detailsText)}</td><td>${htmlCell(entry.ownerName)}</td><td>${htmlCell(entry.dueDate)}</td><td>${escapeHtml(RISK_STATUS_LABELS[entry.status])}</td></tr>`;
+          return `<tr><td class="nowrap"><code>${escapeHtml(entry.code)}</code></td><td>${htmlCell(entry.title)}</td><td>${riskBadgeHtml(entry.residualLevel, String(entry.residualScore))}</td><td>${entry.aboveAppetite ? '<strong>Yes</strong>' : 'No'}</td><td>${htmlCell(entry.treatment ? lookupLabel(RISK_TREATMENT_LABELS, entry.treatment) : null)}</td><td>${htmlCell(detailsText)}</td><td>${htmlCell(entry.ownerName)}</td><td class="nowrap">${htmlCell(formatHumanDateOrDateTime(entry.dueDate))}</td><td class="nowrap">${escapeHtml(lookupLabel(RISK_STATUS_LABELS, entry.status))}</td></tr>`;
         }),
         '</tbody></table></section>',
       );
@@ -856,7 +933,7 @@ function renderProfileSectionHtml(
         '<table><thead><tr><th scope="col" class="nowrap">Code</th><th scope="col">Title</th><th scope="col">Original Risk</th><th scope="col" class="nowrap">Result</th><th scope="col">Notes</th><th scope="col" class="nowrap">Date</th></tr></thead><tbody>',
         ...section.items.map(
           (item) =>
-            `<tr><td class="nowrap"><code>${escapeHtml(item.code)}</code></td><td>${htmlCell(item.title)}</td><td>${riskBadgeHtml(item.originalRiskLevel, `${item.originalRiskScore}: ${item.originalLikelihood}×${item.originalImpact}`)}</td><td class="nowrap"><strong>${escapeHtml(RETEST_OUTCOME_LABELS[item.outcome])}</strong></td><td>${htmlCell(item.notes)}</td><td class="nowrap">${htmlCell(formatHumanDateOrDateTime(item.testedAt))}</td></tr>`,
+            `<tr><td class="nowrap"><code>${escapeHtml(item.code)}</code></td><td>${htmlCell(item.title)}</td><td>${riskBadgeHtml(item.originalRiskLevel, `${item.originalRiskScore}: ${item.originalLikelihood}×${item.originalImpact}`)}</td><td class="nowrap"><strong>${escapeHtml(lookupLabel(RETEST_OUTCOME_LABELS, item.outcome))}</strong></td><td>${htmlCell(item.notes)}</td><td class="nowrap">${htmlCell(formatHumanDateOrDateTime(item.testedAt))}</td></tr>`,
         ),
         '</tbody></table></section>',
       );
@@ -988,15 +1065,17 @@ function renderProfileSectionHtml(
       for (const f of findings) {
         const metaParts: string[] = [
           riskBadgeHtml(f.riskLevel, `Score ${f.riskScore}: ${f.likelihood}×${f.impact}`),
-          `<span class="badge badge-neutral">${escapeHtml(FINDING_STATUS_LABELS[f.status])}</span>`,
+          `<span class="badge badge-neutral">${escapeHtml(lookupLabel(FINDING_STATUS_LABELS, f.status))}</span>`,
         ];
         if (f.classification) {
           metaParts.push(
-            `<span class="badge badge-neutral">${escapeHtml(CLASSIFICATION_LABELS[f.classification])}</span>`,
+            `<span class="badge badge-neutral">${escapeHtml(lookupLabel(CLASSIFICATION_LABELS, f.classification))}</span>`,
           );
         }
         if (f.cvssScore !== null || f.cvssVector) {
-          const sevLabel = f.cvssSeverity ? ` ${CVSS_SEVERITY_LABELS[f.cvssSeverity]}` : '';
+          const sevLabel = f.cvssSeverity
+            ? ` ${lookupLabel(CVSS_SEVERITY_LABELS, f.cvssSeverity)}`
+            : '';
           const scoreLabel =
             f.cvssScore !== null ? `${f.cvssScore.toFixed(1)}${sevLabel}` : 'Recorded';
           const vecHtml = f.cvssVector ? ` (<code>${escapeHtml(f.cvssVector)}</code>)` : '';
@@ -1114,11 +1193,17 @@ function renderProfileSectionHtml(
         parts.push('<p class="empty-note">No social engineering campaigns recorded.</p>');
       } else {
         parts.push(
-          '<table><thead><tr><th scope="col">Campaign Type</th><th scope="col">Window</th><th scope="col" class="num">Population</th><th scope="col" class="num">Sent</th><th scope="col" class="num">Delivered</th><th scope="col" class="num">Opened</th><th scope="col" class="num">Clicked</th><th scope="col" class="num">Submitted</th><th scope="col" class="num">Reported</th><th scope="col" class="num">Delivery %</th><th scope="col" class="num">Open %</th><th scope="col" class="num">Click %</th><th scope="col" class="num">Submit %</th><th scope="col" class="num">Report %</th><th scope="col" class="num">First Report (min)</th></tr></thead><tbody>',
+          '<table class="se-table"><thead><tr><th scope="col">Campaign</th><th scope="col">Window</th><th scope="col" class="num">Population</th><th scope="col" class="num">Sent</th><th scope="col" class="num">Delivered</th><th scope="col" class="num">Opened</th><th scope="col" class="num">Clicked</th><th scope="col" class="num">Submitted</th><th scope="col" class="num">Reported</th><th scope="col" class="num">First Report</th></tr></thead><tbody>',
           ...section.campaigns.map((camp) => {
+            const startLabel = formatHumanDateOrDateTime(camp.startAt);
+            const endLabel = formatHumanDateOrDateTime(camp.endAt);
             const windowLabel =
-              camp.startAt || camp.endAt ? `${camp.startAt ?? '—'} → ${camp.endAt ?? '—'}` : null;
-            return `<tr><td>${escapeHtml(SE_CAMPAIGN_TYPE_LABELS[camp.type])}</td><td>${htmlCell(windowLabel)}</td><td class="num">${camp.populationSize}</td><td class="num">${camp.metrics.sent}</td><td class="num">${camp.metrics.delivered}</td><td class="num">${camp.metrics.opened}</td><td class="num">${camp.metrics.clicked}</td><td class="num">${camp.metrics.submitted}</td><td class="num">${camp.metrics.reported}</td><td class="num">${escapeHtml(formatRatePercent(camp.rates.deliveryRate))}</td><td class="num">${escapeHtml(formatRatePercent(camp.rates.openRate))}</td><td class="num">${escapeHtml(formatRatePercent(camp.rates.clickRate))}</td><td class="num">${escapeHtml(formatRatePercent(camp.rates.submitRate))}</td><td class="num">${escapeHtml(formatRatePercent(camp.rates.reportRate))}</td><td class="num">${htmlCell(camp.metrics.minutesToFirstReport)}</td></tr>`;
+              startLabel || endLabel ? `${startLabel ?? '—'} → ${endLabel ?? '—'}` : null;
+            const firstReportLabel =
+              camp.metrics.minutesToFirstReport !== null
+                ? `${camp.metrics.minutesToFirstReport} min`
+                : null;
+            return `<tr><td>${escapeHtml(lookupLabel(SE_CAMPAIGN_TYPE_LABELS, camp.type))}</td><td>${htmlCell(windowLabel)}</td><td class="num">${camp.populationSize}</td><td class="num">${camp.metrics.sent}</td><td class="num">${camp.metrics.delivered} (${escapeHtml(formatRatePercent(camp.rates.deliveryRate))})</td><td class="num">${camp.metrics.opened} (${escapeHtml(formatRatePercent(camp.rates.openRate))})</td><td class="num">${camp.metrics.clicked} (${escapeHtml(formatRatePercent(camp.rates.clickRate))})</td><td class="num">${camp.metrics.submitted} (${escapeHtml(formatRatePercent(camp.rates.submitRate))})</td><td class="num">${camp.metrics.reported} (${escapeHtml(formatRatePercent(camp.rates.reportRate))})</td><td class="num">${htmlCell(firstReportLabel)}</td></tr>`;
           }),
           '</tbody></table>',
         );
@@ -1172,10 +1257,10 @@ function renderProfileSectionHtml(
         return parts.join('\n');
       }
       parts.push(
-        '<table><thead><tr><th scope="col">Finding</th><th scope="col">Planned Action</th><th scope="col">Responsible Owner</th><th scope="col">Target Date</th><th scope="col">Decision</th><th scope="col">Review Comment</th></tr></thead><tbody>',
+        '<table><thead><tr><th scope="col">Finding</th><th scope="col">Planned Action</th><th scope="col">Responsible Owner</th><th scope="col" class="nowrap">Target Date</th><th scope="col" class="nowrap">Decision</th><th scope="col">Review Comment</th></tr></thead><tbody>',
         ...section.plans.map(
           (plan) =>
-            `<tr><td><code>${escapeHtml(plan.findingCode)}</code> ${htmlCell(plan.findingTitle)}</td><td>${htmlCell(plan.plannedAction)}</td><td>${htmlCell(plan.ownerName)}</td><td>${htmlCell(plan.targetDate)}</td><td><strong>${escapeHtml(CAP_DECISION_LABELS[plan.decision])}</strong></td><td>${htmlCell(plan.decisionComment ?? plan.comment)}</td></tr>`,
+            `<tr><td><code>${escapeHtml(plan.findingCode)}</code> ${htmlCell(plan.findingTitle)}</td><td>${htmlCell(plan.plannedAction)}</td><td>${htmlCell(plan.ownerName)}</td><td class="nowrap">${htmlCell(formatHumanDateOrDateTime(plan.targetDate))}</td><td class="nowrap"><strong>${escapeHtml(lookupLabel(CAP_DECISION_LABELS, plan.decision))}</strong></td><td>${htmlCell(plan.decisionComment ?? plan.comment)}</td></tr>`,
         ),
         '</tbody></table></section>',
       );
@@ -1193,10 +1278,10 @@ function renderProfileSectionHtml(
         return parts.join('\n');
       }
       parts.push(
-        '<table><thead><tr><th scope="col">Evidence Request</th><th scope="col">Mapped Controls</th><th scope="col">Requested From</th><th scope="col">Due Date</th><th scope="col">Status</th></tr></thead><tbody>',
+        '<table><thead><tr><th scope="col">Evidence Request</th><th scope="col">Mapped Controls</th><th scope="col">Requested From</th><th scope="col" class="nowrap">Due Date</th><th scope="col" class="nowrap">Status</th></tr></thead><tbody>',
         ...section.requests.map(
           (req) =>
-            `<tr><td>${htmlCell(req.title)}</td><td>${htmlCell(req.controlRefs.join(', ') || null)}</td><td>${htmlCell(req.requestedFrom)}</td><td>${htmlCell(req.dueDate)}</td><td>${escapeHtml(EVIDENCE_REQUEST_STATUS_LABELS[req.status])}</td></tr>`,
+            `<tr><td>${htmlCell(req.title)}</td><td>${htmlCell(req.controlRefs.join(', ') || null)}</td><td>${htmlCell(req.requestedFrom)}</td><td class="nowrap">${htmlCell(formatHumanDateOrDateTime(req.dueDate))}</td><td class="nowrap">${escapeHtml(lookupLabel(EVIDENCE_REQUEST_STATUS_LABELS, req.status))}</td></tr>`,
         ),
         '</tbody></table></section>',
       );
@@ -1221,20 +1306,22 @@ export function toHtml(model: ReportModel, options?: ToHtmlOptions): string {
       ? ` nonce="${escapeHtml(options.cspNonce.trim())}"`
       : '';
 
+  const displayTitle = formatDisplayReportTitle(model.title);
+
   // Cover fields
   const coverFields: Array<{ readonly label: string; readonly valueHtml: string }> = [
     { label: 'Organization', valueHtml: escapeHtml(model.cover.organizationName) },
     { label: 'Audit ID', valueHtml: `<code>${escapeHtml(model.cover.auditId)}</code>` },
     {
       label: 'Audit Party',
-      valueHtml: `${escapeHtml(PARTY_LABELS[model.cover.party])} (<code>${escapeHtml(model.cover.party)}</code>)`,
+      valueHtml: escapeHtml(lookupLabel(PARTY_LABELS, model.cover.party)),
     },
     {
       label: 'Objectives',
       valueHtml: model.cover.objectives
         .map(
           (obj, idx) =>
-            `${escapeHtml(OBJECTIVE_LABELS[obj])}${idx === 0 ? ' <em>(Primary)</em>' : ''}`,
+            `${escapeHtml(lookupLabel(OBJECTIVE_LABELS, obj))}${idx === 0 ? ' <em>(Primary)</em>' : ''}`,
         )
         .join(', '),
     },
@@ -1244,7 +1331,7 @@ export function toHtml(model: ReportModel, options?: ToHtmlOptions): string {
       valueHtml: model.cover.targets
         .map(
           (t) =>
-            `${escapeHtml(t.name)} (${escapeHtml(TARGET_TYPE_LABELS[t.type])}${t.environment ? `, ${escapeHtml(t.environment)}` : ''})`,
+            `${escapeHtml(t.name)} (${escapeHtml(lookupLabel(TARGET_TYPE_LABELS, t.type))}${t.environment ? `, ${escapeHtml(t.environment)}` : ''})`,
         )
         .join('; '),
     },
@@ -1263,8 +1350,12 @@ export function toHtml(model: ReportModel, options?: ToHtmlOptions): string {
   if (model.cover.assessor) {
     const assessorParts = [
       model.cover.assessor.firm,
-      ...(model.cover.assessor.accreditation ? [model.cover.assessor.accreditation] : []),
-      ...(model.cover.assessor.engagementType ? [model.cover.assessor.engagementType] : []),
+      ...(model.cover.assessor.accreditation
+        ? [formatAccreditationLabel(model.cover.assessor.accreditation)]
+        : []),
+      ...(model.cover.assessor.engagementType
+        ? [formatEngagementTypeLabel(model.cover.assessor.engagementType)]
+        : []),
     ];
     coverFields.push({
       label: 'Independent Assessor',
@@ -1272,9 +1363,15 @@ export function toHtml(model: ReportModel, options?: ToHtmlOptions): string {
     });
   }
   if (model.cover.periodUnderReview) {
+    const startLabel =
+      formatHumanDateOrDateTime(model.cover.periodUnderReview.start) ??
+      model.cover.periodUnderReview.start;
+    const endLabel =
+      formatHumanDateOrDateTime(model.cover.periodUnderReview.end) ??
+      model.cover.periodUnderReview.end;
     coverFields.push({
       label: 'Period Under Review',
-      valueHtml: `${escapeHtml(model.cover.periodUnderReview.start)} to ${escapeHtml(model.cover.periodUnderReview.end)}`,
+      valueHtml: `${escapeHtml(startLabel)} to ${escapeHtml(endLabel)}`,
     });
   }
   if (model.cover.contractReference) {
@@ -1283,10 +1380,11 @@ export function toHtml(model: ReportModel, options?: ToHtmlOptions): string {
       valueHtml: escapeHtml(model.cover.contractReference),
     });
   }
+  const publishedAtLabel = formatHumanDateOrDateTime(model.cover.publishedAt);
   coverFields.push({
     label: 'Publication Timestamp',
-    valueHtml: model.cover.publishedAt
-      ? escapeHtml(model.cover.publishedAt)
+    valueHtml: publishedAtLabel
+      ? escapeHtml(publishedAtLabel)
       : '<span class="muted">Draft Preview</span>',
   });
 
@@ -1359,9 +1457,9 @@ export function toHtml(model: ReportModel, options?: ToHtmlOptions): string {
       '<ul>',
       ...model.summary.topFindings.map((finding) => {
         const clsText = finding.classification
-          ? ` · ${escapeHtml(CLASSIFICATION_LABELS[finding.classification])}`
+          ? ` · ${escapeHtml(lookupLabel(CLASSIFICATION_LABELS, finding.classification))}`
           : '';
-        return `<li><strong>${escapeHtml(finding.code)} — ${escapeHtml(finding.title)}</strong> ${riskBadgeHtml(finding.riskLevel, `${finding.riskScore}: ${finding.likelihood}×${finding.impact}`)}${clsText} <span class="badge badge-neutral">${escapeHtml(FINDING_STATUS_LABELS[finding.status])}</span>: ${escapeHtml(finding.description)}</li>`;
+        return `<li><strong>${escapeHtml(finding.code)} — ${escapeHtml(finding.title)}</strong> ${riskBadgeHtml(finding.riskLevel, `${finding.riskScore}: ${finding.likelihood}×${finding.impact}`)}${clsText} <span class="badge badge-neutral">${escapeHtml(lookupLabel(FINDING_STATUS_LABELS, finding.status))}</span>: ${escapeHtml(finding.description)}</li>`;
       }),
       '</ul>',
     );
@@ -1372,8 +1470,21 @@ export function toHtml(model: ReportModel, options?: ToHtmlOptions): string {
     summaryHtmlParts.push('<p class="empty-note">No remediation recommendations recorded.</p>');
   } else {
     summaryHtmlParts.push(
-      '<ol>',
-      ...model.summary.keyRecommendations.map((rec) => `<li>${escapeHtml(rec)}</li>`),
+      '<ol class="recommendation-list">',
+      ...model.summary.keyRecommendations.map((rec, idx) => {
+        const codes = resolveKeyRecommendationFindingCodes(model.summary, idx, rec);
+        const paragraphs = splitRichParagraphs(rec);
+        const effectiveParagraphs = paragraphs.length > 0 ? paragraphs : [rec];
+        const codePrefixHtml =
+          codes.length > 0 ? `<strong>${escapeHtml(codes.join(', '))}:</strong> ` : '';
+        const paragraphsHtml = effectiveParagraphs
+          .map(
+            (paragraph, pIdx) =>
+              `<p class="multiline-para">${pIdx === 0 ? codePrefixHtml : ''}${escapeHtml(paragraph)}</p>`,
+          )
+          .join('');
+        return `<li>${paragraphsHtml}</li>`;
+      }),
       '</ol>',
     );
   }
@@ -1401,9 +1512,9 @@ export function toHtml(model: ReportModel, options?: ToHtmlOptions): string {
             : f.cvssVector;
         return `<tr><td class="nowrap"><code>${escapeHtml(f.code)}</code></td><td>${htmlCell(f.title)}</td><td class="nowrap"><code>${escapeHtml(f.areaKey)}</code></td><td>${riskBadgeHtml(f.riskLevel, `${f.riskScore}: ${f.likelihood}×${f.impact}`)}</td>${
           showClassification
-            ? `<td>${htmlCell(f.classification ? CLASSIFICATION_LABELS[f.classification] : null)}</td>`
+            ? `<td>${htmlCell(f.classification ? lookupLabel(CLASSIFICATION_LABELS, f.classification) : null)}</td>`
             : ''
-        }<td class="${hasFindingDetailsSection ? 'nowrap' : 'wrap-anywhere'}">${htmlCell(cvssText)}</td><td class="nowrap">${escapeHtml(FINDING_STATUS_LABELS[f.status])}</td><td${f.linkedItemKeys.length <= 1 ? ' class="nowrap"' : ''}>${htmlCell(f.linkedItemKeys.join(', ') || null)}</td></tr>`;
+        }<td class="${hasFindingDetailsSection ? 'nowrap' : 'wrap-anywhere'}">${htmlCell(cvssText)}</td><td class="nowrap">${escapeHtml(lookupLabel(FINDING_STATUS_LABELS, f.status))}</td><td${f.linkedItemKeys.length <= 1 ? ' class="nowrap"' : ''}>${htmlCell(f.linkedItemKeys.join(', ') || null)}</td></tr>`;
       }),
       '</tbody></table>',
     );
@@ -1420,12 +1531,22 @@ export function toHtml(model: ReportModel, options?: ToHtmlOptions): string {
     nextStepsHtmlParts.push('<p class="empty-note">No remediation actions recorded.</p>');
   } else {
     nextStepsHtmlParts.push(
-      '<table><thead><tr><th scope="col">Action</th><th scope="col">Linked Findings</th><th scope="col">Responsible Party</th><th scope="col">Timeline (Due Date)</th><th scope="col">Required Resources</th><th scope="col">Status</th></tr></thead><tbody>',
+      '<table class="actions-table"><thead><tr><th scope="col" class="col-action">Action</th><th scope="col" class="col-findings">Linked Findings</th><th scope="col" class="col-owner">Responsible Party</th><th scope="col" class="nowrap">Timeline (Due Date)</th><th scope="col" class="col-resources">Required Resources</th><th scope="col" class="nowrap">Status</th></tr></thead><tbody>',
       ...model.nextSteps.actions.map((act) => {
-        const actionHtml = act.description
-          ? `<strong>${escapeHtml(act.title)}</strong> — ${escapeHtml(act.description)}`
-          : `<strong>${escapeHtml(act.title)}</strong>`;
-        return `<tr><td>${actionHtml}</td><td>${htmlCell(act.linkedFindingCodes.join(', ') || null)}</td><td>${htmlCell(act.owner ?? 'Unassigned')}</td><td>${htmlCell(act.dueDate)}</td><td>${htmlCell(act.resources)}</td><td>${escapeHtml(ACTION_STATUS_LABELS[act.status])}</td></tr>`;
+        const descParagraphs = splitRichParagraphs(act.description);
+        const actionHtml =
+          descParagraphs.length > 0
+            ? `<div class="action-title"><strong>${escapeHtml(act.title)}</strong></div>${descParagraphs
+                .map((p) => `<p class="action-desc multiline-para">${escapeHtml(p)}</p>`)
+                .join('')}`
+            : `<div class="action-title"><strong>${escapeHtml(act.title)}</strong></div>`;
+        const linkedFindingsHtml =
+          act.linkedFindingCodes.length > 0
+            ? act.linkedFindingCodes
+                .map((code) => `<span class="nowrap">${escapeHtml(code)}</span>`)
+                .join(', ')
+            : '<span class="muted">—</span>';
+        return `<tr><td class="col-action">${actionHtml}</td><td class="col-findings">${linkedFindingsHtml}</td><td class="col-owner">${htmlCell(act.owner ?? 'Unassigned')}</td><td class="nowrap">${htmlCell(formatHumanDateOrDateTime(act.dueDate))}</td><td class="col-resources">${htmlCell(act.resources)}</td><td class="nowrap">${escapeHtml(lookupLabel(ACTION_STATUS_LABELS, act.status))}</td></tr>`;
       }),
       '</tbody></table>',
     );
@@ -1436,17 +1557,19 @@ export function toHtml(model: ReportModel, options?: ToHtmlOptions): string {
     nextStepsHtmlParts.push('<p class="empty-note">No follow-up audits scheduled.</p>');
   } else {
     nextStepsHtmlParts.push(
-      '<table><thead><tr><th scope="col">Follow-Up Type</th><th scope="col">Proposed Date</th><th scope="col">Target IDs</th></tr></thead><tbody>',
-      ...model.nextSteps.followUps.map(
-        (fu) =>
-          `<tr><td>${escapeHtml(SCHEDULED_AUDIT_KIND_LABELS[fu.kind])} (<code>${escapeHtml(fu.kind)}</code>)</td><td>${htmlCell(fu.dueDate)}</td><td>${htmlCell(fu.targetIds.join(', ') || null)}</td></tr>`,
-      ),
+      '<table><thead><tr><th scope="col">Follow-Up Type</th><th scope="col" class="nowrap">Proposed Date</th><th scope="col">Targets</th></tr></thead><tbody>',
+      ...model.nextSteps.followUps.map((fu) => {
+        const targetLabels = resolveFollowUpTargetLabels(fu);
+        return `<tr><td>${escapeHtml(lookupLabel(SCHEDULED_AUDIT_KIND_LABELS, fu.kind))}</td><td class="nowrap">${htmlCell(formatHumanDateOrDateTime(fu.dueDate))}</td><td>${htmlCell(targetLabels.join(', ') || null)}</td></tr>`;
+      }),
       '</tbody></table>',
     );
   }
   nextStepsHtmlParts.push('</section>');
 
   // Appendix
+  const appendixWindowStart = formatHumanDateOrDateTime(model.appendix.scope.windowStart);
+  const appendixWindowEnd = formatHumanDateOrDateTime(model.appendix.scope.windowEnd);
   const appendixHtmlParts: string[] = [
     '<section id="appendix">',
     '<h2>Appendix</h2>',
@@ -1463,8 +1586,8 @@ export function toHtml(model: ReportModel, options?: ToHtmlOptions): string {
         : '<span class="muted">None recorded</span>'
     }</li>`,
     `<li><strong>Testing Window:</strong> ${
-      model.appendix.scope.windowStart || model.appendix.scope.windowEnd
-        ? `${escapeHtml(model.appendix.scope.windowStart ?? '—')} to ${escapeHtml(model.appendix.scope.windowEnd ?? '—')}`
+      appendixWindowStart || appendixWindowEnd
+        ? `${escapeHtml(appendixWindowStart ?? '—')} to ${escapeHtml(appendixWindowEnd ?? '—')}`
         : '<span class="muted">Not specified</span>'
     }</li>`,
     '</ul>',
@@ -1474,6 +1597,9 @@ export function toHtml(model: ReportModel, options?: ToHtmlOptions): string {
   if (!model.appendix.authorization) {
     appendixHtmlParts.push('<p class="empty-note">No authorization record attached.</p>');
   } else {
+    const authDateLabel =
+      formatHumanDateOrDateTime(model.appendix.authorization.date) ??
+      model.appendix.authorization.date;
     const docStatus = model.appendix.authorization.hasSignedDocument
       ? model.appendix.authorization.documentEvidenceId
         ? `On file (<code>${escapeHtml(model.appendix.authorization.documentEvidenceId)}</code>)`
@@ -1482,7 +1608,7 @@ export function toHtml(model: ReportModel, options?: ToHtmlOptions): string {
     appendixHtmlParts.push(
       '<ul class="kv-list">',
       `<li><strong>Authorized By:</strong> ${escapeHtml(model.appendix.authorization.name)} (${escapeHtml(model.appendix.authorization.role)})</li>`,
-      `<li><strong>Authorization Date:</strong> ${escapeHtml(model.appendix.authorization.date)}</li>`,
+      `<li><strong>Authorization Date:</strong> ${escapeHtml(authDateLabel)}</li>`,
       `<li><strong>Signed Authorization Document:</strong> ${docStatus}</li>`,
       '</ul>',
     );
@@ -1493,7 +1619,7 @@ export function toHtml(model: ReportModel, options?: ToHtmlOptions): string {
     '<ul class="kv-list">',
     `<li><strong>Methodology:</strong> ${
       model.appendix.methodology
-        ? escapeHtml(model.appendix.methodology)
+        ? escapeHtml(formatRiskMethodologyLabel(model.appendix.methodology))
         : 'Template-driven structured security assessment'
     }</li>`,
     `<li><strong>Tools Used:</strong> ${
@@ -1518,13 +1644,13 @@ export function toHtml(model: ReportModel, options?: ToHtmlOptions): string {
     );
   } else {
     appendixHtmlParts.push(
-      '<table><thead><tr><th scope="col">Evidence ID</th><th scope="col">File Name</th><th scope="col">Content Type</th><th scope="col" class="num">Size</th><th scope="col">SHA-256</th><th scope="col">Linked Item / Finding</th><th scope="col">Uploaded</th></tr></thead><tbody>',
+      '<table><thead><tr><th scope="col">Evidence ID</th><th scope="col">File Name</th><th scope="col">Content Type</th><th scope="col" class="num">Size</th><th scope="col">SHA-256</th><th scope="col">Linked Item / Finding</th><th scope="col" class="nowrap">Uploaded</th></tr></thead><tbody>',
       ...model.appendix.evidenceIndex.map((ev) => {
         const linkRef =
           [ev.linkedItemKey, ev.linkedFindingCode]
             .filter((v): v is string => v !== null)
             .join(', ') || null;
-        return `<tr><td><code>${escapeHtml(ev.id)}</code></td><td>${htmlCell(ev.fileName)}</td><td><code>${escapeHtml(ev.contentType)}</code></td><td class="num">${escapeHtml(formatByteCount(ev.size))}</td><td><code>${escapeHtml(ev.sha256)}</code></td><td>${htmlCell(linkRef)}</td><td>${htmlCell(ev.uploadedAt)}</td></tr>`;
+        return `<tr><td><code>${escapeHtml(ev.id)}</code></td><td>${htmlCell(ev.fileName)}</td><td><code>${escapeHtml(ev.contentType)}</code></td><td class="num">${escapeHtml(formatByteCount(ev.size))}</td><td><code>${escapeHtml(ev.sha256)}</code></td><td>${htmlCell(linkRef)}</td><td class="nowrap">${htmlCell(formatHumanDateOrDateTime(ev.uploadedAt))}</td></tr>`;
       }),
       '</tbody></table>',
     );
@@ -1537,13 +1663,13 @@ export function toHtml(model: ReportModel, options?: ToHtmlOptions): string {
     '<head>',
     '<meta charset="utf-8" />',
     '<meta name="viewport" content="width=device-width, initial-scale=1" />',
-    `<title>${escapeHtml(model.title)}</title>`,
+    `<title>${escapeHtml(displayTitle)}</title>`,
     `<style${nonceAttr}>${EMBEDDED_REPORT_CSS}</style>`,
     '</head>',
     '<body>',
     '<main class="report-container">',
     '<header class="report-header">',
-    `<h1><span aria-hidden="true">${escapeHtml(model.icon)}</span> ${escapeHtml(model.title)}</h1>`,
+    `<h1><span aria-hidden="true">${escapeHtml(model.icon)}</span> ${escapeHtml(displayTitle)}</h1>`,
     `<dl class="cover-grid">${coverFields
       .map(
         (field) =>

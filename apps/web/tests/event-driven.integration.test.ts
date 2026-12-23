@@ -675,7 +675,8 @@ describe.skipIf(!canRun)(
       expect(previewRes.status).toBe(200);
       const previewMarkdown = ((await previewRes.json()) as { markdown: string }).markdown;
       expect(previewMarkdown).toContain('Event Trigger Summary');
-      expect(previewMarkdown).toContain('OVERDUE');
+      expect(previewMarkdown).toContain('**Overdue**');
+      expect(previewMarkdown).not.toContain('OVERDUE');
       expect(previewMarkdown).toContain('Event & Incident Timeline');
       expect(previewMarkdown).toContain(
         'SIEM high-severity alert fired on anomalous token exchange',

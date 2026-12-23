@@ -1009,11 +1009,10 @@ describe.skipIf(!canRun)(
 
       await waitForAllInFlightReportPdfJobsForTesting();
 
-      // External compliance report MUST contain the opinion and control conformity table (PLAN 6.2 Verify)
+      // External compliance report MUST contain the opinion and control conformity table (PLAN 6.2 Verify / Task 10.5b human labels)
       expect(published.markdown).toContain('## Audit Opinion & Conformity Summary');
-      expect(published.markdown).toContain(
-        '**Conforms with Exceptions** (`CONFORMS_WITH_EXCEPTIONS`)',
-      );
+      expect(published.markdown).toContain('- **Overall Opinion:** **Conforms with Exceptions**');
+      expect(published.markdown).not.toContain('CONFORMS_WITH_EXCEPTIONS');
       expect(published.markdown).toContain('## Control Conformity Table');
       expect(published.markdown).toContain('ISO/IEC 27001:2022 (`ISO27001-2022`)');
       expect(published.markdown).toContain('| `A.5.1` | Information security policies | Met |');
@@ -1028,7 +1027,8 @@ describe.skipIf(!canRun)(
       expect(htmlRes.status).toBe(200);
       const htmlText = await htmlRes.text();
       expect(htmlText).toContain('data-section="opinion"');
-      expect(htmlText).toContain('CONFORMS_WITH_EXCEPTIONS');
+      expect(htmlText).toContain('Conforms with Exceptions');
+      expect(htmlText).not.toContain('CONFORMS_WITH_EXCEPTIONS');
       expect(htmlText).toContain('data-section="control_conformity"');
       expect(htmlText).toContain('<code>A.5.1</code>');
       expect(htmlText).toContain('<code>A.8.8</code>');

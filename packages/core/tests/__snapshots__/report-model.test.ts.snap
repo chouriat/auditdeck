@@ -763,12 +763,18 @@ exports[`buildReportModel — six PLAN 1.7 fixture audits > matches snapshot for
         "targetIds": [
           "target-acme-portal",
         ],
+        "targetNames": [
+          "Acme Customer Portal",
+        ],
       },
       {
         "dueDate": "2027-04-10T15:00:00.000Z",
         "kind": "PERIODIC",
         "targetIds": [
           "target-acme-portal",
+        ],
+        "targetNames": [
+          "Acme Customer Portal",
         ],
       },
     ],
@@ -1553,6 +1559,23 @@ exports[`buildReportModel — six PLAN 1.7 fixture audits > matches snapshot for
         "title": "Legacy SMS MFA fallback remains enabled for standard accounts",
       },
     ],
+    "keyRecommendationFindingCodes": [
+      [
+        "F-001",
+      ],
+      [
+        "F-002",
+      ],
+      [
+        "F-003",
+      ],
+      [
+        "F-004",
+      ],
+      [
+        "F-005",
+      ],
+    ],
     "keyRecommendations": [
       "Whitelist allowed sort columns and directions in Prisma query builder; never interpolate raw SQL identifiers.",
       "Scope every invoice repository lookup by session customerId and add cross-account integration tests.",
@@ -2203,12 +2226,18 @@ exports[`buildReportModel — six PLAN 1.7 fixture audits > matches snapshot for
         "targetIds": [
           "target-nimbus-isms",
         ],
+        "targetNames": [
+          "Nimbus Cloud ISMS",
+        ],
       },
       {
         "dueDate": "2027-04-15T17:00:00.000Z",
         "kind": "PERIODIC",
         "targetIds": [
           "target-nimbus-isms",
+        ],
+        "targetNames": [
+          "Nimbus Cloud ISMS",
         ],
       },
     ],
@@ -3342,6 +3371,17 @@ exports[`buildReportModel — six PLAN 1.7 fixture audits > matches snapshot for
         "title": "Two legacy sub-processor contracts pending updated incident notice clause",
       },
     ],
+    "keyRecommendationFindingCodes": [
+      [
+        "NC-001",
+      ],
+      [
+        "NC-002",
+      ],
+      [
+        "OBS-001",
+      ],
+    ],
     "keyRecommendations": [
       "Enroll all non-production bastion instances in automated SSM patch baselines with weekly compliance alerts.",
       "Automate quarterly IAM entitlement review tickets 14 days prior to quarter close with escalation to VP Engineering.",
@@ -3739,12 +3779,18 @@ exports[`buildReportModel — six PLAN 1.7 fixture audits > matches snapshot for
         "targetIds": [
           "target-payflow-org",
         ],
+        "targetNames": [
+          "PayFlow Hosted Checkout Operations",
+        ],
       },
       {
         "dueDate": "2027-04-12T12:00:00.000Z",
         "kind": "PERIODIC",
         "targetIds": [
           "target-payflow-org",
+        ],
+        "targetNames": [
+          "PayFlow Hosted Checkout Operations",
         ],
       },
     ],
@@ -4105,6 +4151,14 @@ exports[`buildReportModel — six PLAN 1.7 fixture audits > matches snapshot for
         "status": "OPEN",
         "title": "Incomplete data-residency column in sub-processor inventory",
       },
+    ],
+    "keyRecommendationFindingCodes": [
+      [
+        "VF-001",
+      ],
+      [
+        "VF-002",
+      ],
     ],
     "keyRecommendations": [
       "Enable automated weekly base-image rebuilds and emergency 7-day rebuild pipeline for Critical/High CVEs.",
@@ -5054,6 +5108,10 @@ exports[`buildReportModel — six PLAN 1.7 fixture audits > matches snapshot for
         "targetIds": [
           "target-helios-web",
           "target-helios-api",
+        ],
+        "targetNames": [
+          "Helios Online Banking",
+          "Helios OpenBanking API",
         ],
       },
     ],
@@ -6088,6 +6146,17 @@ Content-Type: application/json
         "title": "Phishing simulation yielded 2.11% credential submission rate in back-office cohort",
       },
     ],
+    "keyRecommendationFindingCodes": [
+      [
+        "PT-001",
+      ],
+      [
+        "PT-002",
+      ],
+      [
+        "PT-003",
+      ],
+    ],
     "keyRecommendations": [
       "Intersect requested refresh scopes strictly against the original authorization grant persisted server-side.",
       "Revoke all refresh token families for the user ID atomically inside the password-reset transaction.",
@@ -6555,6 +6624,10 @@ exports[`buildReportModel — six PLAN 1.7 fixture audits > matches snapshot for
           "target-helios-web",
           "target-helios-api",
         ],
+        "targetNames": [
+          "Helios Online Banking",
+          "Helios OpenBanking API",
+        ],
       },
     ],
   },
@@ -6979,6 +7052,11 @@ Content-Type: application/json
         "title": "Device-bound mobile refresh token cache accepts revoked family for 15-minute TTL",
       },
     ],
+    "keyRecommendationFindingCodes": [
+      [
+        "PTR-001",
+      ],
+    ],
     "keyRecommendations": [
       "Publish password-reset revocation events to the edge gateway Redis pub/sub channel to evict cached token-family entries immediately.",
     ],
@@ -7300,12 +7378,18 @@ exports[`buildReportModel — six PLAN 1.7 fixture audits > matches snapshot for
         "targetIds": [
           "target-acme-core-ops",
         ],
+        "targetNames": [
+          "Acme Core Platform & Cloud Operations",
+        ],
       },
       {
         "dueDate": "2027-04-13T14:00:00.000Z",
         "kind": "PERIODIC",
         "targetIds": [
           "target-acme-core-ops",
+        ],
+        "targetNames": [
+          "Acme Core Platform & Cloud Operations",
         ],
       },
     ],
@@ -7588,6 +7672,11 @@ exports[`buildReportModel — six PLAN 1.7 fixture audits > matches snapshot for
         "status": "OPEN",
         "title": "Cross-region backup bucket shares administrative IAM boundary with primary production account",
       },
+    ],
+    "keyRecommendationFindingCodes": [
+      [
+        "RF-001",
+      ],
     ],
     "keyRecommendations": [
       "Migrate DR backups to isolated AWS account with Object Lock Compliance mode and separate quorum approval.",
@@ -7876,6 +7965,9 @@ exports[`buildReportModel — six PLAN 1.7 fixture audits > matches snapshot for
         "targetIds": [
           "target-acme-cicd",
         ],
+        "targetNames": [
+          "Acme Identity & CI/CD Environment",
+        ],
       },
     ],
   },
@@ -8067,6 +8159,11 @@ exports[`buildReportModel — six PLAN 1.7 fixture audits > matches snapshot for
         "status": "IN_REMEDIATION",
         "title": "Static CI deployment token remained active after contractor offboarding",
       },
+    ],
+    "keyRecommendationFindingCodes": [
+      [
+        "INC-F01",
+      ],
     ],
     "keyRecommendations": [
       "Eliminate static CI deploy tokens across all repositories in favor of short-lived GitHub OIDC workload federation.",

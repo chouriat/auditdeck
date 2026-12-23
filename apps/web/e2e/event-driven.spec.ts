@@ -58,7 +58,9 @@ test.describe('Event-driven audit: dashboard shortcut, overdue trigger warning b
       await page.context().setExtraHTTPHeaders({
         'x-forwarded-for': `198.51.100.${ipBase}`,
       });
-      const csrfHeaders = { origin: 'http://127.0.0.1:3000' };
+      const csrfHeaders = {
+        origin: process.env['PLAYWRIGHT_BASE_URL'] ?? 'http://127.0.0.1:3000',
+      };
 
       const runId = randomUUID().slice(0, 8).toLowerCase();
       const ownerName = `Nora Owner ${runId}`;
@@ -246,7 +248,8 @@ test.describe('Event-driven audit: dashboard shortcut, overdue trigger warning b
       expect(previewRes.status()).toBe(200);
       const previewMarkdown = ((await previewRes.json()) as { markdown: string }).markdown;
       expect(previewMarkdown).toContain('Event Trigger Summary');
-      expect(previewMarkdown).toContain('OVERDUE');
+      expect(previewMarkdown).toContain('**Overdue**');
+      expect(previewMarkdown).not.toContain('OVERDUE');
       expect(previewMarkdown).toContain('Event & Incident Timeline');
       expect(previewMarkdown).toContain('Root Cause & Lessons Learned');
       expect(previewMarkdown).toContain('Compromised long-lived CI deploy token');

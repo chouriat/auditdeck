@@ -263,7 +263,7 @@ test.describe('External audit conformity classification, opinion & DRAFT indepen
     );
     await expect(page.getByTestId('report-section-opinion')).toContainText('Minor Nonconformity');
     await expect(page.getByTestId('report-section-assessor_statement')).toContainText(
-      '2026-01-01 to 2026-11-30',
+      '1 January 2026 to 30 November 2026',
     );
 
     await assertZeroAxeViolations(page);

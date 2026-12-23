@@ -868,12 +868,12 @@ describe.skipIf(!canRun)(
         markdown: string;
       };
       expect(publishedJson.auditStatus).toBe(AuditStatus.PUBLISHED);
-      expect(publishedJson.markdown).toContain('2026-01-01');
-      expect(publishedJson.markdown).toContain('2026-11-30');
+      expect(publishedJson.markdown).toContain('1 January 2026 to 30 November 2026');
       expect(publishedJson.markdown).toContain('## Audit Opinion & Conformity Summary');
       expect(publishedJson.markdown).toContain(
-        '**Conforms with Exceptions** (`CONFORMS_WITH_EXCEPTIONS`)',
+        '- **Overall Opinion:** **Conforms with Exceptions**',
       );
+      expect(publishedJson.markdown).not.toContain('CONFORMS_WITH_EXCEPTIONS');
       expect(publishedJson.markdown).toContain('minor nonconformity F-001');
       expect(publishedJson.markdown).toContain(lead.userName);
 
@@ -884,8 +884,9 @@ describe.skipIf(!canRun)(
       expect(htmlRes.status).toBe(200);
       const htmlBody = await htmlRes.text();
       expect(htmlBody).toContain('data-section="opinion"');
-      expect(htmlBody).toContain('2026-01-01');
-      expect(htmlBody).toContain('2026-11-30');
+      expect(htmlBody).toContain('1 January 2026 to 30 November 2026');
+      expect(htmlBody).toContain('Conforms with Exceptions');
+      expect(htmlBody).not.toContain('CONFORMS_WITH_EXCEPTIONS');
 
       // 10. Modifying opinion once PUBLISHED is rejected with 409 CONFLICT
       const mutateAfterPublish = await putAuditOpinionRoute(
