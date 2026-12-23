@@ -16,12 +16,14 @@ import {
   summarizeFindingsRiskMatrix,
   TemplateContentSchema,
   type AuditFindingListQuery,
+  type AuditStatus,
   type Cvss4Severity,
   type FindingClassification,
   type FindingInput,
   type FindingLocation,
   type FindingStatus,
   type PermissionContext,
+  type RetestOutcome,
   type RiskLevel,
   type RiskMatrix,
   type Role,
@@ -34,6 +36,16 @@ import { recordOrgActivity } from '../activity-log';
 import { ApiError, ForbiddenError } from '../errors';
 import { type AuditCommentDto } from './audits';
 import { ensureSystemCatalogSeeded } from './templates';
+
+export interface FindingLatestRetestDto {
+  readonly retestItemId: string;
+  readonly retestAuditId: string;
+  readonly retestAuditTitle: string;
+  readonly retestAuditStatus: AuditStatus;
+  readonly outcome: RetestOutcome;
+  readonly testedAt: string | null;
+  readonly appliedAt: string | null;
+}
 
 export interface AuditFindingDto {
   readonly id: string;
@@ -78,6 +90,7 @@ export interface AuditFindingDto {
   readonly internalOnly: boolean;
   readonly evidenceCount: number;
   readonly commentCount: number;
+  readonly latestRetest: FindingLatestRetestDto | null;
   readonly createdAt: string;
 }
 
@@ -115,6 +128,7 @@ export function deriveFindingCvssSeverity(row: {
 
 function toAuditFindingDto(
   row: Awaited<ReturnType<ReturnType<typeof getRepositories>['findings']['getById']>>,
+  latestRetest: FindingLatestRetestDto | null = null,
 ): AuditFindingDto {
   return {
     id: row.id,
@@ -164,8 +178,76 @@ function toAuditFindingDto(
     internalOnly: row.internalOnly,
     evidenceCount: row.evidenceCount,
     commentCount: row.commentCount,
+    latestRetest,
     createdAt: row.createdAt.toISOString(),
   };
+}
+
+async function resolveLatestAccessibleRetestsForFindings(options: {
+  readonly orgId: string;
+  readonly findingIds: readonly string[];
+  readonly actorRole: Role;
+  readonly actorUserId: string;
+}): Promise<ReadonlyMap<string, FindingLatestRetestDto>> {
+  const result = new Map<string, FindingLatestRetestDto>();
+  if (
+    options.findingIds.length === 0 ||
+    options.actorRole === 'AUDITEE_RESPONDER' ||
+    options.actorRole === 'VIEWER'
+  ) {
+    return result;
+  }
+
+  const retestRows = await getRepositories().retestItems.listForSourceFindings(
+    options.orgId,
+    options.findingIds,
+  );
+  if (retestRows.length === 0) {
+    return result;
+  }
+
+  const accessibleRows = retestRows.filter((row) =>
+    can(options.actorRole, 'audit.view', {
+      isAssignedToAudit: row.audit.assigneeUserIds.includes(options.actorUserId),
+    }),
+  );
+
+  const byFindingId = new Map<string, (typeof accessibleRows)[number][]>();
+  for (const row of accessibleRows) {
+    const bucket = byFindingId.get(row.sourceFindingId);
+    if (bucket) {
+      bucket.push(row);
+    } else {
+      byFindingId.set(row.sourceFindingId, [row]);
+    }
+  }
+
+  for (const [findingId, rows] of byFindingId.entries()) {
+    const recorded = rows.filter((r) => r.outcome !== 'PENDING');
+    const pool = recorded.length > 0 ? recorded : rows;
+    pool.sort((a, b) => {
+      const aTs = (a.appliedAt ?? a.testedAt ?? a.createdAt).getTime();
+      const bTs = (b.appliedAt ?? b.testedAt ?? b.createdAt).getTime();
+      if (bTs !== aTs) {
+        return bTs - aTs;
+      }
+      return b.id.localeCompare(a.id);
+    });
+    const latest = pool[0];
+    if (latest) {
+      result.set(findingId, {
+        retestItemId: latest.id,
+        retestAuditId: latest.audit.id,
+        retestAuditTitle: latest.audit.title,
+        retestAuditStatus: latest.audit.status,
+        outcome: latest.outcome,
+        testedAt: latest.testedAt ? latest.testedAt.toISOString() : null,
+        appliedAt: latest.appliedAt ? latest.appliedAt.toISOString() : null,
+      });
+    }
+  }
+
+  return result;
 }
 
 function assertAreaExistsInAttachedTemplates(
@@ -380,8 +462,17 @@ export async function listAuditFindingsForOrg(options: {
       : {}),
   });
 
+  const latestRetestByFindingId = await resolveLatestAccessibleRetestsForFindings({
+    orgId: options.orgId,
+    findingIds: rows.map((row) => row.id),
+    actorRole: options.actorRole,
+    actorUserId: options.actorUserId,
+  });
+
   return {
-    findings: rows.map(toAuditFindingDto),
+    findings: rows.map((row) =>
+      toAuditFindingDto(row, latestRetestByFindingId.get(row.id) ?? null),
+    ),
   };
 }
 
@@ -535,8 +626,14 @@ export async function getFindingForOrg(options: {
   const findingRow = await getRepositories().findings.getById(options.orgId, options.findingId, {
     responderMode: options.actorRole === 'AUDITEE_RESPONDER',
   });
+  const latestRetestByFindingId = await resolveLatestAccessibleRetestsForFindings({
+    orgId: options.orgId,
+    findingIds: [findingRow.id],
+    actorRole: options.actorRole,
+    actorUserId: options.actorUserId,
+  });
   return {
-    finding: toAuditFindingDto(findingRow),
+    finding: toAuditFindingDto(findingRow, latestRetestByFindingId.get(findingRow.id) ?? null),
   };
 }
 
@@ -713,8 +810,15 @@ export async function updateFindingForOrg(options: {
     },
   });
 
+  const latestRetestByFindingId = await resolveLatestAccessibleRetestsForFindings({
+    orgId: options.orgId,
+    findingIds: [updated.id],
+    actorRole: options.actorRole,
+    actorUserId: options.actorUserId,
+  });
+
   return {
-    finding: toAuditFindingDto(updated),
+    finding: toAuditFindingDto(updated, latestRetestByFindingId.get(updated.id) ?? null),
   };
 }
 
@@ -867,8 +971,18 @@ export async function verifyFindingForOrg(options: {
       }
     : null;
 
+  const latestRetestByFindingId = await resolveLatestAccessibleRetestsForFindings({
+    orgId: options.orgId,
+    findingIds: [verified.finding.id],
+    actorRole: options.actorRole,
+    actorUserId: options.actorUserId,
+  });
+
   return {
-    finding: toAuditFindingDto(verified.finding),
+    finding: toAuditFindingDto(
+      verified.finding,
+      latestRetestByFindingId.get(verified.finding.id) ?? null,
+    ),
     comment: commentDto,
   };
 }

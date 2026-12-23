@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 import {
@@ -30,6 +31,7 @@ import {
   MAX_EVIDENCE_SIZE_BYTES,
   MAX_LONG_TEXT_LENGTH,
   parseCvss4Vector,
+  RETEST_OUTCOME_LABELS,
   riskLevel,
   riskScore,
   RiskLevelValues,
@@ -1219,6 +1221,14 @@ export function FindingsWorkspacePanel({
                             </span>
                           ) : null
                         ) : null}
+                        {finding.latestRetest ? (
+                          <span
+                            data-testid={`finding-row-retest-${finding.code}`}
+                            className="inline-flex items-center rounded-full border border-slate-300 bg-slate-100 px-2 py-0.5 font-semibold text-slate-900"
+                          >
+                            Re-test: {RETEST_OUTCOME_LABELS[finding.latestRetest.outcome]}
+                          </span>
+                        ) : null}
                       </div>
                     </button>
                   </li>
@@ -1300,6 +1310,31 @@ export function FindingsWorkspacePanel({
                   </div>
                 </div>
               </div>
+
+              {editorMode === 'edit' && selectedFinding?.latestRetest ? (
+                <div
+                  data-testid="finding-latest-retest-banner"
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs text-slate-900"
+                >
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-semibold text-slate-800">Latest re-test result:</span>
+                    <span
+                      data-testid="finding-latest-retest-outcome"
+                      className="inline-flex items-center rounded-full border border-slate-300 bg-white px-2.5 py-0.5 font-semibold text-slate-900"
+                    >
+                      {RETEST_OUTCOME_LABELS[selectedFinding.latestRetest.outcome]}
+                    </span>
+                    <span className="text-slate-700">in</span>
+                    <Link
+                      href={`/audits/${encodeURIComponent(selectedFinding.latestRetest.retestAuditId)}`}
+                      data-testid="finding-latest-retest-link"
+                      className="font-semibold text-slate-900 underline hover:text-slate-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+                    >
+                      {selectedFinding.latestRetest.retestAuditTitle}
+                    </Link>
+                  </div>
+                </div>
+              ) : null}
 
               {formError ? (
                 <div

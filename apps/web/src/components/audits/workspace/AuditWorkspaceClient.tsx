@@ -27,6 +27,7 @@ import {
   type EvidenceRequestResponse,
   type OverrideAuditControlResponse,
   type PublishAuditReportResponse,
+  type RetestItemResponse,
   type RiskEntryResponse,
   type ScheduledAuditResponse,
   type SeCampaignResponse,
@@ -106,6 +107,7 @@ import { EvidenceRequestsWorkspacePanel } from './EvidenceRequestsWorkspacePanel
 import { ExternalAuditOpinionWorkspacePanel } from './ExternalAuditOpinionWorkspacePanel';
 import { FindingsWorkspacePanel } from './FindingsWorkspacePanel';
 import { ReportWorkspacePanel } from './ReportWorkspacePanel';
+import { RetestWorkspacePanel } from './RetestWorkspacePanel';
 import { RiskMatrixWorkspacePanel } from './RiskMatrixWorkspacePanel';
 import { RiskRegisterWorkspacePanel } from './RiskRegisterWorkspacePanel';
 import { RulesOfEngagementWorkspacePanel } from './RulesOfEngagementWorkspacePanel';
@@ -137,6 +139,7 @@ export interface AuditWorkspaceClientProps {
   readonly initialCorrectiveActionPlans?: readonly CorrectiveActionPlanResponse[] | undefined;
   readonly initialAttackSteps?: readonly AttackStepResponse[] | undefined;
   readonly initialSeCampaigns?: readonly SeCampaignResponse[] | undefined;
+  readonly initialRetestItems?: readonly RetestItemResponse[] | undefined;
   readonly initialAssets?: readonly AssetResponse[] | undefined;
   readonly initialRisks?: readonly RiskEntryResponse[] | undefined;
   readonly initialTimeline?: readonly TimelineEntryResponse[] | undefined;
@@ -178,11 +181,19 @@ export interface AuditWorkspaceClientProps {
   readonly canManageRisks?: boolean | undefined;
   readonly canAcceptRisks?: boolean | undefined;
   readonly canManageTimeline?: boolean | undefined;
+  readonly canManageRetest?: boolean | undefined;
   readonly canTransitionAudit: boolean;
 }
 
 type WorkspaceTopView =
-  'checklist' | 'findings' | 'risk-matrix' | 'next-steps' | 'opinion' | 'report' | 'activity';
+  | 'retest'
+  | 'checklist'
+  | 'findings'
+  | 'risk-matrix'
+  | 'next-steps'
+  | 'opinion'
+  | 'report'
+  | 'activity';
 type MobilePaneKey = 'areas' | 'detail';
 
 const RESULT_TEXT_CLASS: Readonly<Record<ItemResult, string>> = {
@@ -279,6 +290,7 @@ export function AuditWorkspaceClient({
   initialCorrectiveActionPlans = [],
   initialAttackSteps = [],
   initialSeCampaigns = [],
+  initialRetestItems = [],
   initialAssets = [],
   initialRisks = [],
   initialTimeline = [],
@@ -316,6 +328,7 @@ export function AuditWorkspaceClient({
   canManageRisks,
   canAcceptRisks,
   canManageTimeline,
+  canManageRetest,
   canTransitionAudit,
 }: AuditWorkspaceClientProps) {
   const [currentAudit, setCurrentAudit] = useState<AuditDetailResponse>(audit);
@@ -357,6 +370,7 @@ export function AuditWorkspaceClient({
   >(initialCorrectiveActionPlans);
   const [attackSteps, setAttackSteps] = useState<readonly AttackStepResponse[]>(initialAttackSteps);
   const [seCampaigns, setSeCampaigns] = useState<readonly SeCampaignResponse[]>(initialSeCampaigns);
+  const [retestItems, setRetestItems] = useState<readonly RetestItemResponse[]>(initialRetestItems);
   const [assets, setAssets] = useState<readonly AssetResponse[]>(initialAssets);
   const [risks, setRisks] = useState<readonly RiskEntryResponse[]>(initialRisks);
   const [timelineEntries, setTimelineEntries] =
@@ -368,7 +382,9 @@ export function AuditWorkspaceClient({
   >(initialPendingResponderInvitations);
   const [respondersPanelOpen, setRespondersPanelOpen] = useState(false);
 
-  const [activeTopView, setActiveTopView] = useState<WorkspaceTopView>('checklist');
+  const [activeTopView, setActiveTopView] = useState<WorkspaceTopView>(() =>
+    initialRetestItems.length > 0 ? 'retest' : 'checklist',
+  );
   const [activeModuleKey, setActiveModuleKey] = useState<ModuleKey | null>(null);
   const [activeFilter, setActiveFilter] = useState<WorkspaceItemFilter>('ALL');
   const [mobilePane, setMobilePane] = useState<MobilePaneKey>('areas');
@@ -1851,6 +1867,14 @@ export function AuditWorkspaceClient({
             : gateSnapshot.controlStatuses,
           riskEntries: gateSnapshot.riskEntries,
           seCampaigns: gateSnapshot.seCampaigns,
+          retestItems:
+            retestItems.length > 0
+              ? retestItems.map((item) => ({
+                  id: item.id,
+                  code: item.sourceSnapshot.code,
+                  outcome: item.outcome,
+                }))
+              : (gateSnapshot.retestItems ?? []),
         },
       ),
     [
@@ -1862,6 +1886,7 @@ export function AuditWorkspaceClient({
       evidenceList,
       gateSnapshot,
       liveComplianceControls,
+      retestItems,
     ],
   );
   const currentPublishBlockers = publishReadiness.blockers;
@@ -1999,6 +2024,13 @@ export function AuditWorkspaceClient({
 
   const primaryObjectiveLabels = currentAudit.objectives.map((obj) => AUDIT_OBJECTIVE_LABELS[obj]);
 
+  const effectiveCanManageRetest =
+    canManageRetest ?? can(actorRole, 'retest.manage', { isAssignedToAudit });
+  const retestedCompletedCount = useMemo(
+    () => retestItems.filter((item) => item.outcome !== 'PENDING').length,
+    [retestItems],
+  );
+
   const workspaceTabs: ReadonlyArray<{
     readonly testId: string;
     readonly label: string;
@@ -2006,6 +2038,20 @@ export function AuditWorkspaceClient({
     readonly isActive: boolean;
     readonly onSelect: () => void;
   }> = [
+    ...(retestItems.length > 0
+      ? [
+          {
+            testId: 'workspace-tab-retest',
+            label: 'Re-test',
+            count: `${retestedCompletedCount}/${retestItems.length}`,
+            isActive: activeTopView === 'retest' && activeModuleKey === null,
+            onSelect: () => {
+              setActiveTopView('retest');
+              setActiveModuleKey(null);
+            },
+          },
+        ]
+      : []),
     {
       testId: 'workspace-tab-checklist',
       label: 'Checklist',
@@ -3473,6 +3519,7 @@ export function AuditWorkspaceClient({
             auditStatus={currentAudit.status}
             actions={actions}
             findings={findings}
+            retestItems={retestItems}
             ownerMembers={actionOwnerMembers}
             slaDays={slaDays}
             reauditMonths={reauditMonths}
@@ -3506,6 +3553,36 @@ export function AuditWorkspaceClient({
               setActiveTopView('findings');
             }}
             onReturnToChecklist={() => setActiveTopView('checklist')}
+          />
+        ) : activeTopView === 'retest' && retestItems.length > 0 ? (
+          <RetestWorkspacePanel
+            auditId={currentAudit.id}
+            auditStatus={currentAudit.status}
+            items={retestItems}
+            evidenceList={evidenceList}
+            canManageRetest={effectiveCanManageRetest}
+            canUploadEvidence={canUploadEvidence}
+            onItemUpdated={(updatedItem) => {
+              setRetestItems((prev) =>
+                prev.map((existing) => (existing.id === updatedItem.id ? updatedItem : existing)),
+              );
+              setGateSnapshot((prev) => ({
+                ...prev,
+                retestItems: (prev.retestItems ?? []).map((entry) =>
+                  entry.id === updatedItem.id
+                    ? {
+                        id: updatedItem.id,
+                        code: updatedItem.sourceSnapshot.code,
+                        outcome: updatedItem.outcome,
+                      }
+                    : entry,
+                ),
+              }));
+              setTransitionError(null);
+              void refreshActivityFeed();
+            }}
+            onEvidenceCreated={handleFindingEvidenceCreated}
+            onOpenChecklist={() => setActiveTopView('checklist')}
           />
         ) : activeTopView !== 'checklist' ? (
           <ReportWorkspacePanel

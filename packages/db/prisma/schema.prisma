@@ -139,6 +139,14 @@ enum ScheduledAuditKind {
   PERIODIC
 }
 
+enum RetestOutcome {
+  PENDING
+  FIXED
+  PARTIALLY_FIXED
+  NOT_FIXED
+  NOT_TESTED
+}
+
 enum FrameworkKind {
   STANDARD
   ATTESTATION
@@ -176,6 +184,7 @@ model Organization {
   correctiveActionPlans      CorrectiveActionPlan[]
   attackSteps                AttackStep[]
   socialEngineeringCampaigns SocialEngineeringCampaign[]
+  retestItems                RetestItem[]
   assets                     Asset[]
   riskEntries                RiskEntry[]
   timelineEntries            TimelineEntry[]
@@ -202,6 +211,7 @@ model User {
   assignedAudits     AuditAssignee[]        @relation("AuditAssignees")
   responderAudits    AuditResponder[]       @relation("AuditResponders")
   testedItems        AuditItem[]            @relation("ItemTestedBy")
+  testedRetestItems  RetestItem[]           @relation("RetestItemTestedBy")
   verifiedFindings   Finding[]              @relation("FindingVerifiedBy")
   uploadedEvidence   Evidence[]             @relation("EvidenceUploadedBy")
   ownedActions       Action[]               @relation("ActionOwner")
@@ -349,6 +359,7 @@ model Audit {
   evidenceRequests           EvidenceRequest[]
   attackSteps                AttackStep[]
   socialEngineeringCampaigns SocialEngineeringCampaign[]
+  retestItems                RetestItem[]
   riskEntries                RiskEntry[]
   timelineEntries            TimelineEntry[]
   comments                   Comment[]
@@ -476,6 +487,7 @@ model Finding {
   evidence              Evidence[]
   actionFindings        ActionFinding[]
   correctiveActionPlans CorrectiveActionPlan[]
+  retestItems           RetestItem[]           @relation("RetestSourceFinding")
   comments              Comment[]
 
   @@unique([auditId, code])
@@ -791,6 +803,31 @@ model SocialEngineeringCampaign {
 
   @@index([orgId])
   @@index([auditId])
+}
+
+model RetestItem {
+  id              String        @id @default(cuid())
+  orgId           String
+  auditId         String
+  sourceFindingId String?
+  sourceSnapshot  Json
+  outcome         RetestOutcome @default(PENDING)
+  notes           String?
+  evidenceIds     String[]      @default([])
+  testedById      String?
+  testedAt        DateTime?
+  appliedAt       DateTime?
+  createdAt       DateTime      @default(now())
+
+  org           Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  audit         Audit        @relation(fields: [auditId], references: [id], onDelete: Cascade)
+  sourceFinding Finding?     @relation("RetestSourceFinding", fields: [sourceFindingId], references: [id], onDelete: SetNull)
+  testedBy      User?        @relation("RetestItemTestedBy", fields: [testedById], references: [id], onDelete: SetNull)
+
+  @@unique([auditId, sourceFindingId])
+  @@index([orgId])
+  @@index([sourceFindingId])
+  @@index([testedById])
 }
 
 // ---- Risk assessment module (FR-100) ----

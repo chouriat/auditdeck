@@ -39,6 +39,7 @@ import { listAuditFindingsForOrg } from '../../../server/services/findings';
 import { listAuditFollowUpsForOrg } from '../../../server/services/follow-ups';
 import { getOrganizationSettings } from '../../../server/services/org';
 import { getViewerPortalAuditDetailOrNullForOrg } from '../../../server/services/portal';
+import { listAuditRetestItemsForOrg } from '../../../server/services/retest-items';
 import { listAuditeeAssetsForOrg, listAuditRisksForOrg } from '../../../server/services/risks';
 import { listAuditSeCampaignsForOrg } from '../../../server/services/se-campaigns';
 import { listAuditTimelineForOrg } from '../../../server/services/timeline';
@@ -135,6 +136,7 @@ export default async function AuditDetailPage({ params }: AuditDetailPageProps) 
   const canAcceptRisks = can(actor.membership.role, 'risk.accept');
   const hasTimelineModule = doesProfileIncludeTimeline(detail.profile);
   const canManageTimeline = can(actor.membership.role, 'timeline.manage', permCtx);
+  const canManageRetest = can(actor.membership.role, 'retest.manage', permCtx);
   const canTransitionAudit = can(actor.membership.role, 'audit.transition', permCtx);
 
   const [
@@ -150,6 +152,7 @@ export default async function AuditDetailPage({ params }: AuditDetailPageProps) 
     capsEnvelope,
     attackStepsEnvelope,
     seCampaignsEnvelope,
+    retestItemsEnvelope,
     assetsEnvelope,
     risksEnvelope,
     timelineEnvelope,
@@ -245,6 +248,14 @@ export default async function AuditDetailPage({ params }: AuditDetailPageProps) 
           actorUserId: actor.user.id,
         })
       : Promise.resolve(null),
+    canManageRetest
+      ? listAuditRetestItemsForOrg({
+          orgId: actor.organization.id,
+          auditId: detail.audit.id,
+          actorRole: actor.membership.role,
+          actorUserId: actor.user.id,
+        })
+      : Promise.resolve(null),
     hasAssetRegisterModule && canViewAssets
       ? listAuditeeAssetsForOrg({
           orgId: actor.organization.id,
@@ -311,6 +322,7 @@ export default async function AuditDetailPage({ params }: AuditDetailPageProps) 
           initialCorrectiveActionPlans={capsEnvelope?.correctiveActionPlans ?? []}
           initialAttackSteps={attackStepsEnvelope?.steps ?? []}
           initialSeCampaigns={seCampaignsEnvelope?.campaigns ?? []}
+          initialRetestItems={retestItemsEnvelope?.items ?? []}
           initialAssets={assetsEnvelope?.assets ?? []}
           initialRisks={risksEnvelope?.risks ?? []}
           initialTimeline={timelineEnvelope?.entries ?? []}
@@ -351,6 +363,7 @@ export default async function AuditDetailPage({ params }: AuditDetailPageProps) 
           canManageRisks={canManageRisks}
           canAcceptRisks={canAcceptRisks}
           canManageTimeline={canManageTimeline}
+          canManageRetest={canManageRetest}
           canTransitionAudit={canTransitionAudit}
         />
       </main>

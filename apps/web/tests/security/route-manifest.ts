@@ -31,6 +31,7 @@ export type FixtureKey =
   | 'membership'
   | 'report'
   | 'responderUser'
+  | 'retestItem'
   | 'risk'
   | 'seCampaign'
   | 'shareLink'
@@ -218,6 +219,7 @@ export const ROUTE_MANIFEST: Readonly<Record<string, RouteSpec>> = {
     kind: 'scoped',
     params: { id: 'audit', userId: 'responderUser' },
   },
+  '/audits/[id]/retest-items': { kind: 'scoped', params: audit },
   '/audits/[id]/risk-matrix': { kind: 'scoped', params: audit },
   '/audits/[id]/risks': { kind: 'scoped', params: audit },
   '/audits/[id]/risks/actions': { kind: 'scoped', params: audit, bodies: { POST: () => ({}) } },
@@ -297,6 +299,11 @@ export const ROUTE_MANIFEST: Readonly<Record<string, RouteSpec>> = {
   },
   '/responder': { kind: 'collection' },
   '/responder/audits/[id]': { kind: 'scoped', params: audit },
+  '/retest-items/[id]': {
+    kind: 'scoped',
+    params: { id: 'retestItem' },
+    bodies: { PATCH: () => ({ outcome: 'NOT_FIXED', notes: 'xorg' }) },
+  },
   '/risks/[id]': {
     kind: 'scoped',
     params: { id: 'risk' },

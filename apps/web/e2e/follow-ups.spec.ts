@@ -206,6 +206,8 @@ test.describe('Follow-up scheduling & follow-up audit wizard prefill (FR-52 / PL
       expect(followUpAuditId).not.toBe(sourceAuditId);
 
       await expect(page.getByTestId('workspace-followup-origin-banner')).toContainText('AC-04');
+      await expect(page.getByTestId('workspace-top-view-retest')).toBeVisible();
+      await page.getByTestId('workspace-tab-checklist').click();
       await page.getByTestId('workspace-area-btn-AC').click();
       await expect(page.getByTestId('workspace-prior-failed-badge-AC-04')).toBeVisible();
 

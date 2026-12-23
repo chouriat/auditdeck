@@ -16,6 +16,7 @@ import {
   FindingStatusValues,
   FrameworkKindValues,
   ItemResultValues,
+  RetestOutcomeValues,
   RiskLevelValues,
   RiskStatusValues,
   RiskTreatmentValues,
@@ -130,7 +131,7 @@ describe('Prisma schema parity and SPEC §8 invariants (Task 2.1)', () => {
   const prismaEnums = parsePrismaEnums(schemaText);
   const prismaModels = parsePrismaModels(schemaText);
 
-  it('keeps all 18 domain enums in exact 1-to-1 sync with @auditdeck/core', () => {
+  it('keeps all 19 domain enums in exact 1-to-1 sync with @auditdeck/core', () => {
     const expectedEnums: Readonly<Record<string, readonly string[]>> = {
       Role: RoleValues,
       TargetType: TargetTypeValues,
@@ -149,6 +150,7 @@ describe('Prisma schema parity and SPEC §8 invariants (Task 2.1)', () => {
       RiskStatus: RiskStatusValues,
       SeCampaignType: SeCampaignTypeValues,
       ScheduledAuditKind: ScheduledAuditKindValues,
+      RetestOutcome: RetestOutcomeValues,
       FrameworkKind: FrameworkKindValues,
     };
 
@@ -158,7 +160,7 @@ describe('Prisma schema parity and SPEC §8 invariants (Task 2.1)', () => {
     }
   });
 
-  it('defines all 35 SPEC §8 domain models and 5 Better Auth persistence models (Task 2.1 + 2.3)', () => {
+  it('defines all 36 SPEC §8 domain models and 5 Better Auth persistence models (Task 2.1 + 2.3 + 10.4)', () => {
     const expectedModels = [
       'Organization',
       'User',
@@ -195,6 +197,7 @@ describe('Prisma schema parity and SPEC §8 invariants (Task 2.1)', () => {
       'CorrectiveActionPlan',
       'AttackStep',
       'SocialEngineeringCampaign',
+      'RetestItem',
       'Asset',
       'RiskEntry',
       'TimelineEntry',
@@ -241,6 +244,7 @@ describe('Prisma schema parity and SPEC §8 invariants (Task 2.1)', () => {
       'EvidenceRequest',
       'AttackStep',
       'SocialEngineeringCampaign',
+      'RetestItem',
       'RiskEntry',
       'TimelineEntry',
       'Comment',

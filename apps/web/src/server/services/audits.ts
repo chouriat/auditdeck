@@ -58,6 +58,7 @@ import {
   type FrameworkKind,
   type GateControlStatusInput,
   type GateFindingInput,
+  type GateRetestItemInput,
   type GateRiskEntryInput,
   type GateSeCampaignInput,
   type ItemResult,
@@ -206,6 +207,7 @@ export interface AuditGateSnapshotDto {
   readonly controlStatuses: readonly GateControlStatusInput[];
   readonly riskEntries: readonly GateRiskEntryInput[];
   readonly seCampaigns: readonly GateSeCampaignInput[];
+  readonly retestItems?: readonly GateRetestItemInput[];
 }
 
 export interface AuditDetailEnvelopeDto {
@@ -602,6 +604,7 @@ export async function buildAuditDetailEnvelope(
       controlStatuses: gateData.controlStatuses ?? [],
       riskEntries: gateData.riskEntries ?? [],
       seCampaigns: gateData.seCampaigns ?? [],
+      retestItems: gateData.retestItems ?? [],
     },
   };
 }
@@ -2031,6 +2034,7 @@ export async function transitionAuditStatusForOrg(options: {
     options.auditId,
     {
       targetStatus: options.input.status,
+      actorUserId: options.actorUserId,
       evaluateInTx: ({ audit, gateData }) => {
         const isAssignedToAudit = audit.assignees.some(
           (entry) => entry.user.id === options.actorUserId,

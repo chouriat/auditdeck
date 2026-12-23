@@ -22,6 +22,7 @@ import {
   ModuleKeySchema,
   ProfileFieldTypeSchema,
   ReportSectionKeySchema,
+  RetestOutcomeSchema,
   RiskLevelSchema,
   TargetTypeSchema,
   type TargetType,
@@ -1392,3 +1393,34 @@ export const UpdateAuditInputSchema = UpdateAuditInputBaseSchema.superRefine((va
 });
 export const UpdateAuditInput = UpdateAuditInputSchema;
 export type UpdateAuditInput = z.infer<typeof UpdateAuditInputSchema>;
+
+// ---- Penetration test re-test item update schema (Task 10.4 / FR-113) ----
+
+export const UpdateRetestItemInputBaseSchema = z.strictObject({
+  outcome: RetestOutcomeSchema.optional(),
+  notes: z
+    .string()
+    .max(MAX_LONG_TEXT_LENGTH)
+    .refine((val) => !val.includes('\u0000'), {
+      message: 'Notes must not contain NUL characters',
+    })
+    .nullable()
+    .optional(),
+  evidenceIds: z.array(shortString).max(MAX_LIST_ITEMS).optional(),
+});
+
+export const UpdateRetestItemInputSchema = UpdateRetestItemInputBaseSchema.superRefine(
+  (val, ctx) => {
+    const hasAnyField =
+      val.outcome !== undefined || val.notes !== undefined || val.evidenceIds !== undefined;
+    if (!hasAnyField) {
+      ctx.addIssue({
+        code: 'custom',
+        message: 'At least one of outcome, notes, or evidenceIds must be provided',
+      });
+    }
+  },
+);
+export const UpdateRetestItemInput = UpdateRetestItemInputSchema;
+export type UpdateRetestItemInput = z.output<typeof UpdateRetestItemInputSchema>;
+export type UpdateRetestItemRequestInput = z.input<typeof UpdateRetestItemInputSchema>;

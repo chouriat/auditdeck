@@ -8,6 +8,7 @@ import {
   apiClient,
   type AuditActionResponse,
   type AuditFindingResponse,
+  type RetestItemResponse,
   type ScheduledAuditResponse,
 } from '@auditdeck/api-client';
 import {
@@ -28,6 +29,7 @@ export interface FollowUpScheduleSectionProps {
   readonly followUps: readonly ScheduledAuditResponse[];
   readonly findings?: readonly AuditFindingResponse[] | undefined;
   readonly actions?: readonly AuditActionResponse[] | undefined;
+  readonly retestItems?: readonly RetestItemResponse[] | undefined;
   readonly slaDays?: SlaDays | undefined;
   readonly reauditMonths?: number | undefined;
   readonly canManageFollowUps: boolean;
@@ -245,6 +247,7 @@ export function FollowUpScheduleSection({
   followUps,
   findings,
   actions,
+  retestItems,
   slaDays,
   reauditMonths = DEFAULT_REAUDIT_MONTHS,
   canManageFollowUps,
@@ -252,10 +255,10 @@ export function FollowUpScheduleSection({
   onFollowUpUpdated,
 }: FollowUpScheduleSectionProps) {
   const proposedPreview = useMemo(() => {
-    if (followUps.length > 0 || !slaDays || !findings) {
+    if (followUps.length > 0 || !slaDays || (!findings && !retestItems)) {
       return [];
     }
-    const reportable = findings.filter(
+    const reportable = (findings ?? []).filter(
       (f) => !f.internalOnly && f.status !== FindingStatus.FALSE_POSITIVE,
     );
     const enriched = attachActionDueDatesToFindings(
@@ -272,7 +275,17 @@ export function FollowUpScheduleSection({
       })),
     );
     return proposeFollowUps(
-      { id: auditId },
+      {
+        id: auditId,
+        ...(retestItems
+          ? {
+              retestItems: retestItems.map((item) => ({
+                outcome: item.outcome,
+                sourceSnapshot: item.sourceSnapshot,
+              })),
+            }
+          : {}),
+      },
       enriched,
       {
         slaDays,
@@ -280,7 +293,7 @@ export function FollowUpScheduleSection({
       },
       new Date(),
     );
-  }, [auditId, followUps.length, findings, actions, slaDays, reauditMonths]);
+  }, [auditId, followUps.length, findings, actions, retestItems, slaDays, reauditMonths]);
 
   return (
     <div

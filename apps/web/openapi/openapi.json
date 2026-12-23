@@ -4865,6 +4865,63 @@
         }
       }
     },
+    "/audits/{id}/retest-items": {
+      "get": {
+        "operationId": "getAuditsByIdRetestItems",
+        "tags": [
+          "audits"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-permission": "retest.manage",
+        "x-mfa": "required for Owner and Lead Auditor accounts",
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401",
+            "description": "Not signed in (`UNAUTHORIZED`)."
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403",
+            "description": "Signed in without permission, or MFA is required (`FORBIDDEN`, `MFA_REQUIRED`)."
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404",
+            "description": "Not found in your organization (`NOT_FOUND`)."
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409",
+            "description": "Conflicts with the current state, e.g. a locked audit (`CONFLICT`)."
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429",
+            "description": "Rate limited (`RATE_LIMITED`, with `Retry-After`)."
+          }
+        }
+      }
+    },
     "/audits/{id}/risk-matrix": {
       "get": {
         "operationId": "getAuditsByIdRiskMatrix",
@@ -9155,6 +9212,110 @@
           "409": {
             "$ref": "#/components/responses/Error409",
             "description": "Conflicts with the current state, e.g. a locked audit (`CONFLICT`)."
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429",
+            "description": "Rate limited (`RATE_LIMITED`, with `Retry-After`)."
+          }
+        }
+      }
+    },
+    "/retest-items/{id}": {
+      "patch": {
+        "operationId": "patchRetestItemsById",
+        "tags": [
+          "retest-items"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "outcome": {
+                    "type": "string",
+                    "enum": [
+                      "PENDING",
+                      "FIXED",
+                      "PARTIALLY_FIXED",
+                      "NOT_FIXED",
+                      "NOT_TESTED"
+                    ]
+                  },
+                  "notes": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 20000
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "evidenceIds": {
+                    "maxItems": 200,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200
+                    }
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-permission": "retest.manage",
+        "x-mfa": "required for Owner and Lead Auditor accounts",
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401",
+            "description": "Not signed in (`UNAUTHORIZED`)."
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403",
+            "description": "Signed in without permission, or MFA is required (`FORBIDDEN`, `MFA_REQUIRED`)."
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404",
+            "description": "Not found in your organization (`NOT_FOUND`)."
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409",
+            "description": "Conflicts with the current state, e.g. a locked audit (`CONFLICT`)."
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422",
+            "description": "Input failed validation (`VALIDATION_ERROR`, with `fields`)."
           },
           "429": {
             "$ref": "#/components/responses/Error429",

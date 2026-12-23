@@ -516,6 +516,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/audits/{id}/retest-items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getAuditsByIdRetestItems"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/audits/{id}/risk-matrix": {
         parameters: {
             query?: never;
@@ -1122,6 +1138,22 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/retest-items/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["patchRetestItemsById"];
         trace?: never;
     };
     "/risks/{id}": {
@@ -3450,6 +3482,38 @@ export interface operations {
             429: components["responses"]["Error429"];
         };
     };
+    getAuditsByIdRetestItems: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+            /** @description Not signed in (`UNAUTHORIZED`). */
+            401: components["responses"]["Error401"];
+            /** @description Signed in without permission, or MFA is required (`FORBIDDEN`, `MFA_REQUIRED`). */
+            403: components["responses"]["Error403"];
+            /** @description Not found in your organization (`NOT_FOUND`). */
+            404: components["responses"]["Error404"];
+            /** @description Conflicts with the current state, e.g. a locked audit (`CONFLICT`). */
+            409: components["responses"]["Error409"];
+            /** @description Rate limited (`RATE_LIMITED`, with `Retry-After`). */
+            429: components["responses"]["Error429"];
+        };
+    };
     getAuditsByIdRiskMatrix: {
         parameters: {
             query?: {
@@ -5373,6 +5437,49 @@ export interface operations {
             404: components["responses"]["Error404"];
             /** @description Conflicts with the current state, e.g. a locked audit (`CONFLICT`). */
             409: components["responses"]["Error409"];
+            /** @description Rate limited (`RATE_LIMITED`, with `Retry-After`). */
+            429: components["responses"]["Error429"];
+        };
+    };
+    patchRetestItemsById: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    outcome?: "PENDING" | "FIXED" | "PARTIALLY_FIXED" | "NOT_FIXED" | "NOT_TESTED";
+                    notes?: string | null;
+                    evidenceIds?: string[];
+                };
+            };
+        };
+        responses: {
+            /** @description Success. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+            /** @description Not signed in (`UNAUTHORIZED`). */
+            401: components["responses"]["Error401"];
+            /** @description Signed in without permission, or MFA is required (`FORBIDDEN`, `MFA_REQUIRED`). */
+            403: components["responses"]["Error403"];
+            /** @description Not found in your organization (`NOT_FOUND`). */
+            404: components["responses"]["Error404"];
+            /** @description Conflicts with the current state, e.g. a locked audit (`CONFLICT`). */
+            409: components["responses"]["Error409"];
+            /** @description Input failed validation (`VALIDATION_ERROR`, with `fields`). */
+            422: components["responses"]["Error422"];
             /** @description Rate limited (`RATE_LIMITED`, with `Retry-After`). */
             429: components["responses"]["Error429"];
         };

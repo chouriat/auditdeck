@@ -108,6 +108,7 @@ export const PermissionActionValues = [
   'risk.manage',
   'risk.accept',
   'timeline.manage',
+  'retest.manage',
 ] as const;
 
 export const PermissionActionSchema = z.enum(PermissionActionValues);
@@ -377,6 +378,7 @@ export const PERMISSION_TABLE: Readonly<Record<PermissionAction, RolePermissionR
     'risk.manage': ASSIGNED_AUDITOR_ROW,
     'risk.accept': LEAD_ONLY_ROW,
     'timeline.manage': ASSIGNED_AUDITOR_ROW,
+    'retest.manage': ASSIGNED_AUDITOR_ROW,
   });
 
 const EMPTY_CONTEXT: PermissionContext = Object.freeze({});

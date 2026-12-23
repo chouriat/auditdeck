@@ -54,6 +54,7 @@ import {
   type FrameworkKind,
   type GateControlStatusInput,
   type GateFindingInput,
+  type GateRetestItemInput,
   type GateRiskEntryInput,
   type GateSeCampaignInput,
   type HttpMethod,
@@ -73,6 +74,8 @@ import {
   type ReportModel,
   type ResolveAuditProfileInput,
   type ResolvedProfile,
+  type RetestOutcome,
+  type RetestSourceSnapshot,
   type RiskLevel,
   type RiskMatrix,
   type RiskStatus,
@@ -107,6 +110,7 @@ import {
   type UpdateFindingInput,
   type UpdateFollowUpInput,
   type UpdateMemberRoleInput,
+  type UpdateRetestItemRequestInput,
   type UpdateRiskEntryRequestInput,
   type UpdateSeCampaignRequestInput,
   type UpdateTimelineEntryRequestInput,
@@ -460,6 +464,7 @@ export interface AuditGateSnapshotResponse {
   readonly controlStatuses: readonly GateControlStatusInput[];
   readonly riskEntries: readonly GateRiskEntryInput[];
   readonly seCampaigns: readonly GateSeCampaignInput[];
+  readonly retestItems?: readonly GateRetestItemInput[];
 }
 
 export interface AuditDetailEnvelopeResponse {
@@ -575,6 +580,16 @@ export interface EvidenceDownloadUrlResponse {
   readonly expiresInSeconds: number;
 }
 
+export interface FindingLatestRetestResponse {
+  readonly retestItemId: string;
+  readonly retestAuditId: string;
+  readonly retestAuditTitle: string;
+  readonly retestAuditStatus: AuditStatus;
+  readonly outcome: RetestOutcome;
+  readonly testedAt: string | null;
+  readonly appliedAt: string | null;
+}
+
 export interface AuditFindingResponse {
   readonly id: string;
   readonly orgId: string;
@@ -618,7 +633,48 @@ export interface AuditFindingResponse {
   readonly internalOnly: boolean;
   readonly evidenceCount: number;
   readonly commentCount: number;
+  readonly latestRetest?: FindingLatestRetestResponse | null;
   readonly createdAt: string;
+}
+
+export interface RetestItemLinkedEvidenceResponse {
+  readonly id: string;
+  readonly fileName: string;
+  readonly contentType: string;
+  readonly size: number;
+  readonly internalOnly: boolean;
+}
+
+export interface RetestSourceSnapshotResponse extends RetestSourceSnapshot {
+  readonly cvssSeverity: Cvss4Severity | null;
+}
+
+export interface RetestItemResponse {
+  readonly id: string;
+  readonly orgId: string;
+  readonly auditId: string;
+  readonly sourceFindingId: string | null;
+  readonly sourceSnapshot: RetestSourceSnapshotResponse;
+  readonly outcome: RetestOutcome;
+  readonly notes: string | null;
+  readonly evidenceIds: readonly string[];
+  readonly evidence: readonly RetestItemLinkedEvidenceResponse[];
+  readonly testedBy: {
+    readonly id: string;
+    readonly name: string;
+  } | null;
+  readonly testedAt: string | null;
+  readonly appliedAt: string | null;
+  readonly createdAt: string;
+}
+
+export interface AuditRetestItemsListResponse {
+  readonly auditId: string;
+  readonly items: readonly RetestItemResponse[];
+}
+
+export interface RetestItemMutationResponse {
+  readonly item: RetestItemResponse;
 }
 
 export interface VerifyFindingResponse {
@@ -2055,6 +2111,11 @@ export function createApiClient(options?: ApiClientOptions) {
           },
         );
       },
+      listRetestItems(auditId: string): Promise<AuditRetestItemsListResponse> {
+        return request<AuditRetestItemsListResponse>(
+          `/audits/${encodeURIComponent(auditId)}/retest-items`,
+        );
+      },
       createFinding(
         auditId: string,
         input: FindingCreateRequestInput,
@@ -2545,6 +2606,20 @@ export function createApiClient(options?: ApiClientOptions) {
         return request<DeleteTimelineEntryResponse>(`/timeline/${encodeURIComponent(timelineId)}`, {
           method: 'DELETE',
         });
+      },
+    },
+    retestItems: {
+      update(
+        retestItemId: string,
+        input: UpdateRetestItemRequestInput,
+      ): Promise<RetestItemMutationResponse> {
+        return request<RetestItemMutationResponse>(
+          `/retest-items/${encodeURIComponent(retestItemId)}`,
+          {
+            method: 'PATCH',
+            body: input,
+          },
+        );
       },
     },
     dashboard: {
