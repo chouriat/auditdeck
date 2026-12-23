@@ -145,6 +145,8 @@ export async function importScannerOutputForOrg(options: {
           areaKey: entry.draft.areaKey,
           likelihood: entry.draft.likelihood,
           impact: entry.draft.impact,
+          ...(entry.draft.cweId !== undefined ? { cweId: entry.draft.cweId } : {}),
+          affectedLocations: entry.draft.affectedLocations,
           remediation: entry.draft.remediation,
           references: entry.draft.references,
           internalOnly: true,

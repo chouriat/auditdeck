@@ -135,6 +135,129 @@ describe.skipIf(!canRunIntegration)('PLAN 8.2 scanner import API (FR-81)', () =>
     expect(trivy.import.entries[0]).toMatchObject({ areaKey: 'TP', createdFindingCode: 'F-002' });
   });
 
+  it('maps ZAP findings to OWASP WSTG 4.2 areas and populates cweId and affectedLocations on a WSTG-only audit', async () => {
+    const owner = await createOwnerWithMfa('si-wstg');
+    const audit = await createWebsiteAudit(owner, { templateKey: 'owasp-wstg-4-2' });
+    const body = { fileName: 'zap.json', content: fixture('zap.json') };
+
+    const previewRes = await post(audit.auditId, owner.jar, { ...body, dryRun: true });
+    expect(previewRes.status).toBe(200);
+    const previewJson = (await previewRes.json()) as ImportResponse;
+    expect(previewJson.import.entries.map((e) => [e.fingerprint, e.skip, e.areaKey])).toEqual([
+      ['zap:40012', null, 'WSTG-INPV'],
+      ['zap:10038', null, 'WSTG-CONF'],
+      ['zap:10096', 'informational', null],
+    ]);
+
+    const importRes = await post(audit.auditId, owner.jar, body);
+    expect(importRes.status).toBe(200);
+    const importJson = (await importRes.json()) as ImportResponse;
+    expect(importJson.import.createdCount).toBe(2);
+
+    const findings = await getRepositories().findings.listByAudit(owner.orgId, audit.auditId);
+    expect(findings).toHaveLength(2);
+
+    const xss = findings.find((f) => f.title.startsWith('Cross Site Scripting'))!;
+    expect(xss).toMatchObject({
+      areaKey: 'WSTG-INPV',
+      cweId: 'CWE-79',
+      affectedLocations: [
+        { url: 'https://portal.example.com/search?q=x', method: 'GET', parameter: 'q' },
+        { url: 'https://portal.example.com/search?q=y', method: 'GET', parameter: 'q' },
+      ],
+    });
+
+    const csp = findings.find((f) => f.title.startsWith('Content Security Policy'))!;
+    expect(csp).toMatchObject({
+      areaKey: 'WSTG-CONF',
+      cweId: 'CWE-693',
+      affectedLocations: [
+        { url: 'https://portal.example.com/' },
+        { url: 'https://api.example.com/' },
+      ],
+    });
+
+    // Preview areas match the saved findings
+    const previewAreasByCode = new Map(
+      importJson.import.entries
+        .filter((e) => e.createdFindingCode !== null)
+        .map((e) => [
+          e.createdFindingCode!,
+          previewJson.import.entries.find((p) => p.fingerprint === e.fingerprint)?.areaKey ?? null,
+        ]),
+    );
+    for (const saved of findings) {
+      expect(previewAreasByCode.get(saved.code)).toBe(saved.areaKey);
+    }
+  });
+
+  it('imports all three ZAP alerts when an instance parameter contains a NUL character', async () => {
+    const owner = await createOwnerWithMfa('si-nul-param');
+    const audit = await createWebsiteAudit(owner, { templateKey: 'owasp-wstg-4-2' });
+    const threeAlertZapJson = [
+      '{',
+      '  "@programName": "ZAP",',
+      '  "@version": "2.16.0",',
+      '  "site": [',
+      '    {',
+      '      "@name": "https://portal.example.com",',
+      '      "alerts": [',
+      '        {',
+      '          "pluginid": "40001",',
+      '          "name": "Alert 1 - First Issue",',
+      '          "riskcode": "2",',
+      '          "confidence": "2",',
+      '          "desc": "<p>First alert.</p>",',
+      '          "instances": [{ "uri": "https://portal.example.com/one", "method": "GET", "param": "a" }],',
+      '          "solution": "<p>Fix 1.</p>",',
+      '          "reference": "",',
+      '          "cweid": "79"',
+      '        },',
+      '        {',
+      '          "pluginid": "40002",',
+      '          "name": "Alert 2 - NUL Parameter",',
+      '          "riskcode": "2",',
+      '          "confidence": "2",',
+      '          "desc": "<p>Second alert with NUL in param.</p>",',
+      '          "instances": [{ "uri": "https://portal.example.com/two", "method": "GET", "param": "q\\u0000x" }],',
+      '          "solution": "<p>Fix 2.</p>",',
+      '          "reference": "",',
+      '          "cweid": "79"',
+      '        },',
+      '        {',
+      '          "pluginid": "40003",',
+      '          "name": "Alert 3 - Third Issue",',
+      '          "riskcode": "2",',
+      '          "confidence": "2",',
+      '          "desc": "<p>Third alert.</p>",',
+      '          "instances": [{ "uri": "https://portal.example.com/three", "method": "POST", "param": "c" }],',
+      '          "solution": "<p>Fix 3.</p>",',
+      '          "reference": "",',
+      '          "cweid": "693"',
+      '        }',
+      '      ]',
+      '    }',
+      '  ]',
+      '}',
+    ].join('\n');
+
+    const res = await post(audit.auditId, owner.jar, {
+      fileName: 'zap-three-nul.json',
+      content: threeAlertZapJson,
+    });
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as ImportResponse;
+    expect(body.import.createdCount).toBe(3);
+    expect(body.import.evidenceId).not.toBeNull();
+
+    const findings = await getRepositories().findings.listByAudit(owner.orgId, audit.auditId);
+    expect(findings).toHaveLength(3);
+    const second = findings.find((f) => f.title === 'Alert 2 - NUL Parameter')!;
+    expect(second.affectedLocations).toEqual([
+      { url: 'https://portal.example.com/two', method: 'GET' },
+    ]);
+  });
+
   it('returns 401, 403, 404 and 422 per the API contract', async () => {
     const owner = await createOwnerWithMfa('si-authz');
     const other = await createOwnerWithMfa('si-other');
