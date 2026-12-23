@@ -589,7 +589,7 @@ export interface paths {
         };
         get: operations["getAuditsByIdRulesOfEngagementHtml"];
         put?: never;
-        post?: never;
+        post: operations["postAuditsByIdRulesOfEngagementHtml"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3687,6 +3687,67 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description Success. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+            /** @description Not signed in (`UNAUTHORIZED`). */
+            401: components["responses"]["Error401"];
+            /** @description Signed in without permission, or MFA is required (`FORBIDDEN`, `MFA_REQUIRED`). */
+            403: components["responses"]["Error403"];
+            /** @description Not found in your organization (`NOT_FOUND`). */
+            404: components["responses"]["Error404"];
+            /** @description Conflicts with the current state, e.g. a locked audit (`CONFLICT`). */
+            409: components["responses"]["Error409"];
+            /** @description Input failed validation (`VALIDATION_ERROR`, with `fields`). */
+            422: components["responses"]["Error422"];
+            /** @description Rate limited (`RATE_LIMITED`, with `Retry-After`). */
+            429: components["responses"]["Error429"];
+        };
+    };
+    postAuditsByIdRulesOfEngagementHtml: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    scope: {
+                        inScope: string[];
+                        /** @default [] */
+                        outOfScope?: string[];
+                        windowStart?: string;
+                        windowEnd?: string;
+                    };
+                    rulesOfEngagement: {
+                        allowedTechniques: string[];
+                        /** @default [] */
+                        forbiddenTechniques?: string[];
+                        testingWindows?: string;
+                        /** @default [] */
+                        sourceIps?: string[];
+                        emergencyStopContact: string;
+                        dataHandling: string;
+                        thirdPartyPermission?: string;
+                        stopConditions?: string;
+                        signedBy?: string;
+                        signedDate?: string;
+                        documentEvidenceId?: string;
+                    };
+                };
+            };
+        };
         responses: {
             /** @description Success. */
             200: {

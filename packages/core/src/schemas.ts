@@ -1396,6 +1396,10 @@ export type UpdateAuditInput = z.infer<typeof UpdateAuditInputSchema>;
 
 // ---- Penetration test re-test item update schema (Task 10.4 / FR-113) ----
 
+const nonNulEvidenceIdString = shortString.refine((val) => !val.includes('\u0000'), {
+  message: 'Evidence IDs must not contain NUL characters',
+});
+
 export const UpdateRetestItemInputBaseSchema = z.strictObject({
   outcome: RetestOutcomeSchema.optional(),
   notes: z
@@ -1406,7 +1410,7 @@ export const UpdateRetestItemInputBaseSchema = z.strictObject({
     })
     .nullable()
     .optional(),
-  evidenceIds: z.array(shortString).max(MAX_LIST_ITEMS).optional(),
+  evidenceIds: z.array(nonNulEvidenceIdString).max(MAX_LIST_ITEMS).optional(),
 });
 
 export const UpdateRetestItemInputSchema = UpdateRetestItemInputBaseSchema.superRefine(

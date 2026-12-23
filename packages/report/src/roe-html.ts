@@ -40,6 +40,7 @@ export interface RulesOfEngagementHtmlDocument {
   };
   readonly testApproach?: string | null | undefined;
   readonly rulesOfEngagement: RulesOfEngagement;
+  readonly proposed?: boolean | undefined;
   readonly generatedAt?: string | null | undefined;
 }
 
@@ -68,6 +69,16 @@ const EMBEDDED_ROE_CSS = `
     border-bottom: 2px solid #0f172a;
     padding-bottom: 16px;
     margin-bottom: 22px;
+  }
+  .proposed-banner {
+    border: 2px solid #b45309;
+    border-radius: 6px;
+    background: #fffbeb;
+    color: #78350f;
+    font-weight: 700;
+    font-size: 10.5pt;
+    padding: 10px 14px;
+    margin-bottom: 18px;
   }
   h1 {
     font-size: 19pt;
@@ -211,6 +222,21 @@ const EMBEDDED_ROE_CSS = `
   }
 `;
 
+const MONTH_NAMES = [
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December',
+] as const;
+
 function formatTextOrPlaceholder(
   value: string | null | undefined,
   placeholder = 'Not specified',
@@ -219,6 +245,46 @@ function formatTextOrPlaceholder(
     return `<span class="muted">${escapeHtml(placeholder)}</span>`;
   }
   return escapeHtml(value.trim());
+}
+
+function formatTestingDateOrPlaceholder(
+  value: string | null | undefined,
+  placeholder = 'Not set',
+): string {
+  if (typeof value !== 'string' || value.trim().length === 0) {
+    return `<span class="muted">${escapeHtml(placeholder)}</span>`;
+  }
+  const trimmed = value.trim();
+
+  const dateOnlyMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(trimmed);
+  if (dateOnlyMatch) {
+    const year = Number(dateOnlyMatch[1]);
+    const monthIdx = Number(dateOnlyMatch[2]) - 1;
+    const day = Number(dateOnlyMatch[3]);
+    const parsedUtc = new Date(Date.UTC(year, monthIdx, day));
+    if (
+      !Number.isNaN(parsedUtc.getTime()) &&
+      parsedUtc.getUTCFullYear() === year &&
+      parsedUtc.getUTCMonth() === monthIdx &&
+      parsedUtc.getUTCDate() === day
+    ) {
+      return escapeHtml(`${day} ${MONTH_NAMES[monthIdx]!} ${year}`);
+    }
+  }
+
+  if (/^\d{4}-\d{2}-\d{2}[Tt ]/.test(trimmed)) {
+    const parsed = new Date(trimmed);
+    if (!Number.isNaN(parsed.getTime())) {
+      const day = parsed.getUTCDate();
+      const monthName = MONTH_NAMES[parsed.getUTCMonth()]!;
+      const year = parsed.getUTCFullYear();
+      const hours = String(parsed.getUTCHours()).padStart(2, '0');
+      const minutes = String(parsed.getUTCMinutes()).padStart(2, '0');
+      return escapeHtml(`${day} ${monthName} ${year}, ${hours}:${minutes} UTC`);
+    }
+  }
+
+  return escapeHtml(trimmed);
 }
 
 function formatTestApproachLabel(raw: string | null | undefined): string {
@@ -330,6 +396,14 @@ export function toRulesOfEngagementHtml(
     );
   }
 
+  const isProposed = doc.proposed === true;
+  const proposedBannerHtml = isProposed
+    ? '<div class="proposed-banner" role="note">Proposed terms, not in force until signed</div>'
+    : '';
+  const clientSignerNameHtml = isProposed
+    ? formatTextOrPlaceholder(undefined, '______________________________')
+    : formatTextOrPlaceholder(roe.signedBy, '______________________________');
+
   return [
     '<!DOCTYPE html>',
     '<html lang="en">',
@@ -341,6 +415,7 @@ export function toRulesOfEngagementHtml(
     '</head>',
     '<body>',
     '<main class="roe-container">',
+    ...(proposedBannerHtml ? [proposedBannerHtml] : []),
     '<header class="roe-header">',
     '<h1>Rules of engagement, for signature</h1>',
     `<p class="roe-subtitle">${escapeHtml(doc.auditTitle)}</p>`,
@@ -358,8 +433,8 @@ export function toRulesOfEngagementHtml(
     '<section>',
     '<h2>Scope and testing dates</h2>',
     '<dl class="meta-grid">',
-    `<div class="meta-field"><dt>Testing start date</dt><dd>${formatTextOrPlaceholder(doc.scope.windowStart, 'Not set')}</dd></div>`,
-    `<div class="meta-field"><dt>Testing end date</dt><dd>${formatTextOrPlaceholder(doc.scope.windowEnd, 'Not set')}</dd></div>`,
+    `<div class="meta-field"><dt>Testing start date</dt><dd>${formatTestingDateOrPlaceholder(doc.scope.windowStart, 'Not set')}</dd></div>`,
+    `<div class="meta-field"><dt>Testing end date</dt><dd>${formatTestingDateOrPlaceholder(doc.scope.windowEnd, 'Not set')}</dd></div>`,
     '</dl>',
     `<p style="margin-top:10px;"><strong>Permitted testing windows:</strong> ${formatTextOrPlaceholder(roe.testingWindows, 'No time-of-day restriction specified')}</p>`,
     '<div class="two-col">',
@@ -405,7 +480,7 @@ export function toRulesOfEngagementHtml(
     '<h3>Client signature</h3>',
     '<div class="signature-line"></div>',
     '<div class="signature-caption">Authorized client signature</div>',
-    `<p><strong>Name and title:</strong> ${formatTextOrPlaceholder(roe.signedBy, '______________________________')}</p>`,
+    `<p><strong>Name and title:</strong> ${clientSignerNameHtml}</p>`,
     `<p><strong>Client:</strong> ${escapeHtml(doc.clientName)}</p>`,
     '<p><strong>Date:</strong> <span class="muted">______________________________</span></p>',
     '</div>',

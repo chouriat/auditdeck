@@ -17,6 +17,7 @@ import {
 import { deadlineStatus } from './modules.js';
 import { AUDITOR_EXECUTION_ROLES, LEAD_ONLY_ROLES } from './permissions.js';
 import { type ResolvedProfile, type ResolvedProfileField } from './profile.js';
+import { RETEST_OUTCOME_LABELS, SENTENCE_FINDING_STATUS_LABELS } from './retest.js';
 import { riskLevel, riskScore, severityToLikelihoodImpact } from './risk.js';
 import { type FindingLocation, type TemplateContent } from './schemas.js';
 import { ALLOWED_AUDIT_TRANSITIONS } from './status.js';
@@ -653,10 +654,22 @@ export function describeAuditActivityEntry(entry: AuditActivityDescriptorInput):
       const oldStatus = readMetaString(meta, 'oldStatus');
       const newStatus = readMetaString(meta, 'newStatus');
       const outcome = readMetaString(meta, 'outcome');
-      if (code && oldStatus && newStatus) {
-        return outcome
-          ? `${actorLabel} updated finding ${code} from ${oldStatus} to ${newStatus} via re-test (${outcome})`
-          : `${actorLabel} updated finding ${code} from ${oldStatus} to ${newStatus} via re-test`;
+      const oldStatusLabel =
+        oldStatus && Object.hasOwn(SENTENCE_FINDING_STATUS_LABELS, oldStatus)
+          ? SENTENCE_FINDING_STATUS_LABELS[oldStatus as keyof typeof SENTENCE_FINDING_STATUS_LABELS]
+          : oldStatus;
+      const newStatusLabel =
+        newStatus && Object.hasOwn(SENTENCE_FINDING_STATUS_LABELS, newStatus)
+          ? SENTENCE_FINDING_STATUS_LABELS[newStatus as keyof typeof SENTENCE_FINDING_STATUS_LABELS]
+          : newStatus;
+      const outcomeLabel =
+        outcome && Object.hasOwn(RETEST_OUTCOME_LABELS, outcome)
+          ? RETEST_OUTCOME_LABELS[outcome as keyof typeof RETEST_OUTCOME_LABELS]
+          : outcome;
+      if (code && oldStatusLabel && newStatusLabel) {
+        return outcomeLabel
+          ? `${actorLabel} updated finding ${code} from ${oldStatusLabel} to ${newStatusLabel} via re-test (${outcomeLabel})`
+          : `${actorLabel} updated finding ${code} from ${oldStatusLabel} to ${newStatusLabel} via re-test`;
       }
       return code
         ? `${actorLabel} updated finding ${code} via re-test`
@@ -666,8 +679,12 @@ export function describeAuditActivityEntry(entry: AuditActivityDescriptorInput):
     case ActivityAction.RETEST_ITEM_UPDATED: {
       const code = readMetaString(meta, 'code');
       const outcome = readMetaString(meta, 'outcome');
-      if (code && outcome) {
-        return `${actorLabel} recorded re-test outcome ${outcome} for ${code}`;
+      const outcomeLabel =
+        outcome && Object.hasOwn(RETEST_OUTCOME_LABELS, outcome)
+          ? RETEST_OUTCOME_LABELS[outcome as keyof typeof RETEST_OUTCOME_LABELS]
+          : outcome;
+      if (code && outcomeLabel) {
+        return `${actorLabel} recorded re-test outcome ${outcomeLabel} for ${code}`;
       }
       return code
         ? `${actorLabel} updated re-test item ${code}`

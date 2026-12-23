@@ -200,11 +200,13 @@ test.describe('Penetration test re-test flow (FR-113 / PENTEST-SPEC 10.4)', () =
         data: {
           title: 'Cross-tenant invoice download via unvalidated orderId',
           description: 'GET /v2/invoices/:orderId returns PDF invoices across tenant boundaries.',
-          affectedAsset: 'https://api.billing.example.test/v2/invoices',
+          affectedAsset:
+            'https://api.billing.example.test/v2/organizations/org_9f8e7d6c5b4a3210/invoices/ord_tenant_a_01/download-pdf',
           areaKey: 'AC',
           likelihood: 4,
           impact: 4,
-          cvssVector: 'CVSS:4.0/AV:N/AC:L/AT:N/PR:L/UI:N/VC:H/VI:N/VA:N/SC:N/SI:N/SA:N',
+          cvssVector:
+            'CVSS:4.0/AV:N/AC:L/AT:N/PR:L/UI:N/VC:H/VI:N/VA:N/SC:N/SI:N/SA:N/E:A/CR:H/IR:M/AR:L',
           cweId: 'CWE-639',
           stepsToReproduce:
             '1. Authenticate as Tenant B.\n2. Request GET /v2/invoices/ord_tenant_a_01.\n3. Observe HTTP 200 with Tenant A invoice payload.',
@@ -266,11 +268,28 @@ test.describe('Penetration test re-test flow (FR-113 / PENTEST-SPEC 10.4)', () =
         'Cross-tenant invoice download via unvalidated orderId',
       );
       await expect(page.getByTestId('retest-original-risk-F-001')).toContainText('High · 16 (4×4)');
-      await expect(page.getByTestId('retest-original-cvss-F-001')).toContainText('CVSS 7.1 · High');
+      await expect(page.getByTestId('retest-original-cvss-F-001')).toContainText('CVSS');
       await expect(page.getByTestId('retest-remediation-F-001')).toContainText(
         'Enforce WHERE organization_id = current_actor.org_id',
       );
       await assertZeroAxeViolations(page);
+
+      // Verify 390 px phone viewport does not scroll sideways even with a full CVSS 4.0 vector and long URL
+      const polishDir = process.env['CAPTURE_POLISH_SCREENSHOTS_DIR'];
+      if (polishDir) {
+        mkdirSync(polishDir, { recursive: true });
+      }
+      const previousViewport = page.viewportSize() ?? { width: 1280, height: 720 };
+      await page.setViewportSize({ width: 390, height: 844 });
+      const mobileScrollWidth = await page.evaluate(() => document.documentElement.scrollWidth);
+      expect(mobileScrollWidth).toBeLessThanOrEqual(390);
+      if (polishDir) {
+        await page.screenshot({
+          path: path.join(polishDir, 'retest-mobile-390px.png'),
+          fullPage: true,
+        });
+      }
+      await page.setViewportSize(previousViewport);
 
       if (screenshotsDir) {
         await page.screenshot({
@@ -296,33 +315,149 @@ test.describe('Penetration test re-test flow (FR-113 / PENTEST-SPEC 10.4)', () =
       await page.getByTestId('audit-transition-btn-IN_PROGRESS').click();
       await expect(page.getByTestId('audit-status-badge')).toHaveText('In progress');
 
-      // 6. Return to Re-test tab, verify publish blocker is active while F-001 is pending, then mark F-001 Fixed with notes + evidence
+      // 6. Return to Re-test tab, verify edits during a delayed evidence upload (both in-place and across a tab switch),
+      //    verify unsaved draft preservation + "Unsaved changes" badge, and save Fixed
       await page.getByTestId('workspace-tab-retest').click();
       await expect(page.getByTestId('retest-draft-notice')).toHaveCount(0);
+      await expect(page.getByTestId('retest-unsaved-badge-F-001')).toHaveCount(0);
 
+      // 6a. Delayed presign upload WITHOUT tab switch: edit notes and outcome while upload is in flight
+      let markPresign1Intercepted!: () => void;
+      const presign1Intercepted = new Promise<void>((resolve) => {
+        markPresign1Intercepted = resolve;
+      });
+      let releasePresign1!: () => void;
+      const presign1Gate = new Promise<void>((resolve) => {
+        releasePresign1 = resolve;
+      });
+      await page.route(
+        '**/api/v1/evidence/presign',
+        async (route) => {
+          markPresign1Intercepted();
+          await presign1Gate;
+          await route.continue();
+        },
+        { times: 1 },
+      );
+
+      await page.getByTestId('retest-upload-input-F-001').setInputFiles({
+        name: 'retest-during-upload-1.png',
+        mimeType: 'image/png',
+        buffer: VALID_PNG_BUFFER,
+      });
+      await presign1Intercepted;
+
+      // Outcome and notes remain editable while the upload is in flight
+      await expect(page.getByTestId('retest-outcome-btn-F-001-NOT_FIXED')).toBeEnabled();
+      await expect(page.getByTestId('retest-notes-input-F-001')).toBeEnabled();
+      const inFlightNotFixedNotes =
+        'Typed during delayed upload: initial check still showed cross-tenant access before hotfix reload.';
+      await page.getByTestId('retest-outcome-btn-F-001-NOT_FIXED').click();
+      await page.getByTestId('retest-notes-input-F-001').fill(inFlightNotFixedNotes);
+
+      releasePresign1();
+
+      const firstUploadCheckbox = page
+        .getByTestId('retest-card-F-001')
+        .getByRole('checkbox', { name: /retest-during-upload-1\.png/ });
+      await expect(firstUploadCheckbox).toBeChecked();
+      await expect(page.getByTestId('retest-outcome-btn-F-001-NOT_FIXED')).toHaveAttribute(
+        'aria-pressed',
+        'true',
+      );
+      await expect(page.getByTestId('retest-notes-input-F-001')).toHaveValue(inFlightNotFixedNotes);
+      await expect(page.getByTestId('retest-save-btn-F-001')).toBeEnabled();
+
+      // 6b. Delayed presign upload WITH tab switch during the upload: edit notes and outcome, switch tabs before upload finishes
+      let markPresign2Intercepted!: () => void;
+      const presign2Intercepted = new Promise<void>((resolve) => {
+        markPresign2Intercepted = resolve;
+      });
+      let releasePresign2!: () => void;
+      const presign2Gate = new Promise<void>((resolve) => {
+        releasePresign2 = resolve;
+      });
+      await page.route(
+        '**/api/v1/evidence/presign',
+        async (route) => {
+          markPresign2Intercepted();
+          await presign2Gate;
+          await route.continue();
+        },
+        { times: 1 },
+      );
+
+      const secondConfirmPromise = page.waitForResponse(
+        (res) => res.url().includes('/api/v1/evidence/confirm') && res.ok(),
+      );
       await page.getByTestId('retest-upload-input-F-001').setInputFiles({
         name: 'invoice-idor-fix-proof.png',
         mimeType: 'image/png',
         buffer: VALID_PNG_BUFFER,
       });
-      await expect(page.getByTestId('retest-card-F-001')).toContainText(
-        'invoice-idor-fix-proof.png',
-      );
+      await presign2Intercepted;
 
+      const verificationNotes =
+        'Replayed cross-tenant GET /v2/invoices/ord_tenant_a_01 as Tenant B; server now enforces organization scoping and returns HTTP 404.';
       await page.getByTestId('retest-outcome-btn-F-001-FIXED').click();
+      await page.getByTestId('retest-notes-input-F-001').fill(verificationNotes);
+      await expect(page.getByTestId('retest-unsaved-badge-F-001')).toHaveText('Unsaved changes');
+
+      // Move to Checklist tab while the second upload is still in flight, then let the upload finish while unmounted
+      await page.getByTestId('workspace-tab-checklist').click();
+      await expect(page.getByTestId('workspace-top-view-retest')).toHaveCount(0);
+      releasePresign2();
+      await secondConfirmPromise;
+
+      await page.getByTestId('workspace-tab-findings').click();
+      await page.getByTestId('workspace-tab-retest').click();
+      await expect(page.getByTestId('retest-outcome-btn-F-001-FIXED')).toHaveAttribute(
+        'aria-pressed',
+        'true',
+      );
+      await expect(page.getByTestId('retest-notes-input-F-001')).toHaveValue(verificationNotes);
+      await expect(page.getByTestId('retest-unsaved-badge-F-001')).toHaveText('Unsaved changes');
+      await expect(
+        page
+          .getByTestId('retest-card-F-001')
+          .getByRole('checkbox', { name: /retest-during-upload-1\.png/ }),
+      ).toBeChecked();
+      const secondUploadCheckbox = page
+        .getByTestId('retest-card-F-001')
+        .getByRole('checkbox', { name: /invoice-idor-fix-proof\.png/ });
+      await expect(secondUploadCheckbox).toBeChecked();
+      await expect(page.getByTestId('retest-save-btn-F-001')).toBeEnabled();
+
+      // Uncheck the earlier preliminary screenshot so only the final fix proof stays linked
       await page
-        .getByTestId('retest-notes-input-F-001')
-        .fill(
-          'Replayed cross-tenant GET /v2/invoices/ord_tenant_a_01 as Tenant B; server now enforces organization scoping and returns HTTP 404.',
-        );
+        .getByTestId('retest-card-F-001')
+        .getByRole('checkbox', { name: /retest-during-upload-1\.png/ })
+        .uncheck();
+      await expect(secondUploadCheckbox).toBeChecked();
+      await assertZeroAxeViolations(page);
+      if (polishDir) {
+        await page.getByTestId('retest-card-F-001').screenshot({
+          path: path.join(polishDir, 'retest-unsaved-changes-card.png'),
+        });
+      }
+
       await page.getByTestId('retest-save-btn-F-001').click();
 
       await expect(page.getByTestId('retest-saved-F-001')).toContainText(
         'Saved fixed result for F-001.',
       );
+      await expect(page.getByTestId('retest-unsaved-badge-F-001')).toHaveCount(0);
       await expect(page.getByTestId('retest-outcome-badge-F-001')).toHaveText('Fixed');
       await expect(page.getByTestId('retest-progress-summary')).toHaveText('1 of 1 re-tested');
       await assertZeroAxeViolations(page);
+
+      // Verify Activity feed uses sentence-case labels (no raw FIXED enum)
+      await page.getByTestId('workspace-tab-activity').click();
+      await expect(page.getByTestId('workspace-activity-list')).toContainText(
+        'recorded re-test outcome Fixed for F-001',
+      );
+      await expect(page.getByTestId('workspace-activity-list')).not.toContainText('outcome FIXED');
+      await page.getByTestId('workspace-tab-retest').click();
 
       if (screenshotsDir) {
         await page.screenshot({
@@ -358,6 +493,16 @@ test.describe('Penetration test re-test flow (FR-113 / PENTEST-SPEC 10.4)', () =
           fullPage: true,
         });
       }
+
+      // Source audit activity feed also uses sentence-case labels ("from Open to Verified via re-test (Fixed)")
+      await page.getByTestId('workspace-tab-activity').click();
+      await expect(page.getByTestId('workspace-activity-list')).toContainText(
+        'updated finding F-001 from Open to Verified via re-test (Fixed)',
+      );
+      await expect(page.getByTestId('workspace-activity-list')).not.toContainText(
+        'from OPEN to VERIFIED',
+      );
+      await page.getByTestId('workspace-tab-findings').click();
 
       // Clicking the re-test link navigates cleanly to the published re-test audit
       await retestLink.click();

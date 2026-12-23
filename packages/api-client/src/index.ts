@@ -67,6 +67,7 @@ import {
   type OrgSettingsUpdateInput,
   type OverrideControlStatusInput,
   type PresignEvidenceRequestInput,
+  type ProposedRulesOfEngagementHtmlRequestInput,
   type PublishBlocker,
   type PublishReadiness,
   type PublishWarning,
@@ -1527,6 +1528,68 @@ export function createApiClient(options?: ApiClientOptions) {
     return parsedBody as TResponse;
   }
 
+  async function requestText(
+    path: string,
+    init?: {
+      readonly method?: 'GET' | 'POST';
+      readonly body?: unknown;
+      readonly accept?: string;
+    },
+  ): Promise<string> {
+    const headers = new Headers({
+      Accept: init?.accept ?? 'text/html, application/json',
+    });
+
+    if (init?.body !== undefined) {
+      headers.set('Content-Type', 'application/json');
+    }
+
+    if (options?.getAuthToken) {
+      const token = await options.getAuthToken();
+      if (token && token.trim().length > 0) {
+        headers.set('Authorization', `Bearer ${token.trim()}`);
+      }
+    }
+
+    const response = await fetchImpl(`${baseUrl}${path}`, {
+      method: init?.method ?? 'GET',
+      headers,
+      credentials: options?.credentials ?? 'same-origin',
+      ...(init?.body !== undefined ? { body: JSON.stringify(init.body) } : {}),
+    });
+
+    const rawText = await response.text();
+    if (!response.ok) {
+      let parsedBody: unknown = null;
+      if (rawText.trim().length > 0) {
+        try {
+          parsedBody = JSON.parse(rawText) as unknown;
+        } catch {
+          parsedBody = null;
+        }
+      }
+      const errEnvelope =
+        typeof parsedBody === 'object' && parsedBody !== null && 'error' in parsedBody
+          ? (parsedBody as { error?: unknown }).error
+          : null;
+      const errObj =
+        typeof errEnvelope === 'object' && errEnvelope !== null
+          ? (errEnvelope as Partial<ApiErrorPayload>)
+          : null;
+
+      throw new ApiClientError(
+        response.status,
+        typeof errObj?.code === 'string' ? errObj.code : 'REQUEST_FAILED',
+        typeof errObj?.message === 'string'
+          ? errObj.message
+          : `Request failed with status ${response.status}`,
+        errObj?.fields,
+      );
+    }
+
+    return rawText;
+  }
+
   return {
     me: {
       get(): Promise<MeResponse> {
@@ -1894,6 +1957,15 @@ export function createApiClient(options?: ApiClientOptions) {
       update(auditId: string, input: UpdateAuditInput): Promise<AuditDetailEnvelopeResponse> {
         return request<AuditDetailEnvelopeResponse>(`/audits/${encodeURIComponent(auditId)}`, {
           method: 'PATCH',
+          body: input,
+        });
+      },
+      renderProposedRulesOfEngagementHtml(
+        auditId: string,
+        input: ProposedRulesOfEngagementHtmlRequestInput,
+      ): Promise<string> {
+        return requestText(`/audits/${encodeURIComponent(auditId)}/rules-of-engagement/html`, {
+          method: 'POST',
           body: input,
         });
       },
@@ -2694,6 +2766,7 @@ export type {
   FindingLocation,
   FollowUpListQuery,
   HttpMethod,
+  ProposedRulesOfEngagementHtmlRequestInput,
 };
 
 export type ApiClient = ReturnType<typeof createApiClient>;

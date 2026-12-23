@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 
 import {
   ApiClientError,
@@ -20,6 +20,44 @@ import {
   type RiskLevel,
 } from '@auditdeck/core';
 
+export interface RetestItemDraft {
+  readonly outcome: RetestOutcome;
+  readonly notes: string;
+  readonly evidenceIds: readonly string[];
+}
+
+export type RetestItemDraftChange = null | ((current: RetestItemDraft) => RetestItemDraft);
+
+export function toSavedRetestItemDraft(
+  item: Pick<RetestItemResponse, 'outcome' | 'notes' | 'evidenceIds'>,
+): RetestItemDraft {
+  return {
+    outcome: item.outcome,
+    notes: item.notes ?? '',
+    evidenceIds: [...item.evidenceIds],
+  };
+}
+
+export function isRetestItemDraftDirty(
+  item: Pick<RetestItemResponse, 'outcome' | 'notes' | 'evidenceIds'>,
+  draft: RetestItemDraft | undefined,
+): boolean {
+  if (!draft) {
+    return false;
+  }
+  if (draft.outcome !== item.outcome) {
+    return true;
+  }
+  if (draft.notes !== (item.notes ?? '')) {
+    return true;
+  }
+  if (draft.evidenceIds.length !== item.evidenceIds.length) {
+    return true;
+  }
+  const savedSet = new Set(item.evidenceIds);
+  return draft.evidenceIds.some((id) => !savedSet.has(id));
+}
+
 export interface RetestWorkspacePanelProps {
   readonly auditId: string;
   readonly auditStatus: AuditStatus;
@@ -27,6 +65,10 @@ export interface RetestWorkspacePanelProps {
   readonly evidenceList: readonly AuditEvidenceResponse[];
   readonly canManageRetest: boolean;
   readonly canUploadEvidence: boolean;
+  readonly draftsByItemId?: Readonly<Record<string, RetestItemDraft>> | undefined;
+  readonly onDraftChange?: ((itemId: string, change: RetestItemDraftChange) => void) | undefined;
+  readonly uploadingByItemId?: Readonly<Record<string, boolean>> | undefined;
+  readonly onUploadingChange?: ((itemId: string, uploading: boolean) => void) | undefined;
   readonly onItemUpdated: (updated: RetestItemResponse) => void;
   readonly onEvidenceCreated: (evidence: AuditEvidenceResponse) => void;
   readonly onOpenChecklist: () => void;
@@ -118,9 +160,13 @@ function formatUtcTimestamp(iso: string | null): string | null {
 interface RetestItemCardProps {
   readonly auditId: string;
   readonly item: RetestItemResponse;
+  readonly draft: RetestItemDraft | undefined;
+  readonly isUploading: boolean;
   readonly evidenceList: readonly AuditEvidenceResponse[];
   readonly canEdit: boolean;
   readonly canUpload: boolean;
+  readonly onDraftChange: (itemId: string, change: RetestItemDraftChange) => void;
+  readonly onUploadingChange: (itemId: string, uploading: boolean) => void;
   readonly onItemUpdated: (updated: RetestItemResponse) => void;
   readonly onEvidenceCreated: (evidence: AuditEvidenceResponse) => void;
 }
@@ -128,26 +174,26 @@ interface RetestItemCardProps {
 function RetestItemCard({
   auditId,
   item,
+  draft,
+  isUploading,
   evidenceList,
   canEdit,
   canUpload,
+  onDraftChange,
+  onUploadingChange,
   onItemUpdated,
   onEvidenceCreated,
 }: RetestItemCardProps) {
-  const [draftOutcome, setDraftOutcome] = useState<RetestOutcome>(item.outcome);
-  const [draftNotes, setDraftNotes] = useState<string>(item.notes ?? '');
-  const [draftEvidenceIds, setDraftEvidenceIds] = useState<readonly string[]>(item.evidenceIds);
   const [saving, setSaving] = useState(false);
-  const [uploading, setUploading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  useEffect(() => {
-    setDraftOutcome(item.outcome);
-    setDraftNotes(item.notes ?? '');
-    setDraftEvidenceIds(item.evidenceIds);
-  }, [item.id, item.outcome, item.notes, item.evidenceIds]);
+  const effectiveDraft: RetestItemDraft = draft ?? toSavedRetestItemDraft(item);
+  const draftOutcome = effectiveDraft.outcome;
+  const draftNotes = effectiveDraft.notes;
+  const draftEvidenceIds = effectiveDraft.evidenceIds;
+  const hasUnsavedChanges = isRetestItemDraftDirty(item, draft);
 
   const snapshot = item.sourceSnapshot;
   const code = snapshot.code;
@@ -159,13 +205,14 @@ function RetestItemCard({
   function handleToggleEvidence(evidenceId: string, checked: boolean) {
     setSavedNotice(null);
     setErrorMessage(null);
-    setDraftEvidenceIds((prev) =>
-      checked
-        ? prev.includes(evidenceId)
-          ? prev
-          : [...prev, evidenceId]
-        : prev.filter((id) => id !== evidenceId),
-    );
+    onDraftChange(item.id, (current) => ({
+      ...current,
+      evidenceIds: checked
+        ? current.evidenceIds.includes(evidenceId)
+          ? current.evidenceIds
+          : [...current.evidenceIds, evidenceId]
+        : current.evidenceIds.filter((id) => id !== evidenceId),
+    }));
   }
 
   async function handleUploadEvidence(event: React.ChangeEvent<HTMLInputElement>) {
@@ -188,7 +235,8 @@ function RetestItemCard({
       return;
     }
 
-    setUploading(true);
+    const targetItemId = item.id;
+    onUploadingChange(targetItemId, true);
     try {
       const arrayBuffer = await file.arrayBuffer();
       const sha256 = await computeBrowserSha256Hex(arrayBuffer);
@@ -217,7 +265,12 @@ function RetestItemCard({
       });
 
       onEvidenceCreated(confirmed);
-      setDraftEvidenceIds((prev) => (prev.includes(confirmed.id) ? prev : [...prev, confirmed.id]));
+      onDraftChange(targetItemId, (current) => ({
+        ...current,
+        evidenceIds: current.evidenceIds.includes(confirmed.id)
+          ? current.evidenceIds
+          : [...current.evidenceIds, confirmed.id],
+      }));
     } catch (err) {
       setErrorMessage(
         err instanceof ApiClientError
@@ -227,7 +280,7 @@ function RetestItemCard({
             : 'Unable to upload evidence right now.',
       );
     } finally {
-      setUploading(false);
+      onUploadingChange(targetItemId, false);
       if (fileInputRef.current) {
         fileInputRef.current.value = '';
       }
@@ -251,6 +304,7 @@ function RetestItemCard({
         notes: cleanNotes.length > 0 ? cleanNotes : null,
         evidenceIds: [...draftEvidenceIds],
       });
+      onDraftChange(item.id, null);
       onItemUpdated(updated);
       setSavedNotice(
         `Saved ${RETEST_OUTCOME_LABELS[updated.outcome].toLowerCase()} result for ${code}.`,
@@ -270,7 +324,7 @@ function RetestItemCard({
   return (
     <article
       data-testid={`retest-card-${code}`}
-      className="space-y-4 rounded-xl border border-slate-200 bg-white p-5 shadow-xs"
+      className="min-w-0 space-y-4 rounded-xl border border-slate-200 bg-white p-5 shadow-xs"
     >
       <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-200 pb-3.5">
         <div className="min-w-0 flex-1 space-y-1">
@@ -278,7 +332,7 @@ function RetestItemCard({
             <code className="rounded border border-slate-300 bg-slate-100 px-2 py-0.5 font-mono text-xs font-semibold text-slate-900">
               {code}
             </code>
-            <h3 className="text-base font-semibold text-slate-900">{snapshot.title}</h3>
+            <h3 className="break-words text-base font-semibold text-slate-900">{snapshot.title}</h3>
           </div>
           <p className="text-xs text-slate-700">
             {snapshot.sourceAuditTitle ? (
@@ -293,7 +347,7 @@ function RetestItemCard({
               <span>
                 {snapshot.sourceAuditTitle ? ' · ' : ''}
                 Affected asset:{' '}
-                <code className="rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-mono text-xs text-slate-900">
+                <code className="break-all rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-mono text-xs text-slate-900">
                   {snapshot.affectedAsset}
                 </code>
               </span>
@@ -327,13 +381,22 @@ function RetestItemCard({
           >
             {RETEST_OUTCOME_LABELS[item.outcome]}
           </span>
+
+          {hasUnsavedChanges ? (
+            <span
+              data-testid={`retest-unsaved-badge-${code}`}
+              className="inline-flex items-center rounded-full border border-amber-300 bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-950"
+            >
+              Unsaved changes
+            </span>
+          ) : null}
         </div>
       </div>
 
       {snapshot.cvssVector ? (
         <p className="text-xs text-slate-700">
           Original CVSS vector:{' '}
-          <code className="rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-mono text-xs text-slate-900">
+          <code className="break-all rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-mono text-xs text-slate-900">
             {snapshot.cvssVector}
           </code>
         </p>
@@ -369,7 +432,7 @@ function RetestItemCard({
                   aria-pressed={isSelected}
                   data-testid={`retest-outcome-btn-${code}-${outcomeOption}`}
                   onClick={() => {
-                    setDraftOutcome(outcomeOption);
+                    onDraftChange(item.id, (current) => ({ ...current, outcome: outcomeOption }));
                     setSavedNotice(null);
                     setErrorMessage(null);
                   }}
@@ -401,7 +464,8 @@ function RetestItemCard({
             disabled={!canEdit || saving}
             value={draftNotes}
             onChange={(event) => {
-              setDraftNotes(event.target.value);
+              const nextNotes = event.target.value;
+              onDraftChange(item.id, (current) => ({ ...current, notes: nextNotes }));
               setSavedNotice(null);
               setErrorMessage(null);
             }}
@@ -423,7 +487,7 @@ function RetestItemCard({
                   id={uploadInputId}
                   type="file"
                   accept={EVIDENCE_FILE_INPUT_ACCEPT}
-                  disabled={uploading || saving}
+                  disabled={isUploading || saving}
                   data-testid={`retest-upload-input-${code}`}
                   onChange={(event) => void handleUploadEvidence(event)}
                   className="sr-only"
@@ -432,7 +496,7 @@ function RetestItemCard({
                   htmlFor={uploadInputId}
                   className="inline-flex cursor-pointer items-center rounded-lg border border-slate-300 bg-slate-50 px-3 py-1 text-xs font-semibold text-slate-800 hover:bg-slate-100"
                 >
-                  {uploading ? 'Uploading…' : 'Upload evidence file'}
+                  {isUploading ? 'Uploading…' : 'Upload evidence file'}
                 </label>
               </div>
             ) : null}
@@ -451,7 +515,7 @@ function RetestItemCard({
                   <label
                     key={ev.id}
                     htmlFor={checkboxId}
-                    className="flex cursor-pointer items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs text-slate-900 hover:bg-slate-100"
+                    className="flex min-w-0 cursor-pointer items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs text-slate-900 hover:bg-slate-100"
                   >
                     <input
                       id={checkboxId}
@@ -511,7 +575,7 @@ function RetestItemCard({
           {canEdit ? (
             <button
               type="submit"
-              disabled={saving || uploading}
+              disabled={saving || isUploading}
               data-testid={`retest-save-btn-${code}`}
               className="rounded-lg bg-brand px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-brand-hover disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
             >
@@ -531,10 +595,83 @@ export function RetestWorkspacePanel({
   evidenceList,
   canManageRetest,
   canUploadEvidence,
+  draftsByItemId,
+  onDraftChange,
+  uploadingByItemId,
+  onUploadingChange,
   onItemUpdated,
   onEvidenceCreated,
   onOpenChecklist,
 }: RetestWorkspacePanelProps) {
+  const [internalDraftsById, setInternalDraftsById] = useState<
+    Readonly<Record<string, RetestItemDraft>>
+  >({});
+  const [internalUploadingById, setInternalUploadingById] = useState<
+    Readonly<Record<string, boolean>>
+  >({});
+  const itemsRef = useRef(items);
+  itemsRef.current = items;
+
+  const activeDraftsById = draftsByItemId ?? internalDraftsById;
+  const activeUploadingById = uploadingByItemId ?? internalUploadingById;
+
+  function handleCardDraftChange(itemId: string, change: RetestItemDraftChange) {
+    if (onDraftChange) {
+      onDraftChange(itemId, change);
+      return;
+    }
+    setInternalDraftsById((prev) => {
+      if (change === null) {
+        if (!Object.hasOwn(prev, itemId)) {
+          return prev;
+        }
+        const copy = { ...prev };
+        delete copy[itemId];
+        return copy;
+      }
+      const savedItem = itemsRef.current.find((entry) => entry.id === itemId);
+      const baseDraft: RetestItemDraft =
+        prev[itemId] ??
+        (savedItem
+          ? toSavedRetestItemDraft(savedItem)
+          : { outcome: 'PENDING', notes: '', evidenceIds: [] });
+      const nextDraft = change(baseDraft);
+      if (savedItem && !isRetestItemDraftDirty(savedItem, nextDraft)) {
+        if (!Object.hasOwn(prev, itemId)) {
+          return prev;
+        }
+        const copy = { ...prev };
+        delete copy[itemId];
+        return copy;
+      }
+      return {
+        ...prev,
+        [itemId]: nextDraft,
+      };
+    });
+  }
+
+  function handleCardUploadingChange(itemId: string, uploading: boolean) {
+    if (onUploadingChange) {
+      onUploadingChange(itemId, uploading);
+      return;
+    }
+    setInternalUploadingById((prev) => {
+      if (!uploading) {
+        if (!Object.hasOwn(prev, itemId)) {
+          return prev;
+        }
+        const copy = { ...prev };
+        delete copy[itemId];
+        return copy;
+      }
+      return {
+        ...prev,
+        [itemId]: true,
+      };
+    });
+  }
+
   const completedCount = items.filter((item) => item.outcome !== 'PENDING').length;
   const totalCount = items.length;
   const percent = totalCount === 0 ? 0 : Math.round((completedCount / totalCount) * 100);
@@ -546,7 +683,7 @@ export function RetestWorkspacePanel({
     <section
       aria-label="Re-test findings"
       data-testid="workspace-top-view-retest"
-      className="space-y-4 rounded-xl border border-slate-200 bg-slate-50 p-5 shadow-xs"
+      className="min-w-0 space-y-4 rounded-xl border border-slate-200 bg-slate-50 p-5 shadow-xs"
     >
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-4">
         <div className="space-y-1">
@@ -608,9 +745,13 @@ export function RetestWorkspacePanel({
             key={item.id}
             auditId={auditId}
             item={item}
+            draft={activeDraftsById[item.id]}
+            isUploading={activeUploadingById[item.id] === true}
             evidenceList={evidenceList}
             canEdit={canEdit}
             canUpload={canUpload}
+            onDraftChange={handleCardDraftChange}
+            onUploadingChange={handleCardUploadingChange}
             onItemUpdated={onItemUpdated}
             onEvidenceCreated={onEvidenceCreated}
           />

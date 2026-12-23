@@ -301,8 +301,8 @@ describe('packages/report — toHtml security, print CSS & zero-external-asset g
     expect(html).toContain('RedTeam Labs');
     expect(html).toContain('Acme Payments Ltd');
     expect(html).toContain('Customer Portal API');
-    expect(html).toContain('2026-12-22');
-    expect(html).toContain('2026-12-29');
+    expect(html).toContain('22 December 2026');
+    expect(html).toContain('29 December 2026');
     expect(html).toContain('Grey-box');
     expect(html).toContain('198.51.100.24/32');
     expect(html).toContain('SOC Duty Lead (+1-555-0199)');
@@ -325,5 +325,61 @@ describe('packages/report — toHtml security, print CSS & zero-external-asset g
     }
     expect(html).not.toMatch(/@import\b/i);
     expect(html).not.toMatch(/url\s*\(/i);
+  });
+
+  it('renders proposed Rules of engagement HTML with banner, blank signature lines, CSP nonce, and HTML escaping', () => {
+    const html = toRulesOfEngagementHtml(
+      {
+        organizationName: 'RedTeam Labs',
+        clientName: 'Acme Payments Ltd',
+        auditTitle: 'Q4 Customer Portal Penetration Test',
+        leadName: 'Alex Lead',
+        leadEmail: 'alex@redteam.example',
+        targets: [
+          {
+            name: 'Customer Portal API',
+            type: TargetType.WEB_API,
+            environment: 'staging',
+            identifiers: ['https://api.portal.acme.example'],
+          },
+        ],
+        scope: {
+          inScope: ['https://api.portal.acme.example', '<script>alert("scope")</script>'],
+          outOfScope: [],
+          windowStart: '2026-12-17T08:30:00.000Z',
+          windowEnd: '2026-12-31',
+        },
+        testApproach: 'GREY_BOX',
+        proposed: true,
+        rulesOfEngagement: {
+          allowedTechniques: ['Authenticated OWASP WSTG testing'],
+          forbiddenTechniques: ['Volumetric DoS'],
+          sourceIps: ['198.51.100.24/32'],
+          emergencyStopContact: 'SOC Duty Lead (+1-555-0199)',
+          dataHandling: 'Purge within 7 days <script>alert("dh")</script>',
+          signedBy: 'Prior Signer Should Not Appear',
+          signedDate: '2026-12-15',
+          documentEvidenceId: 'ev_old_01',
+        },
+      },
+      { cspNonce: 'proposed-nonce-99' },
+    );
+
+    expect(html).toContain('Proposed terms, not in force until signed');
+    expect(html).toContain('nonce="proposed-nonce-99"');
+    expect(html).toContain('17 December 2026, 08:30 UTC');
+    expect(html).toContain('31 December 2026');
+    expect(html).not.toContain('2026-12-17T08:30:00.000Z');
+    expect(html).not.toContain('Prior Signer Should Not Appear');
+    expect(html).not.toContain('2026-12-15');
+    expect(html).toContain(
+      '<strong>Name and title:</strong> <span class="muted">______________________________</span>',
+    );
+    expect(html).toContain(
+      '<strong>Date:</strong> <span class="muted">______________________________</span>',
+    );
+    expect(html).not.toContain('<script');
+    expect(html).toContain('&lt;script&gt;alert(&quot;scope&quot;)&lt;/script&gt;');
+    expect(html).toContain('&lt;script&gt;alert(&quot;dh&quot;)&lt;/script&gt;');
   });
 });
