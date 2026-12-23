@@ -466,6 +466,8 @@ export interface AuditGateSnapshotResponse {
   readonly riskEntries: readonly GateRiskEntryInput[];
   readonly seCampaigns: readonly GateSeCampaignInput[];
   readonly retestItems?: readonly GateRetestItemInput[];
+  readonly summaryOverviewIsAiDraft?: boolean;
+  readonly hasReviewedSummaryOverview?: boolean;
 }
 
 export interface AuditDetailEnvelopeResponse {

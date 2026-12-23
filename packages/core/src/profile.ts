@@ -4,6 +4,7 @@ import {
   AuditObjectiveValues,
   EventTriggerSchema,
   FindingScheme,
+  SummaryPosition,
   type AuditObjective,
   type AuditOpinion,
   type AuditParty,
@@ -12,6 +13,7 @@ import {
   type GateKey,
   type ModuleKey,
   type ReportSectionKey,
+  type SummaryPosition as SummaryPositionType,
   type TargetType,
 } from './enums.js';
 import {
@@ -51,7 +53,10 @@ export const REPORT_SECTION_ORDER = [
   'risk_register',
   'inherent_vs_residual_matrix',
   'treatment_plan',
+  'retest_results',
+  'engagement_overview',
   'attack_narrative',
+  'finding_details',
   'social_engineering_results',
   'area_checklists',
   'scan_coverage',
@@ -169,6 +174,8 @@ export interface ResolvedProfile {
   readonly findingSchemeDef: ResolvedFindingSchemeDef;
   readonly reportAudience: string;
   readonly reportTitle: string;
+  readonly retestReportTitle: string | null;
+  readonly summaryPosition: SummaryPositionType;
   readonly reportSections: readonly ReportSectionKey[];
   readonly publishGates: readonly GateKey[];
   readonly recommendations: readonly ResolvedRecommendation[];
@@ -467,6 +474,12 @@ export function resolveProfile(
   ]);
 
   const reportTitle = formatReportTitle(primaryObjectiveDef.reportTitle, context);
+  const retestReportTitle =
+    primaryObjectiveDef.retestReportTitle !== undefined
+      ? formatReportTitle(primaryObjectiveDef.retestReportTitle, context)
+      : null;
+  const summaryPosition: SummaryPositionType =
+    primaryObjectiveDef.summaryPosition ?? SummaryPosition.AFTER_SECTIONS;
   const recommendations = recommend(config, party, objectives, context?.trigger);
 
   return Object.freeze({
@@ -479,6 +492,8 @@ export function resolveProfile(
     findingSchemeDef: freezeFindingSchemeDef(rawSchemeDef),
     reportAudience: partyDef.reportAudience,
     reportTitle,
+    retestReportTitle,
+    summaryPosition,
     reportSections,
     publishGates,
     recommendations,

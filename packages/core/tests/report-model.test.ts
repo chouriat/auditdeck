@@ -16,6 +16,7 @@ import {
   REPORT_TITLE_ICON,
   ReportSectionKeyValues,
   resolveProfile,
+  RetestOutcome,
   SE_RATES_FOOTNOTE,
   SeCampaignType,
   TargetType,
@@ -29,6 +30,7 @@ import {
   buildExternalIso27001ComplianceReportFixture,
   buildIncidentDrivenReviewReportFixture,
   buildInternalVulnerabilityReportFixture,
+  buildPentestRetestReportFixture,
   buildPentestWithSeReportFixture,
   buildReportModelFromFixture,
   buildRiskAssessmentReportFixture,
@@ -85,12 +87,13 @@ describe('itemResultIcon and toOneLineNote helpers', () => {
 describe('buildReportModel — six PLAN 1.7 fixture audits', () => {
   const fixtures = buildAllReportFixtures();
 
-  it('exercises all 6 required fixture profiles, passes publish gates, and covers all 18 ReportSectionKeys', () => {
+  it('exercises all 7 fixture profiles, passes publish gates, and covers all 21 ReportSectionKeys', () => {
     expect(fixtures.map((f) => f.key)).toEqual([
       'internal-vulnerability',
       'external-iso27001-compliance',
       'second-party-vendor',
       'pentest-with-se',
+      'pentest-retest',
       'risk-assessment',
       'incident-driven-review',
     ]);
@@ -172,6 +175,15 @@ describe('buildReportModel — six PLAN 1.7 fixture audits', () => {
           controlStatuses,
           seCampaigns,
           riskEntries,
+          ...(fixture.moduleData.retestItems
+            ? {
+                retestItems: fixture.moduleData.retestItems.map((item, idx) => ({
+                  id: `ri-${idx}`,
+                  code: item.code,
+                  outcome: item.outcome,
+                })),
+              }
+            : {}),
         },
       );
       expect(blockers, `publishBlockers for ${fixture.key}`).toEqual([]);
@@ -312,18 +324,53 @@ describe('buildReportModel — six PLAN 1.7 fixture audits', () => {
     expect(model.heading).toBe(
       '🔒 Penetration Test Report for Helios Online Banking, Helios OpenBanking API, Helios Operations Staff',
     );
+    expect(model.summaryPosition).toBe('FIRST');
     expect(model.sections.map((s) => s.key)).toEqual([
       'assessor_statement',
       'opinion',
+      'engagement_overview',
       'attack_narrative',
+      'finding_details',
       'social_engineering_results',
       'area_checklists',
     ]);
+
+    // Never include emergencyStopContact anywhere in the JSON model (FR-114)
+    const serialized = JSON.stringify(model);
+    expect(serialized).not.toContain('Helios SOC Duty Manager');
+    expect(serialized).not.toContain('+31-20-555-0199');
+    expect(serialized).not.toContain('emergencyStopContact');
+
+    const overview = model.sections.find((s) => s.key === 'engagement_overview');
+    expect(overview?.testApproach).toBe('GREY_BOX');
+    expect(overview?.signedBy).toBe('Hendrik van Dijk, CISO');
+    expect(overview?.thirdPartyPermission).toBe(
+      'Cloud hosting provider pentest authorization #NL-2026-4418',
+    );
+    expect(overview?.stopConditions).toContain('staging 5xx rate exceeds 2%');
 
     const narrative = model.sections.find((s) => s.key === 'attack_narrative');
     expect(narrative?.steps.map((s) => s.order)).toEqual([1, 2, 3]);
     // Step 2 referenced both public 'ev-pt-oauth-trace' and internalOnly 'ev-pt-internal-raw'
     expect(narrative?.steps[1]?.evidenceIds).toEqual(['ev-pt-oauth-trace']);
+    expect(narrative?.steps[1]?.evidenceFileNames).toEqual([
+      'oauth-refresh-scope-escalation-redacted.txt',
+    ]);
+
+    const findingDetails = model.sections.find((s) => s.key === 'finding_details');
+    expect(findingDetails?.findings.map((f) => f.code)).toEqual(['PT-001', 'PT-002', 'PT-003']);
+    expect(findingDetails?.findings[0]?.cweId).toBe('CWE-269');
+    expect(findingDetails?.findings[0]?.cvssSeverity).toBe('HIGH');
+    expect(findingDetails?.findings[0]?.affectedLocations).toEqual([
+      {
+        url: 'https://api-staging.helios.example/oauth/token',
+        method: 'POST',
+        parameter: 'scope',
+      },
+    ]);
+    expect(findingDetails?.findings[0]?.evidenceFileNames).toEqual([
+      'oauth-refresh-scope-escalation-redacted.txt',
+    ]);
 
     const seResults = model.sections.find((s) => s.key === 'social_engineering_results');
     expect(seResults?.footnote).toBe(SE_RATES_FOOTNOTE);
@@ -331,6 +378,63 @@ describe('buildReportModel — six PLAN 1.7 fixture audits', () => {
     expect(seResults?.campaigns[0]?.rates.openRate).toBeCloseTo(40, 6);
     expect(seResults?.campaigns[0]?.rates.clickRate).toBeCloseTo(10, 6);
     expect(seResults?.campaigns[0]?.rates.reportRate).toBeCloseTo(30, 6);
+
+    expect(model).toMatchSnapshot();
+  });
+
+  it('matches snapshot for 4b. penetration re-test (FR-114)', () => {
+    const fixture = buildPentestRetestReportFixture();
+    const model = buildReportModelFromFixture(fixture);
+
+    expect(model.heading).toBe(
+      '🔒 Penetration Re-test Report for Helios Online Banking, Helios OpenBanking API',
+    );
+    expect(model.summaryPosition).toBe('FIRST');
+    expect(model.sections.map((s) => s.key)).toEqual([
+      'internal_readiness',
+      'retest_results',
+      'engagement_overview',
+      'attack_narrative',
+      'finding_details',
+      'social_engineering_results',
+      'area_checklists',
+    ]);
+
+    // Never include emergencyStopContact anywhere in the JSON model (FR-114)
+    const serialized = JSON.stringify(model);
+    expect(serialized).not.toContain('Helios SOC Duty Manager');
+    expect(serialized).not.toContain('+31-20-555-0199');
+    expect(serialized).not.toContain('emergencyStopContact');
+
+    const retestSection = model.sections.find((s) => s.key === 'retest_results');
+    expect(retestSection?.sourceAuditTitle).toBe('Q1 Helios OpenBanking Penetration Test');
+    expect(retestSection?.totals).toEqual({
+      total: 3,
+      FIXED: 1,
+      PARTIALLY_FIXED: 1,
+      NOT_FIXED: 0,
+      NOT_TESTED: 1,
+      PENDING: 0,
+    });
+    expect(retestSection?.items.map((i) => ({ code: i.code, outcome: i.outcome }))).toEqual([
+      { code: 'PT-001', outcome: 'FIXED' },
+      { code: 'PT-002', outcome: 'PARTIALLY_FIXED' },
+      { code: 'PT-003', outcome: 'NOT_TESTED' },
+    ]);
+
+    // NOT_STARTED WSTG checks are collapsed into area.notRepeatedCount
+    const wstgAreas = model.checklists.templates[0]!.areas;
+    const infoArea = wstgAreas.find((a) => a.areaKey === 'WSTG-INFO');
+    expect(infoArea?.items).toEqual([]);
+    expect(infoArea?.notRepeatedCount).toBe(10);
+
+    const athzArea = wstgAreas.find((a) => a.areaKey === 'WSTG-ATHZ');
+    expect(athzArea?.items.map((i) => i.itemKey)).toEqual(['WSTG-ATHZ-02']);
+    expect(athzArea?.notRepeatedCount).toBe(3);
+
+    const apitArea = wstgAreas.find((a) => a.areaKey === 'WSTG-APIT');
+    expect(apitArea?.items).toEqual([]);
+    expect(apitArea?.notRepeatedCount).toBe(1);
 
     expect(model).toMatchSnapshot();
   });
@@ -434,6 +538,75 @@ describe('buildReportModel — targeted profile, security, and fail-closed edge 
 
     expect(mobileModel.title).toBe('App Security Audit Checklist for Acme iOS Wallet');
     expect(mobileModel.heading).toBe('🔒 App Security Audit Checklist for Acme iOS Wallet');
+  });
+
+  it('includes retest_results for any profile when retestItems exist and redacts live secrets in finding_details proof (FR-114)', () => {
+    const base = buildInternalVulnerabilityReportFixture();
+    const vulnRetestModel = buildReportModel(
+      base.audit,
+      base.profile,
+      base.items,
+      base.findings,
+      base.actions,
+      base.followUps,
+      {
+        ...base.moduleData,
+        retestItems: [
+          {
+            code: 'F-001',
+            title: 'SQL injection in invoice search filter',
+            likelihood: 5,
+            impact: 5,
+            outcome: RetestOutcome.FIXED,
+            notes: 'Parameterized query verified.',
+            testedAt: '2026-05-01T10:00:00.000Z',
+          },
+        ],
+      },
+      base.org,
+    );
+
+    // Non-pentest profile gains retest_results in canonical order without collapsing NOT_STARTED checklist items or changing summaryPosition
+    expect(vulnRetestModel.summaryPosition).toBeUndefined();
+    expect(vulnRetestModel.sections.map((s) => s.key)).toEqual([
+      'internal_readiness',
+      'retest_results',
+      'area_checklists',
+      'scan_coverage',
+    ]);
+    expect(
+      vulnRetestModel.checklists.templates
+        .flatMap((t) => t.areas)
+        .some((a) => a.items.some((i) => i.result === ItemResult.NOT_STARTED)),
+    ).toBe(true);
+
+    // Defense-in-depth proof secret redaction on finding_details
+    const pt = buildPentestWithSeReportFixture();
+    const unredactedModel = buildReportModel(
+      pt.audit,
+      pt.profile,
+      pt.items,
+      [
+        {
+          ...pt.findings[0]!,
+          proofRequest:
+            'GET /api/me HTTP/1.1\r\nHost: api.example.test\r\nAuthorization: Bearer super-secret-jwt-token\r\nCookie: sid=live-session-cookie\r\n',
+          proofResponse:
+            'HTTP/1.1 200 OK\r\nSet-Cookie: sid=rotated-live-cookie; HttpOnly\r\n\r\n{"ok":true}',
+        },
+      ],
+      [],
+      [],
+      pt.moduleData,
+      pt.org,
+    );
+    const detail = unredactedModel.sections.find((s) => s.key === 'finding_details')?.findings[0];
+    expect(detail?.proofRequest).not.toContain('super-secret-jwt-token');
+    expect(detail?.proofRequest).not.toContain('live-session-cookie');
+    expect(detail?.proofRequest).toContain('Authorization: [redacted]');
+    expect(detail?.proofRequest).toContain('Cookie: [redacted]');
+    expect(detail?.proofResponse).not.toContain('rotated-live-cookie');
+    expect(detail?.proofResponse).toContain('Set-Cookie: [redacted]');
   });
 
   it('populates internal_readiness.nonConformingControls when purpose is READINESS_FOR_EXTERNAL_AUDIT (FR-96)', () => {

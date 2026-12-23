@@ -81,8 +81,11 @@ describe('Task 1.8: resolveProfile & REPORT_SECTION_ORDER (FR-90, FR-91, FR-95, 
     expect(idx('control_conformity')).toBeLessThan(idx('framework_coverage'));
     expect(idx('framework_coverage')).toBeLessThan(idx('risk_register'));
     expect(idx('risk_register')).toBeLessThan(idx('treatment_plan'));
-    expect(idx('treatment_plan')).toBeLessThan(idx('attack_narrative'));
-    expect(idx('attack_narrative')).toBeLessThan(idx('social_engineering_results'));
+    expect(idx('treatment_plan')).toBeLessThan(idx('retest_results'));
+    expect(idx('retest_results')).toBeLessThan(idx('engagement_overview'));
+    expect(idx('engagement_overview')).toBeLessThan(idx('attack_narrative'));
+    expect(idx('attack_narrative')).toBeLessThan(idx('finding_details'));
+    expect(idx('finding_details')).toBeLessThan(idx('social_engineering_results'));
     expect(idx('social_engineering_results')).toBeLessThan(idx('area_checklists'));
     expect(idx('area_checklists')).toBeLessThan(idx('corrective_action_plan'));
     expect(idx('corrective_action_plan')).toBeLessThan(idx('evidence_request_status'));
@@ -161,29 +164,55 @@ describe('Task 1.8: resolveProfile & REPORT_SECTION_ORDER (FR-90, FR-91, FR-95, 
           expect(pentestProfile.modules).toContain('rules_of_engagement');
           expect(pentestProfile.modules).toContain('attack_narrative');
           expect(pentestProfile.modules).toContain('social_engineering_campaigns');
+          expect(pentestProfile.reportSections).toContain('engagement_overview');
+          expect(pentestProfile.reportSections).toContain('attack_narrative');
+          expect(pentestProfile.reportSections).toContain('finding_details');
+          expect(pentestProfile.reportSections).toContain('area_checklists');
+          expect(pentestProfile.reportSections).toContain('social_engineering_results');
+          if (objectives[0] === 'PENETRATION_SOCIAL_ENGINEERING') {
+            expect(pentestProfile.summaryPosition).toBe('FIRST');
+            expect(pentestProfile.retestReportTitle).toBe(
+              'Penetration Re-test Report for {target}',
+            );
+          } else {
+            expect(pentestProfile.summaryPosition).toBe('AFTER_SECTIONS');
+            expect(pentestProfile.retestReportTitle).toBeNull();
+          }
         }
       }
     }
   });
 
-  it('guarantees objective order changes ONLY reportTitle across all 3 x 325 = 975 permutations', () => {
+  it('guarantees objective order changes ONLY primary-objective title/summary metadata across all 3 x 325 = 975 permutations', () => {
     let checkedPermutations = 0;
 
     for (const party of AuditPartyValues) {
       for (const subset of objectiveSubsets) {
         const perms = permutations(subset);
         const baseline = resolveProfile(config, party, perms[0]!);
-        const { reportTitle: baselineTitle, ...baselineRest } = baseline;
+        const {
+          reportTitle: baselineTitle,
+          retestReportTitle: baselineRetestTitle,
+          summaryPosition: baselineSummaryPos,
+          ...baselineRest
+        } = baseline;
 
         for (const perm of perms) {
           checkedPermutations += 1;
           const current = resolveProfile(config, party, perm);
-          const { reportTitle: currentTitle, ...currentRest } = current;
+          const {
+            reportTitle: currentTitle,
+            retestReportTitle: currentRetestTitle,
+            summaryPosition: currentSummaryPos,
+            ...currentRest
+          } = current;
 
           expect(currentRest).toEqual(baselineRest);
 
           if (perm[0] === perms[0]![0]) {
             expect(currentTitle).toBe(baselineTitle);
+            expect(currentRetestTitle).toBe(baselineRetestTitle);
+            expect(currentSummaryPos).toBe(baselineSummaryPos);
           } else {
             expect(currentTitle).not.toBe(baselineTitle);
           }

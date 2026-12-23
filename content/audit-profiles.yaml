@@ -134,7 +134,9 @@ objectives:
         type: enum
         options: [BLACK_BOX, GREY_BOX, WHITE_BOX]
     reportTitle: "Penetration Test Report for {target}"
-    reportSections: [attack_narrative, area_checklists, social_engineering_results]
+    retestReportTitle: "Penetration Re-test Report for {target}"
+    summaryPosition: FIRST
+    reportSections: [engagement_overview, attack_narrative, finding_details, area_checklists, social_engineering_results]
     publishGates: [rules_of_engagement_signed, high_findings_manually_verified, high_findings_have_cvss, high_findings_have_repro_steps, social_engineering_approved]
 
   - key: RISK_ASSESSMENT

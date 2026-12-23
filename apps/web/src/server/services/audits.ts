@@ -209,6 +209,8 @@ export interface AuditGateSnapshotDto {
   readonly riskEntries: readonly GateRiskEntryInput[];
   readonly seCampaigns: readonly GateSeCampaignInput[];
   readonly retestItems?: readonly GateRetestItemInput[];
+  readonly summaryOverviewIsAiDraft?: boolean;
+  readonly hasReviewedSummaryOverview?: boolean;
 }
 
 export interface AuditDetailEnvelopeDto {
@@ -606,6 +608,8 @@ export async function buildAuditDetailEnvelope(
       riskEntries: gateData.riskEntries ?? [],
       seCampaigns: gateData.seCampaigns ?? [],
       retestItems: gateData.retestItems ?? [],
+      summaryOverviewIsAiDraft: gateData.summaryOverviewIsAiDraft === true,
+      hasReviewedSummaryOverview: gateData.hasReviewedSummaryOverview === true,
     },
   };
 }

@@ -17,21 +17,28 @@ import {
   CAP_DECISION_LABELS,
   CLASSIFICATION_LABELS,
   CONTROL_STATUS_LABELS,
+  CVSS_SEVERITY_LABELS,
   DEADLINE_STATUS_LABELS,
   EVIDENCE_REQUEST_STATUS_LABELS,
   FINDING_STATUS_LABELS,
   formatByteCount,
+  formatHumanDateOrDateTime,
+  formatNotRepeatedChecksLabel,
   formatRatePercent,
+  formatTestApproachLabel,
   IMPACT_AXIS_LABELS,
   LIKELIHOOD_AXIS_LABELS,
   OBJECTIVE_LABELS,
   OPINION_LABELS,
   PARTY_LABELS,
+  resolveAttackStepEvidenceLabels,
+  RETEST_OUTCOME_LABELS,
   RISK_LEVEL_LABELS,
   RISK_STATUS_LABELS,
   RISK_TREATMENT_LABELS,
   SCHEDULED_AUDIT_KIND_LABELS,
   SE_CAMPAIGN_TYPE_LABELS,
+  splitRichParagraphs,
   TARGET_TYPE_LABELS,
   TRIGGER_LABELS,
 } from './labels.js';
@@ -212,6 +219,16 @@ const EMBEDDED_REPORT_CSS = `
     text-align: right;
     font-variant-numeric: tabular-nums;
   }
+  th.nowrap, td.nowrap {
+    white-space: nowrap;
+  }
+  th.nowrap code, td.nowrap code {
+    word-break: normal;
+  }
+  td.wrap-anywhere {
+    overflow-wrap: anywhere;
+    word-break: break-word;
+  }
   .matrix-table th, .matrix-table td {
     text-align: center;
     vertical-align: middle;
@@ -297,6 +314,60 @@ const EMBEDDED_REPORT_CSS = `
     padding: 12px 14px;
     margin: 10px 0 14px;
   }
+  .narrative-list {
+    margin: 8px 0 14px;
+    padding-left: 22px;
+  }
+  .narrative-list li {
+    margin-bottom: 8px;
+  }
+  .narrative-list code {
+    word-break: normal;
+    overflow-wrap: anywhere;
+  }
+  .finding-detail {
+    border: 1px solid #cbd5e1;
+    border-radius: 6px;
+    padding: 14px 16px;
+    margin: 14px 0 18px;
+    background: #ffffff;
+  }
+  .finding-detail-header {
+    border-bottom: 1px solid #e2e8f0;
+    padding-bottom: 8px;
+    margin-bottom: 10px;
+  }
+  .finding-detail-header h3 {
+    margin: 0 0 6px;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+  }
+  .multiline-para {
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+  }
+  .finding-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 12px;
+    font-size: 9.5pt;
+    color: #334155;
+    margin: 4px 0 0;
+  }
+  .proof-block {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+    font-size: 8.5pt;
+    line-height: 1.45;
+    background: #f8fafc;
+    border: 1px solid #cbd5e1;
+    border-radius: 4px;
+    padding: 10px 12px;
+    margin: 6px 0 12px;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+  }
   @page {
     size: A4;
     margin: 16mm 14mm;
@@ -311,13 +382,23 @@ const EMBEDDED_REPORT_CSS = `
       max-width: none;
       padding: 0;
     }
-    h2, h3, h4 {
+    h2, h3, h4, .section-lead {
       break-after: avoid;
       page-break-after: avoid;
     }
-    tr, .checklist-item, .opinion-box, .cover-grid {
+    tr, .matrix-table, .checklist-item, .opinion-box, .cover-grid {
       break-inside: avoid;
       page-break-inside: avoid;
+    }
+    .finding-detail-header {
+      break-inside: avoid;
+      page-break-inside: avoid;
+      break-after: avoid;
+      page-break-after: avoid;
+    }
+    .finding-detail, .proof-block {
+      break-inside: auto;
+      page-break-inside: auto;
     }
     table {
       font-size: 8.5pt;
@@ -389,13 +470,26 @@ function renderChecklistsHtml(checklists: ReportChecklistsBlock): string {
       if (area.objective.trim().length > 0) {
         parts.push(`<p class="muted"><em>Objective:</em> ${escapeHtml(area.objective)}</p>`);
       }
-      if (!area.hasApplicableItems || area.items.length === 0) {
+      const notRepeatedCount = area.notRepeatedCount ?? 0;
+      if (!area.hasApplicableItems) {
+        parts.push(
+          `<p class="empty-note">${escapeHtml(area.emptyStateLabel ?? 'No applicable items')}</p>`,
+        );
+      } else if (area.items.length === 0 && notRepeatedCount > 0) {
+        parts.push(
+          `<p class="empty-note">${escapeHtml(formatNotRepeatedChecksLabel(notRepeatedCount))}</p>`,
+        );
+      } else if (area.items.length === 0) {
         parts.push(
           `<p class="empty-note">${escapeHtml(area.emptyStateLabel ?? 'No applicable items')}</p>`,
         );
       } else {
+        const notRepeatedRow =
+          notRepeatedCount > 0
+            ? `<li class="checklist-item muted"><em>${escapeHtml(formatNotRepeatedChecksLabel(notRepeatedCount))}</em></li>`
+            : '';
         parts.push(
-          `<ul class="checklist-list">${area.items.map(renderChecklistItemHtml).join('')}</ul>`,
+          `<ul class="checklist-list">${area.items.map(renderChecklistItemHtml).join('')}${notRepeatedRow}</ul>`,
         );
       }
     }
@@ -412,7 +506,10 @@ function renderChecklistsHtml(checklists: ReportChecklistsBlock): string {
   return parts.join('\n');
 }
 
-function renderProfileSectionHtml(section: ReportSection): string {
+function renderProfileSectionHtml(
+  section: ReportSection,
+  evidenceFileNameById: ReadonlyMap<string, string>,
+): string {
   switch (section.key) {
     case 'assessor_statement': {
       const items: string[] = [
@@ -738,26 +835,273 @@ function renderProfileSectionHtml(section: ReportSection): string {
       return parts.join('\n');
     }
 
+    case 'retest_results': {
+      const parts: string[] = [
+        '<section data-section="retest_results">',
+        '<h2>Re-test Results</h2>',
+      ];
+      if (section.sourceAuditTitle) {
+        parts.push(
+          `<p class="section-lead"><strong>Original Audit:</strong> ${escapeHtml(section.sourceAuditTitle)}</p>`,
+        );
+      }
+      parts.push(
+        `<p class="section-lead">Total findings re-tested: <strong>${section.totals.total}</strong> — <strong>Fixed:</strong> ${section.totals.FIXED} · <strong>Partially Fixed:</strong> ${section.totals.PARTIALLY_FIXED} · <strong>Not Fixed:</strong> ${section.totals.NOT_FIXED} · <strong>Not Tested:</strong> ${section.totals.NOT_TESTED} · <strong>Pending:</strong> ${section.totals.PENDING}</p>`,
+      );
+      if (section.items.length === 0) {
+        parts.push('<p class="empty-note">No re-test items recorded.</p></section>');
+        return parts.join('\n');
+      }
+      parts.push(
+        '<table><thead><tr><th scope="col" class="nowrap">Code</th><th scope="col">Title</th><th scope="col">Original Risk</th><th scope="col" class="nowrap">Result</th><th scope="col">Notes</th><th scope="col" class="nowrap">Date</th></tr></thead><tbody>',
+        ...section.items.map(
+          (item) =>
+            `<tr><td class="nowrap"><code>${escapeHtml(item.code)}</code></td><td>${htmlCell(item.title)}</td><td>${riskBadgeHtml(item.originalRiskLevel, `${item.originalRiskScore}: ${item.originalLikelihood}×${item.originalImpact}`)}</td><td class="nowrap"><strong>${escapeHtml(RETEST_OUTCOME_LABELS[item.outcome])}</strong></td><td>${htmlCell(item.notes)}</td><td class="nowrap">${htmlCell(formatHumanDateOrDateTime(item.testedAt))}</td></tr>`,
+        ),
+        '</tbody></table></section>',
+      );
+      return parts.join('\n');
+    }
+
+    case 'engagement_overview': {
+      const startLabel = formatHumanDateOrDateTime(section.windowStart);
+      const endLabel = formatHumanDateOrDateTime(section.windowEnd);
+      const signedDateLabel = formatHumanDateOrDateTime(section.signedDate);
+      const items: string[] = [
+        `<li><strong>In Scope:</strong> ${
+          section.inScope.length > 0
+            ? section.inScope.map((entry) => `<code>${escapeHtml(entry)}</code>`).join('; ')
+            : '<span class="muted">None recorded</span>'
+        }</li>`,
+        `<li><strong>Out of Scope:</strong> ${
+          section.outOfScope.length > 0
+            ? section.outOfScope.map((entry) => `<code>${escapeHtml(entry)}</code>`).join('; ')
+            : '<span class="muted">None recorded</span>'
+        }</li>`,
+        `<li><strong>Testing Dates:</strong> ${
+          startLabel || endLabel
+            ? `${escapeHtml(startLabel ?? '—')} to ${escapeHtml(endLabel ?? '—')}`
+            : '<span class="muted">Not specified</span>'
+        }</li>`,
+        `<li><strong>Testing Approach:</strong> ${escapeHtml(formatTestApproachLabel(section.testApproach))}</li>`,
+      ];
+      if (section.testingWindows) {
+        items.push(
+          `<li><strong>Testing Windows:</strong> ${escapeHtml(section.testingWindows)}</li>`,
+        );
+      }
+      items.push(
+        `<li><strong>Allowed Techniques:</strong> ${
+          section.allowedTechniques.length > 0
+            ? escapeHtml(section.allowedTechniques.join('; '))
+            : '<span class="muted">None recorded</span>'
+        }</li>`,
+        `<li><strong>Forbidden Techniques:</strong> ${
+          section.forbiddenTechniques.length > 0
+            ? escapeHtml(section.forbiddenTechniques.join('; '))
+            : '<span class="muted">None specified</span>'
+        }</li>`,
+        `<li><strong>Authorized Source IPs:</strong> ${
+          section.sourceIps.length > 0
+            ? section.sourceIps.map((ip) => `<code>${escapeHtml(ip)}</code>`).join(', ')
+            : '<span class="muted">None specified</span>'
+        }</li>`,
+        `<li><strong>Data Handling &amp; Destruction:</strong> ${
+          section.dataHandling
+            ? escapeHtml(section.dataHandling)
+            : '<span class="muted">Not recorded</span>'
+        }</li>`,
+      );
+      if (section.thirdPartyPermission) {
+        items.push(
+          `<li><strong>Third-Party Permission:</strong> ${escapeHtml(section.thirdPartyPermission)}</li>`,
+        );
+      }
+      if (section.stopConditions) {
+        items.push(
+          `<li><strong>Stop Conditions:</strong> ${escapeHtml(section.stopConditions)}</li>`,
+        );
+      }
+      items.push(
+        `<li><strong>Rules of Engagement Sign-Off:</strong> ${
+          section.signedBy
+            ? `${escapeHtml(section.signedBy)}${signedDateLabel ? ` (${escapeHtml(signedDateLabel)})` : ''}`
+            : '<span class="muted">Unsigned</span>'
+        }</li>`,
+      );
+      return `<section data-section="engagement_overview"><h2>Engagement Scope &amp; Rules of Engagement</h2><ul class="kv-list">${items.join('')}</ul></section>`;
+    }
+
     case 'attack_narrative': {
       const parts: string[] = [
         '<section data-section="attack_narrative">',
         '<h2>Penetration Test Attack Narrative</h2>',
       ];
       if (section.testApproach) {
-        parts.push(`<p><strong>Testing Approach:</strong> ${escapeHtml(section.testApproach)}</p>`);
+        parts.push(
+          `<p class="section-lead"><strong>Testing Approach:</strong> ${escapeHtml(formatTestApproachLabel(section.testApproach))}</p>`,
+        );
       }
       if (section.steps.length === 0) {
         parts.push('<p class="empty-note">No attack narrative steps recorded.</p></section>');
         return parts.join('\n');
       }
       parts.push(
-        '<table><thead><tr><th scope="col" class="num">Step</th><th scope="col">Timestamp</th><th scope="col">Narrative Description</th><th scope="col">Linked Findings</th><th scope="col">Evidence IDs</th></tr></thead><tbody>',
-        ...section.steps.map(
-          (step) =>
-            `<tr><td class="num">${step.order}</td><td>${htmlCell(step.at)}</td><td>${htmlCell(step.description)}</td><td>${htmlCell(step.findingCodes.join(', ') || null)}</td><td>${htmlCell(step.evidenceIds.join(', ') || null)}</td></tr>`,
-        ),
-        '</tbody></table></section>',
+        '<ol class="narrative-list">',
+        ...section.steps.map((step) => {
+          const findingCodes = step.findingCodes ?? [];
+          const evidenceLabels = resolveAttackStepEvidenceLabels(step, evidenceFileNameById);
+          const formattedAt = formatHumanDateOrDateTime(step.at);
+          const atPrefix = formattedAt ? `<strong>${escapeHtml(formattedAt)}</strong> — ` : '';
+          const badges: string[] = [];
+          if (findingCodes.length > 0) {
+            badges.push(
+              `Linked findings: ${findingCodes
+                .map((code) => `<span class="badge badge-neutral">${escapeHtml(code)}</span>`)
+                .join(' ')}`,
+            );
+          }
+          if (evidenceLabels.length > 0) {
+            badges.push(
+              `Evidence: ${evidenceLabels.map((label) => `<code>${escapeHtml(label)}</code>`).join(', ')}`,
+            );
+          }
+          const refHtml =
+            badges.length > 0 ? ` <span class="muted">(${badges.join('; ')})</span>` : '';
+          return `<li>${atPrefix}${escapeHtml(step.description)}${refHtml}</li>`;
+        }),
+        '</ol></section>',
       );
+      return parts.join('\n');
+    }
+
+    case 'finding_details': {
+      const parts: string[] = [
+        '<section data-section="finding_details">',
+        '<h2>Finding Details</h2>',
+      ];
+      const findings = section.findings ?? [];
+      if (findings.length === 0) {
+        parts.push('<p class="empty-note">No reportable findings recorded.</p></section>');
+        return parts.join('\n');
+      }
+      for (const f of findings) {
+        const metaParts: string[] = [
+          riskBadgeHtml(f.riskLevel, `Score ${f.riskScore}: ${f.likelihood}×${f.impact}`),
+          `<span class="badge badge-neutral">${escapeHtml(FINDING_STATUS_LABELS[f.status])}</span>`,
+        ];
+        if (f.classification) {
+          metaParts.push(
+            `<span class="badge badge-neutral">${escapeHtml(CLASSIFICATION_LABELS[f.classification])}</span>`,
+          );
+        }
+        if (f.cvssScore !== null || f.cvssVector) {
+          const sevLabel = f.cvssSeverity ? ` ${CVSS_SEVERITY_LABELS[f.cvssSeverity]}` : '';
+          const scoreLabel =
+            f.cvssScore !== null ? `${f.cvssScore.toFixed(1)}${sevLabel}` : 'Recorded';
+          const vecHtml = f.cvssVector ? ` (<code>${escapeHtml(f.cvssVector)}</code>)` : '';
+          metaParts.push(
+            `<span><strong>CVSS 4.0:</strong> ${escapeHtml(scoreLabel)}${vecHtml}</span>`,
+          );
+        }
+        if (f.cweId) {
+          metaParts.push(`<span><strong>CWE:</strong> <code>${escapeHtml(f.cweId)}</code></span>`);
+        }
+        metaParts.push(`<span><strong>Area:</strong> <code>${escapeHtml(f.areaKey)}</code></span>`);
+        const linkedKeys = f.linkedItemKeys ?? [];
+        if (linkedKeys.length > 0) {
+          metaParts.push(
+            `<span><strong>Checks:</strong> ${linkedKeys
+              .map((k) => `<code>${escapeHtml(k)}</code>`)
+              .join(', ')}</span>`,
+          );
+        }
+
+        const locations = f.affectedLocations ?? [];
+        const headerDetails: string[] = [];
+        if (f.affectedAsset) {
+          headerDetails.push(
+            `<p><strong>Affected Asset:</strong> <code>${escapeHtml(f.affectedAsset)}</code></p>`,
+          );
+        }
+        if (locations.length > 0) {
+          headerDetails.push(
+            '<h4>Affected Locations</h4>',
+            '<ul>',
+            ...locations.map((loc) => {
+              const prefix = loc.method ? `${loc.method} ` : '';
+              const paramHtml = loc.parameter
+                ? ` <span class="muted">(parameter: <code>${escapeHtml(loc.parameter)}</code>)</span>`
+                : '';
+              return `<li><code>${escapeHtml(`${prefix}${loc.url}`)}</code>${paramHtml}</li>`;
+            }),
+            '</ul>',
+          );
+        }
+
+        parts.push(
+          '<article class="finding-detail">',
+          '<div class="finding-detail-header">',
+          `<h3>${escapeHtml(f.code)}: ${escapeHtml(f.title)}</h3>`,
+          `<div class="finding-meta">${metaParts.join(' ')}</div>`,
+          ...headerDetails,
+          '</div>',
+          '<h4>Description</h4>',
+          ...splitRichParagraphs(f.description).map(
+            (p) => `<p class="multiline-para">${escapeHtml(p)}</p>`,
+          ),
+        );
+
+        if (f.stepsToReproduce) {
+          parts.push(
+            '<h4>Steps to Reproduce</h4>',
+            `<pre class="proof-block">${escapeHtml(f.stepsToReproduce)}</pre>`,
+          );
+        }
+        if (f.proofRequest) {
+          parts.push(
+            '<h4>HTTP Request Proof</h4>',
+            `<pre class="proof-block">${escapeHtml(f.proofRequest)}</pre>`,
+          );
+        }
+        if (f.proofResponse) {
+          parts.push(
+            '<h4>HTTP Response Proof</h4>',
+            `<pre class="proof-block">${escapeHtml(f.proofResponse)}</pre>`,
+          );
+        }
+
+        const evidenceNames = f.evidenceFileNames ?? [];
+        if (evidenceNames.length > 0) {
+          parts.push(
+            '<h4>Supporting Evidence Files</h4>',
+            '<ul>',
+            ...evidenceNames.map((name) => `<li><code>${escapeHtml(name)}</code></li>`),
+            '</ul>',
+          );
+        }
+
+        const remediationParagraphs = splitRichParagraphs(f.remediation);
+        parts.push(
+          '<h4>Remediation</h4>',
+          ...(remediationParagraphs.length > 0
+            ? remediationParagraphs.map((p) => `<p class="multiline-para">${escapeHtml(p)}</p>`)
+            : ['<p class="empty-note">No remediation guidance recorded.</p>']),
+        );
+
+        const refs = f.references ?? [];
+        if (refs.length > 0) {
+          parts.push(
+            '<h4>References</h4>',
+            '<ul>',
+            ...refs.map((ref) => `<li>${escapeHtml(ref)}</li>`),
+            '</ul>',
+          );
+        }
+
+        parts.push('</article>');
+      }
+      parts.push('</section>');
       return parts.join('\n');
     }
 
@@ -947,8 +1291,12 @@ export function toHtml(model: ReportModel, options?: ToHtmlOptions): string {
   });
 
   // Profile sections in canonical FR-102 order, guaranteeing checklists appear once
+  const evidenceFileNameById = new Map<string, string>(
+    (model.appendix?.evidenceIndex ?? []).map((ev) => [ev.id, ev.fileName] as const),
+  );
   const sectionBlocks: string[] = [];
   const hasAreaChecklistsSection = model.sections.some((s) => s.key === 'area_checklists');
+  const hasFindingDetailsSection = model.sections.some((s) => s.key === 'finding_details');
   const checklistsRank = REPORT_SECTION_ORDER.indexOf('area_checklists');
   let checklistsInserted = hasAreaChecklistsSection;
 
@@ -958,35 +1306,49 @@ export function toHtml(model: ReportModel, options?: ToHtmlOptions): string {
       sectionBlocks.push(renderChecklistsHtml(model.checklists));
       checklistsInserted = true;
     }
-    sectionBlocks.push(renderProfileSectionHtml(section));
+    sectionBlocks.push(renderProfileSectionHtml(section, evidenceFileNameById));
   }
   if (!checklistsInserted) {
     sectionBlocks.push(renderChecklistsHtml(model.checklists));
   }
 
-  // Audit Summary
+  // Executive Summary (`summaryPosition === 'FIRST'`) or Audit Summary
+  const summaryFirst = model.summaryPosition === 'FIRST';
   const showClassification =
     model.cover.findingScheme === 'CONFORMITY' ||
     model.summary.findings.some((f) => f.classification !== null);
 
-  const summaryHtmlParts: string[] = [
-    '<section id="audit-summary">',
-    '<h2>Audit Summary</h2>',
-    `<p>Total reportable findings: <strong>${model.summary.totalFindings}</strong> (<strong>${model.summary.openFindings}</strong> open) — ${RiskLevelValues.map(
-      (lvl) =>
-        `${riskBadgeHtml(lvl, `${model.summary.countsByRiskLevel[lvl]} total / ${model.summary.openCountsByRiskLevel[lvl]} open`)}`,
-    ).join(' ')}</p>`,
-  ];
+  const totalsHtmlParagraph = `<p>Total reportable findings: <strong>${model.summary.totalFindings}</strong> (<strong>${model.summary.openFindings}</strong> open) — ${RiskLevelValues.map(
+    (lvl) =>
+      `${riskBadgeHtml(lvl, `${model.summary.countsByRiskLevel[lvl]} total / ${model.summary.openCountsByRiskLevel[lvl]} open`)}`,
+  ).join(' ')}</p>`;
 
-  // FR-82: reviewed narrative overview (older snapshots have no `overview` key).
+  const overviewHtmlParagraphs: string[] = [];
+  // FR-82 / FR-114: reviewed narrative overview (older snapshots have no `overview` key).
   if (model.summary.overview) {
-    for (const paragraph of model.summary.overview.split(/\n\s*\n/)) {
-      const text = paragraph.trim();
-      if (text.length > 0) {
-        summaryHtmlParts.push(`<p class="summary-overview">${escapeHtml(text)}</p>`);
+    if (summaryFirst) {
+      for (const paragraph of splitRichParagraphs(model.summary.overview)) {
+        overviewHtmlParagraphs.push(
+          `<p class="summary-overview multiline-para">${escapeHtml(paragraph)}</p>`,
+        );
+      }
+    } else {
+      for (const paragraph of model.summary.overview.split(/\n\s*\n/)) {
+        const text = paragraph.trim();
+        if (text.length > 0) {
+          overviewHtmlParagraphs.push(`<p class="summary-overview">${escapeHtml(text)}</p>`);
+        }
       }
     }
   }
+
+  const summaryHtmlParts: string[] = [
+    `<section id="${summaryFirst ? 'executive-summary' : 'audit-summary'}">`,
+    `<h2>${summaryFirst ? 'Executive Summary' : 'Audit Summary'}</h2>`,
+    ...(summaryFirst
+      ? [...overviewHtmlParagraphs, totalsHtmlParagraph]
+      : [totalsHtmlParagraph, ...overviewHtmlParagraphs]),
+  ];
 
   summaryHtmlParts.push('<h3>Most Critical Vulnerabilities</h3>');
 
@@ -1026,19 +1388,22 @@ export function toHtml(model: ReportModel, options?: ToHtmlOptions): string {
     summaryHtmlParts.push('<p class="empty-note">No findings recorded.</p>');
   } else {
     summaryHtmlParts.push(
-      `<table><thead><tr><th scope="col">Code</th><th scope="col">Title</th><th scope="col">Area</th><th scope="col">Risk (L×I)</th>${
+      `<table><thead><tr><th scope="col" class="nowrap">Code</th><th scope="col">Title</th><th scope="col" class="nowrap">Area</th><th scope="col">Risk (L×I)</th>${
         showClassification ? '<th scope="col">Classification</th>' : ''
-      }<th scope="col">CVSS 4.0</th><th scope="col">Status</th><th scope="col">Linked Items</th></tr></thead><tbody>`,
+      }<th scope="col" class="nowrap">CVSS 4.0</th><th scope="col" class="nowrap">Status</th><th scope="col" class="nowrap">Linked Items</th></tr></thead><tbody>`,
       ...model.summary.findings.map((f) => {
-        const cvssText =
-          f.cvssScore !== null
+        const cvssText = hasFindingDetailsSection
+          ? f.cvssScore !== null
+            ? f.cvssScore.toFixed(1)
+            : null
+          : f.cvssScore !== null
             ? `${f.cvssScore.toFixed(1)}${f.cvssVector ? ` (${f.cvssVector})` : ''}`
             : f.cvssVector;
-        return `<tr><td><code>${escapeHtml(f.code)}</code></td><td>${htmlCell(f.title)}</td><td><code>${escapeHtml(f.areaKey)}</code></td><td>${riskBadgeHtml(f.riskLevel, `${f.riskScore}: ${f.likelihood}×${f.impact}`)}</td>${
+        return `<tr><td class="nowrap"><code>${escapeHtml(f.code)}</code></td><td>${htmlCell(f.title)}</td><td class="nowrap"><code>${escapeHtml(f.areaKey)}</code></td><td>${riskBadgeHtml(f.riskLevel, `${f.riskScore}: ${f.likelihood}×${f.impact}`)}</td>${
           showClassification
             ? `<td>${htmlCell(f.classification ? CLASSIFICATION_LABELS[f.classification] : null)}</td>`
             : ''
-        }<td>${htmlCell(cvssText)}</td><td>${escapeHtml(FINDING_STATUS_LABELS[f.status])}</td><td>${htmlCell(f.linkedItemKeys.join(', ') || null)}</td></tr>`;
+        }<td class="${hasFindingDetailsSection ? 'nowrap' : 'wrap-anywhere'}">${htmlCell(cvssText)}</td><td class="nowrap">${escapeHtml(FINDING_STATUS_LABELS[f.status])}</td><td${f.linkedItemKeys.length <= 1 ? ' class="nowrap"' : ''}>${htmlCell(f.linkedItemKeys.join(', ') || null)}</td></tr>`;
       }),
       '</tbody></table>',
     );
@@ -1186,8 +1551,9 @@ export function toHtml(model: ReportModel, options?: ToHtmlOptions): string {
       )
       .join('')}</dl>`,
     '</header>',
-    sectionBlocks.join('\n'),
-    summaryHtmlParts.join('\n'),
+    ...(summaryFirst
+      ? [summaryHtmlParts.join('\n'), sectionBlocks.join('\n')]
+      : [sectionBlocks.join('\n'), summaryHtmlParts.join('\n')]),
     nextStepsHtmlParts.join('\n'),
     appendixHtmlParts.join('\n'),
     '</main>',

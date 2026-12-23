@@ -25,6 +25,7 @@ import {
   loadContent,
   proposeFollowUps,
   resolveProfile,
+  RetestOutcome,
   RiskStatus,
   RiskTreatment,
   SeCampaignType,
@@ -52,6 +53,7 @@ export type ReportFixtureKey =
   | 'external-iso27001-compliance'
   | 'second-party-vendor'
   | 'pentest-with-se'
+  | 'pentest-retest'
   | 'risk-assessment'
   | 'incident-driven-review';
 
@@ -1170,13 +1172,37 @@ export function buildPentestWithSeReportFixture(): ReportFixtureBundle {
       description:
         'Token exchange endpoint trusted client-supplied scope list during refresh grant, enabling upgrade from read:balances to payments:initiate.',
       affectedAsset: 'https://api-staging.helios.example/oauth/token',
+      affectedLocations: [
+        {
+          url: 'https://api-staging.helios.example/oauth/token',
+          method: 'POST',
+          parameter: 'scope',
+        },
+      ],
       areaKey: 'AC',
       linkedItemIds: [itemIdByKey.get('AC-03')!],
       likelihood: 4,
       impact: 5,
       cvssVector: 'CVSS:4.0/AV:N/AC:L/AT:N/PR:L/UI:N/VC:H/VI:H/VA:N/SC:N/SI:N/SA:N',
       cvssScore: 8.7,
+      cweId: 'CWE-269',
       classification: FindingClassification.MAJOR_NONCONFORMITY,
+      stepsToReproduce:
+        '1. Obtain a refresh token scoped to read:balances.\n2. POST /oauth/token with grant_type=refresh_token&scope=payments:initiate.',
+      proofRequest: [
+        'POST /oauth/token HTTP/1.1',
+        'Host: api-staging.helios.example',
+        'Authorization: Basic [redacted]',
+        'Content-Type: application/x-www-form-urlencoded',
+        '',
+        'grant_type=refresh_token&refresh_token=[redacted]&scope=payments:initiate',
+      ].join('\n'),
+      proofResponse: [
+        'HTTP/1.1 200 OK',
+        'Content-Type: application/json',
+        '',
+        '{"access_token":"[redacted]","token_type":"Bearer","expires_in":900,"scope":"read:balances payments:initiate"}',
+      ].join('\n'),
       remediation:
         'Intersect requested refresh scopes strictly against the original authorization grant persisted server-side.',
       references: ['RFC 6749 §6', 'ASVS 5.0 V4.1.3'],
@@ -1190,13 +1216,36 @@ export function buildPentestWithSeReportFixture(): ReportFixtureBundle {
       description:
         'Resetting an account password rotated the web session cookie but left issued API refresh tokens active for up to 30 days.',
       affectedAsset: 'https://online-staging.helios.example/auth/reset',
+      affectedLocations: [
+        {
+          url: 'https://online-staging.helios.example/auth/reset',
+          method: 'POST',
+          parameter: 'newPassword',
+        },
+      ],
       areaKey: 'SM',
       linkedItemIds: [itemIdByKey.get('SM-02')!],
       likelihood: 3,
       impact: 4,
       cvssVector: 'CVSS:4.0/AV:N/AC:L/AT:N/PR:L/UI:N/VC:H/VI:L/VA:N/SC:N/SI:N/SA:N',
       cvssScore: 7.1,
+      cweId: 'CWE-613',
       classification: FindingClassification.MINOR_NONCONFORMITY,
+      stepsToReproduce:
+        '1. Issue an API refresh token for test customer account.\n2. Complete POST /auth/reset and replay the refresh token against /oauth/token.',
+      proofRequest: [
+        'POST /oauth/token HTTP/1.1',
+        'Host: api-staging.helios.example',
+        'Content-Type: application/x-www-form-urlencoded',
+        '',
+        'grant_type=refresh_token&refresh_token=[redacted]',
+      ].join('\n'),
+      proofResponse: [
+        'HTTP/1.1 200 OK',
+        'Content-Type: application/json',
+        '',
+        '{"access_token":"[redacted]","token_type":"Bearer","expires_in":900}',
+      ].join('\n'),
       remediation:
         'Revoke all refresh token families for the user ID atomically inside the password-reset transaction.',
       references: ['ASVS 5.0 V3.3.2'],
@@ -1296,12 +1345,17 @@ export function buildPentestWithSeReportFixture(): ReportFixtureBundle {
           emergencyStopContact: 'Helios SOC Duty Manager (+31-20-555-0199)',
           dataHandling:
             'No real customer IBANs accessed; encrypted test captures destroyed 14 days post-report.',
+          thirdPartyPermission: 'Cloud hosting provider pentest authorization #NL-2026-4418',
+          stopConditions:
+            'Halt active requests immediately if staging 5xx rate exceeds 2% or upon Helios SOC request.',
           signedBy: 'Hendrik van Dijk, CISO',
           signedDate: '2026-03-24',
           documentEvidenceId: 'ev-pt-roe',
         },
       },
     },
+    summaryOverview:
+      'RedShield Offensive Security BV conducted an external grey-box penetration test and approved phishing simulation against Helios Bank NV staging environments between 30 March and 10 April 2026. Testing identified one High-risk OAuth scope escalation flaw (PT-001) on the OpenBanking token endpoint, one Medium-risk session revocation gap after password reset (PT-002), and resilient FIDO2 second-factor protection during the phishing exercise (PT-003).',
     auditee: {
       id: 'auditee-helios',
       name: 'Helios Bank NV',
@@ -1442,6 +1496,273 @@ export function buildPentestWithSeReportFixture(): ReportFixtureBundle {
   return {
     key: 'pentest-with-se',
     description: 'Pentest with SE campaign',
+    org,
+    audit,
+    profile,
+    items,
+    findings,
+    actions,
+    followUps,
+    moduleData,
+  };
+}
+
+/**
+ * 4b. Penetration re-test — `INTERNAL` + `['PENETRATION_SOCIAL_ENGINEERING']`
+ * Exercises: `retestReportTitle` ("Penetration Re-test Report for {target}"),
+ * `summaryPosition: 'FIRST'` (Executive Summary first), `retest_results` (totals & outcome rows),
+ * `engagement_overview` (excluding `emergencyStopContact`), `finding_details`, and OWASP WSTG 4.2
+ * checklist collapsing (`NOT_STARTED` checks replaced by `"N checks not repeated in this re-test"`).
+ */
+export function buildPentestRetestReportFixture(): ReportFixtureBundle {
+  const content = getRealLoadedContent();
+  const wstgTemplate = getTemplate(content, 'owasp-wstg-4-2');
+  const profile = resolveProfile(content.auditProfiles, AuditParty.INTERNAL, [
+    AuditObjective.PENETRATION_SOCIAL_ENGINEERING,
+  ]);
+
+  const generated = generateAuditItems([wstgTemplate], [TargetType.WEBSITE, TargetType.WEB_API]);
+  const items = materializeAuditItems(
+    generated,
+    'pentest-retest',
+    ItemResult.NOT_STARTED,
+    {
+      'WSTG-ATHZ-02': {
+        result: ItemResult.PASS,
+        notes: 'OAuth refresh grant now intersects requested scopes with server-stored grant.',
+      },
+      'WSTG-SESS-06': {
+        result: ItemResult.PARTIAL,
+        notes:
+          'Primary browser refresh tokens revoke on password reset, but mobile device-bound family token remained active for 15 minutes.',
+      },
+    },
+    null,
+  );
+
+  const itemIdByKey = new Map(items.map((i) => [i.itemKey, i.id!] as const));
+  const publishedAt = '2026-05-22T15:00:00.000Z';
+
+  const findings: readonly ReportFindingInput[] = [
+    {
+      id: 'f-ptr-1',
+      code: 'PTR-001',
+      title: 'Device-bound mobile refresh token cache accepts revoked family for 15-minute TTL',
+      description:
+        'During re-testing of PT-002, database refresh-token revocation worked immediately, but the edge gateway cached token-family revocation lists for 15 minutes.',
+      affectedAsset: 'https://api-staging.helios.example/oauth/token',
+      affectedLocations: [
+        {
+          url: 'https://api-staging.helios.example/oauth/token',
+          method: 'POST',
+          parameter: 'refresh_token',
+        },
+      ],
+      areaKey: 'WSTG-SESS',
+      linkedItemIds: [itemIdByKey.get('WSTG-SESS-06')!],
+      likelihood: 2,
+      impact: 3,
+      cvssVector: 'CVSS:4.0/AV:N/AC:H/AT:P/PR:L/UI:N/VC:L/VI:L/VA:N/SC:N/SI:N/SA:N',
+      cvssScore: 2.1,
+      cweId: 'CWE-613',
+      stepsToReproduce:
+        '1. Mint a mobile device-bound refresh token.\n2. Reset the user password via POST /auth/reset.\n3. Replay the mobile refresh token within the 15-minute edge cache window.',
+      proofRequest: [
+        'POST /oauth/token HTTP/1.1',
+        'Host: api-staging.helios.example',
+        'Authorization: Bearer [redacted]',
+        'Content-Type: application/x-www-form-urlencoded',
+        '',
+        'grant_type=refresh_token&refresh_token=[redacted]&client_id=helios-mobile',
+      ].join('\n'),
+      proofResponse: [
+        'HTTP/1.1 200 OK',
+        'Content-Type: application/json',
+        '',
+        '{"access_token":"[redacted]","token_type":"Bearer","expires_in":300}',
+      ].join('\n'),
+      remediation:
+        'Publish password-reset revocation events to the edge gateway Redis pub/sub channel to evict cached token-family entries immediately.',
+      references: ['OWASP WSTG-SESS-06', 'ASVS 5.0 V3.3.2'],
+      status: FindingStatus.OPEN,
+      manuallyVerified: true,
+    },
+  ];
+
+  const actions: readonly ReportActionInput[] = [
+    {
+      id: 'act-ptr-1',
+      title: 'Push synchronous Redis revocation eviction on password reset',
+      linkedFindingIds: ['f-ptr-1'],
+      ownerName: 'Koenraad De Vries (IAM Lead)',
+      dueDate: '2026-06-05T17:00:00.000Z',
+      resources: 'IAM & API Gateway Squad',
+      status: ActionStatus.IN_PROGRESS,
+    },
+  ];
+
+  const followUps: readonly ReportFollowUpInput[] = [
+    {
+      kind: 'RETEST',
+      dueDate: '2026-06-12T17:00:00.000Z',
+      targetIds: ['target-helios-web', 'target-helios-api'],
+    },
+  ];
+
+  const org: ReportOrgInput = {
+    id: 'org-helios',
+    name: 'Helios Bank NV',
+  };
+
+  const audit: ReportAuditInput = {
+    id: 'audit-pentest-retest-004b',
+    party: AuditParty.INTERNAL,
+    objectives: [AuditObjective.PENETRATION_SOCIAL_ENGINEERING],
+    partyDetails: {
+      purpose: 'MANAGEMENT_REQUEST',
+      independenceNote:
+        'Verification performed by Helios Offensive Security Team, organizationally independent from IAM and OpenBanking engineering.',
+    },
+    objectiveDetails: {
+      PENETRATION_SOCIAL_ENGINEERING: {
+        testApproach: 'GREY_BOX',
+        rulesOfEngagement: {
+          allowedTechniques: [
+            'Targeted re-verification of OAuth scope intersection and refresh-token revocation in staging',
+          ],
+          forbiddenTechniques: ['Social engineering waves', 'Denial-of-service load generation'],
+          testingWindows: '2026-05-20 to 2026-05-22, 08:00-17:00 UTC',
+          sourceIps: ['198.51.100.40/32'],
+          emergencyStopContact: 'Helios SOC Duty Manager (+31-20-555-0199)',
+          dataHandling: 'Synthetic staging accounts only; capture logs purged within 7 days.',
+          thirdPartyPermission: 'Staging VPC authorization #NL-2026-5102',
+          stopConditions: 'Stop immediately on staging gateway alert or SOC request.',
+          signedBy: 'Hendrik van Dijk, CISO',
+          signedDate: '2026-05-19',
+          documentEvidenceId: 'ev-ptr-roe',
+        },
+      },
+    },
+    auditee: {
+      id: 'auditee-helios-self',
+      name: 'Helios Bank NV',
+      isSelf: true,
+    },
+    targets: [
+      {
+        id: 'target-helios-web',
+        name: 'Helios Online Banking',
+        type: TargetType.WEBSITE,
+        environment: 'staging',
+      },
+      {
+        id: 'target-helios-api',
+        name: 'Helios OpenBanking API',
+        type: TargetType.WEB_API,
+        environment: 'staging',
+      },
+    ],
+    templates: [wstgTemplate],
+    scope: {
+      inScope: [
+        'https://online-staging.helios.example/auth/reset',
+        'https://api-staging.helios.example/oauth/token',
+      ],
+      outOfScope: ['Production OpenBanking endpoints', 'Employee phishing cohorts'],
+      windowStart: '2026-05-20T08:00:00.000Z',
+      windowEnd: '2026-05-22T17:00:00.000Z',
+    },
+    authorization: {
+      name: 'Hendrik van Dijk',
+      role: 'Chief Information Security Officer, Helios Bank NV',
+      date: '2026-05-19',
+      documentEvidenceId: 'ev-ptr-roe',
+    },
+    summaryOverview:
+      'Focused remediation re-test of the Q1 OpenBanking penetration test confirmed that High-risk OAuth scope escalation (PT-001) is fully resolved. Refresh-token revocation on password reset (PT-002) is partially remediated: browser tokens revoke immediately, while a residual 15-minute edge cache TTL on mobile device-bound tokens was logged as Low-risk finding PTR-001.',
+    methodology: 'OWASP WSTG v4.2 Targeted Remediation Verification',
+    toolsUsed: ['Burp Suite Professional'],
+    leadName: 'Sander Visser',
+    auditorNames: ['Sander Visser'],
+    publishedAt,
+  };
+
+  const moduleData: ReportModuleDataInput = {
+    referenceNow: publishedAt,
+    retestItems: [
+      {
+        code: 'PT-001',
+        title:
+          'Privilege escalation via unverified OAuth scope parameter on OpenBanking token endpoint',
+        likelihood: 4,
+        impact: 5,
+        outcome: RetestOutcome.FIXED,
+        notes:
+          'Verified that POST /oauth/token rejects elevated scope="payments:initiate" with HTTP 400 invalid_scope.',
+        testedAt: '2026-05-21T10:30:00.000Z',
+        sourceAuditTitle: 'Q1 Helios OpenBanking Penetration Test',
+      },
+      {
+        code: 'PT-002',
+        title: 'Active refresh tokens not revoked on password reset',
+        likelihood: 3,
+        impact: 4,
+        outcome: RetestOutcome.PARTIALLY_FIXED,
+        notes:
+          'Database token family is revoked on reset, but edge gateway revocation cache retains mobile tokens for up to 15 minutes (see PTR-001).',
+        testedAt: '2026-05-21T14:15:00.000Z',
+        sourceAuditTitle: 'Q1 Helios OpenBanking Penetration Test',
+      },
+      {
+        code: 'PT-003',
+        title: 'Phishing simulation yielded 2.11% credential submission rate in back-office cohort',
+        likelihood: 2,
+        impact: 2,
+        outcome: RetestOutcome.NOT_TESTED,
+        notes:
+          'Social engineering wave excluded from technical re-test scope; scheduled for Q3 awareness exercise.',
+        testedAt: '2026-05-21T15:00:00.000Z',
+        sourceAuditTitle: 'Q1 Helios OpenBanking Penetration Test',
+      },
+    ],
+    pentest: {
+      attackSteps: [
+        {
+          order: 1,
+          at: '2026-05-21T14:10:00.000Z',
+          description:
+            'Confirmed PT-001 fix rejected scope escalation, then replayed a mobile refresh token immediately after password reset to identify the 15-minute edge cache window.',
+          findingIds: ['f-ptr-1'],
+          evidenceIds: ['ev-ptr-trace'],
+        },
+      ],
+      seCampaigns: [],
+    },
+    evidence: [
+      {
+        id: 'ev-ptr-roe',
+        fileName: 'helios-retest-signed-roe-may2026.pdf',
+        contentType: 'application/pdf',
+        size: 194_200,
+        sha256: '7878787878787878787878787878787878787878787878787878787878787878',
+        createdAt: '2026-05-19T15:00:00.000Z',
+      },
+      {
+        id: 'ev-ptr-trace',
+        fileName: 'mobile-refresh-cache-window-trace.txt',
+        contentType: 'text/plain',
+        size: 4_096,
+        sha256: '9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a',
+        auditItemId: itemIdByKey.get('WSTG-SESS-06')!,
+        findingId: 'f-ptr-1',
+        createdAt: '2026-05-21T14:20:00.000Z',
+      },
+    ],
+  };
+
+  return {
+    key: 'pentest-retest',
+    description: 'Penetration re-test with collapsed WSTG checks',
     org,
     audit,
     profile,
@@ -1919,6 +2240,7 @@ export function buildAllReportFixtures(): readonly ReportFixtureBundle[] {
     buildExternalIso27001ComplianceReportFixture(),
     buildSecondPartyVendorReportFixture(),
     buildPentestWithSeReportFixture(),
+    buildPentestRetestReportFixture(),
     buildRiskAssessmentReportFixture(),
     buildIncidentDrivenReviewReportFixture(),
   ];

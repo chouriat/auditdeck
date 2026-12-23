@@ -231,7 +231,10 @@ export const ReportSectionKeyValues = [
   'evidence_request_status',
   'area_checklists',
   'scan_coverage',
+  'retest_results',
+  'engagement_overview',
   'attack_narrative',
+  'finding_details',
   'social_engineering_results',
   'risk_register',
   'inherent_vs_residual_matrix',
@@ -243,6 +246,11 @@ export const ReportSectionKeyValues = [
 export const ReportSectionKeySchema = z.enum(ReportSectionKeyValues);
 export type ReportSectionKey = z.infer<typeof ReportSectionKeySchema>;
 export const ReportSectionKey = ReportSectionKeySchema.enum;
+
+export const SummaryPositionValues = ['FIRST', 'AFTER_SECTIONS'] as const;
+export const SummaryPositionSchema = z.enum(SummaryPositionValues);
+export type SummaryPosition = z.infer<typeof SummaryPositionSchema>;
+export const SummaryPosition = SummaryPositionSchema.enum;
 
 export const FindingSchemeValues = ['RISK_LEVEL', 'CONFORMITY'] as const;
 export const FindingSchemeSchema = z.enum(FindingSchemeValues);

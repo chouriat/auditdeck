@@ -516,11 +516,15 @@ async function loadPublishGateDataTx(
 
   const auditFlags = await tx.audit.findFirst({
     where: { id: auditId, orgId: cleanOrgId, deletedAt: null },
-    select: { summaryOverviewIsAiDraft: true },
+    select: { summaryOverview: true, summaryOverviewIsAiDraft: true },
   });
 
   return {
     summaryOverviewIsAiDraft: auditFlags?.summaryOverviewIsAiDraft ?? false,
+    hasReviewedSummaryOverview:
+      auditFlags?.summaryOverviewIsAiDraft !== true &&
+      typeof auditFlags?.summaryOverview === 'string' &&
+      auditFlags.summaryOverview.trim().length > 0,
     items: itemRows.map((row) => ({
       itemKey: row.itemKey,
       result: row.result,

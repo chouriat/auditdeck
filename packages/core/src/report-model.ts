@@ -7,6 +7,7 @@ import {
   type NO_APPLICABLE_ITEMS_LABEL,
   type ProgressSummary,
 } from './checklist.js';
+import { cvss4Severity, type Cvss4Severity } from './cvss.js';
 import {
   ActionStatusSchema,
   APP_NAME,
@@ -24,11 +25,15 @@ import {
   FindingClassificationSchema,
   FindingStatus,
   FindingStatusSchema,
+  HttpMethodSchema,
+  ItemResult,
   ItemResultSchema,
+  RetestOutcomeSchema,
   RiskStatusSchema,
   RiskTreatmentSchema,
   ScheduledAuditKindSchema,
   SeCampaignTypeSchema,
+  SummaryPosition,
   TargetTypeSchema,
   type ActionStatus,
   type AuditObjective,
@@ -42,13 +47,16 @@ import {
   type FindingClassification,
   type FindingScheme,
   type FindingStatus as FindingStatusType,
+  type HttpMethod,
   type ItemResult as ItemResultType,
   type ReportSectionKey,
+  type RetestOutcome as RetestOutcomeType,
   type RiskLevel as RiskLevelType,
   type RiskStatus,
   type RiskTreatment,
   type ScheduledAuditKind,
   type SeCampaignType,
+  type SummaryPosition as SummaryPositionType,
   type TargetType,
 } from './enums.js';
 import {
@@ -62,6 +70,7 @@ import {
   type SeCampaignMetrics,
   type SeCampaignRates,
 } from './modules.js';
+import { redactHttpProof } from './pentest.js';
 import {
   formatReportTitle,
   REPORT_SECTION_ORDER,
@@ -174,12 +183,25 @@ export interface ReportAuditItemInput {
   readonly sortOrder?: number;
 }
 
+export interface ReportFindingLocationInput {
+  readonly url: string;
+  readonly method?: HttpMethod | null;
+  readonly parameter?: string | null;
+}
+
+export interface ReportFindingLocationRow {
+  readonly url: string;
+  readonly method: HttpMethod | null;
+  readonly parameter: string | null;
+}
+
 export interface ReportFindingInput {
   readonly id: string;
   readonly code: string;
   readonly title: string;
   readonly description: string;
   readonly affectedAsset?: string | null;
+  readonly affectedLocations?: readonly ReportFindingLocationInput[];
   readonly areaKey: string;
   readonly linkedItemIds?: readonly string[];
   readonly linkedItemKeys?: readonly string[];
@@ -187,8 +209,11 @@ export interface ReportFindingInput {
   readonly impact: number;
   readonly cvssVector?: string | null;
   readonly cvssScore?: number | null;
+  readonly cweId?: string | null;
   readonly classification?: FindingClassification | null;
   readonly stepsToReproduce?: string | null;
+  readonly proofRequest?: string | null;
+  readonly proofResponse?: string | null;
   readonly remediation?: string | null;
   readonly references?: readonly string[];
   readonly status: FindingStatusType;
@@ -328,9 +353,21 @@ export interface ReportTimelineEntryInput {
   readonly evidenceIds?: readonly string[];
 }
 
+export interface ReportRetestItemInput {
+  readonly code: string;
+  readonly title: string;
+  readonly likelihood: number;
+  readonly impact: number;
+  readonly outcome: RetestOutcomeType;
+  readonly notes?: string | null;
+  readonly testedAt?: Date | string | null;
+  readonly sourceAuditTitle?: string | null;
+}
+
 export interface ReportModuleDataInput {
   readonly referenceNow?: Date | string;
   readonly evidence?: readonly ReportEvidenceInput[];
+  readonly retestItems?: readonly ReportRetestItemInput[];
   readonly compliance?: {
     readonly frameworks?: readonly ReportComplianceFrameworkInput[];
     readonly evidenceRequests?: readonly ReportEvidenceRequestInput[];
@@ -410,6 +447,8 @@ export interface ReportChecklistArea {
   readonly emptyStateLabel: typeof NO_APPLICABLE_ITEMS_LABEL | null;
   readonly progress: ProgressSummary | null;
   readonly items: readonly ReportChecklistItemLine[];
+  /** Number of `NOT_STARTED` checks omitted in a penetration re-test (`FR-114`). */
+  readonly notRepeatedCount?: number;
 }
 
 export interface ReportChecklistTemplate {
@@ -681,6 +720,86 @@ export interface TreatmentPlanReportSection {
   }[];
 }
 
+export interface ReportRetestResultRow {
+  readonly code: string;
+  readonly title: string;
+  readonly originalLikelihood: number;
+  readonly originalImpact: number;
+  readonly originalRiskScore: number;
+  readonly originalRiskLevel: RiskLevelType;
+  readonly outcome: RetestOutcomeType;
+  readonly notes: string | null;
+  readonly testedAt: string | null;
+}
+
+export interface RetestResultsReportSection {
+  readonly key: 'retest_results';
+  readonly sourceAuditTitle: string | null;
+  readonly totals: {
+    readonly total: number;
+    readonly FIXED: number;
+    readonly PARTIALLY_FIXED: number;
+    readonly NOT_FIXED: number;
+    readonly NOT_TESTED: number;
+    readonly PENDING: number;
+  };
+  readonly items: readonly ReportRetestResultRow[];
+}
+
+/**
+ * Scope, testing dates, approach, rules of engagement, and signer sign-off (`FR-114`).
+ * Security & privacy rule: `emergencyStopContact` is intentionally excluded and never printed.
+ */
+export interface EngagementOverviewReportSection {
+  readonly key: 'engagement_overview';
+  readonly inScope: readonly string[];
+  readonly outOfScope: readonly string[];
+  readonly windowStart: string | null;
+  readonly windowEnd: string | null;
+  readonly testApproach: string | null;
+  readonly allowedTechniques: readonly string[];
+  readonly forbiddenTechniques: readonly string[];
+  readonly testingWindows: string | null;
+  readonly sourceIps: readonly string[];
+  readonly dataHandling: string | null;
+  readonly thirdPartyPermission: string | null;
+  readonly stopConditions: string | null;
+  readonly signedBy: string | null;
+  readonly signedDate: string | null;
+}
+
+export interface ReportFindingDetailRow {
+  readonly code: string;
+  readonly title: string;
+  readonly description: string;
+  readonly areaKey: string;
+  readonly affectedAsset: string | null;
+  readonly affectedLocations: readonly ReportFindingLocationRow[];
+  readonly likelihood: number;
+  readonly impact: number;
+  readonly riskScore: number;
+  readonly riskLevel: RiskLevelType;
+  readonly cvssVector: string | null;
+  readonly cvssScore: number | null;
+  readonly cvssSeverity: Cvss4Severity | null;
+  readonly cweId: string | null;
+  readonly classification: FindingClassification | null;
+  readonly stepsToReproduce: string | null;
+  readonly proofRequest: string | null;
+  readonly proofResponse: string | null;
+  readonly evidenceFileNames: readonly string[];
+  readonly remediation: string | null;
+  readonly references: readonly string[];
+  readonly status: FindingStatusType;
+  readonly manuallyVerified: boolean;
+  readonly linkedItemKeys: readonly string[];
+}
+
+export interface FindingDetailsReportSection {
+  readonly key: 'finding_details';
+  readonly findings: readonly ReportFindingDetailRow[];
+}
+
 export interface AttackNarrativeReportSection {
   readonly key: 'attack_narrative';
   readonly testApproach: string | null;
@@ -690,6 +809,7 @@ export interface AttackNarrativeReportSection {
     readonly description: string;
     readonly findingCodes: readonly string[];
     readonly evidenceIds: readonly string[];
+    readonly evidenceFileNames?: readonly string[];
   }[];
 }
 
@@ -775,7 +895,10 @@ export type ReportSection =
   | RiskRegisterReportSection
   | InherentVsResidualMatrixReportSection
   | TreatmentPlanReportSection
+  | RetestResultsReportSection
+  | EngagementOverviewReportSection
   | AttackNarrativeReportSection
+  | FindingDetailsReportSection
   | SocialEngineeringResultsReportSection
   | AreaChecklistsReportSection
   | ScanCoverageReportSection
@@ -787,6 +910,8 @@ export interface ReportModel {
   readonly icon: typeof REPORT_TITLE_ICON;
   readonly title: string;
   readonly heading: string;
+  /** Optional summary position (`FIRST` for pen-test Executive Summary; omitted/defaults to `AFTER_SECTIONS` on other profiles and older stored snapshots). */
+  readonly summaryPosition?: SummaryPositionType;
   readonly cover: ReportCoverBlock;
   readonly sections: readonly ReportSection[];
   readonly checklists: ReportChecklistsBlock;
@@ -1002,9 +1127,30 @@ function toChecklistItemLine(item: ReportAuditItemInput): ReportChecklistItemLin
   });
 }
 
+function cleanHttpProofOrNull(value: unknown): string | null {
+  if (typeof value !== 'string') {
+    return null;
+  }
+  const normalized = value.replace(/\r\n/g, '\n');
+  if (normalized.trim().length === 0) {
+    return null;
+  }
+  const redacted = redactHttpProof(normalized).replace(/\s+$/, '');
+  return redacted.trim().length > 0 ? redacted : null;
+}
+
+function cleanMultilineTextOrNull(value: unknown): string | null {
+  if (typeof value !== 'string') {
+    return null;
+  }
+  const normalized = value.replace(/\r\n/g, '\n').trim();
+  return normalized.length > 0 ? normalized : null;
+}
+
 function buildChecklistsBlock(
   templates: readonly TemplateContent[],
   items: readonly ReportAuditItemInput[],
+  collapseNotStartedForRetest = false,
 ): {
   readonly block: ReportChecklistsBlock;
   readonly progressResult: ChecklistProgress;
@@ -1030,6 +1176,15 @@ function buildChecklistsBlock(
           ? (tplAreaProgressMap[areaSection.areaKey] ?? null)
           : null;
 
+      const notRepeatedCount =
+        collapseNotStartedForRetest && areaSection.hasApplicableItems
+          ? areaSection.items.filter((item) => item.result === ItemResult.NOT_STARTED).length
+          : 0;
+      const visibleItems =
+        collapseNotStartedForRetest && areaSection.hasApplicableItems
+          ? areaSection.items.filter((item) => item.result !== ItemResult.NOT_STARTED)
+          : areaSection.items;
+
       return Object.freeze({
         areaKey: areaSection.areaKey,
         number: areaSection.number,
@@ -1038,7 +1193,8 @@ function buildChecklistsBlock(
         hasApplicableItems: areaSection.hasApplicableItems,
         emptyStateLabel: areaSection.emptyStateLabel,
         progress: areaProgress,
-        items: Object.freeze(areaSection.items.map(toChecklistItemLine)),
+        items: Object.freeze(visibleItems.map(toChecklistItemLine)),
+        ...(notRepeatedCount > 0 ? { notRepeatedCount } : {}),
       });
     });
 
@@ -1124,6 +1280,17 @@ export function buildReportModel(
   const reportableFindingCodeById = new Map<string, string>();
   const reportableFindingById = new Map<string, ReportFindingRow>();
   const reportableFindingsUnsorted: ReportFindingRow[] = [];
+  const findingDetailExtrasByCode = new Map<
+    string,
+    {
+      readonly affectedLocations: readonly ReportFindingLocationRow[];
+      readonly cvssSeverity: Cvss4Severity | null;
+      readonly cweId: string | null;
+      readonly stepsToReproduce: string | null;
+      readonly proofRequest: string | null;
+      readonly proofResponse: string | null;
+    }
+  >();
 
   for (const finding of findings) {
     const cleanId = requireNonEmptyString(finding.id, 'finding.id');
@@ -1157,6 +1324,23 @@ export function buildReportModel(
       throw new RangeError(`Finding "${finding.code}" remediation exceeds ${MAX_LONG_TEXT_LENGTH}`);
     }
 
+    const cvssScoreValue = typeof finding.cvssScore === 'number' ? finding.cvssScore : null;
+    const affectedLocations: ReportFindingLocationRow[] = (finding.affectedLocations ?? []).map(
+      (loc, locIdx) =>
+        Object.freeze({
+          url: requireNonEmptyString(loc.url, `finding.affectedLocations[${locIdx}].url`),
+          method:
+            loc.method !== undefined && loc.method !== null
+              ? parseEnum(
+                  HttpMethodSchema,
+                  loc.method,
+                  `finding.affectedLocations[${locIdx}].method`,
+                )
+              : null,
+          parameter: cleanStringOrNull(loc.parameter),
+        }),
+    );
+
     const row: ReportFindingRow = Object.freeze({
       code: requireNonEmptyString(finding.code, 'finding.code'),
       title: requireNonEmptyString(finding.title, 'finding.title'),
@@ -1168,7 +1352,7 @@ export function buildReportModel(
       riskScore: score,
       riskLevel: level,
       cvssVector: cleanStringOrNull(finding.cvssVector),
-      cvssScore: typeof finding.cvssScore === 'number' ? finding.cvssScore : null,
+      cvssScore: cvssScoreValue,
       classification: validatedClassification,
       remediation,
       references: cleanStringArray(finding.references),
@@ -1180,6 +1364,17 @@ export function buildReportModel(
     reportableFindingCodeById.set(cleanId, row.code);
     reportableFindingById.set(cleanId, row);
     reportableFindingsUnsorted.push(row);
+    findingDetailExtrasByCode.set(
+      row.code,
+      Object.freeze({
+        affectedLocations: Object.freeze(affectedLocations),
+        cvssSeverity: cvssScoreValue !== null ? cvss4Severity(cvssScoreValue) : null,
+        cweId: cleanStringOrNull(finding.cweId),
+        stepsToReproduce: cleanMultilineTextOrNull(finding.stepsToReproduce),
+        proofRequest: cleanHttpProofOrNull(finding.proofRequest),
+        proofResponse: cleanHttpProofOrNull(finding.proofResponse),
+      }),
+    );
   }
 
   // Sort findings: riskScore desc -> open status first -> impact desc -> likelihood desc -> code asc
@@ -1287,7 +1482,15 @@ export function buildReportModel(
     ...(eventTrigger !== null ? { trigger: eventTrigger } : {}),
   };
 
-  const formattedTitle = stripLeadingLockIcon(formatReportTitle(profile.reportTitle, titleContext));
+  const rawRetestItems = moduleData.retestItems ?? [];
+  const hasRetestItems = rawRetestItems.length > 0;
+  const isRetestWithCustomTitle =
+    hasRetestItems && profile.retestReportTitle !== null && profile.retestReportTitle !== undefined;
+  const activeTitlePattern = isRetestWithCustomTitle
+    ? profile.retestReportTitle!
+    : profile.reportTitle;
+
+  const formattedTitle = stripLeadingLockIcon(formatReportTitle(activeTitlePattern, titleContext));
   const heading = `${REPORT_TITLE_ICON} ${formattedTitle}`;
 
   // Cover block
@@ -1326,8 +1529,12 @@ export function buildReportModel(
     publishedAt,
   });
 
-  // Checklists block (per-template, per-area items with icons)
-  const { block: checklists } = buildChecklistsBlock(audit.templates, items);
+  // Checklists block (per-template, per-area items with icons; collapses NOT_STARTED on pen-test re-tests)
+  const { block: checklists } = buildChecklistsBlock(
+    audit.templates,
+    items,
+    isRetestWithCustomTitle,
+  );
 
   // Summary block (counts, top 5 findings, key recommendations, 5x5 open-findings risk matrix)
   const countsByRiskLevel: Record<RiskLevelType, number> = {
@@ -1506,8 +1713,36 @@ export function buildReportModel(
     };
   });
 
-  // Build profile sections in canonical FR-102 order
-  const orderedSectionKeys = canonicalizeReportSectionKeys(profile.reportSections);
+  // Scope block (shared by `engagement_overview` and `appendix`)
+  const scopeBlock = Object.freeze({
+    inScope: cleanStringArray(audit.scope?.inScope),
+    outOfScope: cleanStringArray(audit.scope?.outOfScope),
+    windowStart: serializeDateOrString(audit.scope?.windowStart, 'scope.windowStart'),
+    windowEnd: serializeDateOrString(audit.scope?.windowEnd, 'scope.windowEnd'),
+  });
+
+  // Public evidence file names grouped by reportable finding code (`finding_details`) and ID (`attack_narrative`)
+  const evidenceFileNamesByFindingCode = new Map<string, string[]>();
+  const publicEvidenceFileNameById = new Map<string, string>();
+  for (const ev of evidenceIndex) {
+    publicEvidenceFileNameById.set(ev.id, ev.fileName);
+    if (ev.linkedFindingCode !== null) {
+      let bucket = evidenceFileNamesByFindingCode.get(ev.linkedFindingCode);
+      if (!bucket) {
+        bucket = [];
+        evidenceFileNamesByFindingCode.set(ev.linkedFindingCode, bucket);
+      }
+      bucket.push(ev.fileName);
+    }
+  }
+
+  // Build profile sections in canonical FR-102 order (`retest_results` is shown whenever retestItems exist, for any profile)
+  const baseSectionKeys = profile.reportSections.filter(
+    (key) => key !== 'retest_results' || hasRetestItems,
+  );
+  const orderedSectionKeys = canonicalizeReportSectionKeys(
+    hasRetestItems ? [...baseSectionKeys, 'retest_results'] : baseSectionKeys,
+  );
   const toolsUsed = dedupeStrings(cleanStringArray(audit.toolsUsed));
 
   const sections: ReportSection[] = orderedSectionKeys.map((sectionKey): ReportSection => {
@@ -1749,6 +1984,94 @@ export function buildReportModel(
           entries: Object.freeze(builtRiskEntries.map((e) => e.treatmentRow)),
         });
 
+      case 'retest_results': {
+        const totals: {
+          FIXED: number;
+          PARTIALLY_FIXED: number;
+          NOT_FIXED: number;
+          NOT_TESTED: number;
+          PENDING: number;
+        } = {
+          FIXED: 0,
+          PARTIALLY_FIXED: 0,
+          NOT_FIXED: 0,
+          NOT_TESTED: 0,
+          PENDING: 0,
+        };
+        let sourceAuditTitle: string | null = null;
+
+        const retestRows = [...rawRetestItems]
+          .map((item) => {
+            const code = requireNonEmptyString(item.code, 'retestItem.code');
+            const title = requireNonEmptyString(item.title, 'retestItem.title');
+            const originalRiskScore = riskScore(item.likelihood, item.impact);
+            const originalRiskLevel = riskLevel(originalRiskScore);
+            const outcome = parseEnum(RetestOutcomeSchema, item.outcome, 'retestItem.outcome');
+            totals[outcome] += 1;
+            if (sourceAuditTitle === null) {
+              sourceAuditTitle = cleanStringOrNull(item.sourceAuditTitle);
+            }
+
+            return Object.freeze<ReportRetestResultRow>({
+              code,
+              title,
+              originalLikelihood: item.likelihood,
+              originalImpact: item.impact,
+              originalRiskScore,
+              originalRiskLevel,
+              outcome,
+              notes: cleanStringOrNull(item.notes),
+              testedAt: serializeDateOrString(item.testedAt, 'retestItem.testedAt'),
+            });
+          })
+          .sort((a, b) => a.code.localeCompare(b.code));
+
+        return Object.freeze({
+          key: 'retest_results',
+          sourceAuditTitle,
+          totals: Object.freeze({
+            total: retestRows.length,
+            ...totals,
+          }),
+          items: Object.freeze(retestRows),
+        });
+      }
+
+      case 'engagement_overview': {
+        const rawRoe = getObjectiveField(
+          audit.objectiveDetails,
+          'PENETRATION_SOCIAL_ENGINEERING',
+          'rulesOfEngagement',
+        );
+        // Privacy & security rule (`FR-114`): `emergencyStopContact` is intentionally excluded.
+        return Object.freeze({
+          key: 'engagement_overview',
+          inScope: scopeBlock.inScope,
+          outOfScope: scopeBlock.outOfScope,
+          windowStart: scopeBlock.windowStart,
+          windowEnd: scopeBlock.windowEnd,
+          testApproach: cleanStringOrNull(
+            getObjectiveField(
+              audit.objectiveDetails,
+              'PENETRATION_SOCIAL_ENGINEERING',
+              'testApproach',
+            ),
+          ),
+          allowedTechniques: cleanStringArray(getOwnProp(rawRoe, 'allowedTechniques')),
+          forbiddenTechniques: cleanStringArray(getOwnProp(rawRoe, 'forbiddenTechniques')),
+          testingWindows: cleanStringOrNull(getOwnProp(rawRoe, 'testingWindows')),
+          sourceIps: cleanStringArray(getOwnProp(rawRoe, 'sourceIps')),
+          dataHandling: cleanStringOrNull(getOwnProp(rawRoe, 'dataHandling')),
+          thirdPartyPermission: cleanStringOrNull(getOwnProp(rawRoe, 'thirdPartyPermission')),
+          stopConditions: cleanStringOrNull(getOwnProp(rawRoe, 'stopConditions')),
+          signedBy: cleanStringOrNull(getOwnProp(rawRoe, 'signedBy')),
+          signedDate: extractOptionalDateField(
+            getOwnProp(rawRoe, 'signedDate'),
+            'rulesOfEngagement.signedDate',
+          ),
+        });
+      }
+
       case 'attack_narrative': {
         const steps = [...(moduleData.pentest?.attackSteps ?? [])]
           .sort((a, b) => a.order - b.order)
@@ -1757,12 +2080,18 @@ export function buildReportModel(
               .map((fid) => reportableFindingCodeById.get(fid.trim()))
               .filter((code): code is string => code !== undefined);
 
+            const publicStepEvidenceIds = filterPublicEvidenceRefs(step.evidenceIds);
+            const stepEvidenceFileNames = publicStepEvidenceIds
+              .map((id) => publicEvidenceFileNameById.get(id))
+              .filter((name): name is string => name !== undefined);
+
             return Object.freeze({
               order: step.order,
               at: serializeDateOrString(step.at, 'attackStep.at'),
               description: step.description.trim(),
               findingCodes: dedupeStrings(findingCodes),
-              evidenceIds: filterPublicEvidenceRefs(step.evidenceIds),
+              evidenceIds: publicStepEvidenceIds,
+              evidenceFileNames: Object.freeze(stepEvidenceFileNames),
             });
           });
 
@@ -1776,6 +2105,45 @@ export function buildReportModel(
             ),
           ),
           steps: Object.freeze(steps),
+        });
+      }
+
+      case 'finding_details': {
+        const detailRows: ReportFindingDetailRow[] = sortedFindings.map((f) => {
+          const extras = findingDetailExtrasByCode.get(f.code);
+          const evidenceNames = evidenceFileNamesByFindingCode.get(f.code) ?? [];
+          return Object.freeze<ReportFindingDetailRow>({
+            code: f.code,
+            title: f.title,
+            description: f.description,
+            areaKey: f.areaKey,
+            affectedAsset: f.affectedAsset,
+            affectedLocations: extras?.affectedLocations ?? Object.freeze([]),
+            likelihood: f.likelihood,
+            impact: f.impact,
+            riskScore: f.riskScore,
+            riskLevel: f.riskLevel,
+            cvssVector: f.cvssVector,
+            cvssScore: f.cvssScore,
+            cvssSeverity:
+              extras?.cvssSeverity ?? (f.cvssScore !== null ? cvss4Severity(f.cvssScore) : null),
+            cweId: extras?.cweId ?? null,
+            classification: f.classification,
+            stepsToReproduce: extras?.stepsToReproduce ?? null,
+            proofRequest: extras?.proofRequest ?? null,
+            proofResponse: extras?.proofResponse ?? null,
+            evidenceFileNames: Object.freeze([...evidenceNames]),
+            remediation: f.remediation,
+            references: f.references,
+            status: f.status,
+            manuallyVerified: f.manuallyVerified,
+            linkedItemKeys: f.linkedItemKeys,
+          });
+        });
+
+        return Object.freeze({
+          key: 'finding_details',
+          findings: Object.freeze(detailRows),
         });
       }
 
@@ -1999,13 +2367,6 @@ export function buildReportModel(
   });
 
   // Appendix block
-  const scopeBlock = Object.freeze({
-    inScope: cleanStringArray(audit.scope?.inScope),
-    outOfScope: cleanStringArray(audit.scope?.outOfScope),
-    windowStart: serializeDateOrString(audit.scope?.windowStart, 'scope.windowStart'),
-    windowEnd: serializeDateOrString(audit.scope?.windowEnd, 'scope.windowEnd'),
-  });
-
   let authorizationBlock: ReportAppendixBlock['authorization'] = null;
   if (audit.authorization) {
     const authDate = serializeDateOrString(audit.authorization.date, 'authorization.date');
@@ -2050,6 +2411,9 @@ export function buildReportModel(
     icon: REPORT_TITLE_ICON,
     title: formattedTitle,
     heading,
+    ...(profile.summaryPosition === SummaryPosition.FIRST
+      ? { summaryPosition: SummaryPosition.FIRST }
+      : {}),
     cover,
     sections: Object.freeze(sections),
     checklists,

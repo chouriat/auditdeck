@@ -5088,11 +5088,44 @@ exports[`buildReportModel — six PLAN 1.7 fixture audits > matches snapshot for
       },
     },
     {
+      "allowedTechniques": [
+        "Authenticated and unauthenticated web/API exploitation in staging",
+        "Single HR-approved corporate SSO phishing wave",
+      ],
+      "dataHandling": "No real customer IBANs accessed; encrypted test captures destroyed 14 days post-report.",
+      "forbiddenTechniques": [
+        "Denial-of-service or volumetric load testing",
+        "Physical tailgating or personal email targeting",
+      ],
+      "inScope": [
+        "https://online-staging.helios.example",
+        "https://api-staging.helios.example",
+        "200-person Operations cohort (approved phishing wave)",
+      ],
+      "key": "engagement_overview",
+      "outOfScope": [
+        "SWIFT gateway",
+        "Core ledger mainframe",
+      ],
+      "signedBy": "Hendrik van Dijk, CISO",
+      "signedDate": "2026-03-24",
+      "sourceIps": [
+        "198.51.100.24/32",
+      ],
+      "stopConditions": "Halt active requests immediately if staging 5xx rate exceeds 2% or upon Helios SOC request.",
+      "testApproach": "GREY_BOX",
+      "testingWindows": "Mon-Fri 08:00-18:00 UTC",
+      "thirdPartyPermission": "Cloud hosting provider pentest authorization #NL-2026-4418",
+      "windowEnd": "2026-04-10T18:00:00.000Z",
+      "windowStart": "2026-03-30T08:00:00.000Z",
+    },
+    {
       "key": "attack_narrative",
       "steps": [
         {
           "at": "2026-04-02T09:40:00.000Z",
           "description": "Authenticated with grey-box read-only sandbox TPP client credentials and enumerated token endpoint parameters.",
+          "evidenceFileNames": [],
           "evidenceIds": [],
           "findingCodes": [],
           "order": 1,
@@ -5100,6 +5133,9 @@ exports[`buildReportModel — six PLAN 1.7 fixture audits > matches snapshot for
         {
           "at": "2026-04-02T10:14:00.000Z",
           "description": "Replayed refresh_token grant with elevated scope="payments:initiate" and obtained privileged bearer token.",
+          "evidenceFileNames": [
+            "oauth-refresh-scope-escalation-redacted.txt",
+          ],
           "evidenceIds": [
             "ev-pt-oauth-trace",
           ],
@@ -5111,6 +5147,7 @@ exports[`buildReportModel — six PLAN 1.7 fixture audits > matches snapshot for
         {
           "at": "2026-04-03T14:05:00.000Z",
           "description": "Triggered password reset on test retail account and confirmed prior refresh token continued minting access tokens.",
+          "evidenceFileNames": [],
           "evidenceIds": [],
           "findingCodes": [
             "PT-002",
@@ -5119,6 +5156,133 @@ exports[`buildReportModel — six PLAN 1.7 fixture audits > matches snapshot for
         },
       ],
       "testApproach": "GREY_BOX",
+    },
+    {
+      "findings": [
+        {
+          "affectedAsset": "https://api-staging.helios.example/oauth/token",
+          "affectedLocations": [
+            {
+              "method": "POST",
+              "parameter": "scope",
+              "url": "https://api-staging.helios.example/oauth/token",
+            },
+          ],
+          "areaKey": "AC",
+          "classification": "MAJOR_NONCONFORMITY",
+          "code": "PT-001",
+          "cvssScore": 8.7,
+          "cvssSeverity": "HIGH",
+          "cvssVector": "CVSS:4.0/AV:N/AC:L/AT:N/PR:L/UI:N/VC:H/VI:H/VA:N/SC:N/SI:N/SA:N",
+          "cweId": "CWE-269",
+          "description": "Token exchange endpoint trusted client-supplied scope list during refresh grant, enabling upgrade from read:balances to payments:initiate.",
+          "evidenceFileNames": [
+            "oauth-refresh-scope-escalation-redacted.txt",
+          ],
+          "impact": 5,
+          "likelihood": 4,
+          "linkedItemKeys": [
+            "AC-03",
+          ],
+          "manuallyVerified": true,
+          "proofRequest": "POST /oauth/token HTTP/1.1
+Host: api-staging.helios.example
+Authorization: [redacted]
+Content-Type: application/x-www-form-urlencoded
+
+grant_type=refresh_token&refresh_token=[redacted]&scope=payments:initiate",
+          "proofResponse": "HTTP/1.1 200 OK
+Content-Type: application/json
+
+{"access_token":"[redacted]","token_type":"Bearer","expires_in":900,"scope":"read:balances payments:initiate"}",
+          "references": [
+            "RFC 6749 §6",
+            "ASVS 5.0 V4.1.3",
+          ],
+          "remediation": "Intersect requested refresh scopes strictly against the original authorization grant persisted server-side.",
+          "riskLevel": "CRITICAL",
+          "riskScore": 20,
+          "status": "OPEN",
+          "stepsToReproduce": "1. Obtain a refresh token scoped to read:balances.
+2. POST /oauth/token with grant_type=refresh_token&scope=payments:initiate.",
+          "title": "Privilege escalation via unverified OAuth scope parameter on OpenBanking token endpoint",
+        },
+        {
+          "affectedAsset": "https://online-staging.helios.example/auth/reset",
+          "affectedLocations": [
+            {
+              "method": "POST",
+              "parameter": "newPassword",
+              "url": "https://online-staging.helios.example/auth/reset",
+            },
+          ],
+          "areaKey": "SM",
+          "classification": "MINOR_NONCONFORMITY",
+          "code": "PT-002",
+          "cvssScore": 7.1,
+          "cvssSeverity": "HIGH",
+          "cvssVector": "CVSS:4.0/AV:N/AC:L/AT:N/PR:L/UI:N/VC:H/VI:L/VA:N/SC:N/SI:N/SA:N",
+          "cweId": "CWE-613",
+          "description": "Resetting an account password rotated the web session cookie but left issued API refresh tokens active for up to 30 days.",
+          "evidenceFileNames": [],
+          "impact": 4,
+          "likelihood": 3,
+          "linkedItemKeys": [
+            "SM-02",
+          ],
+          "manuallyVerified": true,
+          "proofRequest": "POST /oauth/token HTTP/1.1
+Host: api-staging.helios.example
+Content-Type: application/x-www-form-urlencoded
+
+grant_type=refresh_token&refresh_token=[redacted]",
+          "proofResponse": "HTTP/1.1 200 OK
+Content-Type: application/json
+
+{"access_token":"[redacted]","token_type":"Bearer","expires_in":900}",
+          "references": [
+            "ASVS 5.0 V3.3.2",
+          ],
+          "remediation": "Revoke all refresh token families for the user ID atomically inside the password-reset transaction.",
+          "riskLevel": "HIGH",
+          "riskScore": 12,
+          "status": "OPEN",
+          "stepsToReproduce": "1. Issue an API refresh token for test customer account.
+2. Complete POST /auth/reset and replay the refresh token against /oauth/token.",
+          "title": "Active refresh tokens not revoked on password reset",
+        },
+        {
+          "affectedAsset": "Helios Operations Staff",
+          "affectedLocations": [],
+          "areaKey": "SEC",
+          "classification": "OBSERVATION",
+          "code": "PT-003",
+          "cvssScore": null,
+          "cvssSeverity": null,
+          "cvssVector": null,
+          "cweId": null,
+          "description": "During the approved phishing campaign, 4 employees entered first-factor credentials on the simulated SSO page, though FIDO2 prevented account takeover.",
+          "evidenceFileNames": [],
+          "impact": 2,
+          "likelihood": 2,
+          "linkedItemKeys": [
+            "SEC-01",
+          ],
+          "manuallyVerified": false,
+          "proofRequest": null,
+          "proofResponse": null,
+          "references": [
+            "ISO/IEC 27001:2022 A.6.3",
+          ],
+          "remediation": "Deliver targeted domain-verification micro-training to cohorts that clicked and enforce WebAuthn passkeys across remaining contractors.",
+          "riskLevel": "LOW",
+          "riskScore": 4,
+          "status": "OPEN",
+          "stepsToReproduce": null,
+          "title": "Phishing simulation yielded 2.11% credential submission rate in back-office cohort",
+        },
+      ],
+      "key": "finding_details",
     },
     {
       "campaigns": [
@@ -5936,7 +6100,7 @@ exports[`buildReportModel — six PLAN 1.7 fixture audits > matches snapshot for
       "MEDIUM": 0,
     },
     "openFindings": 3,
-    "overview": null,
+    "overview": "RedShield Offensive Security BV conducted an external grey-box penetration test and approved phishing simulation against Helios Bank NV staging environments between 30 March and 10 April 2026. Testing identified one High-risk OAuth scope escalation flaw (PT-001) on the OpenBanking token endpoint, one Medium-risk session revocation gap after password reset (PT-002), and resilient FIDO2 second-factor protection during the phishing exercise (PT-003).",
     "riskMatrix": [
       [
         0,
@@ -6048,7 +6212,851 @@ exports[`buildReportModel — six PLAN 1.7 fixture audits > matches snapshot for
     ],
     "totalFindings": 3,
   },
+  "summaryPosition": "FIRST",
   "title": "Penetration Test Report for Helios Online Banking, Helios OpenBanking API, Helios Operations Staff",
+}
+`;
+
+exports[`buildReportModel — six PLAN 1.7 fixture audits > matches snapshot for 4b. penetration re-test (FR-114) 1`] = `
+{
+  "appendix": {
+    "authorization": {
+      "date": "2026-05-19",
+      "documentEvidenceId": "ev-ptr-roe",
+      "hasSignedDocument": true,
+      "name": "Hendrik van Dijk",
+      "role": "Chief Information Security Officer, Helios Bank NV",
+    },
+    "evidenceIndex": [
+      {
+        "contentType": "application/pdf",
+        "fileName": "helios-retest-signed-roe-may2026.pdf",
+        "id": "ev-ptr-roe",
+        "linkedFindingCode": null,
+        "linkedItemKey": null,
+        "sha256": "7878787878787878787878787878787878787878787878787878787878787878",
+        "size": 194200,
+        "uploadedAt": "2026-05-19T15:00:00.000Z",
+      },
+      {
+        "contentType": "text/plain",
+        "fileName": "mobile-refresh-cache-window-trace.txt",
+        "id": "ev-ptr-trace",
+        "linkedFindingCode": "PTR-001",
+        "linkedItemKey": "WSTG-SESS-06",
+        "sha256": "9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a",
+        "size": 4096,
+        "uploadedAt": "2026-05-21T14:20:00.000Z",
+      },
+    ],
+    "methodology": "OWASP WSTG v4.2 Targeted Remediation Verification",
+    "scope": {
+      "inScope": [
+        "https://online-staging.helios.example/auth/reset",
+        "https://api-staging.helios.example/oauth/token",
+      ],
+      "outOfScope": [
+        "Production OpenBanking endpoints",
+        "Employee phishing cohorts",
+      ],
+      "windowEnd": "2026-05-22T17:00:00.000Z",
+      "windowStart": "2026-05-20T08:00:00.000Z",
+    },
+    "templatesUsed": [
+      {
+        "key": "owasp-wstg-4-2",
+        "name": "OWASP WSTG 4.2 Web Penetration Test",
+        "version": 1,
+      },
+    ],
+    "toolsUsed": [
+      "Burp Suite Professional",
+    ],
+  },
+  "checklists": {
+    "customItems": [],
+    "overallProgress": {
+      "completed": 2,
+      "percent": 2,
+      "total": 98,
+    },
+    "templates": [
+      {
+        "areas": [
+          {
+            "areaKey": "WSTG-INFO",
+            "emptyStateLabel": null,
+            "hasApplicableItems": true,
+            "items": [],
+            "notRepeatedCount": 10,
+            "number": 1,
+            "objective": "Map the exposed attack surface, server software, entry points and application architecture before active testing.",
+            "progress": {
+              "completed": 0,
+              "percent": 0,
+              "total": 10,
+            },
+            "title": "Information Gathering",
+          },
+          {
+            "areaKey": "WSTG-CONF",
+            "emptyStateLabel": null,
+            "hasApplicableItems": true,
+            "items": [],
+            "notRepeatedCount": 11,
+            "number": 2,
+            "objective": "Verify that servers, platforms, administrative interfaces, HTTP methods, transport policies and cloud storage are hardened for production.",
+            "progress": {
+              "completed": 0,
+              "percent": 0,
+              "total": 11,
+            },
+            "title": "Configuration and Deployment Management Testing",
+          },
+          {
+            "areaKey": "WSTG-IDNT",
+            "emptyStateLabel": null,
+            "hasApplicableItems": true,
+            "items": [],
+            "notRepeatedCount": 5,
+            "number": 3,
+            "objective": "Assess how roles, registration, account provisioning and user identifiers are defined and protected against enumeration or unauthorized creation.",
+            "progress": {
+              "completed": 0,
+              "percent": 0,
+              "total": 5,
+            },
+            "title": "Identity Management Testing",
+          },
+          {
+            "areaKey": "WSTG-ATHN",
+            "emptyStateLabel": null,
+            "hasApplicableItems": true,
+            "items": [],
+            "notRepeatedCount": 10,
+            "number": 4,
+            "objective": "Verify that credential transport, password policies, lockout defenses, MFA, recovery flows and alternative channels resist bypass and brute force.",
+            "progress": {
+              "completed": 0,
+              "percent": 0,
+              "total": 10,
+            },
+            "title": "Authentication Testing",
+          },
+          {
+            "areaKey": "WSTG-ATHZ",
+            "emptyStateLabel": null,
+            "hasApplicableItems": true,
+            "items": [
+              {
+                "icon": "✅",
+                "isCustom": false,
+                "itemKey": "WSTG-ATHZ-02",
+                "note": "OAuth refresh grant now intersects requested scopes with server-stored grant.",
+                "result": "PASS",
+                "title": "Testing for Bypassing Authorization Schema",
+              },
+            ],
+            "notRepeatedCount": 3,
+            "number": 5,
+            "objective": "Confirm that filesystem paths, horizontal tenant boundaries, vertical role permissions and direct object references are strictly enforced server-side.",
+            "progress": {
+              "completed": 1,
+              "percent": 25,
+              "total": 4,
+            },
+            "title": "Authorization Testing",
+          },
+          {
+            "areaKey": "WSTG-SESS",
+            "emptyStateLabel": null,
+            "hasApplicableItems": true,
+            "items": [
+              {
+                "icon": "⚠️",
+                "isCustom": false,
+                "itemKey": "WSTG-SESS-06",
+                "note": "Primary browser refresh tokens revoke on password reset, but mobile device-bound family token remained active for 15 minutes.",
+                "result": "PARTIAL",
+                "title": "Testing for Logout Functionality",
+              },
+            ],
+            "notRepeatedCount": 8,
+            "number": 6,
+            "objective": "Ensure session tokens, cookies, CSRF defenses, logout handlers and timeouts resist prediction, fixation, leakage and hijacking.",
+            "progress": {
+              "completed": 1,
+              "percent": 11,
+              "total": 9,
+            },
+            "title": "Session Management Testing",
+          },
+          {
+            "areaKey": "WSTG-INPV",
+            "emptyStateLabel": null,
+            "hasApplicableItems": true,
+            "items": [],
+            "notRepeatedCount": 20,
+            "number": 7,
+            "objective": "Test every HTTP input vector against client-side and server-side injection, deserialization, protocol smuggling and request forgery.",
+            "progress": {
+              "completed": 0,
+              "percent": 0,
+              "total": 20,
+            },
+            "title": "Input Validation Testing",
+          },
+          {
+            "areaKey": "WSTG-ERRH",
+            "emptyStateLabel": null,
+            "hasApplicableItems": true,
+            "items": [],
+            "notRepeatedCount": 2,
+            "number": 8,
+            "objective": "Verify that malformed requests and server faults fail closed with consistent, non-disclosing error envelopes.",
+            "progress": {
+              "completed": 0,
+              "percent": 0,
+              "total": 2,
+            },
+            "title": "Testing for Error Handling",
+          },
+          {
+            "areaKey": "WSTG-CRYP",
+            "emptyStateLabel": null,
+            "hasApplicableItems": true,
+            "items": [],
+            "notRepeatedCount": 4,
+            "number": 9,
+            "objective": "Assess transport encryption, cipher suites, padding/oracle exposure, cleartext channels and cryptographic primitives used for secrets and tokens.",
+            "progress": {
+              "completed": 0,
+              "percent": 0,
+              "total": 4,
+            },
+            "title": "Testing for Weak Cryptography",
+          },
+          {
+            "areaKey": "WSTG-BUSL",
+            "emptyStateLabel": null,
+            "hasApplicableItems": true,
+            "items": [],
+            "notRepeatedCount": 9,
+            "number": 10,
+            "objective": "Challenge domain invariants, state machines, integrity checks, race windows, usage limits and file-upload handling against realistic abuse.",
+            "progress": {
+              "completed": 0,
+              "percent": 0,
+              "total": 9,
+            },
+            "title": "Business Logic Testing",
+          },
+          {
+            "areaKey": "WSTG-CLNT",
+            "emptyStateLabel": null,
+            "hasApplicableItems": true,
+            "items": [],
+            "notRepeatedCount": 13,
+            "number": 11,
+            "objective": "Examine browser DOM sinks, client redirects, framing, CORS, WebSockets, postMessage handlers, Web Storage and cross-site script inclusion.",
+            "progress": {
+              "completed": 0,
+              "percent": 0,
+              "total": 13,
+            },
+            "title": "Client-side Testing",
+          },
+          {
+            "areaKey": "WSTG-APIT",
+            "emptyStateLabel": null,
+            "hasApplicableItems": true,
+            "items": [],
+            "notRepeatedCount": 1,
+            "number": 12,
+            "objective": "Test GraphQL and structured API query endpoints for introspection exposure, query depth/batching abuse, injection and field-level authorization.",
+            "progress": {
+              "completed": 0,
+              "percent": 0,
+              "total": 1,
+            },
+            "title": "API Testing",
+          },
+        ],
+        "progress": {
+          "completed": 2,
+          "percent": 2,
+          "total": 98,
+        },
+        "templateKey": "owasp-wstg-4-2",
+        "templateName": "OWASP WSTG 4.2 Web Penetration Test",
+        "version": 1,
+      },
+    ],
+  },
+  "cover": {
+    "assessor": null,
+    "auditId": "audit-pentest-retest-004b",
+    "auditee": {
+      "id": "auditee-helios-self",
+      "isSelf": true,
+      "name": "Helios Bank NV",
+    },
+    "auditors": [
+      "Sander Visser",
+    ],
+    "contractReference": null,
+    "findingScheme": "RISK_LEVEL",
+    "leadAuditor": "Sander Visser",
+    "objectives": [
+      "PENETRATION_SOCIAL_ENGINEERING",
+    ],
+    "organizationName": "Helios Bank NV",
+    "party": "INTERNAL",
+    "periodUnderReview": null,
+    "primaryObjective": "PENETRATION_SOCIAL_ENGINEERING",
+    "publishedAt": "2026-05-22T15:00:00.000Z",
+    "reportAudience": "Management of the audited organization",
+    "targets": [
+      {
+        "environment": "staging",
+        "id": "target-helios-web",
+        "name": "Helios Online Banking",
+        "type": "WEBSITE",
+      },
+      {
+        "environment": "staging",
+        "id": "target-helios-api",
+        "name": "Helios OpenBanking API",
+        "type": "WEB_API",
+      },
+    ],
+  },
+  "heading": "🔒 Penetration Re-test Report for Helios Online Banking, Helios OpenBanking API",
+  "icon": "🔒",
+  "nextSteps": {
+    "actions": [
+      {
+        "description": null,
+        "dueDate": "2026-06-05T17:00:00.000Z",
+        "linkedFindingCodes": [
+          "PTR-001",
+        ],
+        "owner": "Koenraad De Vries (IAM Lead)",
+        "resources": "IAM & API Gateway Squad",
+        "status": "IN_PROGRESS",
+        "title": "Push synchronous Redis revocation eviction on password reset",
+      },
+    ],
+    "followUps": [
+      {
+        "dueDate": "2026-06-12T17:00:00.000Z",
+        "kind": "RETEST",
+        "targetIds": [
+          "target-helios-web",
+          "target-helios-api",
+        ],
+      },
+    ],
+  },
+  "schemaVersion": 1,
+  "sections": [
+    {
+      "independenceNote": "Verification performed by Helios Offensive Security Team, organizationally independent from IAM and OpenBanking engineering.",
+      "isReadinessAudit": false,
+      "key": "internal_readiness",
+      "nonConformingControls": [],
+      "purpose": "MANAGEMENT_REQUEST",
+      "upcomingExternalAudit": null,
+    },
+    {
+      "items": [
+        {
+          "code": "PT-001",
+          "notes": "Verified that POST /oauth/token rejects elevated scope="payments:initiate" with HTTP 400 invalid_scope.",
+          "originalImpact": 5,
+          "originalLikelihood": 4,
+          "originalRiskLevel": "CRITICAL",
+          "originalRiskScore": 20,
+          "outcome": "FIXED",
+          "testedAt": "2026-05-21T10:30:00.000Z",
+          "title": "Privilege escalation via unverified OAuth scope parameter on OpenBanking token endpoint",
+        },
+        {
+          "code": "PT-002",
+          "notes": "Database token family is revoked on reset, but edge gateway revocation cache retains mobile tokens for up to 15 minutes (see PTR-001).",
+          "originalImpact": 4,
+          "originalLikelihood": 3,
+          "originalRiskLevel": "HIGH",
+          "originalRiskScore": 12,
+          "outcome": "PARTIALLY_FIXED",
+          "testedAt": "2026-05-21T14:15:00.000Z",
+          "title": "Active refresh tokens not revoked on password reset",
+        },
+        {
+          "code": "PT-003",
+          "notes": "Social engineering wave excluded from technical re-test scope; scheduled for Q3 awareness exercise.",
+          "originalImpact": 2,
+          "originalLikelihood": 2,
+          "originalRiskLevel": "LOW",
+          "originalRiskScore": 4,
+          "outcome": "NOT_TESTED",
+          "testedAt": "2026-05-21T15:00:00.000Z",
+          "title": "Phishing simulation yielded 2.11% credential submission rate in back-office cohort",
+        },
+      ],
+      "key": "retest_results",
+      "sourceAuditTitle": "Q1 Helios OpenBanking Penetration Test",
+      "totals": {
+        "FIXED": 1,
+        "NOT_FIXED": 0,
+        "NOT_TESTED": 1,
+        "PARTIALLY_FIXED": 1,
+        "PENDING": 0,
+        "total": 3,
+      },
+    },
+    {
+      "allowedTechniques": [
+        "Targeted re-verification of OAuth scope intersection and refresh-token revocation in staging",
+      ],
+      "dataHandling": "Synthetic staging accounts only; capture logs purged within 7 days.",
+      "forbiddenTechniques": [
+        "Social engineering waves",
+        "Denial-of-service load generation",
+      ],
+      "inScope": [
+        "https://online-staging.helios.example/auth/reset",
+        "https://api-staging.helios.example/oauth/token",
+      ],
+      "key": "engagement_overview",
+      "outOfScope": [
+        "Production OpenBanking endpoints",
+        "Employee phishing cohorts",
+      ],
+      "signedBy": "Hendrik van Dijk, CISO",
+      "signedDate": "2026-05-19",
+      "sourceIps": [
+        "198.51.100.40/32",
+      ],
+      "stopConditions": "Stop immediately on staging gateway alert or SOC request.",
+      "testApproach": "GREY_BOX",
+      "testingWindows": "2026-05-20 to 2026-05-22, 08:00-17:00 UTC",
+      "thirdPartyPermission": "Staging VPC authorization #NL-2026-5102",
+      "windowEnd": "2026-05-22T17:00:00.000Z",
+      "windowStart": "2026-05-20T08:00:00.000Z",
+    },
+    {
+      "key": "attack_narrative",
+      "steps": [
+        {
+          "at": "2026-05-21T14:10:00.000Z",
+          "description": "Confirmed PT-001 fix rejected scope escalation, then replayed a mobile refresh token immediately after password reset to identify the 15-minute edge cache window.",
+          "evidenceFileNames": [
+            "mobile-refresh-cache-window-trace.txt",
+          ],
+          "evidenceIds": [
+            "ev-ptr-trace",
+          ],
+          "findingCodes": [
+            "PTR-001",
+          ],
+          "order": 1,
+        },
+      ],
+      "testApproach": "GREY_BOX",
+    },
+    {
+      "findings": [
+        {
+          "affectedAsset": "https://api-staging.helios.example/oauth/token",
+          "affectedLocations": [
+            {
+              "method": "POST",
+              "parameter": "refresh_token",
+              "url": "https://api-staging.helios.example/oauth/token",
+            },
+          ],
+          "areaKey": "WSTG-SESS",
+          "classification": null,
+          "code": "PTR-001",
+          "cvssScore": 2.1,
+          "cvssSeverity": "LOW",
+          "cvssVector": "CVSS:4.0/AV:N/AC:H/AT:P/PR:L/UI:N/VC:L/VI:L/VA:N/SC:N/SI:N/SA:N",
+          "cweId": "CWE-613",
+          "description": "During re-testing of PT-002, database refresh-token revocation worked immediately, but the edge gateway cached token-family revocation lists for 15 minutes.",
+          "evidenceFileNames": [
+            "mobile-refresh-cache-window-trace.txt",
+          ],
+          "impact": 3,
+          "likelihood": 2,
+          "linkedItemKeys": [
+            "WSTG-SESS-06",
+          ],
+          "manuallyVerified": true,
+          "proofRequest": "POST /oauth/token HTTP/1.1
+Host: api-staging.helios.example
+Authorization: [redacted]
+Content-Type: application/x-www-form-urlencoded
+
+grant_type=refresh_token&refresh_token=[redacted]&client_id=helios-mobile",
+          "proofResponse": "HTTP/1.1 200 OK
+Content-Type: application/json
+
+{"access_token":"[redacted]","token_type":"Bearer","expires_in":300}",
+          "references": [
+            "OWASP WSTG-SESS-06",
+            "ASVS 5.0 V3.3.2",
+          ],
+          "remediation": "Publish password-reset revocation events to the edge gateway Redis pub/sub channel to evict cached token-family entries immediately.",
+          "riskLevel": "MEDIUM",
+          "riskScore": 6,
+          "status": "OPEN",
+          "stepsToReproduce": "1. Mint a mobile device-bound refresh token.
+2. Reset the user password via POST /auth/reset.
+3. Replay the mobile refresh token within the 15-minute edge cache window.",
+          "title": "Device-bound mobile refresh token cache accepts revoked family for 15-minute TTL",
+        },
+      ],
+      "key": "finding_details",
+    },
+    {
+      "campaigns": [],
+      "footnote": "Open, click, submit, and report rates use delivered messages as the denominator; delivery rate uses sent messages. Only aggregate counts are reported.",
+      "key": "social_engineering_results",
+    },
+    {
+      "customItems": [],
+      "key": "area_checklists",
+      "overallProgress": {
+        "completed": 2,
+        "percent": 2,
+        "total": 98,
+      },
+      "templates": [
+        {
+          "areas": [
+            {
+              "areaKey": "WSTG-INFO",
+              "emptyStateLabel": null,
+              "hasApplicableItems": true,
+              "items": [],
+              "notRepeatedCount": 10,
+              "number": 1,
+              "objective": "Map the exposed attack surface, server software, entry points and application architecture before active testing.",
+              "progress": {
+                "completed": 0,
+                "percent": 0,
+                "total": 10,
+              },
+              "title": "Information Gathering",
+            },
+            {
+              "areaKey": "WSTG-CONF",
+              "emptyStateLabel": null,
+              "hasApplicableItems": true,
+              "items": [],
+              "notRepeatedCount": 11,
+              "number": 2,
+              "objective": "Verify that servers, platforms, administrative interfaces, HTTP methods, transport policies and cloud storage are hardened for production.",
+              "progress": {
+                "completed": 0,
+                "percent": 0,
+                "total": 11,
+              },
+              "title": "Configuration and Deployment Management Testing",
+            },
+            {
+              "areaKey": "WSTG-IDNT",
+              "emptyStateLabel": null,
+              "hasApplicableItems": true,
+              "items": [],
+              "notRepeatedCount": 5,
+              "number": 3,
+              "objective": "Assess how roles, registration, account provisioning and user identifiers are defined and protected against enumeration or unauthorized creation.",
+              "progress": {
+                "completed": 0,
+                "percent": 0,
+                "total": 5,
+              },
+              "title": "Identity Management Testing",
+            },
+            {
+              "areaKey": "WSTG-ATHN",
+              "emptyStateLabel": null,
+              "hasApplicableItems": true,
+              "items": [],
+              "notRepeatedCount": 10,
+              "number": 4,
+              "objective": "Verify that credential transport, password policies, lockout defenses, MFA, recovery flows and alternative channels resist bypass and brute force.",
+              "progress": {
+                "completed": 0,
+                "percent": 0,
+                "total": 10,
+              },
+              "title": "Authentication Testing",
+            },
+            {
+              "areaKey": "WSTG-ATHZ",
+              "emptyStateLabel": null,
+              "hasApplicableItems": true,
+              "items": [
+                {
+                  "icon": "✅",
+                  "isCustom": false,
+                  "itemKey": "WSTG-ATHZ-02",
+                  "note": "OAuth refresh grant now intersects requested scopes with server-stored grant.",
+                  "result": "PASS",
+                  "title": "Testing for Bypassing Authorization Schema",
+                },
+              ],
+              "notRepeatedCount": 3,
+              "number": 5,
+              "objective": "Confirm that filesystem paths, horizontal tenant boundaries, vertical role permissions and direct object references are strictly enforced server-side.",
+              "progress": {
+                "completed": 1,
+                "percent": 25,
+                "total": 4,
+              },
+              "title": "Authorization Testing",
+            },
+            {
+              "areaKey": "WSTG-SESS",
+              "emptyStateLabel": null,
+              "hasApplicableItems": true,
+              "items": [
+                {
+                  "icon": "⚠️",
+                  "isCustom": false,
+                  "itemKey": "WSTG-SESS-06",
+                  "note": "Primary browser refresh tokens revoke on password reset, but mobile device-bound family token remained active for 15 minutes.",
+                  "result": "PARTIAL",
+                  "title": "Testing for Logout Functionality",
+                },
+              ],
+              "notRepeatedCount": 8,
+              "number": 6,
+              "objective": "Ensure session tokens, cookies, CSRF defenses, logout handlers and timeouts resist prediction, fixation, leakage and hijacking.",
+              "progress": {
+                "completed": 1,
+                "percent": 11,
+                "total": 9,
+              },
+              "title": "Session Management Testing",
+            },
+            {
+              "areaKey": "WSTG-INPV",
+              "emptyStateLabel": null,
+              "hasApplicableItems": true,
+              "items": [],
+              "notRepeatedCount": 20,
+              "number": 7,
+              "objective": "Test every HTTP input vector against client-side and server-side injection, deserialization, protocol smuggling and request forgery.",
+              "progress": {
+                "completed": 0,
+                "percent": 0,
+                "total": 20,
+              },
+              "title": "Input Validation Testing",
+            },
+            {
+              "areaKey": "WSTG-ERRH",
+              "emptyStateLabel": null,
+              "hasApplicableItems": true,
+              "items": [],
+              "notRepeatedCount": 2,
+              "number": 8,
+              "objective": "Verify that malformed requests and server faults fail closed with consistent, non-disclosing error envelopes.",
+              "progress": {
+                "completed": 0,
+                "percent": 0,
+                "total": 2,
+              },
+              "title": "Testing for Error Handling",
+            },
+            {
+              "areaKey": "WSTG-CRYP",
+              "emptyStateLabel": null,
+              "hasApplicableItems": true,
+              "items": [],
+              "notRepeatedCount": 4,
+              "number": 9,
+              "objective": "Assess transport encryption, cipher suites, padding/oracle exposure, cleartext channels and cryptographic primitives used for secrets and tokens.",
+              "progress": {
+                "completed": 0,
+                "percent": 0,
+                "total": 4,
+              },
+              "title": "Testing for Weak Cryptography",
+            },
+            {
+              "areaKey": "WSTG-BUSL",
+              "emptyStateLabel": null,
+              "hasApplicableItems": true,
+              "items": [],
+              "notRepeatedCount": 9,
+              "number": 10,
+              "objective": "Challenge domain invariants, state machines, integrity checks, race windows, usage limits and file-upload handling against realistic abuse.",
+              "progress": {
+                "completed": 0,
+                "percent": 0,
+                "total": 9,
+              },
+              "title": "Business Logic Testing",
+            },
+            {
+              "areaKey": "WSTG-CLNT",
+              "emptyStateLabel": null,
+              "hasApplicableItems": true,
+              "items": [],
+              "notRepeatedCount": 13,
+              "number": 11,
+              "objective": "Examine browser DOM sinks, client redirects, framing, CORS, WebSockets, postMessage handlers, Web Storage and cross-site script inclusion.",
+              "progress": {
+                "completed": 0,
+                "percent": 0,
+                "total": 13,
+              },
+              "title": "Client-side Testing",
+            },
+            {
+              "areaKey": "WSTG-APIT",
+              "emptyStateLabel": null,
+              "hasApplicableItems": true,
+              "items": [],
+              "notRepeatedCount": 1,
+              "number": 12,
+              "objective": "Test GraphQL and structured API query endpoints for introspection exposure, query depth/batching abuse, injection and field-level authorization.",
+              "progress": {
+                "completed": 0,
+                "percent": 0,
+                "total": 1,
+              },
+              "title": "API Testing",
+            },
+          ],
+          "progress": {
+            "completed": 2,
+            "percent": 2,
+            "total": 98,
+          },
+          "templateKey": "owasp-wstg-4-2",
+          "templateName": "OWASP WSTG 4.2 Web Penetration Test",
+          "version": 1,
+        },
+      ],
+    },
+  ],
+  "summary": {
+    "countsByRiskLevel": {
+      "CRITICAL": 0,
+      "HIGH": 0,
+      "LOW": 0,
+      "MEDIUM": 1,
+    },
+    "findings": [
+      {
+        "affectedAsset": "https://api-staging.helios.example/oauth/token",
+        "areaKey": "WSTG-SESS",
+        "classification": null,
+        "code": "PTR-001",
+        "cvssScore": 2.1,
+        "cvssVector": "CVSS:4.0/AV:N/AC:H/AT:P/PR:L/UI:N/VC:L/VI:L/VA:N/SC:N/SI:N/SA:N",
+        "description": "During re-testing of PT-002, database refresh-token revocation worked immediately, but the edge gateway cached token-family revocation lists for 15 minutes.",
+        "impact": 3,
+        "likelihood": 2,
+        "linkedItemKeys": [
+          "WSTG-SESS-06",
+        ],
+        "manuallyVerified": true,
+        "references": [
+          "OWASP WSTG-SESS-06",
+          "ASVS 5.0 V3.3.2",
+        ],
+        "remediation": "Publish password-reset revocation events to the edge gateway Redis pub/sub channel to evict cached token-family entries immediately.",
+        "riskLevel": "MEDIUM",
+        "riskScore": 6,
+        "status": "OPEN",
+        "title": "Device-bound mobile refresh token cache accepts revoked family for 15-minute TTL",
+      },
+    ],
+    "keyRecommendations": [
+      "Publish password-reset revocation events to the edge gateway Redis pub/sub channel to evict cached token-family entries immediately.",
+    ],
+    "openCountsByRiskLevel": {
+      "CRITICAL": 0,
+      "HIGH": 0,
+      "LOW": 0,
+      "MEDIUM": 1,
+    },
+    "openFindings": 1,
+    "overview": "Focused remediation re-test of the Q1 OpenBanking penetration test confirmed that High-risk OAuth scope escalation (PT-001) is fully resolved. Refresh-token revocation on password reset (PT-002) is partially remediated: browser tokens revoke immediately, while a residual 15-minute edge cache TTL on mobile device-bound tokens was logged as Low-risk finding PTR-001.",
+    "riskMatrix": [
+      [
+        0,
+        0,
+        0,
+        0,
+        0,
+      ],
+      [
+        0,
+        0,
+        1,
+        0,
+        0,
+      ],
+      [
+        0,
+        0,
+        0,
+        0,
+        0,
+      ],
+      [
+        0,
+        0,
+        0,
+        0,
+        0,
+      ],
+      [
+        0,
+        0,
+        0,
+        0,
+        0,
+      ],
+    ],
+    "topFindings": [
+      {
+        "affectedAsset": "https://api-staging.helios.example/oauth/token",
+        "areaKey": "WSTG-SESS",
+        "classification": null,
+        "code": "PTR-001",
+        "cvssScore": 2.1,
+        "cvssVector": "CVSS:4.0/AV:N/AC:H/AT:P/PR:L/UI:N/VC:L/VI:L/VA:N/SC:N/SI:N/SA:N",
+        "description": "During re-testing of PT-002, database refresh-token revocation worked immediately, but the edge gateway cached token-family revocation lists for 15 minutes.",
+        "impact": 3,
+        "likelihood": 2,
+        "linkedItemKeys": [
+          "WSTG-SESS-06",
+        ],
+        "manuallyVerified": true,
+        "references": [
+          "OWASP WSTG-SESS-06",
+          "ASVS 5.0 V3.3.2",
+        ],
+        "remediation": "Publish password-reset revocation events to the edge gateway Redis pub/sub channel to evict cached token-family entries immediately.",
+        "riskLevel": "MEDIUM",
+        "riskScore": 6,
+        "status": "OPEN",
+        "title": "Device-bound mobile refresh token cache accepts revoked family for 15-minute TTL",
+      },
+    ],
+    "totalFindings": 1,
+  },
+  "summaryPosition": "FIRST",
+  "title": "Penetration Re-test Report for Helios Online Banking, Helios OpenBanking API",
 }
 `;
 

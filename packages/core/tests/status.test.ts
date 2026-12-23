@@ -849,6 +849,55 @@ describe('Task 1.4: publishBlockers, all 13 GateKeys, and publishWarnings', () =
     ]);
     expect(publishWarnings({})).toEqual([]);
   });
+
+  it('emits non-blocking missing_executive_summary warning when summaryPosition is FIRST and no reviewed overview is present (FR-114)', () => {
+    const pentestProfile = resolveProfile(config, 'INTERNAL', ['PENETRATION_SOCIAL_ENGINEERING']);
+    const internalVuln = resolveProfile(config, 'INTERNAL', ['VULNERABILITY_CONFIGURATION']);
+    const readyPentestAudit: AuditForStatusCheck = {
+      authorization: VALID_AUTH,
+      scope: VALID_SCOPE,
+      partyDetails: baseInternalParty,
+      objectiveDetails: {
+        PENETRATION_SOCIAL_ENGINEERING: {
+          rulesOfEngagement: VALID_SIGNED_ROE,
+          testApproach: 'GREY_BOX',
+        },
+      },
+    };
+
+    // Missing overview on FIRST summaryPosition -> non-blocking warning
+    const gateMissing = evaluatePublishGate(readyPentestAudit, pentestProfile, {
+      hasReviewedSummaryOverview: false,
+    });
+    expect(gateMissing.canPublish).toBe(true);
+    expect(gateMissing.blockers).toEqual([]);
+    expect(gateMissing.warnings).toEqual([
+      {
+        code: 'missing_executive_summary',
+        severity: 'warning',
+        count: 1,
+        message: 'No reviewed executive summary has been written for this report.',
+      },
+    ]);
+
+    // Unreviewed AI draft also warns for missing reviewed executive summary (in addition to AI draft blocker)
+    const gateAiDraft = evaluatePublishGate(readyPentestAudit, pentestProfile, {
+      summaryOverviewIsAiDraft: true,
+      hasReviewedSummaryOverview: true,
+    });
+    expect(gateAiDraft.warnings.map((w) => w.code)).toContain('missing_executive_summary');
+
+    // Reviewed overview present -> warning cleared
+    const gateWithOverview = evaluatePublishGate(readyPentestAudit, pentestProfile, {
+      summaryOverviewIsAiDraft: false,
+      hasReviewedSummaryOverview: true,
+    });
+    expect(gateWithOverview.canPublish).toBe(true);
+    expect(gateWithOverview.warnings).toEqual([]);
+
+    // AFTER_SECTIONS profile never emits missing_executive_summary
+    expect(publishWarnings({ hasReviewedSummaryOverview: false }, internalVuln)).toEqual([]);
+  });
 });
 
 describe('Task 1.4: finding status transitions (FR-40, PLAN 1.4)', () => {

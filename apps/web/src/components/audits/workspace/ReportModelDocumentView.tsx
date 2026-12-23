@@ -18,21 +18,28 @@ import {
   CAP_DECISION_LABELS,
   CLASSIFICATION_LABELS,
   CONTROL_STATUS_LABELS,
+  CVSS_SEVERITY_LABELS,
   DEADLINE_STATUS_LABELS,
   EVIDENCE_REQUEST_STATUS_LABELS,
   FINDING_STATUS_LABELS,
   formatByteCount,
+  formatHumanDateOrDateTime,
+  formatNotRepeatedChecksLabel,
   formatRatePercent,
+  formatTestApproachLabel,
   IMPACT_AXIS_LABELS,
   LIKELIHOOD_AXIS_LABELS,
   OBJECTIVE_LABELS,
   OPINION_LABELS,
   PARTY_LABELS,
+  resolveAttackStepEvidenceLabels,
+  RETEST_OUTCOME_LABELS,
   RISK_LEVEL_LABELS,
   RISK_STATUS_LABELS,
   RISK_TREATMENT_LABELS,
   SCHEDULED_AUDIT_KIND_LABELS,
   SE_CAMPAIGN_TYPE_LABELS,
+  splitRichParagraphs,
   TARGET_TYPE_LABELS,
   TRIGGER_LABELS,
 } from '@auditdeck/report';
@@ -188,7 +195,15 @@ function ChecklistsSectionView({ checklists }: { readonly checklists: ReportChec
                 <p className="mt-0.5 text-xs italic text-slate-700">{area.objective}</p>
               ) : null}
 
-              {!area.hasApplicableItems || area.items.length === 0 ? (
+              {!area.hasApplicableItems ? (
+                <p className="mt-2 text-xs italic text-slate-700">
+                  {area.emptyStateLabel ?? 'No applicable items'}
+                </p>
+              ) : area.items.length === 0 && (area.notRepeatedCount ?? 0) > 0 ? (
+                <p className="mt-2 text-xs italic text-slate-700">
+                  {formatNotRepeatedChecksLabel(area.notRepeatedCount!)}
+                </p>
+              ) : area.items.length === 0 ? (
                 <p className="mt-2 text-xs italic text-slate-700">
                   {area.emptyStateLabel ?? 'No applicable items'}
                 </p>
@@ -197,6 +212,11 @@ function ChecklistsSectionView({ checklists }: { readonly checklists: ReportChec
                   {area.items.map((item) => (
                     <ChecklistItemRow key={item.itemKey} item={item} />
                   ))}
+                  {(area.notRepeatedCount ?? 0) > 0 ? (
+                    <li className="border-b border-slate-200 py-1.5 text-xs italic text-slate-700 last:border-b-0">
+                      {formatNotRepeatedChecksLabel(area.notRepeatedCount!)}
+                    </li>
+                  ) : null}
                 </ul>
               )}
             </div>
@@ -218,7 +238,13 @@ function ChecklistsSectionView({ checklists }: { readonly checklists: ReportChec
   );
 }
 
-function ProfileSectionView({ section }: { readonly section: ReportSection }) {
+function ProfileSectionView({
+  section,
+  evidenceFileNameById,
+}: {
+  readonly section: ReportSection;
+  readonly evidenceFileNameById: ReadonlyMap<string, string>;
+}) {
   switch (section.key) {
     case 'assessor_statement':
       return (
@@ -919,53 +945,75 @@ function ProfileSectionView({ section }: { readonly section: ReportSection }) {
         </section>
       );
 
-    case 'attack_narrative':
+    case 'retest_results':
       return (
         <section
-          data-testid="report-section-attack_narrative"
-          className="space-y-2 border-t border-slate-200 pt-5"
+          data-testid="report-section-retest_results"
+          className="space-y-3 border-t border-slate-200 pt-5"
         >
-          <h3 className="text-base font-bold text-slate-900">Penetration Test Attack Narrative</h3>
-          {section.testApproach ? (
+          <h3 className="text-base font-bold text-slate-900">Re-test Results</h3>
+          {section.sourceAuditTitle ? (
             <p className="text-xs text-slate-800">
-              <strong>Testing Approach:</strong> {section.testApproach}
+              <strong>Original Audit:</strong> {section.sourceAuditTitle}
             </p>
           ) : null}
-          {section.steps.length === 0 ? (
-            <p className="text-xs italic text-slate-700">No attack narrative steps recorded.</p>
+          <p className="text-xs text-slate-800">
+            Total findings re-tested: <strong>{section.totals.total}</strong> —{' '}
+            <strong>Fixed:</strong> {section.totals.FIXED} · <strong>Partially Fixed:</strong>{' '}
+            {section.totals.PARTIALLY_FIXED} · <strong>Not Fixed:</strong>{' '}
+            {section.totals.NOT_FIXED} · <strong>Not Tested:</strong> {section.totals.NOT_TESTED} ·{' '}
+            <strong>Pending:</strong> {section.totals.PENDING}
+          </p>
+          {section.items.length === 0 ? (
+            <p className="text-xs italic text-slate-700">No re-test items recorded.</p>
           ) : (
             <div className="overflow-x-auto">
               <table className="min-w-full border-collapse border border-slate-300 text-xs">
                 <thead>
                   <tr className="bg-slate-100 text-slate-900">
-                    <th scope="col" className="border border-slate-300 px-2 py-1.5 text-right">
-                      Step
+                    <th scope="col" className="border border-slate-300 px-2 py-1.5 text-left">
+                      Code
                     </th>
                     <th scope="col" className="border border-slate-300 px-2 py-1.5 text-left">
-                      Timestamp
+                      Title
                     </th>
                     <th scope="col" className="border border-slate-300 px-2 py-1.5 text-left">
-                      Narrative Description
+                      Original Risk
                     </th>
                     <th scope="col" className="border border-slate-300 px-2 py-1.5 text-left">
-                      Linked Findings
+                      Result
+                    </th>
+                    <th scope="col" className="border border-slate-300 px-2 py-1.5 text-left">
+                      Notes
+                    </th>
+                    <th scope="col" className="border border-slate-300 px-2 py-1.5 text-left">
+                      Date
                     </th>
                   </tr>
                 </thead>
                 <tbody>
-                  {section.steps.map((step) => (
-                    <tr key={step.order}>
-                      <td className="border border-slate-300 px-2 py-1.5 text-right font-semibold text-slate-900">
-                        {step.order}
-                      </td>
-                      <td className="border border-slate-300 px-2 py-1.5 text-slate-700">
-                        {step.at ?? '—'}
+                  {section.items.map((item) => (
+                    <tr key={item.code}>
+                      <td className="border border-slate-300 px-2 py-1.5 font-mono text-slate-900">
+                        {item.code}
                       </td>
                       <td className="border border-slate-300 px-2 py-1.5 text-slate-900">
-                        {step.description}
+                        {item.title}
                       </td>
-                      <td className="border border-slate-300 px-2 py-1.5 text-slate-700">
-                        {step.findingCodes.join(', ') || '—'}
+                      <td className="border border-slate-300 px-2 py-1.5">
+                        <RiskBadge
+                          level={item.originalRiskLevel}
+                          detail={`${item.originalRiskScore}: ${item.originalLikelihood}×${item.originalImpact}`}
+                        />
+                      </td>
+                      <td className="border border-slate-300 px-2 py-1.5 font-semibold text-slate-900">
+                        {RETEST_OUTCOME_LABELS[item.outcome]}
+                      </td>
+                      <td className="border border-slate-300 px-2 py-1.5 text-slate-800">
+                        {item.notes ?? '—'}
+                      </td>
+                      <td className="border border-slate-300 px-2 py-1.5 whitespace-nowrap text-slate-800">
+                        {formatHumanDateOrDateTime(item.testedAt) ?? '—'}
                       </td>
                     </tr>
                   ))}
@@ -975,6 +1023,372 @@ function ProfileSectionView({ section }: { readonly section: ReportSection }) {
           )}
         </section>
       );
+
+    case 'engagement_overview': {
+      const startLabel = formatHumanDateOrDateTime(section.windowStart);
+      const endLabel = formatHumanDateOrDateTime(section.windowEnd);
+      const signedDateLabel = formatHumanDateOrDateTime(section.signedDate);
+      return (
+        <section
+          data-testid="report-section-engagement_overview"
+          className="space-y-2 border-t border-slate-200 pt-5"
+        >
+          <h3 className="text-base font-bold text-slate-900">
+            Engagement Scope &amp; Rules of Engagement
+          </h3>
+          <ul className="space-y-1 text-xs text-slate-800">
+            <li>
+              <strong>In Scope:</strong>{' '}
+              {section.inScope.length > 0
+                ? section.inScope.map((entry, idx) => (
+                    <span key={`${entry}-${idx}`}>
+                      {idx > 0 ? '; ' : ''}
+                      <code className="rounded bg-slate-100 px-1 py-0.5 font-mono text-xs text-slate-900">
+                        {entry}
+                      </code>
+                    </span>
+                  ))
+                : 'None recorded'}
+            </li>
+            <li>
+              <strong>Out of Scope:</strong>{' '}
+              {section.outOfScope.length > 0
+                ? section.outOfScope.map((entry, idx) => (
+                    <span key={`${entry}-${idx}`}>
+                      {idx > 0 ? '; ' : ''}
+                      <code className="rounded bg-slate-100 px-1 py-0.5 font-mono text-xs text-slate-900">
+                        {entry}
+                      </code>
+                    </span>
+                  ))
+                : 'None recorded'}
+            </li>
+            <li>
+              <strong>Testing Dates:</strong>{' '}
+              {startLabel || endLabel
+                ? `${startLabel ?? '—'} to ${endLabel ?? '—'}`
+                : 'Not specified'}
+            </li>
+            <li>
+              <strong>Testing Approach:</strong> {formatTestApproachLabel(section.testApproach)}
+            </li>
+            {section.testingWindows ? (
+              <li>
+                <strong>Testing Windows:</strong> {section.testingWindows}
+              </li>
+            ) : null}
+            <li>
+              <strong>Allowed Techniques:</strong>{' '}
+              {section.allowedTechniques.length > 0
+                ? section.allowedTechniques.join('; ')
+                : 'None recorded'}
+            </li>
+            <li>
+              <strong>Forbidden Techniques:</strong>{' '}
+              {section.forbiddenTechniques.length > 0
+                ? section.forbiddenTechniques.join('; ')
+                : 'None specified'}
+            </li>
+            <li>
+              <strong>Authorized Source IPs:</strong>{' '}
+              {section.sourceIps.length > 0
+                ? section.sourceIps.map((ip, idx) => (
+                    <span key={`${ip}-${idx}`}>
+                      {idx > 0 ? ', ' : ''}
+                      <code className="rounded bg-slate-100 px-1 py-0.5 font-mono text-xs text-slate-900">
+                        {ip}
+                      </code>
+                    </span>
+                  ))
+                : 'None specified'}
+            </li>
+            <li>
+              <strong>Data Handling &amp; Destruction:</strong>{' '}
+              {section.dataHandling ?? 'Not recorded'}
+            </li>
+            {section.thirdPartyPermission ? (
+              <li>
+                <strong>Third-Party Permission:</strong> {section.thirdPartyPermission}
+              </li>
+            ) : null}
+            {section.stopConditions ? (
+              <li>
+                <strong>Stop Conditions:</strong> {section.stopConditions}
+              </li>
+            ) : null}
+            <li>
+              <strong>Rules of Engagement Sign-Off:</strong>{' '}
+              {section.signedBy
+                ? `${section.signedBy}${signedDateLabel ? ` (${signedDateLabel})` : ''}`
+                : 'Unsigned'}
+            </li>
+          </ul>
+        </section>
+      );
+    }
+
+    case 'attack_narrative':
+      return (
+        <section
+          data-testid="report-section-attack_narrative"
+          className="space-y-2 border-t border-slate-200 pt-5"
+        >
+          <h3 className="text-base font-bold text-slate-900">Penetration Test Attack Narrative</h3>
+          {section.testApproach ? (
+            <p className="text-xs text-slate-800">
+              <strong>Testing Approach:</strong> {formatTestApproachLabel(section.testApproach)}
+            </p>
+          ) : null}
+          {section.steps.length === 0 ? (
+            <p className="text-xs italic text-slate-700">No attack narrative steps recorded.</p>
+          ) : (
+            <ol className="list-decimal space-y-2 pl-5 text-xs text-slate-900">
+              {section.steps.map((step) => {
+                const findingCodes = step.findingCodes ?? [];
+                const evidenceLabels = resolveAttackStepEvidenceLabels(step, evidenceFileNameById);
+                const formattedAt = formatHumanDateOrDateTime(step.at);
+                return (
+                  <li key={step.order} className="leading-relaxed">
+                    {formattedAt ? (
+                      <>
+                        <strong className="font-semibold text-slate-900">{formattedAt}</strong>
+                        {' — '}
+                      </>
+                    ) : null}
+                    <span>{step.description}</span>
+                    {findingCodes.length > 0 ? (
+                      <span className="ml-1.5 inline-flex flex-wrap items-center gap-1 text-slate-700">
+                        <span>(Linked findings:</span>
+                        {findingCodes.map((code) => (
+                          <code
+                            key={code}
+                            className="rounded border border-slate-300 bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-slate-900"
+                          >
+                            {code}
+                          </code>
+                        ))}
+                        <span>)</span>
+                      </span>
+                    ) : null}
+                    {evidenceLabels.length > 0 ? (
+                      <span className="ml-1.5 text-slate-700">
+                        (Evidence: {evidenceLabels.join(', ')})
+                      </span>
+                    ) : null}
+                  </li>
+                );
+              })}
+            </ol>
+          )}
+        </section>
+      );
+
+    case 'finding_details': {
+      const findings = section.findings ?? [];
+      return (
+        <section
+          data-testid="report-section-finding_details"
+          className="space-y-4 border-t border-slate-200 pt-5"
+        >
+          <h3 className="text-base font-bold text-slate-900">Finding Details</h3>
+          {findings.length === 0 ? (
+            <p className="text-xs italic text-slate-700">No reportable findings recorded.</p>
+          ) : (
+            findings.map((f) => {
+              const locations = f.affectedLocations ?? [];
+              const evidenceNames = f.evidenceFileNames ?? [];
+              const refs = f.references ?? [];
+              const linkedKeys = f.linkedItemKeys ?? [];
+
+              return (
+                <article
+                  key={f.code}
+                  data-testid={`report-finding-detail-${f.code}`}
+                  className="space-y-3 rounded-lg border border-slate-300 bg-white p-4"
+                >
+                  <div className="space-y-2 border-b border-slate-200 pb-3">
+                    <h4 className="text-sm font-bold break-words [overflow-wrap:anywhere] text-slate-900">
+                      {f.code}: {f.title}
+                    </h4>
+                    <div className="flex flex-wrap items-center gap-2 text-xs text-slate-800">
+                      <RiskBadge
+                        level={f.riskLevel}
+                        detail={`Score ${f.riskScore}: ${f.likelihood}×${f.impact}`}
+                      />
+                      <span className="rounded-full border border-slate-300 bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-800">
+                        {FINDING_STATUS_LABELS[f.status]}
+                      </span>
+                      {f.classification ? (
+                        <span className="rounded-full border border-slate-300 bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-800">
+                          {CLASSIFICATION_LABELS[f.classification]}
+                        </span>
+                      ) : null}
+                      {f.cvssScore !== null || f.cvssVector ? (
+                        <span>
+                          <strong>CVSS 4.0:</strong>{' '}
+                          {f.cvssScore !== null
+                            ? `${f.cvssScore.toFixed(1)}${f.cvssSeverity ? ` ${CVSS_SEVERITY_LABELS[f.cvssSeverity]}` : ''}`
+                            : 'Recorded'}
+                          {f.cvssVector ? (
+                            <>
+                              {' '}
+                              (
+                              <code className="rounded bg-slate-100 px-1 py-0.5 font-mono text-[11px]">
+                                {f.cvssVector}
+                              </code>
+                              )
+                            </>
+                          ) : null}
+                        </span>
+                      ) : null}
+                      {f.cweId ? (
+                        <span>
+                          <strong>CWE:</strong>{' '}
+                          <code className="rounded bg-slate-100 px-1 py-0.5 font-mono text-[11px]">
+                            {f.cweId}
+                          </code>
+                        </span>
+                      ) : null}
+                      <span>
+                        <strong>Area:</strong>{' '}
+                        <code className="rounded bg-slate-100 px-1 py-0.5 font-mono text-[11px]">
+                          {f.areaKey}
+                        </code>
+                      </span>
+                      {linkedKeys.length > 0 ? (
+                        <span>
+                          <strong>Checks:</strong> {linkedKeys.join(', ')}
+                        </span>
+                      ) : null}
+                    </div>
+
+                    {f.affectedAsset ? (
+                      <p className="text-xs text-slate-800">
+                        <strong>Affected Asset:</strong>{' '}
+                        <code className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-xs text-slate-900">
+                          {f.affectedAsset}
+                        </code>
+                      </p>
+                    ) : null}
+
+                    {locations.length > 0 ? (
+                      <div className="space-y-1">
+                        <p className="text-xs font-semibold text-slate-900">Affected Locations</p>
+                        <ul className="list-disc space-y-1 pl-5 text-xs text-slate-900">
+                          {locations.map((loc, idx) => (
+                            <li key={`${loc.url}-${idx}`}>
+                              <code className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-xs text-slate-900 break-all">
+                                {loc.method ? `${loc.method} ${loc.url}` : loc.url}
+                              </code>
+                              {loc.parameter ? (
+                                <span className="ml-1.5 text-slate-700">
+                                  (parameter:{' '}
+                                  <code className="rounded bg-slate-100 px-1 py-0.5 font-mono text-xs text-slate-900">
+                                    {loc.parameter}
+                                  </code>
+                                  )
+                                </span>
+                              ) : null}
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    ) : null}
+                  </div>
+
+                  <div className="space-y-1">
+                    <p className="text-xs font-bold text-slate-900">Description</p>
+                    <div className="space-y-1.5 text-xs leading-relaxed text-slate-900">
+                      {splitRichParagraphs(f.description).map((p, idx) => (
+                        <p
+                          key={`${idx}-${p.slice(0, 20)}`}
+                          className="whitespace-pre-line break-words [overflow-wrap:anywhere]"
+                        >
+                          {p}
+                        </p>
+                      ))}
+                    </div>
+                  </div>
+
+                  {f.stepsToReproduce ? (
+                    <div className="space-y-1">
+                      <p className="text-xs font-bold text-slate-900">Steps to Reproduce</p>
+                      <pre className="rounded-lg border border-slate-300 bg-slate-50 p-3 font-mono text-xs leading-relaxed whitespace-pre-wrap break-words [overflow-wrap:anywhere] text-slate-900">
+                        {f.stepsToReproduce}
+                      </pre>
+                    </div>
+                  ) : null}
+
+                  {f.proofRequest ? (
+                    <div className="space-y-1">
+                      <p className="text-xs font-bold text-slate-900">HTTP Request Proof</p>
+                      <pre className="rounded-lg border border-slate-300 bg-slate-50 p-3 font-mono text-xs leading-relaxed whitespace-pre-wrap break-words [overflow-wrap:anywhere] text-slate-900">
+                        {f.proofRequest}
+                      </pre>
+                    </div>
+                  ) : null}
+
+                  {f.proofResponse ? (
+                    <div className="space-y-1">
+                      <p className="text-xs font-bold text-slate-900">HTTP Response Proof</p>
+                      <pre className="rounded-lg border border-slate-300 bg-slate-50 p-3 font-mono text-xs leading-relaxed whitespace-pre-wrap break-words [overflow-wrap:anywhere] text-slate-900">
+                        {f.proofResponse}
+                      </pre>
+                    </div>
+                  ) : null}
+
+                  {evidenceNames.length > 0 ? (
+                    <div className="space-y-1">
+                      <p className="text-xs font-bold text-slate-900">Supporting Evidence Files</p>
+                      <ul className="list-disc space-y-1 pl-5 text-xs text-slate-900">
+                        {evidenceNames.map((name, idx) => (
+                          <li key={`${name}-${idx}`}>
+                            <code className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-xs">
+                              {name}
+                            </code>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  ) : null}
+
+                  <div className="space-y-1">
+                    <p className="text-xs font-bold text-slate-900">Remediation</p>
+                    {f.remediation ? (
+                      <div className="space-y-1.5 text-xs leading-relaxed text-slate-900">
+                        {splitRichParagraphs(f.remediation).map((p, idx) => (
+                          <p
+                            key={`${idx}-${p.slice(0, 20)}`}
+                            className="whitespace-pre-line break-words [overflow-wrap:anywhere]"
+                          >
+                            {p}
+                          </p>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="text-xs italic text-slate-700">
+                        No remediation guidance recorded.
+                      </p>
+                    )}
+                  </div>
+
+                  {refs.length > 0 ? (
+                    <div className="space-y-1">
+                      <p className="text-xs font-bold text-slate-900">References</p>
+                      <ul className="list-disc space-y-0.5 pl-5 text-xs text-slate-800">
+                        {refs.map((ref, idx) => (
+                          <li key={`${ref}-${idx}`}>{ref}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  ) : null}
+                </article>
+              );
+            })
+          )}
+        </section>
+      );
+    }
 
     case 'social_engineering_results':
       return (
@@ -1236,6 +1650,10 @@ export function ReportModelDocumentView({ model }: { readonly model: ReportModel
   const orderedNodes: React.ReactNode[] = [];
   let checklistsInserted = hasAreaChecklistsSection;
 
+  const evidenceFileNameById = new Map<string, string>(
+    (model.appendix?.evidenceIndex ?? []).map((ev) => [ev.id, ev.fileName] as const),
+  );
+
   for (const section of model.sections) {
     const rank = REPORT_SECTION_ORDER.indexOf(section.key);
     if (!checklistsInserted && rank > checklistsRank) {
@@ -1244,7 +1662,13 @@ export function ReportModelDocumentView({ model }: { readonly model: ReportModel
       );
       checklistsInserted = true;
     }
-    orderedNodes.push(<ProfileSectionView key={section.key} section={section} />);
+    orderedNodes.push(
+      <ProfileSectionView
+        key={section.key}
+        section={section}
+        evidenceFileNameById={evidenceFileNameById}
+      />,
+    );
   }
   if (!checklistsInserted) {
     orderedNodes.push(
@@ -1252,9 +1676,191 @@ export function ReportModelDocumentView({ model }: { readonly model: ReportModel
     );
   }
 
+  const summaryFirst = model.summaryPosition === 'FIRST';
   const showClassification =
     model.cover.findingScheme === 'CONFORMITY' ||
     model.summary.findings.some((f) => f.classification !== null);
+
+  const overviewParagraphs = model.summary.overview
+    ? summaryFirst
+      ? splitRichParagraphs(model.summary.overview)
+      : model.summary.overview
+          .split(/\n\s*\n/)
+          .map((paragraph) => paragraph.trim())
+          .filter((paragraph) => paragraph.length > 0)
+    : [];
+
+  const overviewNode =
+    overviewParagraphs.length > 0 ? (
+      <div data-testid="report-summary-overview" className="space-y-2 text-sm text-slate-900">
+        {overviewParagraphs.map((paragraph, idx) => (
+          <p
+            key={`${idx}-${paragraph.slice(0, 24)}`}
+            className={
+              summaryFirst ? 'whitespace-pre-line break-words [overflow-wrap:anywhere]' : undefined
+            }
+          >
+            {paragraph}
+          </p>
+        ))}
+      </div>
+    ) : null;
+
+  const totalsNode = (
+    <div className="flex flex-wrap items-center gap-2 text-xs text-slate-800">
+      <span>
+        Total reportable findings: <strong>{model.summary.totalFindings}</strong> (
+        <strong>{model.summary.openFindings}</strong> open)
+      </span>
+      {RiskLevelValues.map((lvl) => (
+        <RiskBadge
+          key={lvl}
+          level={lvl}
+          detail={`${model.summary.countsByRiskLevel[lvl]} total / ${model.summary.openCountsByRiskLevel[lvl]} open`}
+        />
+      ))}
+    </div>
+  );
+
+  const summarySectionNode = (
+    <section
+      data-testid="report-section-audit-summary"
+      data-summary-position={summaryFirst ? 'FIRST' : 'AFTER_SECTIONS'}
+      className="space-y-4 border-t border-slate-200 pt-5"
+    >
+      <h3 className="text-base font-bold text-slate-900">
+        {summaryFirst ? 'Executive Summary' : 'Audit Summary'}
+      </h3>
+      {summaryFirst ? (
+        <>
+          {overviewNode}
+          {totalsNode}
+        </>
+      ) : (
+        <>
+          {totalsNode}
+          {overviewNode}
+        </>
+      )}
+
+      <div className="space-y-1.5">
+        <h4 className="text-sm font-bold text-slate-900">Most Critical Vulnerabilities</h4>
+        {model.summary.topFindings.length === 0 ? (
+          <p className="text-xs italic text-slate-700">No reportable findings recorded.</p>
+        ) : (
+          <ul className="list-disc space-y-1.5 pl-5 text-xs text-slate-900">
+            {model.summary.topFindings.map((f) => (
+              <li key={f.code}>
+                <strong>
+                  {f.code} — {f.title}
+                </strong>{' '}
+                <RiskBadge
+                  level={f.riskLevel}
+                  detail={`${f.riskScore}: ${f.likelihood}×${f.impact}`}
+                />{' '}
+                <span className="text-slate-700">({FINDING_STATUS_LABELS[f.status]}):</span>{' '}
+                {f.description}
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+
+      <div className="space-y-1.5">
+        <h4 className="text-sm font-bold text-slate-900">Key Recommendations</h4>
+        {model.summary.keyRecommendations.length === 0 ? (
+          <p className="text-xs italic text-slate-700">No remediation recommendations recorded.</p>
+        ) : (
+          <ol className="list-decimal space-y-1 pl-5 text-xs text-slate-900">
+            {model.summary.keyRecommendations.map((rec, idx) => (
+              <li key={`${idx}-${rec.slice(0, 24)}`}>{rec}</li>
+            ))}
+          </ol>
+        )}
+      </div>
+
+      <div className="space-y-1.5">
+        <h4 className="text-sm font-bold text-slate-900">
+          Risk Assessment Matrix (Open Findings, 5×5)
+        </h4>
+        <MatrixGridTable
+          matrix={model.summary.riskMatrix}
+          label="Open Findings Risk Assessment Matrix"
+        />
+      </div>
+
+      <div className="space-y-1.5">
+        <h4 className="text-sm font-bold text-slate-900">Findings Register</h4>
+        {model.summary.findings.length === 0 ? (
+          <p className="text-xs italic text-slate-700">No findings recorded.</p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="min-w-full border-collapse border border-slate-300 text-xs">
+              <thead>
+                <tr className="bg-slate-100 text-slate-900">
+                  <th scope="col" className="border border-slate-300 px-2 py-1.5 text-left">
+                    Code
+                  </th>
+                  <th scope="col" className="border border-slate-300 px-2 py-1.5 text-left">
+                    Title
+                  </th>
+                  <th scope="col" className="border border-slate-300 px-2 py-1.5 text-left">
+                    Area
+                  </th>
+                  <th scope="col" className="border border-slate-300 px-2 py-1.5 text-left">
+                    Risk (L×I)
+                  </th>
+                  {showClassification ? (
+                    <th scope="col" className="border border-slate-300 px-2 py-1.5 text-left">
+                      Classification
+                    </th>
+                  ) : null}
+                  <th scope="col" className="border border-slate-300 px-2 py-1.5 text-left">
+                    Status
+                  </th>
+                  <th scope="col" className="border border-slate-300 px-2 py-1.5 text-left">
+                    Linked Items
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {model.summary.findings.map((f) => (
+                  <tr key={f.code}>
+                    <td className="border border-slate-300 px-2 py-1.5 font-mono text-slate-900">
+                      {f.code}
+                    </td>
+                    <td className="border border-slate-300 px-2 py-1.5 text-slate-900">
+                      {f.title}
+                    </td>
+                    <td className="border border-slate-300 px-2 py-1.5 font-mono text-slate-800">
+                      {f.areaKey}
+                    </td>
+                    <td className="border border-slate-300 px-2 py-1.5">
+                      <RiskBadge
+                        level={f.riskLevel}
+                        detail={`${f.riskScore}: ${f.likelihood}×${f.impact}`}
+                      />
+                    </td>
+                    {showClassification ? (
+                      <td className="border border-slate-300 px-2 py-1.5 text-slate-800">
+                        {f.classification ? CLASSIFICATION_LABELS[f.classification] : '—'}
+                      </td>
+                    ) : null}
+                    <td className="border border-slate-300 px-2 py-1.5 text-slate-800">
+                      {FINDING_STATUS_LABELS[f.status]}
+                    </td>
+                    <td className="border border-slate-300 px-2 py-1.5 text-slate-700">
+                      {f.linkedItemKeys.join(', ') || '—'}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+    </section>
+  );
 
   return (
     <article
@@ -1322,159 +1928,17 @@ export function ReportModelDocumentView({ model }: { readonly model: ReportModel
         </dl>
       </header>
 
-      {/* Profile sections + Checklists */}
-      {orderedNodes}
-
-      {/* Audit Summary */}
-      <section
-        data-testid="report-section-audit-summary"
-        className="space-y-4 border-t border-slate-200 pt-5"
-      >
-        <h3 className="text-base font-bold text-slate-900">Audit Summary</h3>
-        <div className="flex flex-wrap items-center gap-2 text-xs text-slate-800">
-          <span>
-            Total reportable findings: <strong>{model.summary.totalFindings}</strong> (
-            <strong>{model.summary.openFindings}</strong> open)
-          </span>
-          {RiskLevelValues.map((lvl) => (
-            <RiskBadge
-              key={lvl}
-              level={lvl}
-              detail={`${model.summary.countsByRiskLevel[lvl]} total / ${model.summary.openCountsByRiskLevel[lvl]} open`}
-            />
-          ))}
-        </div>
-
-        {model.summary.overview ? (
-          <div data-testid="report-summary-overview" className="space-y-2 text-sm text-slate-900">
-            {model.summary.overview
-              .split(/\n\s*\n/)
-              .filter((paragraph) => paragraph.trim().length > 0)
-              .map((paragraph, idx) => (
-                <p key={`${idx}-${paragraph.slice(0, 24)}`}>{paragraph.trim()}</p>
-              ))}
-          </div>
-        ) : null}
-
-        <div className="space-y-1.5">
-          <h4 className="text-sm font-bold text-slate-900">Most Critical Vulnerabilities</h4>
-          {model.summary.topFindings.length === 0 ? (
-            <p className="text-xs italic text-slate-700">No reportable findings recorded.</p>
-          ) : (
-            <ul className="list-disc space-y-1.5 pl-5 text-xs text-slate-900">
-              {model.summary.topFindings.map((f) => (
-                <li key={f.code}>
-                  <strong>
-                    {f.code} — {f.title}
-                  </strong>{' '}
-                  <RiskBadge
-                    level={f.riskLevel}
-                    detail={`${f.riskScore}: ${f.likelihood}×${f.impact}`}
-                  />{' '}
-                  <span className="text-slate-700">({FINDING_STATUS_LABELS[f.status]}):</span>{' '}
-                  {f.description}
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-
-        <div className="space-y-1.5">
-          <h4 className="text-sm font-bold text-slate-900">Key Recommendations</h4>
-          {model.summary.keyRecommendations.length === 0 ? (
-            <p className="text-xs italic text-slate-700">
-              No remediation recommendations recorded.
-            </p>
-          ) : (
-            <ol className="list-decimal space-y-1 pl-5 text-xs text-slate-900">
-              {model.summary.keyRecommendations.map((rec, idx) => (
-                <li key={`${idx}-${rec.slice(0, 24)}`}>{rec}</li>
-              ))}
-            </ol>
-          )}
-        </div>
-
-        <div className="space-y-1.5">
-          <h4 className="text-sm font-bold text-slate-900">
-            Risk Assessment Matrix (Open Findings, 5×5)
-          </h4>
-          <MatrixGridTable
-            matrix={model.summary.riskMatrix}
-            label="Open Findings Risk Assessment Matrix"
-          />
-        </div>
-
-        <div className="space-y-1.5">
-          <h4 className="text-sm font-bold text-slate-900">Findings Register</h4>
-          {model.summary.findings.length === 0 ? (
-            <p className="text-xs italic text-slate-700">No findings recorded.</p>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="min-w-full border-collapse border border-slate-300 text-xs">
-                <thead>
-                  <tr className="bg-slate-100 text-slate-900">
-                    <th scope="col" className="border border-slate-300 px-2 py-1.5 text-left">
-                      Code
-                    </th>
-                    <th scope="col" className="border border-slate-300 px-2 py-1.5 text-left">
-                      Title
-                    </th>
-                    <th scope="col" className="border border-slate-300 px-2 py-1.5 text-left">
-                      Area
-                    </th>
-                    <th scope="col" className="border border-slate-300 px-2 py-1.5 text-left">
-                      Risk (L×I)
-                    </th>
-                    {showClassification ? (
-                      <th scope="col" className="border border-slate-300 px-2 py-1.5 text-left">
-                        Classification
-                      </th>
-                    ) : null}
-                    <th scope="col" className="border border-slate-300 px-2 py-1.5 text-left">
-                      Status
-                    </th>
-                    <th scope="col" className="border border-slate-300 px-2 py-1.5 text-left">
-                      Linked Items
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {model.summary.findings.map((f) => (
-                    <tr key={f.code}>
-                      <td className="border border-slate-300 px-2 py-1.5 font-mono text-slate-900">
-                        {f.code}
-                      </td>
-                      <td className="border border-slate-300 px-2 py-1.5 text-slate-900">
-                        {f.title}
-                      </td>
-                      <td className="border border-slate-300 px-2 py-1.5 font-mono text-slate-800">
-                        {f.areaKey}
-                      </td>
-                      <td className="border border-slate-300 px-2 py-1.5">
-                        <RiskBadge
-                          level={f.riskLevel}
-                          detail={`${f.riskScore}: ${f.likelihood}×${f.impact}`}
-                        />
-                      </td>
-                      {showClassification ? (
-                        <td className="border border-slate-300 px-2 py-1.5 text-slate-800">
-                          {f.classification ? CLASSIFICATION_LABELS[f.classification] : '—'}
-                        </td>
-                      ) : null}
-                      <td className="border border-slate-300 px-2 py-1.5 text-slate-800">
-                        {FINDING_STATUS_LABELS[f.status]}
-                      </td>
-                      <td className="border border-slate-300 px-2 py-1.5 text-slate-700">
-                        {f.linkedItemKeys.join(', ') || '—'}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </div>
-      </section>
+      {summaryFirst ? (
+        <>
+          {summarySectionNode}
+          {orderedNodes}
+        </>
+      ) : (
+        <>
+          {orderedNodes}
+          {summarySectionNode}
+        </>
+      )}
 
       {/* Next Steps */}
       <section

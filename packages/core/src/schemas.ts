@@ -24,6 +24,7 @@ import {
   ReportSectionKeySchema,
   RetestOutcomeSchema,
   RiskLevelSchema,
+  SummaryPositionSchema,
   TargetTypeSchema,
   type TargetType,
 } from './enums.js';
@@ -293,6 +294,8 @@ export const ObjectiveProfileDefSchema = z
     requiredFields: z.array(ProfileFieldDefSchema).max(MAX_LIST_ITEMS).optional(),
     optionalFields: z.array(ProfileFieldDefSchema).max(MAX_LIST_ITEMS).optional(),
     reportTitle: singleLineString,
+    retestReportTitle: singleLineString.optional(),
+    summaryPosition: SummaryPositionSchema.optional(),
     reportSections: z.array(ReportSectionKeySchema).max(MAX_LIST_ITEMS),
     publishGates: z.array(GateKeySchema).max(MAX_LIST_ITEMS),
   })

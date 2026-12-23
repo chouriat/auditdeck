@@ -19,6 +19,7 @@ import {
   RiskTreatment,
   RiskTreatmentSchema,
   Role,
+  SummaryPosition,
   type AuditObjective,
   type AuditStatus as AuditStatusType,
   type ControlStatus as ControlStatusType,
@@ -32,6 +33,7 @@ import {
   type RiskTreatment as RiskTreatmentType,
   type Role as RoleType,
   type SeCampaignType,
+  type SummaryPosition as SummaryPositionType,
 } from './enums.js';
 import { aboveAppetite } from './modules.js';
 import { AUDITOR_EXECUTION_ROLES, LEAD_ONLY_ROLES } from './permissions.js';
@@ -162,6 +164,8 @@ export interface PublishGateData {
   readonly retestItems?: readonly GateRetestItemInput[];
   /** True while the audit's summary overview is an unreviewed AI draft (FR-82). */
   readonly summaryOverviewIsAiDraft?: boolean;
+  /** True when the audit has a non-empty, human-reviewed `summaryOverview` (`FR-114`; boolean only). */
+  readonly hasReviewedSummaryOverview?: boolean;
 }
 
 export type PublishBlockerCode =
@@ -181,7 +185,10 @@ export interface PublishBlocker {
 }
 
 export type PublishWarningCode =
-  'items_not_started' | 'findings_without_remediation' | 'high_findings_without_proof';
+  | 'items_not_started'
+  | 'findings_without_remediation'
+  | 'high_findings_without_proof'
+  | 'missing_executive_summary';
 
 export interface PublishWarning {
   readonly code: PublishWarningCode;
@@ -939,17 +946,34 @@ function unreviewedAiDraftBlockers(data: PublishGateData): PublishBlocker[] {
 }
 
 /**
- * Computes non-blocking publish warnings (PLAN 1.4 & PENTEST-SPEC 10.3):
+ * Computes non-blocking publish warnings (PLAN 1.4 & PENTEST-SPEC 10.3 / 10.5):
  * - Checklist items still `NOT_STARTED`
  * - Reportable (non-`FALSE_POSITIVE`) findings without remediation text
  * - High or Critical findings without HTTP request/response proof or linked evidence, evaluated
  *   only when `profile` includes `high_findings_have_repro_steps` (`FR-112`)
+ * - Missing reviewed executive summary when `profile.summaryPosition === 'FIRST'` (`FR-114`)
  */
 export function publishWarnings(
   data: PublishGateData = {},
-  profile?: Pick<ResolvedProfile, 'publishGates'>,
+  profile?: Pick<ResolvedProfile, 'publishGates'> & {
+    readonly summaryPosition?: SummaryPositionType;
+  },
 ): readonly PublishWarning[] {
   const warnings: PublishWarning[] = [];
+
+  if (
+    profile?.summaryPosition === SummaryPosition.FIRST &&
+    (data.hasReviewedSummaryOverview !== true || data.summaryOverviewIsAiDraft === true)
+  ) {
+    warnings.push(
+      Object.freeze({
+        code: 'missing_executive_summary',
+        severity: 'warning',
+        count: 1,
+        message: 'No reviewed executive summary has been written for this report.',
+      }),
+    );
+  }
 
   const notStartedCount = (data.items ?? []).filter(
     (item) => item.result === ItemResult.NOT_STARTED,
@@ -1013,7 +1037,7 @@ export function evaluatePublishGate(
   profile: Pick<
     ResolvedProfile,
     'requiredFields' | 'optionalFields' | 'publishGates' | 'findingScheme'
-  >,
+  > & { readonly summaryPosition?: SummaryPositionType },
   data: PublishGateData = {},
 ): PublishReadiness {
   const blockers = publishBlockers(audit, profile, data);

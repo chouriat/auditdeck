@@ -5,11 +5,13 @@ import {
   type AuditParty,
   type CapDecision,
   type ControlStatus,
+  type Cvss4Severity,
   type DeadlineStatus,
   type EventTrigger,
   type EvidenceRequestStatus,
   type FindingClassification,
   type FindingStatus,
+  type RetestOutcome,
   type RiskLevel,
   type RiskStatus,
   type RiskTreatment,
@@ -146,6 +148,146 @@ export const RISK_STATUS_LABELS: Readonly<Record<RiskStatus, string>> = Object.f
   TREATING: 'Treating',
   CLOSED: 'Closed',
 });
+
+export const RETEST_OUTCOME_LABELS: Readonly<Record<RetestOutcome, string>> = Object.freeze({
+  FIXED: 'Fixed',
+  PARTIALLY_FIXED: 'Partially Fixed',
+  NOT_FIXED: 'Not Fixed',
+  NOT_TESTED: 'Not Tested',
+  PENDING: 'Pending',
+});
+
+export const CVSS_SEVERITY_LABELS: Readonly<Record<Cvss4Severity, string>> = Object.freeze({
+  NONE: 'None',
+  LOW: 'Low',
+  MEDIUM: 'Medium',
+  HIGH: 'High',
+  CRITICAL: 'Critical',
+});
+
+export const TEST_APPROACH_LABELS: Readonly<Record<string, string>> = Object.freeze({
+  BLACK_BOX: 'Black-box',
+  GREY_BOX: 'Grey-box',
+  WHITE_BOX: 'White-box',
+});
+
+export function formatTestApproachLabel(value: string | null | undefined): string {
+  if (!value) {
+    return 'Not specified';
+  }
+  const clean = value.trim();
+  if (clean.length === 0) {
+    return 'Not specified';
+  }
+  return Object.hasOwn(TEST_APPROACH_LABELS, clean)
+    ? (TEST_APPROACH_LABELS[clean] ?? clean)
+    : clean;
+}
+
+export function formatNotRepeatedChecksLabel(count: number): string {
+  return `${count} ${count === 1 ? 'check' : 'checks'} not repeated in this re-test`;
+}
+
+const MONTH_NAMES = [
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December',
+] as const;
+
+/**
+ * Formats ISO dates (`YYYY-MM-DD` -> `"12 December 2026"`) and ISO timestamps
+ * (`2026-12-12T09:30:00.000Z` -> `"12 December 2026, 09:30 UTC"`) for client-facing report sections.
+ */
+export function formatHumanDateOrDateTime(value: string | null | undefined): string | null {
+  if (typeof value !== 'string') {
+    return null;
+  }
+  const trimmed = value.trim();
+  if (trimmed.length === 0) {
+    return null;
+  }
+
+  const dateOnlyMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(trimmed);
+  if (dateOnlyMatch) {
+    const year = Number(dateOnlyMatch[1]);
+    const monthIdx = Number(dateOnlyMatch[2]) - 1;
+    const day = Number(dateOnlyMatch[3]);
+    const parsedUtc = new Date(Date.UTC(year, monthIdx, day));
+    if (
+      !Number.isNaN(parsedUtc.getTime()) &&
+      parsedUtc.getUTCFullYear() === year &&
+      parsedUtc.getUTCMonth() === monthIdx &&
+      parsedUtc.getUTCDate() === day
+    ) {
+      return `${day} ${MONTH_NAMES[monthIdx]!} ${year}`;
+    }
+  }
+
+  if (/^\d{4}-\d{2}-\d{2}[Tt ]/.test(trimmed)) {
+    const parsed = new Date(trimmed);
+    if (!Number.isNaN(parsed.getTime())) {
+      const day = parsed.getUTCDate();
+      const monthName = MONTH_NAMES[parsed.getUTCMonth()]!;
+      const year = parsed.getUTCFullYear();
+      const hours = String(parsed.getUTCHours()).padStart(2, '0');
+      const minutes = String(parsed.getUTCMinutes()).padStart(2, '0');
+      return `${day} ${monthName} ${year}, ${hours}:${minutes} UTC`;
+    }
+  }
+
+  return trimmed;
+}
+
+/**
+ * Splits multi-line report prose into paragraphs on blank lines while keeping single line breaks
+ * inside each paragraph intact (`FR-114`).
+ */
+export function splitRichParagraphs(value: string | null | undefined): readonly string[] {
+  if (typeof value !== 'string') {
+    return [];
+  }
+  return value
+    .replace(/\r\n?/g, '\n')
+    .split(/\n[ \t]*\n+/)
+    .map((paragraph) =>
+      paragraph
+        .split('\n')
+        .map((line) => line.trimEnd())
+        .join('\n')
+        .trim(),
+    )
+    .filter((paragraph) => paragraph.length > 0);
+}
+
+/**
+ * Resolves public evidence file names for an attack narrative step, falling back to the appendix
+ * evidence index (or stored IDs) when rendering older `ReportSnapshot` JSON records.
+ */
+export function resolveAttackStepEvidenceLabels(
+  step: {
+    readonly evidenceIds?: readonly string[] | undefined;
+    readonly evidenceFileNames?: readonly string[] | undefined;
+  },
+  evidenceFileNameById?: ReadonlyMap<string, string>,
+): readonly string[] {
+  if (Array.isArray(step.evidenceFileNames)) {
+    return step.evidenceFileNames;
+  }
+  const ids = step.evidenceIds ?? [];
+  if (!evidenceFileNameById) {
+    return ids;
+  }
+  return ids.map((id) => evidenceFileNameById.get(id) ?? id);
+}
 
 export const LIKELIHOOD_AXIS_LABELS: Readonly<Record<number, string>> = Object.freeze({
   5: '5 — Almost certain',

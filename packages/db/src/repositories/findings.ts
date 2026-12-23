@@ -248,7 +248,7 @@ type FindingWithRelations = Awaited<ReturnType<PrismaClient['finding']['findFirs
   };
 };
 
-function parseStoredFindingLocations(raw: unknown): readonly FindingLocation[] {
+export function parseStoredFindingLocations(raw: unknown): readonly FindingLocation[] {
   if (!Array.isArray(raw)) {
     return [];
   }

@@ -389,6 +389,10 @@ export function AuditWorkspaceClient({
   const [retestUploadingById, setRetestUploadingById] = useState<Readonly<Record<string, boolean>>>(
     {},
   );
+  const [executiveSummaryDraft, setExecutiveSummaryDraft] = useState<string | null>(null);
+  const [savedExecutiveSummaryOverview, setSavedExecutiveSummaryOverview] = useState<
+    string | null | undefined
+  >(undefined);
   const [assets, setAssets] = useState<readonly AssetResponse[]>(initialAssets);
   const [risks, setRisks] = useState<readonly RiskEntryResponse[]>(initialRisks);
   const [timelineEntries, setTimelineEntries] =
@@ -452,12 +456,49 @@ export function AuditWorkspaceClient({
   const [scopeReplacementSignedDate, setScopeReplacementSignedDate] = useState('');
   const [uploadingScopeReplacementDoc, setUploadingScopeReplacementDoc] = useState(false);
   const [printingChangedScopeTerms, setPrintingChangedScopeTerms] = useState(false);
-  const [scopeBlockedPrintBlobUrl, setScopeBlockedPrintBlobUrl] = useState<string | null>(null);
+  const [scopeBlockedPrint, setScopeBlockedPrint] = useState<{
+    readonly blobUrl: string;
+    readonly termsKey: string;
+  } | null>(null);
   const [savingScope, setSavingScope] = useState(false);
   const [scopeError, setScopeError] = useState<string | null>(null);
   const scopeFormRef = useRef<HTMLFormElement | null>(null);
   const scopeInScopeInputRef = useRef<HTMLTextAreaElement | null>(null);
   const scopeReplacementFileInputRef = useRef<HTMLInputElement | null>(null);
+  const scopeBlockedPrintUrlRef = useRef<string | null>(null);
+
+  const currentScopeProposedTermsKey = useMemo(
+    () =>
+      JSON.stringify({
+        scopeInScopeText,
+        scopeOutOfScopeText,
+        scopeWindowStart,
+        scopeWindowEnd,
+        scopeWindowStartTouched,
+        scopeWindowEndTouched,
+        savedScope: currentAudit.scope,
+        objectiveDetails: currentAudit.objectiveDetails,
+      }),
+    [
+      scopeInScopeText,
+      scopeOutOfScopeText,
+      scopeWindowStart,
+      scopeWindowEnd,
+      scopeWindowStartTouched,
+      scopeWindowEndTouched,
+      currentAudit.scope,
+      currentAudit.objectiveDetails,
+    ],
+  );
+
+  const clearScopeBlockedPrint = useCallback(() => {
+    setScopeBlockedPrint((prev) => {
+      if (prev) {
+        revokeProposedRoeBlobUrl(prev.blobUrl);
+      }
+      return null;
+    });
+  }, []);
 
   // Status transition state (FR-31 / PLAN 4.5)
   const [transitioningToStatus, setTransitioningToStatus] = useState<AuditStatus | null>(null);
@@ -494,6 +535,11 @@ export function AuditWorkspaceClient({
     canAssignAuditors && currentAudit.status !== 'CLOSED' && currentAudit.status !== 'ARCHIVED';
   const canRecordAuthorization =
     canUpdateAudit && !currentAudit.authorization && isAuditChecklistEditable(currentAudit.status);
+  const hasUnsavedExecutiveSummary =
+    can(actorRole, 'audit.publish') &&
+    isAuditChecklistEditable(currentAudit.status) &&
+    executiveSummaryDraft !== null &&
+    executiveSummaryDraft !== (savedExecutiveSummaryOverview ?? '');
 
   const sections = useMemo(
     () =>
@@ -1448,7 +1494,7 @@ export function AuditWorkspaceClient({
     setScopeReplacementDocId('');
     setScopeReplacementSignedBy(existingRoe?.signedBy ?? '');
     setScopeReplacementSignedDate('');
-    setScopeBlockedPrintBlobUrl(null);
+    clearScopeBlockedPrint();
     setScopeError(null);
   }
 
@@ -1456,7 +1502,7 @@ export function AuditWorkspaceClient({
     if (!scopePanelOpen) {
       syncScopeDraftFromCurrentAudit();
     } else {
-      setScopeBlockedPrintBlobUrl(null);
+      clearScopeBlockedPrint();
     }
     setScopePanelOpen((prev) => !prev);
   }
@@ -1641,8 +1687,9 @@ export function AuditWorkspaceClient({
       ...unsignedRoe
     } = existingRoe;
 
+    const printedTermsKey = currentScopeProposedTermsKey;
     setScopeError(null);
-    setScopeBlockedPrintBlobUrl(null);
+    clearScopeBlockedPrint();
     setPrintingChangedScopeTerms(true);
     try {
       const result = await openProposedRulesOfEngagementDocument({
@@ -1661,7 +1708,7 @@ export function AuditWorkspaceClient({
       if (result.kind === 'error') {
         setScopeError(result.message);
       } else if (result.kind === 'popup_blocked') {
-        setScopeBlockedPrintBlobUrl(result.blobUrl);
+        setScopeBlockedPrint({ blobUrl: result.blobUrl, termsKey: printedTermsKey });
       }
     } finally {
       setPrintingChangedScopeTerms(false);
@@ -1758,7 +1805,7 @@ export function AuditWorkspaceClient({
     }
 
     setScopeError(null);
-    setScopeBlockedPrintBlobUrl(null);
+    clearScopeBlockedPrint();
     setSavingScope(true);
     try {
       const updatedEnvelope = await apiClient.audits.update(currentAudit.id, {
@@ -1799,6 +1846,10 @@ export function AuditWorkspaceClient({
     if (!canTransitionAudit || transitioningToStatus !== null) {
       return;
     }
+    if (nextStatus === 'PUBLISHED' && hasUnsavedExecutiveSummary) {
+      setTransitionError('Save or discard your executive summary changes before publishing');
+      return;
+    }
     if (selectedItemId !== null) {
       flushDebouncedNotesForItem(selectedItemId);
     }
@@ -1815,6 +1866,7 @@ export function AuditWorkspaceClient({
         setCustomItemFormOpen(false);
         setAuthFormOpen(false);
         setScopePanelOpen(false);
+        setExecutiveSummaryDraft(null);
       }
       if (transitioned.audit.status === 'PUBLISHED') {
         void apiClient.followUps
@@ -1957,20 +2009,34 @@ export function AuditWorkspaceClient({
   ]);
 
   useEffect(() => {
-    if (!scopeBlockedPrintBlobUrl) {
-      return;
-    }
-    const urlToRevoke = scopeBlockedPrintBlobUrl;
-    return () => {
-      window.setTimeout(() => revokeProposedRoeBlobUrl(urlToRevoke), 60_000);
-    };
-  }, [scopeBlockedPrintBlobUrl]);
+    scopeBlockedPrintUrlRef.current = scopeBlockedPrint?.blobUrl ?? null;
+  }, [scopeBlockedPrint]);
 
   useEffect(() => {
-    if (scopePendingChangedTerms.length === 0) {
-      setScopeBlockedPrintBlobUrl(null);
+    return () => {
+      revokeProposedRoeBlobUrl(scopeBlockedPrintUrlRef.current);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!scopeBlockedPrint) {
+      return;
     }
-  }, [scopePendingChangedTerms.length]);
+    if (
+      scopePendingChangedTerms.length === 0 ||
+      scopeBlockedPrint.termsKey !== currentScopeProposedTermsKey
+    ) {
+      revokeProposedRoeBlobUrl(scopeBlockedPrint.blobUrl);
+      setScopeBlockedPrint(null);
+    }
+  }, [currentScopeProposedTermsKey, scopeBlockedPrint, scopePendingChangedTerms.length]);
+
+  const activeScopeBlockedPrintBlobUrl =
+    scopeBlockedPrint &&
+    scopePendingChangedTerms.length > 0 &&
+    scopeBlockedPrint.termsKey === currentScopeProposedTermsKey
+      ? scopeBlockedPrint.blobUrl
+      : null;
   const effectiveCanManageSeCampaigns =
     canManageSeCampaigns ?? can(actorRole, 'seCampaign.manage', { isAssignedToAudit });
   const effectiveCanManageAssets =
@@ -2107,6 +2173,8 @@ export function AuditWorkspaceClient({
             : gateSnapshot.controlStatuses,
           riskEntries: gateSnapshot.riskEntries,
           seCampaigns: gateSnapshot.seCampaigns,
+          summaryOverviewIsAiDraft: gateSnapshot.summaryOverviewIsAiDraft === true,
+          hasReviewedSummaryOverview: gateSnapshot.hasReviewedSummaryOverview === true,
           retestItems:
             retestItems.length > 0
               ? retestItems.map((item) => ({
@@ -2737,7 +2805,10 @@ export function AuditWorkspaceClient({
                         <button
                           key={nextStatus}
                           type="button"
-                          disabled={transitioningToStatus !== null}
+                          disabled={
+                            transitioningToStatus !== null ||
+                            (nextStatus === 'PUBLISHED' && hasUnsavedExecutiveSummary)
+                          }
                           data-testid={`audit-transition-btn-${nextStatus}`}
                           onClick={() => void handleTransitionStatus(nextStatus)}
                           className={`rounded-lg px-3.5 py-2 text-sm font-semibold disabled:opacity-60 ${FOCUS_RING_ON_DARK} ${
@@ -2912,6 +2983,39 @@ export function AuditWorkspaceClient({
                 </code>
               </p>
             ) : null}
+          </div>
+        ) : null}
+
+        {currentAudit.status === 'IN_REVIEW' &&
+        hasUnsavedExecutiveSummary &&
+        activeTopView !== 'report' ? (
+          <div
+            role="status"
+            data-testid="workspace-unsaved-summary-banner"
+            className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-950"
+          >
+            <span>Save or discard your executive summary changes before publishing</span>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                data-testid="workspace-open-report-summary-btn"
+                onClick={() => {
+                  setActiveModuleKey(null);
+                  setActiveTopView('report');
+                }}
+                className={`rounded-lg border border-amber-400 bg-white px-3 py-1 text-xs font-semibold text-slate-900 hover:bg-amber-100 ${FOCUS_RING}`}
+              >
+                Open report
+              </button>
+              <button
+                type="button"
+                data-testid="workspace-discard-summary-btn"
+                onClick={() => setExecutiveSummaryDraft(null)}
+                className={`rounded-lg border border-amber-400 bg-white px-3 py-1 text-xs font-semibold text-slate-900 hover:bg-amber-100 ${FOCUS_RING}`}
+              >
+                Discard changes
+              </button>
+            </div>
           </div>
         ) : null}
 
@@ -3187,7 +3291,7 @@ export function AuditWorkspaceClient({
                   </button>
                 </div>
 
-                {scopeBlockedPrintBlobUrl ? (
+                {activeScopeBlockedPrintBlobUrl ? (
                   <p
                     role="status"
                     data-testid="scope-print-popup-blocked"
@@ -3195,7 +3299,7 @@ export function AuditWorkspaceClient({
                   >
                     Your browser blocked opening the document automatically.{' '}
                     <a
-                      href={scopeBlockedPrintBlobUrl}
+                      href={activeScopeBlockedPrintBlobUrl}
                       target="_blank"
                       data-testid="scope-print-fallback-link"
                       className="font-semibold text-amber-950 underline underline-offset-2 hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
@@ -3889,7 +3993,19 @@ export function AuditWorkspaceClient({
             canManageSharing={can(actorRole, 'shareLink.manage')}
             canManageFollowUps={canManageFollowUps}
             canCreateAudit={canCreateAudit}
+            executiveSummaryDraft={executiveSummaryDraft}
+            onExecutiveSummaryDraftChange={setExecutiveSummaryDraft}
+            savedExecutiveSummaryOverview={savedExecutiveSummaryOverview}
+            onSavedExecutiveSummaryOverviewChange={setSavedExecutiveSummaryOverview}
             onSharingChanged={() => void refreshActivityFeed()}
+            onSummaryUpdated={({ hasReviewedSummaryOverview, summaryOverviewIsAiDraft }) => {
+              setGateSnapshot((prev) => ({
+                ...prev,
+                hasReviewedSummaryOverview,
+                summaryOverviewIsAiDraft,
+              }));
+              void refreshActivityFeed();
+            }}
             onAuditPublished={(published: PublishAuditReportResponse) => {
               setCurrentAudit((prev) => ({
                 ...prev,
@@ -3901,6 +4017,7 @@ export function AuditWorkspaceClient({
               }
               setCustomItemFormOpen(false);
               setAuthFormOpen(false);
+              setExecutiveSummaryDraft(null);
               void refreshActivityFeed();
             }}
             onFollowUpUpdated={(updated) => {
