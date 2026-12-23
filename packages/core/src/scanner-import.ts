@@ -5,10 +5,17 @@
  */
 import { z } from 'zod';
 
+import { HttpMethodSchema, type RiskLevel } from './enums.js';
 import { severityToLikelihoodImpact } from './risk.js';
-import { MAX_LIST_ITEMS, MAX_LONG_TEXT_LENGTH, MAX_SINGLE_LINE_TEXT_LENGTH } from './schemas.js';
-
-import type { RiskLevel } from './enums.js';
+import {
+  CweIdSchema,
+  FindingLocationSchema,
+  MAX_FINDING_LOCATIONS,
+  MAX_LIST_ITEMS,
+  MAX_LONG_TEXT_LENGTH,
+  MAX_SINGLE_LINE_TEXT_LENGTH,
+  type FindingLocation,
+} from './schemas.js';
 
 export const SCANNER_IMPORT_LIMITS = Object.freeze({
   /** Largest file accepted, in characters (about 5 MB of text). */
@@ -41,6 +48,12 @@ export const SCANNER_LABELS: Readonly<Record<ScannerName, string>> = {
   trivy: 'Trivy',
 };
 
+export interface ScannerInstance {
+  readonly uri: string;
+  readonly method?: string;
+  readonly param?: string;
+}
+
 export interface ScannerIssue {
   /** Stable across imports of the same scanner rule (and package, for Trivy). */
   readonly fingerprint: string;
@@ -53,6 +66,8 @@ export interface ScannerIssue {
   readonly references: readonly string[];
   /** URLs, hosts or `package@version` the issue was seen on, de-duplicated. */
   readonly instances: readonly string[];
+  /** Per-instance URL, HTTP method and parameter details when the scanner reports them (ZAP). */
+  readonly instanceDetails?: readonly ScannerInstance[];
   readonly cwe: readonly string[];
   readonly cve: readonly string[];
 }
@@ -183,8 +198,31 @@ interface ZapAlertLike {
   readonly solution: string;
   readonly reference: string;
   readonly cweid: string;
-  readonly instances: readonly string[];
+  readonly instances: readonly ScannerInstance[];
   readonly siteName: string;
+}
+
+function uniqueScannerInstances(values: Iterable<ScannerInstance>): ScannerInstance[] {
+  const seen = new Set<string>();
+  const out: ScannerInstance[] = [];
+  for (const value of values) {
+    const uri = value.uri.trim();
+    if (!uri) {
+      continue;
+    }
+    const method = value.method?.trim();
+    const param = value.param?.trim();
+    const key = `${uri}\0${method ?? ''}\0${param ?? ''}`;
+    if (!seen.has(key)) {
+      seen.add(key);
+      out.push({
+        uri,
+        ...(method ? { method } : {}),
+        ...(param ? { param } : {}),
+      });
+    }
+  }
+  return out;
 }
 
 function zapAlertToIssue(alert: ZapAlertLike): ScannerIssue | null {
@@ -198,6 +236,7 @@ function zapAlertToIssue(alert: ZapAlertLike): ScannerIssue | null {
   }
   const cwe =
     alert.cweid && alert.cweid !== '-1' && alert.cweid !== '0' ? [`CWE-${alert.cweid}`] : [];
+  const rawUris = alert.instances.map((i) => i.uri);
   return {
     fingerprint: `zap:${ruleId}`,
     scanner: 'zap',
@@ -207,7 +246,10 @@ function zapAlertToIssue(alert: ZapAlertLike): ScannerIssue | null {
     description: htmlToPlainText(alert.desc),
     remediation: htmlToPlainText(alert.solution) || null,
     references: unique(extractUrls(decodeXmlEntities(alert.reference))),
-    instances: unique(alert.instances.length > 0 ? alert.instances : [alert.siteName]),
+    instances: unique(rawUris.length > 0 ? rawUris : [alert.siteName]),
+    instanceDetails: uniqueScannerInstances(
+      alert.instances.length > 0 ? alert.instances : [{ uri: alert.siteName }],
+    ),
     cwe,
     cve: [],
   };
@@ -239,7 +281,16 @@ export function parseZapJson(content: string): ScannerIssue[] {
         solution: asString(a['solution']),
         reference: asString(a['reference']),
         cweid: asString(a['cweid']),
-        instances: asArray(a['instances']).map((i) => asString((i as { uri?: unknown })?.uri)),
+        instances: asArray(a['instances']).map((item) => {
+          const inst = item as { uri?: unknown; method?: unknown; param?: unknown };
+          const method = asString(inst?.method).trim();
+          const param = asString(inst?.param).trim();
+          return {
+            uri: asString(inst?.uri),
+            ...(method ? { method } : {}),
+            ...(param ? { param } : {}),
+          };
+        }),
         siteName: asString(s['@name']),
       });
       if (issue) {
@@ -287,7 +338,15 @@ export function parseZapXml(content: string): ScannerIssue[] {
         solution: xmlText(alert, 'solution'),
         reference: xmlText(alert, 'reference'),
         cweid: xmlText(alert, 'cweid'),
-        instances: xmlBlocks(alert, 'instance').map((i) => xmlText(i, 'uri')),
+        instances: xmlBlocks(alert, 'instance').map((block) => {
+          const method = xmlText(block, 'method').trim();
+          const param = xmlText(block, 'param').trim();
+          return {
+            uri: xmlText(block, 'uri'),
+            ...(method ? { method } : {}),
+            ...(param ? { param } : {}),
+          };
+        }),
         siteName,
       });
       if (issue) {
@@ -418,6 +477,14 @@ export function mergeScannerIssues(issues: readonly ScannerIssue[]): ScannerIssu
       merged.set(issue.fingerprint, issue);
       continue;
     }
+    const hasInstanceDetails =
+      existing.instanceDetails !== undefined || issue.instanceDetails !== undefined;
+    const mergedInstanceDetails = hasInstanceDetails
+      ? uniqueScannerInstances([
+          ...(existing.instanceDetails ?? existing.instances.map((uri) => ({ uri }))),
+          ...(issue.instanceDetails ?? issue.instances.map((uri) => ({ uri }))),
+        ])
+      : undefined;
     merged.set(issue.fingerprint, {
       ...existing,
       severity:
@@ -425,6 +492,7 @@ export function mergeScannerIssues(issues: readonly ScannerIssue[]): ScannerIssu
           ? issue.severity
           : existing.severity,
       instances: unique([...existing.instances, ...issue.instances]),
+      ...(mergedInstanceDetails !== undefined ? { instanceDetails: mergedInstanceDetails } : {}),
       references: unique([...existing.references, ...issue.references]),
       cwe: unique([...existing.cwe, ...issue.cwe]),
       cve: unique([...existing.cve, ...issue.cve]),
@@ -465,53 +533,131 @@ const SEVERITY_TO_RISK: Readonly<Record<Exclude<ScannerSeverity, 'info'>, RiskLe
   critical: 'CRITICAL',
 };
 
-const CWE_AREA: readonly (readonly [RegExp, string])[] = [
-  [/^CWE-(79|80|89|77|78|91|94|611|643|917|918|20|113|116|943|1336)$/, 'IV'],
-  [/^CWE-(352|384|613|614|1004|1275)$/, 'SM'],
-  [/^CWE-(287|306|307|521|522|798|284|285|639|862|863|640)$/, 'AC'],
-  [/^CWE-(319|311|326|327|295|523|693|1021|829|16)$/, 'SC'],
-  [/^CWE-(200|209|497|538|548|532|215|540)$/, 'EH'],
-  [/^CWE-(1104|937|1035|1395)$/, 'TP'],
+function buildCweAreaMap(
+  groups: readonly (readonly [readonly number[], string])[],
+): ReadonlyMap<string, string> {
+  return new Map(groups.flatMap(([ids, area]) => ids.map((id) => [`CWE-${id}`, area] as const)));
+}
+
+const WEB_CWE_GROUPS: readonly (readonly [readonly number[], string])[] = [
+  [[79, 80, 89, 77, 78, 91, 94, 611, 643, 917, 918, 20, 113, 116, 943, 1336], 'IV'],
+  [[352, 384, 613, 614, 1004, 1275], 'SM'],
+  [[287, 306, 307, 521, 522, 798, 284, 285, 639, 862, 863, 640], 'AC'],
+  [[319, 311, 326, 327, 295, 523, 693, 1021, 829, 16], 'SC'],
+  [[200, 209, 497, 538, 548, 532, 215, 540], 'EH'],
+  [[1104, 937, 1035, 1395], 'TP'],
 ];
 
+const WSTG_CWE_GROUPS: readonly (readonly [readonly number[], string])[] = [
+  [[20, 77, 78, 79, 80, 89, 91, 94, 113, 116, 611, 643, 917, 918, 943, 1336], 'WSTG-INPV'],
+  [[352, 384, 613, 614, 1004, 1275], 'WSTG-SESS'],
+  [[287, 306, 307, 521, 522, 640, 798], 'WSTG-ATHN'],
+  [[22, 284, 285, 639, 862, 863], 'WSTG-ATHZ'],
+  [[295, 311, 319, 326, 327, 523], 'WSTG-CRYP'],
+  [[601, 942, 1021], 'WSTG-CLNT'],
+  [[209, 215], 'WSTG-ERRH'],
+  [[200, 497, 540], 'WSTG-INFO'],
+  [[16, 532, 538, 548, 693, 829, 937, 1035, 1104, 1395], 'WSTG-CONF'],
+];
+
+const WEB_CWE_AREA = buildCweAreaMap(WEB_CWE_GROUPS);
+const WSTG_CWE_AREA = buildCweAreaMap(WSTG_CWE_GROUPS);
+
+type AreaSuggestionRule =
+  | { readonly kind: 'scanner'; readonly scanner: ScannerName; readonly area: string }
+  | { readonly kind: 'cwe'; readonly table: ReadonlyMap<string, string> }
+  | { readonly kind: 'text'; readonly pattern: RegExp; readonly area: string }
+  | { readonly kind: 'fallback'; readonly area: string };
+
+const WEB_AREA_RULES: readonly AreaSuggestionRule[] = [
+  { kind: 'scanner', scanner: 'trivy', area: 'TP' },
+  { kind: 'cwe', table: WEB_CWE_AREA },
+  { kind: 'text', pattern: /header|hsts|tls|ssl|https|csp|cookie.*secure|clickjack/, area: 'SC' },
+  { kind: 'text', pattern: /cookie|session/, area: 'SM' },
+  {
+    kind: 'text',
+    pattern: /disclos|leak|error|stack trace|debug|exposed|\.git|\.env|backup file/,
+    area: 'EH',
+  },
+  { kind: 'text', pattern: /xss|inject|sqli|traversal|ssrf|xxe|rce|redirect/, area: 'IV' },
+  { kind: 'text', pattern: /outdated|vulnerable (js|library|component)|cve-/, area: 'TP' },
+  { kind: 'fallback', area: 'VS' },
+];
+
+const WSTG_AREA_RULES: readonly AreaSuggestionRule[] = [
+  { kind: 'scanner', scanner: 'trivy', area: 'WSTG-CONF' },
+  {
+    kind: 'text',
+    pattern: /strict-transport|\bhsts\b|\.git|git config|\.env|backup file/,
+    area: 'WSTG-CONF',
+  },
+  { kind: 'cwe', table: WSTG_CWE_AREA },
+  { kind: 'text', pattern: /clickjack|redirect|\bcors\b/, area: 'WSTG-CLNT' },
+  { kind: 'text', pattern: /cookie|session|csrf/, area: 'WSTG-SESS' },
+  { kind: 'text', pattern: /\btls\b|\bssl\b|certificate|cipher/, area: 'WSTG-CRYP' },
+  {
+    kind: 'text',
+    pattern: /\bxss\b|cross[\s-]+site[\s-]+scripting|inject|\bsqli\b|\bssrf\b|\bxxe\b|\brce\b/,
+    area: 'WSTG-INPV',
+  },
+  { kind: 'text', pattern: /traversal/, area: 'WSTG-ATHZ' },
+  { kind: 'text', pattern: /stack trace|error message|debug/, area: 'WSTG-ERRH' },
+  { kind: 'fallback', area: 'WSTG-CONF' },
+];
+
+const AREA_SUGGESTION_RULES: readonly AreaSuggestionRule[] = [
+  ...WEB_AREA_RULES,
+  ...WSTG_AREA_RULES,
+];
+
+/** Every OWASP WSTG 4.2 area key referenced by the scanner area suggestion rules. */
+export const WSTG_SCANNER_AREA_KEYS: readonly string[] = Object.freeze([
+  ...new Set(
+    WSTG_AREA_RULES.flatMap((rule) =>
+      rule.kind === 'cwe' ? [...rule.table.values()] : [rule.area],
+    ),
+  ),
+]);
+
+function evaluateAreaRule(
+  rule: AreaSuggestionRule,
+  issue: ScannerIssue,
+  text: string,
+): readonly string[] {
+  switch (rule.kind) {
+    case 'scanner':
+      return issue.scanner === rule.scanner ? [rule.area] : [];
+    case 'cwe':
+      return issue.cwe.flatMap((raw) => {
+        const area = rule.table.get(raw.trim().toUpperCase());
+        return area ? [area] : [];
+      });
+    case 'text':
+      return rule.pattern.test(text) ? [rule.area] : [];
+    case 'fallback':
+      return [rule.area];
+  }
+}
+
 /**
- * Suggests the checklist area for an issue: Trivy findings go to third-party components, others
- * by CWE, then by keywords; the fallback is Vulnerability Scanning. Only areas the audit has are
- * returned; the first available area is the last resort.
+ * Suggests the checklist area for an issue using declarative rule tables: `web-app-security-audit`
+ * areas are tried first (ending with `VS`), followed by OWASP WSTG 4.2 areas (ending with
+ * `WSTG-CONF`). Only areas the audit has are returned; the first available area is the last resort.
  */
 export function suggestAreaForScannerIssue(
   issue: ScannerIssue,
   availableAreaKeys: readonly string[],
 ): string | null {
   const available = new Set(availableAreaKeys);
-  const candidates: string[] = [];
-  if (issue.scanner === 'trivy') {
-    candidates.push('TP');
-  }
-  for (const cwe of issue.cwe) {
-    const hit = CWE_AREA.find(([pattern]) => pattern.test(cwe));
-    if (hit) {
-      candidates.push(hit[1]);
+  const text = `${issue.title} ${issue.ruleId}`.toLowerCase();
+  for (const rule of AREA_SUGGESTION_RULES) {
+    for (const area of evaluateAreaRule(rule, issue, text)) {
+      if (available.has(area)) {
+        return area;
+      }
     }
   }
-  const text = `${issue.title} ${issue.ruleId}`.toLowerCase();
-  if (/header|hsts|tls|ssl|https|csp|cookie.*secure|clickjack/.test(text)) {
-    candidates.push('SC');
-  }
-  if (/cookie|session/.test(text)) {
-    candidates.push('SM');
-  }
-  if (/disclos|leak|error|stack trace|debug|exposed|\.git|\.env|backup file/.test(text)) {
-    candidates.push('EH');
-  }
-  if (/xss|inject|sqli|traversal|ssrf|xxe|rce|redirect/.test(text)) {
-    candidates.push('IV');
-  }
-  if (/outdated|vulnerable (js|library|component)|cve-/.test(text)) {
-    candidates.push('TP');
-  }
-  candidates.push('VS');
-  return candidates.find((c) => available.has(c)) ?? availableAreaKeys[0] ?? null;
+  return availableAreaKeys[0] ?? null;
 }
 
 export interface ScannerFindingDraft {
@@ -523,8 +669,70 @@ export interface ScannerFindingDraft {
   readonly likelihood: number;
   readonly impact: number;
   readonly riskLevel: RiskLevel;
+  readonly cweId?: string;
+  readonly affectedLocations: readonly FindingLocation[];
   readonly remediation: string | null;
   readonly references: readonly string[];
+}
+
+function extractFirstValidCweId(cweList: readonly string[]): string | undefined {
+  for (const raw of cweList) {
+    const parsed = CweIdSchema.safeParse(raw.trim().toUpperCase());
+    if (parsed.success) {
+      return parsed.data;
+    }
+  }
+  return undefined;
+}
+
+function toValidFindingLocation(raw: ScannerInstance): FindingLocation | null {
+  const url = raw.uri.trim();
+  if (!/^https?:\/\/[^/\s?#][^\r\n]*$/i.test(url)) {
+    return null;
+  }
+
+  const rawMethod = raw.method?.trim().toUpperCase();
+  const parsedMethod =
+    rawMethod && rawMethod.length > 0 ? HttpMethodSchema.safeParse(rawMethod) : null;
+
+  const rawParam = raw.param?.trim();
+  const parsedParam =
+    rawParam && rawParam.length > 0
+      ? FindingLocationSchema.shape.parameter.safeParse(rawParam)
+      : null;
+
+  const candidate = {
+    url,
+    ...(parsedMethod?.success ? { method: parsedMethod.data } : {}),
+    ...(parsedParam?.success && parsedParam.data !== undefined
+      ? { parameter: parsedParam.data }
+      : {}),
+  };
+  const parsedLocation = FindingLocationSchema.safeParse(candidate);
+  return parsedLocation.success ? parsedLocation.data : null;
+}
+
+function buildAffectedLocations(issue: ScannerIssue): FindingLocation[] {
+  const rawInstances: readonly ScannerInstance[] =
+    issue.instanceDetails ?? issue.instances.map((uri) => ({ uri }));
+  const seen = new Set<string>();
+  const locations: FindingLocation[] = [];
+  for (const raw of rawInstances) {
+    if (locations.length >= MAX_FINDING_LOCATIONS) {
+      break;
+    }
+    const loc = toValidFindingLocation(raw);
+    if (!loc) {
+      continue;
+    }
+    const dedupKey = `${loc.method ?? ''}\0${loc.url}\0${loc.parameter ?? ''}`;
+    if (seen.has(dedupKey)) {
+      continue;
+    }
+    seen.add(dedupKey);
+    locations.push(loc);
+  }
+  return locations;
 }
 
 /** Builds the draft finding for one issue. Informational issues have no draft (returns null). */
@@ -547,6 +755,7 @@ export function buildScannerFindingDraft(
       .join('\n')}${more > 0 ? `\n- and ${more} more` : ''}`,
     `Imported from ${SCANNER_LABELS[issue.scanner]} (${issue.ruleId}${ids.length > 0 ? `, ${ids.join(', ')}` : ''}). Verify it manually before sharing.`,
   ];
+  const cweId = extractFirstValidCweId(issue.cwe);
   return {
     fingerprint: issue.fingerprint.slice(0, 200),
     title: clip(issue.title, 300),
@@ -556,6 +765,8 @@ export function buildScannerFindingDraft(
     likelihood,
     impact,
     riskLevel: level,
+    ...(cweId !== undefined ? { cweId } : {}),
+    affectedLocations: buildAffectedLocations(issue),
     remediation: issue.remediation ? clip(issue.remediation, MAX_LONG_TEXT_LENGTH) : null,
     references: issue.references
       .filter((r) => r.length <= MAX_SINGLE_LINE_TEXT_LENGTH)

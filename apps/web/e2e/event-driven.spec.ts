@@ -254,6 +254,32 @@ test.describe('Event-driven audit: dashboard shortcut, overdue trigger warning b
       expect(previewMarkdown).toContain('Root Cause & Lessons Learned');
       expect(previewMarkdown).toContain('Compromised long-lived CI deploy token');
 
+      // 8. Standalone report page & public share link show "Security Incident" heading, human dates, and zero "SECURITY_INCIDENT"
+      await page.goto(`/audits/${auditId}/report`);
+      await expect(page.getByRole('heading', { level: 1 })).toContainText('Security Incident');
+      await expect(page.getByRole('heading', { level: 1 })).not.toContainText('SECURITY_INCIDENT');
+
+      const publishRes = await page.request.post(`/api/v1/audits/${auditId}/report/publish`, {
+        headers: csrfHeaders,
+      });
+      expect(publishRes.status()).toBe(200);
+      const snapshotId = ((await publishRes.json()) as { snapshot: { id: string } }).snapshot.id;
+
+      const shareRes = await page.request.post(`/api/v1/reports/${snapshotId}/share-links`, {
+        headers: csrfHeaders,
+        data: { expiresInDays: 7 },
+      });
+      expect(shareRes.status()).toBe(201);
+      const shareUrl = ((await shareRes.json()) as { shareUrl: string }).shareUrl;
+
+      await page.goto(new URL(shareUrl).pathname);
+      await expect(page.getByRole('heading', { level: 1 })).toContainText('Security Incident');
+      const sharedBodyText = await page.locator('body').innerText();
+      expect(sharedBodyText).not.toContain('SECURITY_INCIDENT');
+      expect(sharedBodyText).not.toMatch(/Published \d{4}-\d{2}-\d{2}/);
+      expect(sharedBodyText).not.toMatch(/Link expires \d{4}-\d{2}-\d{2}/);
+      await assertZeroAxeViolations(page);
+
       await assertZeroCspViolations(page, cspErrors);
     } finally {
       await Promise.all([s3Server.close(), smtpInbox.close()]);

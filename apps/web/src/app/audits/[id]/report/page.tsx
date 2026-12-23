@@ -1,6 +1,7 @@
 import { notFound } from 'next/navigation';
 
 import { can } from '@auditdeck/core';
+import { formatDisplayReportTitle } from '@auditdeck/report';
 
 import { ReportWorkspacePanel } from '../../../../components/audits/workspace/ReportWorkspacePanel';
 import { WorkspaceHeader } from '../../../../components/workspace/WorkspaceHeader';
@@ -46,7 +47,9 @@ export default async function AuditReportPage({ params }: AuditReportPageProps) 
 
       <main className="mx-auto max-w-7xl space-y-4 px-4 py-8 sm:px-6">
         <header className="space-y-1">
-          <h1 className="text-3xl text-slate-900 sm:text-4xl">{initialPreview.model.title}</h1>
+          <h1 className="text-3xl text-slate-900 sm:text-4xl">
+            {formatDisplayReportTitle(initialPreview.model.title)}
+          </h1>
           <p className="text-xs text-slate-700">
             Standalone report preview, publish readiness, and snapshot export center.
           </p>

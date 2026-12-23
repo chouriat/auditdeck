@@ -9,18 +9,36 @@ import {
   decodeXmlEntities,
   detectScannerFormat,
   htmlToPlainText,
+  MAX_FINDING_LOCATIONS,
   mergeScannerIssues,
+  parseAndValidateTemplateYaml,
   parseScannerOutput,
   planScannerImport,
   ScannerImportInputSchema,
   ScannerParseError,
   suggestAreaForScannerIssue,
+  WSTG_SCANNER_AREA_KEYS,
   type ScannerIssue,
 } from '../src/index.js';
 
-const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures', 'scanners');
+const testDir = path.dirname(fileURLToPath(import.meta.url));
+const dir = path.join(testDir, 'fixtures', 'scanners');
 const fixture = (name: string) => readFileSync(path.join(dir, name), 'utf8');
 const WEB_AREAS = ['IG', 'VS', 'AC', 'SM', 'IV', 'SC', 'EH', 'TP', 'BR', 'CM'];
+const WSTG_AREAS = [
+  'WSTG-INFO',
+  'WSTG-CONF',
+  'WSTG-IDNT',
+  'WSTG-ATHN',
+  'WSTG-ATHZ',
+  'WSTG-SESS',
+  'WSTG-INPV',
+  'WSTG-ERRH',
+  'WSTG-CRYP',
+  'WSTG-BUSL',
+  'WSTG-CLNT',
+  'WSTG-APIT',
+];
 
 describe('scanner format detection', () => {
   it('recognises each supported format', () => {
@@ -153,6 +171,290 @@ describe('draft findings and de-duplication', () => {
     expect(suggestAreaForScannerIssue(issue({}), WEB_AREAS)).toBe('VS');
     expect(suggestAreaForScannerIssue(issue({}), ['ORG'])).toBe('ORG');
     expect(suggestAreaForScannerIssue(issue({}), [])).toBeNull();
+  });
+
+  it('suggests OWASP WSTG 4.2 areas across every rule row and CWE group when web areas are absent', () => {
+    // Row 1: Scanner is Trivy -> WSTG-CONF (even with an injection CWE or title)
+    expect(
+      suggestAreaForScannerIssue(
+        issue({ scanner: 'trivy', title: 'SQL injection in pkg', cwe: ['CWE-89'] }),
+        WSTG_AREAS,
+      ),
+    ).toBe('WSTG-CONF');
+
+    // Row 2: Title or ruleId config/exposure keywords override CWE (e.g. HSTS CWE-319, Git CWE-200)
+    expect(
+      suggestAreaForScannerIssue(
+        issue({ title: 'Strict-Transport-Security Header Not Set', cwe: ['CWE-319'] }),
+        WSTG_AREAS,
+      ),
+    ).toBe('WSTG-CONF');
+    expect(
+      suggestAreaForScannerIssue(
+        issue({ title: 'Missing HSTS policy', cwe: ['CWE-319'] }),
+        WSTG_AREAS,
+      ),
+    ).toBe('WSTG-CONF');
+    expect(
+      suggestAreaForScannerIssue(
+        issue({ title: 'Exposed .git directory', cwe: ['CWE-200'] }),
+        WSTG_AREAS,
+      ),
+    ).toBe('WSTG-CONF');
+    expect(
+      suggestAreaForScannerIssue(
+        issue({ title: 'Git Configuration - Detect', cwe: ['CWE-200'] }),
+        WSTG_AREAS,
+      ),
+    ).toBe('WSTG-CONF');
+    expect(
+      suggestAreaForScannerIssue(
+        issue({ ruleId: 'dotenv-exposure', title: 'Public .env file', cwe: ['CWE-200'] }),
+        WSTG_AREAS,
+      ),
+    ).toBe('WSTG-CONF');
+    expect(
+      suggestAreaForScannerIssue(
+        issue({ title: 'Backup File Disclosure', cwe: ['CWE-200'] }),
+        WSTG_AREAS,
+      ),
+    ).toBe('WSTG-CONF');
+
+    // Row 3: CWE table — verify every CWE ID in all 9 WSTG CWE rows
+    const cweExpectations: readonly (readonly [readonly number[], string])[] = [
+      [[20, 77, 78, 79, 80, 89, 91, 94, 113, 116, 611, 643, 917, 918, 943, 1336], 'WSTG-INPV'],
+      [[352, 384, 613, 614, 1004, 1275], 'WSTG-SESS'],
+      [[287, 306, 307, 521, 522, 640, 798], 'WSTG-ATHN'],
+      [[22, 284, 285, 639, 862, 863], 'WSTG-ATHZ'],
+      [[295, 311, 319, 326, 327, 523], 'WSTG-CRYP'],
+      [[601, 942, 1021], 'WSTG-CLNT'],
+      [[209, 215], 'WSTG-ERRH'],
+      [[200, 497, 540], 'WSTG-INFO'],
+      [[16, 532, 538, 548, 693, 829, 937, 1035, 1104, 1395], 'WSTG-CONF'],
+    ];
+    for (const [ids, expectedArea] of cweExpectations) {
+      for (const id of ids) {
+        expect(
+          suggestAreaForScannerIssue(
+            issue({ title: 'Generic alert', cwe: [`CWE-${id}`] }),
+            WSTG_AREAS,
+          ),
+        ).toBe(expectedArea);
+      }
+    }
+
+    // Row 4: clickjack, redirect, cors -> WSTG-CLNT
+    expect(
+      suggestAreaForScannerIssue(issue({ title: 'Clickjacking frameable page' }), WSTG_AREAS),
+    ).toBe('WSTG-CLNT');
+    expect(suggestAreaForScannerIssue(issue({ title: 'Open Redirect' }), WSTG_AREAS)).toBe(
+      'WSTG-CLNT',
+    );
+    expect(
+      suggestAreaForScannerIssue(
+        issue({ ruleId: 'cors-wildcard', title: 'Wildcard origin' }),
+        WSTG_AREAS,
+      ),
+    ).toBe('WSTG-CLNT');
+
+    // Row 5: cookie, session, csrf -> WSTG-SESS
+    expect(
+      suggestAreaForScannerIssue(issue({ title: 'Cookie No HttpOnly Flag' }), WSTG_AREAS),
+    ).toBe('WSTG-SESS');
+    expect(
+      suggestAreaForScannerIssue(issue({ title: 'Session ID in URL Rewrite' }), WSTG_AREAS),
+    ).toBe('WSTG-SESS');
+    expect(
+      suggestAreaForScannerIssue(issue({ title: 'Absence of Anti-CSRF Tokens' }), WSTG_AREAS),
+    ).toBe('WSTG-SESS');
+
+    // Row 6: tls, ssl, certificate, cipher -> WSTG-CRYP
+    expect(suggestAreaForScannerIssue(issue({ title: 'Deprecated TLS version' }), WSTG_AREAS)).toBe(
+      'WSTG-CRYP',
+    );
+    expect(suggestAreaForScannerIssue(issue({ title: 'Weak SSL configuration' }), WSTG_AREAS)).toBe(
+      'WSTG-CRYP',
+    );
+    expect(
+      suggestAreaForScannerIssue(issue({ title: 'Expired server certificate' }), WSTG_AREAS),
+    ).toBe('WSTG-CRYP');
+    expect(suggestAreaForScannerIssue(issue({ title: 'Weak CBC cipher suite' }), WSTG_AREAS)).toBe(
+      'WSTG-CRYP',
+    );
+
+    // Row 7: xss, cross site scripting, inject, sqli, ssrf, xxe, rce -> WSTG-INPV
+    expect(suggestAreaForScannerIssue(issue({ title: 'Reflected XSS' }), WSTG_AREAS)).toBe(
+      'WSTG-INPV',
+    );
+    expect(
+      suggestAreaForScannerIssue(issue({ title: 'Cross Site Scripting (DOM)' }), WSTG_AREAS),
+    ).toBe('WSTG-INPV');
+    expect(suggestAreaForScannerIssue(issue({ title: 'LDAP Injection' }), WSTG_AREAS)).toBe(
+      'WSTG-INPV',
+    );
+    expect(suggestAreaForScannerIssue(issue({ ruleId: 'blind-sqli' }), WSTG_AREAS)).toBe(
+      'WSTG-INPV',
+    );
+    expect(suggestAreaForScannerIssue(issue({ title: 'Metadata SSRF' }), WSTG_AREAS)).toBe(
+      'WSTG-INPV',
+    );
+    expect(suggestAreaForScannerIssue(issue({ title: 'External entity XXE' }), WSTG_AREAS)).toBe(
+      'WSTG-INPV',
+    );
+    expect(suggestAreaForScannerIssue(issue({ ruleId: 'spring-rce' }), WSTG_AREAS)).toBe(
+      'WSTG-INPV',
+    );
+
+    // Row 8: traversal -> WSTG-ATHZ
+    expect(suggestAreaForScannerIssue(issue({ title: 'Path Traversal' }), WSTG_AREAS)).toBe(
+      'WSTG-ATHZ',
+    );
+
+    // Row 9: stack trace, error message, debug -> WSTG-ERRH
+    expect(
+      suggestAreaForScannerIssue(issue({ title: 'Application stack trace' }), WSTG_AREAS),
+    ).toBe('WSTG-ERRH');
+    expect(
+      suggestAreaForScannerIssue(issue({ title: 'Verbose SQL error message' }), WSTG_AREAS),
+    ).toBe('WSTG-ERRH');
+    expect(suggestAreaForScannerIssue(issue({ title: 'Werkzeug debug console' }), WSTG_AREAS)).toBe(
+      'WSTG-ERRH',
+    );
+
+    // Row 10 & whole-word guard: "resource" / "source" / other embedded short tokens do not false-match
+    expect(
+      suggestAreaForScannerIssue(
+        issue({ title: 'Subresource Integrity Attribute Missing', ruleId: 'sri-resource-source' }),
+        WSTG_AREAS,
+      ),
+    ).toBe('WSTG-CONF');
+    expect(
+      suggestAreaForScannerIssue(
+        issue({ title: 'Database cursors hassle atlas', ruleId: 'generic-check' }),
+        WSTG_AREAS,
+      ),
+    ).toBe('WSTG-CONF');
+
+    // Web + WSTG together: web rules (including VS fallback) stay ahead regardless of template order
+    expect(
+      suggestAreaForScannerIssue(issue({ cwe: ['CWE-79'] }), [...WEB_AREAS, ...WSTG_AREAS]),
+    ).toBe('IV');
+    expect(
+      suggestAreaForScannerIssue(issue({ cwe: ['CWE-79'] }), [...WSTG_AREAS, ...WEB_AREAS]),
+    ).toBe('IV');
+    expect(
+      suggestAreaForScannerIssue(issue({ title: 'Unclassified scanner note' }), [
+        ...WSTG_AREAS,
+        ...WEB_AREAS,
+      ]),
+    ).toBe('VS');
+
+    // Non-web, non-WSTG template still falls back to first available area
+    expect(suggestAreaForScannerIssue(issue({ cwe: ['CWE-79'] }), ['ORG'])).toBe('ORG');
+  });
+
+  it('references only WSTG area keys that exist in content/templates/owasp-wstg-4-2.yaml', () => {
+    const rawWstgYaml = readFileSync(
+      path.resolve(testDir, '../../../content/templates/owasp-wstg-4-2.yaml'),
+      'utf8',
+    );
+    const parsed = parseAndValidateTemplateYaml(rawWstgYaml);
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) {
+      return;
+    }
+    const templateAreaKeys = new Set(parsed.content.areas.map((a) => a.key));
+    expect(WSTG_SCANNER_AREA_KEYS.length).toBeGreaterThan(0);
+    for (const areaKey of WSTG_SCANNER_AREA_KEYS) {
+      expect(templateAreaKeys.has(areaKey)).toBe(true);
+    }
+  });
+
+  it('populates cweId and affectedLocations while skipping invalid, duplicate, non-HTTP, and excess locations', () => {
+    // ZAP JSON carries CWE, URL, method, and parameter (param -> parameter)
+    const zapIssues = parseScannerOutput('zap_json', fixture('zap.json'));
+    const xssDraft = buildScannerFindingDraft(zapIssues[0]!, 'WSTG-INPV')!;
+    expect(xssDraft.cweId).toBe('CWE-79');
+    expect(xssDraft.affectedLocations).toEqual([
+      { url: 'https://portal.example.com/search?q=x', method: 'GET', parameter: 'q' },
+      { url: 'https://portal.example.com/search?q=y', method: 'GET', parameter: 'q' },
+    ]);
+    // Description text remains unchanged
+    expect(xssDraft.description).toContain('Seen on 2 locations:');
+    expect(xssDraft.description).toContain('Imported from OWASP ZAP (40012, CWE-79)');
+
+    // ZAP XML carries method when present and omits absent parameter
+    const [csrfIssue] = parseScannerOutput('zap_xml', fixture('zap.xml'));
+    const csrfDraft = buildScannerFindingDraft(csrfIssue!, 'WSTG-SESS')!;
+    expect(csrfDraft.cweId).toBe('CWE-352');
+    expect(csrfDraft.affectedLocations).toEqual([
+      { url: 'https://portal.example.com/login', method: 'GET' },
+    ]);
+
+    // Trivy package instances are skipped without failing; valid CWE is kept
+    const trivyIssues = parseScannerOutput('trivy_json', fixture('trivy.json'));
+    const trivyDraft = buildScannerFindingDraft(trivyIssues[0]!, 'WSTG-CONF')!;
+    expect(trivyDraft.cweId).toBe('CWE-1050');
+    expect(trivyDraft.affectedLocations).toEqual([]);
+
+    // Mixed invalid CWEs, duplicates, > 50 URLs, over-long URL, unknown method, empty param, host:port, Trivy package
+    const overLongUrl = `https://portal.example.com/${'a'.repeat(2000)}`;
+    const manyValidInstances = Array.from({ length: 55 }, (_, idx) => ({
+      uri: `https://portal.example.com/items/${idx}`,
+      method: 'POST',
+      param: 'id',
+    }));
+    const mixedDraft = buildScannerFindingDraft(
+      issue({
+        cwe: ['CWE-0', 'not-a-cwe', 'cwe-89', 'CWE-79'],
+        instances: [
+          'https://portal.example.com/dup',
+          'portal.example.com:443',
+          'braces@3.0.2 (package-lock.json)',
+        ],
+        instanceDetails: [
+          { uri: 'https://portal.example.com/dup', method: 'GET', param: 'token' },
+          { uri: 'https://portal.example.com/dup', method: 'get', param: ' token ' },
+          { uri: 'https://portal.example.com/trace-endpoint', method: 'TRACE', param: '   ' },
+          { uri: overLongUrl, method: 'GET', param: 'q' },
+          { uri: 'portal.example.com:443' },
+          { uri: '192.0.2.15:8443' },
+          { uri: 'braces@3.0.2 (package-lock.json)' },
+          ...manyValidInstances,
+        ],
+      }),
+      'WSTG-INPV',
+    )!;
+    expect(mixedDraft.cweId).toBe('CWE-89');
+    expect(mixedDraft.affectedLocations).toHaveLength(MAX_FINDING_LOCATIONS);
+    expect(mixedDraft.affectedLocations[0]).toEqual({
+      url: 'https://portal.example.com/dup',
+      method: 'GET',
+      parameter: 'token',
+    });
+    // Unknown method 'TRACE' and whitespace-only param are omitted while keeping the valid URL
+    expect(mixedDraft.affectedLocations[1]).toEqual({
+      url: 'https://portal.example.com/trace-endpoint',
+    });
+    // Remaining 48 slots are filled by distinct valid URLs 0..47 (items 48..54 capped by MAX_FINDING_LOCATIONS)
+    expect(mixedDraft.affectedLocations[2]).toEqual({
+      url: 'https://portal.example.com/items/0',
+      method: 'POST',
+      parameter: 'id',
+    });
+    expect(mixedDraft.affectedLocations[49]).toEqual({
+      url: 'https://portal.example.com/items/47',
+      method: 'POST',
+      parameter: 'id',
+    });
+
+    // When no CWE passes CweIdSchema, cweId is omitted
+    const noValidCweDraft = buildScannerFindingDraft(
+      issue({ cwe: ['CWE-0', 'INVALID'] }),
+      'WSTG-CONF',
+    )!;
+    expect('cweId' in noValidCweDraft).toBe(false);
+    expect(noValidCweDraft.cweId).toBeUndefined();
   });
 
   it('builds a draft with risk from severity and a capped location list', () => {
