@@ -20,6 +20,10 @@ import {
   type RulesOfEngagement,
 } from '@auditdeck/core';
 
+import {
+  openProposedRulesOfEngagementDocument,
+  revokeProposedRoeBlobUrl,
+} from './open-proposed-roe-document';
 import { AUDIT_STATUS_META } from './workspace-labels';
 
 export interface RulesOfEngagementWorkspacePanelProps {
@@ -263,6 +267,7 @@ export function RulesOfEngagementWorkspacePanel({
   const [uploadingDoc, setUploadingDoc] = useState(false);
   const [downloadingDoc, setDownloadingDoc] = useState(false);
   const [printingChangedTerms, setPrintingChangedTerms] = useState(false);
+  const [blockedPrintBlobUrl, setBlockedPrintBlobUrl] = useState<string | null>(null);
   const [savingRoe, setSavingRoe] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [noticeMessage, setNoticeMessage] = useState<string | null>(null);
@@ -409,6 +414,22 @@ export function RulesOfEngagementWorkspacePanel({
 
   const pendingChangedTerms = roeSigned ? unsavedMaterialTerms : [];
 
+  useEffect(() => {
+    if (!blockedPrintBlobUrl) {
+      return;
+    }
+    const urlToRevoke = blockedPrintBlobUrl;
+    return () => {
+      window.setTimeout(() => revokeProposedRoeBlobUrl(urlToRevoke), 60_000);
+    };
+  }, [blockedPrintBlobUrl]);
+
+  useEffect(() => {
+    if (pendingChangedTerms.length === 0) {
+      setBlockedPrintBlobUrl(null);
+    }
+  }, [pendingChangedTerms.length]);
+
   const hasNewSignedDocumentSelected = useMemo(() => {
     const cleanDocId = documentEvidenceId.trim();
     const prevDocId = currentRoe?.documentEvidenceId ?? '';
@@ -547,38 +568,38 @@ export function RulesOfEngagementWorkspacePanel({
     }
 
     setErrorMessage(null);
+    setBlockedPrintBlobUrl(null);
     setPrintingChangedTerms(true);
     try {
-      const html = await apiClient.audits.renderProposedRulesOfEngagementHtml(audit.id, {
-        scope: {
-          inScope: [...audit.scope.inScope],
-          outOfScope: [...audit.scope.outOfScope],
-          ...(audit.scope.windowStart ? { windowStart: audit.scope.windowStart } : {}),
-          ...(audit.scope.windowEnd ? { windowEnd: audit.scope.windowEnd } : {}),
+      const result = await openProposedRulesOfEngagementDocument({
+        auditId: audit.id,
+        input: {
+          scope: {
+            inScope: [...audit.scope.inScope],
+            outOfScope: [...audit.scope.outOfScope],
+            ...(audit.scope.windowStart ? { windowStart: audit.scope.windowStart } : {}),
+            ...(audit.scope.windowEnd ? { windowEnd: audit.scope.windowEnd } : {}),
+          },
+          rulesOfEngagement: {
+            allowedTechniques,
+            forbiddenTechniques,
+            ...(cleanWindows.length > 0 ? { testingWindows: cleanWindows } : {}),
+            sourceIps,
+            emergencyStopContact: cleanStopContact,
+            dataHandling: cleanDataHandling,
+            ...(cleanThirdPartyPermission.length > 0
+              ? { thirdPartyPermission: cleanThirdPartyPermission }
+              : {}),
+            ...(cleanStopConditions.length > 0 ? { stopConditions: cleanStopConditions } : {}),
+          },
         },
-        rulesOfEngagement: {
-          allowedTechniques,
-          forbiddenTechniques,
-          ...(cleanWindows.length > 0 ? { testingWindows: cleanWindows } : {}),
-          sourceIps,
-          emergencyStopContact: cleanStopContact,
-          dataHandling: cleanDataHandling,
-          ...(cleanThirdPartyPermission.length > 0
-            ? { thirdPartyPermission: cleanThirdPartyPermission }
-            : {}),
-          ...(cleanStopConditions.length > 0 ? { stopConditions: cleanStopConditions } : {}),
-        },
+        fallbackErrorMessage: 'Unable to open changed rules of engagement for signature right now.',
       });
-
-      const blobUrl = URL.createObjectURL(new Blob([html], { type: 'text/html;charset=utf-8' }));
-      window.open(blobUrl, '_blank');
-      window.setTimeout(() => URL.revokeObjectURL(blobUrl), 60_000);
-    } catch (err) {
-      setErrorMessage(
-        err instanceof ApiClientError
-          ? err.message
-          : 'Unable to open changed rules of engagement for signature right now.',
-      );
+      if (result.kind === 'error') {
+        setErrorMessage(result.message);
+      } else if (result.kind === 'popup_blocked') {
+        setBlockedPrintBlobUrl(result.blobUrl);
+      }
     } finally {
       setPrintingChangedTerms(false);
     }
@@ -620,6 +641,7 @@ export function RulesOfEngagementWorkspacePanel({
 
     setErrorMessage(null);
     setNoticeMessage(null);
+    setBlockedPrintBlobUrl(null);
     setSavingRoe(true);
     try {
       const nextRoe = buildRulesOfEngagementPatchPayload({
@@ -1079,6 +1101,23 @@ export function RulesOfEngagementWorkspacePanel({
               {uploadingDoc ? (
                 <p className="mt-1 text-xs font-medium text-slate-700">
                   Uploading signed document…
+                </p>
+              ) : null}
+              {blockedPrintBlobUrl ? (
+                <p
+                  role="status"
+                  data-testid="roe-print-popup-blocked"
+                  className="mt-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-950"
+                >
+                  Your browser blocked opening the document automatically.{' '}
+                  <a
+                    href={blockedPrintBlobUrl}
+                    target="_blank"
+                    data-testid="roe-print-fallback-link"
+                    className="font-semibold text-amber-950 underline underline-offset-2 hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+                  >
+                    Open changed terms document
+                  </a>
                 </p>
               ) : null}
             </div>

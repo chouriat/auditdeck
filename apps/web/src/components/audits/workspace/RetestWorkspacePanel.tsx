@@ -26,6 +26,18 @@ export interface RetestItemDraft {
   readonly evidenceIds: readonly string[];
 }
 
+export type RetestItemDraftChange = null | ((current: RetestItemDraft) => RetestItemDraft);
+
+export function toSavedRetestItemDraft(
+  item: Pick<RetestItemResponse, 'outcome' | 'notes' | 'evidenceIds'>,
+): RetestItemDraft {
+  return {
+    outcome: item.outcome,
+    notes: item.notes ?? '',
+    evidenceIds: [...item.evidenceIds],
+  };
+}
+
 export function isRetestItemDraftDirty(
   item: Pick<RetestItemResponse, 'outcome' | 'notes' | 'evidenceIds'>,
   draft: RetestItemDraft | undefined,
@@ -54,7 +66,9 @@ export interface RetestWorkspacePanelProps {
   readonly canManageRetest: boolean;
   readonly canUploadEvidence: boolean;
   readonly draftsByItemId?: Readonly<Record<string, RetestItemDraft>> | undefined;
-  readonly onDraftChange?: ((itemId: string, draft: RetestItemDraft | null) => void) | undefined;
+  readonly onDraftChange?: ((itemId: string, change: RetestItemDraftChange) => void) | undefined;
+  readonly uploadingByItemId?: Readonly<Record<string, boolean>> | undefined;
+  readonly onUploadingChange?: ((itemId: string, uploading: boolean) => void) | undefined;
   readonly onItemUpdated: (updated: RetestItemResponse) => void;
   readonly onEvidenceCreated: (evidence: AuditEvidenceResponse) => void;
   readonly onOpenChecklist: () => void;
@@ -147,10 +161,12 @@ interface RetestItemCardProps {
   readonly auditId: string;
   readonly item: RetestItemResponse;
   readonly draft: RetestItemDraft | undefined;
+  readonly isUploading: boolean;
   readonly evidenceList: readonly AuditEvidenceResponse[];
   readonly canEdit: boolean;
   readonly canUpload: boolean;
-  readonly onDraftChange: (itemId: string, nextDraft: RetestItemDraft | null) => void;
+  readonly onDraftChange: (itemId: string, change: RetestItemDraftChange) => void;
+  readonly onUploadingChange: (itemId: string, uploading: boolean) => void;
   readonly onItemUpdated: (updated: RetestItemResponse) => void;
   readonly onEvidenceCreated: (evidence: AuditEvidenceResponse) => void;
 }
@@ -159,37 +175,25 @@ function RetestItemCard({
   auditId,
   item,
   draft,
+  isUploading,
   evidenceList,
   canEdit,
   canUpload,
   onDraftChange,
+  onUploadingChange,
   onItemUpdated,
   onEvidenceCreated,
 }: RetestItemCardProps) {
   const [saving, setSaving] = useState(false);
-  const [uploading, setUploading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  const effectiveDraft: RetestItemDraft = draft ?? {
-    outcome: item.outcome,
-    notes: item.notes ?? '',
-    evidenceIds: item.evidenceIds,
-  };
+  const effectiveDraft: RetestItemDraft = draft ?? toSavedRetestItemDraft(item);
   const draftOutcome = effectiveDraft.outcome;
   const draftNotes = effectiveDraft.notes;
   const draftEvidenceIds = effectiveDraft.evidenceIds;
   const hasUnsavedChanges = isRetestItemDraftDirty(item, draft);
-
-  function updateDraft(patch: Partial<RetestItemDraft>) {
-    const nextDraft: RetestItemDraft = {
-      outcome: patch.outcome ?? effectiveDraft.outcome,
-      notes: patch.notes ?? effectiveDraft.notes,
-      evidenceIds: patch.evidenceIds ?? effectiveDraft.evidenceIds,
-    };
-    onDraftChange(item.id, isRetestItemDraftDirty(item, nextDraft) ? nextDraft : null);
-  }
 
   const snapshot = item.sourceSnapshot;
   const code = snapshot.code;
@@ -201,12 +205,14 @@ function RetestItemCard({
   function handleToggleEvidence(evidenceId: string, checked: boolean) {
     setSavedNotice(null);
     setErrorMessage(null);
-    const nextIds = checked
-      ? draftEvidenceIds.includes(evidenceId)
-        ? draftEvidenceIds
-        : [...draftEvidenceIds, evidenceId]
-      : draftEvidenceIds.filter((id) => id !== evidenceId);
-    updateDraft({ evidenceIds: nextIds });
+    onDraftChange(item.id, (current) => ({
+      ...current,
+      evidenceIds: checked
+        ? current.evidenceIds.includes(evidenceId)
+          ? current.evidenceIds
+          : [...current.evidenceIds, evidenceId]
+        : current.evidenceIds.filter((id) => id !== evidenceId),
+    }));
   }
 
   async function handleUploadEvidence(event: React.ChangeEvent<HTMLInputElement>) {
@@ -229,7 +235,8 @@ function RetestItemCard({
       return;
     }
 
-    setUploading(true);
+    const targetItemId = item.id;
+    onUploadingChange(targetItemId, true);
     try {
       const arrayBuffer = await file.arrayBuffer();
       const sha256 = await computeBrowserSha256Hex(arrayBuffer);
@@ -258,11 +265,12 @@ function RetestItemCard({
       });
 
       onEvidenceCreated(confirmed);
-      updateDraft({
-        evidenceIds: draftEvidenceIds.includes(confirmed.id)
-          ? draftEvidenceIds
-          : [...draftEvidenceIds, confirmed.id],
-      });
+      onDraftChange(targetItemId, (current) => ({
+        ...current,
+        evidenceIds: current.evidenceIds.includes(confirmed.id)
+          ? current.evidenceIds
+          : [...current.evidenceIds, confirmed.id],
+      }));
     } catch (err) {
       setErrorMessage(
         err instanceof ApiClientError
@@ -272,7 +280,7 @@ function RetestItemCard({
             : 'Unable to upload evidence right now.',
       );
     } finally {
-      setUploading(false);
+      onUploadingChange(targetItemId, false);
       if (fileInputRef.current) {
         fileInputRef.current.value = '';
       }
@@ -424,7 +432,7 @@ function RetestItemCard({
                   aria-pressed={isSelected}
                   data-testid={`retest-outcome-btn-${code}-${outcomeOption}`}
                   onClick={() => {
-                    updateDraft({ outcome: outcomeOption });
+                    onDraftChange(item.id, (current) => ({ ...current, outcome: outcomeOption }));
                     setSavedNotice(null);
                     setErrorMessage(null);
                   }}
@@ -456,7 +464,8 @@ function RetestItemCard({
             disabled={!canEdit || saving}
             value={draftNotes}
             onChange={(event) => {
-              updateDraft({ notes: event.target.value });
+              const nextNotes = event.target.value;
+              onDraftChange(item.id, (current) => ({ ...current, notes: nextNotes }));
               setSavedNotice(null);
               setErrorMessage(null);
             }}
@@ -478,7 +487,7 @@ function RetestItemCard({
                   id={uploadInputId}
                   type="file"
                   accept={EVIDENCE_FILE_INPUT_ACCEPT}
-                  disabled={uploading || saving}
+                  disabled={isUploading || saving}
                   data-testid={`retest-upload-input-${code}`}
                   onChange={(event) => void handleUploadEvidence(event)}
                   className="sr-only"
@@ -487,7 +496,7 @@ function RetestItemCard({
                   htmlFor={uploadInputId}
                   className="inline-flex cursor-pointer items-center rounded-lg border border-slate-300 bg-slate-50 px-3 py-1 text-xs font-semibold text-slate-800 hover:bg-slate-100"
                 >
-                  {uploading ? 'Uploading…' : 'Upload evidence file'}
+                  {isUploading ? 'Uploading…' : 'Upload evidence file'}
                 </label>
               </div>
             ) : null}
@@ -566,7 +575,7 @@ function RetestItemCard({
           {canEdit ? (
             <button
               type="submit"
-              disabled={saving || uploading}
+              disabled={saving || isUploading}
               data-testid={`retest-save-btn-${code}`}
               className="rounded-lg bg-brand px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-brand-hover disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
             >
@@ -588,6 +597,8 @@ export function RetestWorkspacePanel({
   canUploadEvidence,
   draftsByItemId,
   onDraftChange,
+  uploadingByItemId,
+  onUploadingChange,
   onItemUpdated,
   onEvidenceCreated,
   onOpenChecklist,
@@ -595,15 +606,37 @@ export function RetestWorkspacePanel({
   const [internalDraftsById, setInternalDraftsById] = useState<
     Readonly<Record<string, RetestItemDraft>>
   >({});
-  const activeDraftsById = draftsByItemId ?? internalDraftsById;
+  const [internalUploadingById, setInternalUploadingById] = useState<
+    Readonly<Record<string, boolean>>
+  >({});
+  const itemsRef = useRef(items);
+  itemsRef.current = items;
 
-  function handleCardDraftChange(itemId: string, nextDraft: RetestItemDraft | null) {
+  const activeDraftsById = draftsByItemId ?? internalDraftsById;
+  const activeUploadingById = uploadingByItemId ?? internalUploadingById;
+
+  function handleCardDraftChange(itemId: string, change: RetestItemDraftChange) {
     if (onDraftChange) {
-      onDraftChange(itemId, nextDraft);
+      onDraftChange(itemId, change);
       return;
     }
     setInternalDraftsById((prev) => {
-      if (nextDraft === null) {
+      if (change === null) {
+        if (!Object.hasOwn(prev, itemId)) {
+          return prev;
+        }
+        const copy = { ...prev };
+        delete copy[itemId];
+        return copy;
+      }
+      const savedItem = itemsRef.current.find((entry) => entry.id === itemId);
+      const baseDraft: RetestItemDraft =
+        prev[itemId] ??
+        (savedItem
+          ? toSavedRetestItemDraft(savedItem)
+          : { outcome: 'PENDING', notes: '', evidenceIds: [] });
+      const nextDraft = change(baseDraft);
+      if (savedItem && !isRetestItemDraftDirty(savedItem, nextDraft)) {
         if (!Object.hasOwn(prev, itemId)) {
           return prev;
         }
@@ -614,6 +647,27 @@ export function RetestWorkspacePanel({
       return {
         ...prev,
         [itemId]: nextDraft,
+      };
+    });
+  }
+
+  function handleCardUploadingChange(itemId: string, uploading: boolean) {
+    if (onUploadingChange) {
+      onUploadingChange(itemId, uploading);
+      return;
+    }
+    setInternalUploadingById((prev) => {
+      if (!uploading) {
+        if (!Object.hasOwn(prev, itemId)) {
+          return prev;
+        }
+        const copy = { ...prev };
+        delete copy[itemId];
+        return copy;
+      }
+      return {
+        ...prev,
+        [itemId]: true,
       };
     });
   }
@@ -692,10 +746,12 @@ export function RetestWorkspacePanel({
             auditId={auditId}
             item={item}
             draft={activeDraftsById[item.id]}
+            isUploading={activeUploadingById[item.id] === true}
             evidenceList={evidenceList}
             canEdit={canEdit}
             canUpload={canUpload}
             onDraftChange={handleCardDraftChange}
+            onUploadingChange={handleCardUploadingChange}
             onItemUpdated={onItemUpdated}
             onEvidenceCreated={onEvidenceCreated}
           />

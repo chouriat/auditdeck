@@ -106,8 +106,18 @@ import { EventTriggerWorkspacePanel } from './EventTriggerWorkspacePanel';
 import { EvidenceRequestsWorkspacePanel } from './EvidenceRequestsWorkspacePanel';
 import { ExternalAuditOpinionWorkspacePanel } from './ExternalAuditOpinionWorkspacePanel';
 import { FindingsWorkspacePanel } from './FindingsWorkspacePanel';
+import {
+  openProposedRulesOfEngagementDocument,
+  revokeProposedRoeBlobUrl,
+} from './open-proposed-roe-document';
 import { ReportWorkspacePanel } from './ReportWorkspacePanel';
-import { RetestWorkspacePanel, type RetestItemDraft } from './RetestWorkspacePanel';
+import {
+  isRetestItemDraftDirty,
+  RetestWorkspacePanel,
+  toSavedRetestItemDraft,
+  type RetestItemDraft,
+  type RetestItemDraftChange,
+} from './RetestWorkspacePanel';
 import { RiskMatrixWorkspacePanel } from './RiskMatrixWorkspacePanel';
 import { RiskRegisterWorkspacePanel } from './RiskRegisterWorkspacePanel';
 import { RulesOfEngagementWorkspacePanel } from './RulesOfEngagementWorkspacePanel';
@@ -371,9 +381,14 @@ export function AuditWorkspaceClient({
   const [attackSteps, setAttackSteps] = useState<readonly AttackStepResponse[]>(initialAttackSteps);
   const [seCampaigns, setSeCampaigns] = useState<readonly SeCampaignResponse[]>(initialSeCampaigns);
   const [retestItems, setRetestItems] = useState<readonly RetestItemResponse[]>(initialRetestItems);
+  const retestItemsRef = useRef<readonly RetestItemResponse[]>(retestItems);
+  retestItemsRef.current = retestItems;
   const [retestDraftsById, setRetestDraftsById] = useState<
     Readonly<Record<string, RetestItemDraft>>
   >({});
+  const [retestUploadingById, setRetestUploadingById] = useState<Readonly<Record<string, boolean>>>(
+    {},
+  );
   const [assets, setAssets] = useState<readonly AssetResponse[]>(initialAssets);
   const [risks, setRisks] = useState<readonly RiskEntryResponse[]>(initialRisks);
   const [timelineEntries, setTimelineEntries] =
@@ -437,6 +452,7 @@ export function AuditWorkspaceClient({
   const [scopeReplacementSignedDate, setScopeReplacementSignedDate] = useState('');
   const [uploadingScopeReplacementDoc, setUploadingScopeReplacementDoc] = useState(false);
   const [printingChangedScopeTerms, setPrintingChangedScopeTerms] = useState(false);
+  const [scopeBlockedPrintBlobUrl, setScopeBlockedPrintBlobUrl] = useState<string | null>(null);
   const [savingScope, setSavingScope] = useState(false);
   const [scopeError, setScopeError] = useState<string | null>(null);
   const scopeFormRef = useRef<HTMLFormElement | null>(null);
@@ -1432,12 +1448,15 @@ export function AuditWorkspaceClient({
     setScopeReplacementDocId('');
     setScopeReplacementSignedBy(existingRoe?.signedBy ?? '');
     setScopeReplacementSignedDate('');
+    setScopeBlockedPrintBlobUrl(null);
     setScopeError(null);
   }
 
   function handleToggleScopePanel() {
     if (!scopePanelOpen) {
       syncScopeDraftFromCurrentAudit();
+    } else {
+      setScopeBlockedPrintBlobUrl(null);
     }
     setScopePanelOpen((prev) => !prev);
   }
@@ -1456,9 +1475,24 @@ export function AuditWorkspaceClient({
     }, 0);
   }
 
-  function handleRetestDraftChange(itemId: string, nextDraft: RetestItemDraft | null) {
+  const handleRetestDraftChange = useCallback((itemId: string, change: RetestItemDraftChange) => {
     setRetestDraftsById((prev) => {
-      if (nextDraft === null) {
+      if (change === null) {
+        if (!Object.hasOwn(prev, itemId)) {
+          return prev;
+        }
+        const copy = { ...prev };
+        delete copy[itemId];
+        return copy;
+      }
+      const savedItem = retestItemsRef.current.find((entry) => entry.id === itemId);
+      const baseDraft: RetestItemDraft =
+        prev[itemId] ??
+        (savedItem
+          ? toSavedRetestItemDraft(savedItem)
+          : { outcome: 'PENDING', notes: '', evidenceIds: [] });
+      const nextDraft = change(baseDraft);
+      if (savedItem && !isRetestItemDraftDirty(savedItem, nextDraft)) {
         if (!Object.hasOwn(prev, itemId)) {
           return prev;
         }
@@ -1471,7 +1505,24 @@ export function AuditWorkspaceClient({
         [itemId]: nextDraft,
       };
     });
-  }
+  }, []);
+
+  const handleRetestUploadingChange = useCallback((itemId: string, uploading: boolean) => {
+    setRetestUploadingById((prev) => {
+      if (!uploading) {
+        if (!Object.hasOwn(prev, itemId)) {
+          return prev;
+        }
+        const copy = { ...prev };
+        delete copy[itemId];
+        return copy;
+      }
+      return {
+        ...prev,
+        [itemId]: true,
+      };
+    });
+  }, []);
 
   async function handleUploadScopeReplacementDocument(event: React.ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
@@ -1591,27 +1642,27 @@ export function AuditWorkspaceClient({
     } = existingRoe;
 
     setScopeError(null);
+    setScopeBlockedPrintBlobUrl(null);
     setPrintingChangedScopeTerms(true);
     try {
-      const html = await apiClient.audits.renderProposedRulesOfEngagementHtml(currentAudit.id, {
-        scope: {
-          inScope,
-          outOfScope,
-          ...(effectiveStart ? { windowStart: effectiveStart } : {}),
-          ...(effectiveEnd ? { windowEnd: effectiveEnd } : {}),
+      const result = await openProposedRulesOfEngagementDocument({
+        auditId: currentAudit.id,
+        input: {
+          scope: {
+            inScope,
+            outOfScope,
+            ...(effectiveStart ? { windowStart: effectiveStart } : {}),
+            ...(effectiveEnd ? { windowEnd: effectiveEnd } : {}),
+          },
+          rulesOfEngagement: unsignedRoe,
         },
-        rulesOfEngagement: unsignedRoe,
+        fallbackErrorMessage: 'Unable to open changed engagement terms for signature right now.',
       });
-
-      const blobUrl = URL.createObjectURL(new Blob([html], { type: 'text/html;charset=utf-8' }));
-      window.open(blobUrl, '_blank');
-      window.setTimeout(() => URL.revokeObjectURL(blobUrl), 60_000);
-    } catch (err) {
-      setScopeError(
-        err instanceof ApiClientError
-          ? err.message
-          : 'Unable to open changed engagement terms for signature right now.',
-      );
+      if (result.kind === 'error') {
+        setScopeError(result.message);
+      } else if (result.kind === 'popup_blocked') {
+        setScopeBlockedPrintBlobUrl(result.blobUrl);
+      }
     } finally {
       setPrintingChangedScopeTerms(false);
     }
@@ -1707,6 +1758,7 @@ export function AuditWorkspaceClient({
     }
 
     setScopeError(null);
+    setScopeBlockedPrintBlobUrl(null);
     setSavingScope(true);
     try {
       const updatedEnvelope = await apiClient.audits.update(currentAudit.id, {
@@ -1903,6 +1955,22 @@ export function AuditWorkspaceClient({
     currentAudit.scope,
     currentAudit.objectiveDetails,
   ]);
+
+  useEffect(() => {
+    if (!scopeBlockedPrintBlobUrl) {
+      return;
+    }
+    const urlToRevoke = scopeBlockedPrintBlobUrl;
+    return () => {
+      window.setTimeout(() => revokeProposedRoeBlobUrl(urlToRevoke), 60_000);
+    };
+  }, [scopeBlockedPrintBlobUrl]);
+
+  useEffect(() => {
+    if (scopePendingChangedTerms.length === 0) {
+      setScopeBlockedPrintBlobUrl(null);
+    }
+  }, [scopePendingChangedTerms.length]);
   const effectiveCanManageSeCampaigns =
     canManageSeCampaigns ?? can(actorRole, 'seCampaign.manage', { isAssignedToAudit });
   const effectiveCanManageAssets =
@@ -3119,6 +3187,24 @@ export function AuditWorkspaceClient({
                   </button>
                 </div>
 
+                {scopeBlockedPrintBlobUrl ? (
+                  <p
+                    role="status"
+                    data-testid="scope-print-popup-blocked"
+                    className="rounded-lg border border-amber-300 bg-white px-3 py-2 text-xs font-medium text-amber-950"
+                  >
+                    Your browser blocked opening the document automatically.{' '}
+                    <a
+                      href={scopeBlockedPrintBlobUrl}
+                      target="_blank"
+                      data-testid="scope-print-fallback-link"
+                      className="font-semibold text-amber-950 underline underline-offset-2 hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+                    >
+                      Open changed terms document
+                    </a>
+                  </p>
+                ) : null}
+
                 {currentAudit.status !== 'DRAFT' || scopeReplacementDocId.trim().length > 0 ? (
                   <div className="grid gap-3 sm:grid-cols-3">
                     <div>
@@ -3770,6 +3856,8 @@ export function AuditWorkspaceClient({
             canUploadEvidence={canUploadEvidence}
             draftsByItemId={retestDraftsById}
             onDraftChange={handleRetestDraftChange}
+            uploadingByItemId={retestUploadingById}
+            onUploadingChange={handleRetestUploadingChange}
             onItemUpdated={(updatedItem) => {
               handleRetestDraftChange(updatedItem.id, null);
               setRetestItems((prev) =>

@@ -301,8 +301,8 @@ describe('packages/report — toHtml security, print CSS & zero-external-asset g
     expect(html).toContain('RedTeam Labs');
     expect(html).toContain('Acme Payments Ltd');
     expect(html).toContain('Customer Portal API');
-    expect(html).toContain('2026-12-22');
-    expect(html).toContain('2026-12-29');
+    expect(html).toContain('22 December 2026');
+    expect(html).toContain('29 December 2026');
     expect(html).toContain('Grey-box');
     expect(html).toContain('198.51.100.24/32');
     expect(html).toContain('SOC Duty Lead (+1-555-0199)');
@@ -346,7 +346,7 @@ describe('packages/report — toHtml security, print CSS & zero-external-asset g
         scope: {
           inScope: ['https://api.portal.acme.example', '<script>alert("scope")</script>'],
           outOfScope: [],
-          windowStart: '2026-12-22',
+          windowStart: '2026-12-17T08:30:00.000Z',
           windowEnd: '2026-12-31',
         },
         testApproach: 'GREY_BOX',
@@ -367,6 +367,9 @@ describe('packages/report — toHtml security, print CSS & zero-external-asset g
 
     expect(html).toContain('Proposed terms, not in force until signed');
     expect(html).toContain('nonce="proposed-nonce-99"');
+    expect(html).toContain('17 December 2026, 08:30 UTC');
+    expect(html).toContain('31 December 2026');
+    expect(html).not.toContain('2026-12-17T08:30:00.000Z');
     expect(html).not.toContain('Prior Signer Should Not Appear');
     expect(html).not.toContain('2026-12-15');
     expect(html).toContain(
