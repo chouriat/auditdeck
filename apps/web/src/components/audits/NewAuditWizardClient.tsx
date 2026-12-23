@@ -27,11 +27,18 @@ import {
   type FollowUpWizardPrefill,
   type ResolvedProfile,
   type ResolvedProfileField,
+  type ScanKind,
   type TemplateContent,
 } from '@auditdeck/core';
 
 import { TARGET_TYPE_ICONS, TARGET_TYPE_LABELS } from '../targets/TargetFormFields';
 import { AUDIT_OBJECTIVE_LABELS } from '../templates/template-labels';
+import {
+  EMPTY_AUTOMATED_SCANNING_DRAFT,
+  toAutomatedScanningFormDraft,
+  toProposedAutomatedScanningInput,
+  validateAutomatedScanningDraft,
+} from './AutomatedScanningFields';
 import {
   EMPTY_ROE_DRAFT,
   getProfileFieldPath,
@@ -64,6 +71,8 @@ export interface NewAuditWizardClientProps {
   readonly frameworks: readonly FrameworkCatalogSummaryResponse[];
   readonly followUpDetail?: FollowUpDetailResponse | undefined;
   readonly initialObjective?: AuditObjective | undefined;
+  readonly scanSourceIp?: string | null | undefined;
+  readonly availableScanKinds?: readonly ScanKind[] | undefined;
 }
 
 type WizardStepNumber = 1 | 2 | 3 | 4 | 5 | 6;
@@ -189,6 +198,9 @@ function serializeDetailValuesForPayload(
           const allowedTechniques = splitNonEmptyLines(roe.allowedTechniquesText);
           const forbiddenTechniques = splitNonEmptyLines(roe.forbiddenTechniquesText);
           const sourceIps = splitNonEmptyLines(roe.sourceIpsText);
+          const automatedScanning = toProposedAutomatedScanningInput(
+            roe.automatedScanning ?? EMPTY_AUTOMATED_SCANNING_DRAFT,
+          );
           const hasAnyRoeInput =
             allowedTechniques.length > 0 ||
             forbiddenTechniques.length > 0 ||
@@ -199,7 +211,8 @@ function serializeDetailValuesForPayload(
             roe.thirdPartyPermission.trim().length > 0 ||
             roe.stopConditions.trim().length > 0 ||
             roe.signedBy.trim().length > 0 ||
-            roe.signedDate.trim().length > 0;
+            roe.signedDate.trim().length > 0 ||
+            automatedScanning !== undefined;
 
           if (hasAnyRoeInput) {
             serialized = {
@@ -217,6 +230,7 @@ function serializeDetailValuesForPayload(
               ...(roe.stopConditions.trim().length > 0
                 ? { stopConditions: roe.stopConditions.trim() }
                 : {}),
+              ...(automatedScanning !== undefined ? { automatedScanning } : {}),
               ...(roe.signedBy.trim().length > 0 ? { signedBy: roe.signedBy.trim() } : {}),
               ...(roe.signedDate.trim().length > 0 ? { signedDate: roe.signedDate.trim() } : {}),
             };
@@ -283,6 +297,7 @@ function hydrateWizardFieldValue(fieldType: ResolvedProfileField['type'], raw: u
       stopConditions: typeof rec['stopConditions'] === 'string' ? rec['stopConditions'] : '',
       signedBy: typeof rec['signedBy'] === 'string' ? rec['signedBy'] : '',
       signedDate: typeof rec['signedDate'] === 'string' ? rec['signedDate'] : '',
+      automatedScanning: toAutomatedScanningFormDraft(rec['automatedScanning']),
     };
     return draft;
   }
@@ -389,6 +404,8 @@ export function NewAuditWizardClient({
   frameworks,
   followUpDetail,
   initialObjective,
+  scanSourceIp,
+  availableScanKinds,
 }: NewAuditWizardClientProps) {
   const router = useRouter();
   const followUpPrefill = followUpDetail?.prefill ?? null;
@@ -759,6 +776,25 @@ export function NewAuditWizardClient({
           'Authorizer name, role, and authorization date are required when recording authorization now',
       });
       return;
+    }
+
+    for (const field of [...baseProfile.requiredFields, ...baseProfile.optionalFields]) {
+      if (field.type !== 'rulesOfEngagement') {
+        continue;
+      }
+      const path = getProfileFieldPath(field);
+      const rawRoe = Object.hasOwn(detailValuesByPath, path) ? detailValuesByPath[path] : undefined;
+      if (typeof rawRoe === 'object' && rawRoe !== null) {
+        const roeDraft = rawRoe as Partial<RulesOfEngagementFormDraft>;
+        if (roeDraft.automatedScanning) {
+          const scanningError = validateAutomatedScanningDraft(roeDraft.automatedScanning);
+          if (scanningError) {
+            setErrorMessage(scanningError);
+            setFieldErrors({ [path]: scanningError });
+            return;
+          }
+        }
+      }
     }
 
     const normalized = normalizeWizardDetailsForProfile(
@@ -1299,6 +1335,8 @@ export function NewAuditWizardClient({
               availableFrameworks={frameworks}
               fieldErrors={fieldErrors}
               onChangeField={handleDetailFieldChange}
+              scanSourceIp={scanSourceIp}
+              availableScanKinds={availableScanKinds}
             />
           </div>
 
@@ -1313,6 +1351,8 @@ export function NewAuditWizardClient({
                 availableFrameworks={frameworks}
                 fieldErrors={fieldErrors}
                 onChangeField={handleDetailFieldChange}
+                scanSourceIp={scanSourceIp}
+                availableScanKinds={availableScanKinds}
               />
             </div>
           ) : null}

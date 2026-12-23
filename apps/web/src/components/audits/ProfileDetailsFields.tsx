@@ -1,9 +1,15 @@
 'use client';
 
 import { type FrameworkCatalogSummaryResponse } from '@auditdeck/api-client';
-import { type EventTrigger, type ResolvedProfileField } from '@auditdeck/core';
+import { type EventTrigger, type ResolvedProfileField, type ScanKind } from '@auditdeck/core';
 
 import { EVENT_TRIGGER_LABELS } from '../templates/template-labels';
+import {
+  appendSourceIpLine,
+  AutomatedScanningFields,
+  EMPTY_AUTOMATED_SCANNING_DRAFT,
+  type AutomatedScanningFormDraft,
+} from './AutomatedScanningFields';
 
 export interface RulesOfEngagementFormDraft {
   readonly allowedTechniquesText: string;
@@ -16,6 +22,7 @@ export interface RulesOfEngagementFormDraft {
   readonly stopConditions: string;
   readonly signedBy: string;
   readonly signedDate: string;
+  readonly automatedScanning?: AutomatedScanningFormDraft | undefined;
 }
 
 export const EMPTY_ROE_DRAFT: RulesOfEngagementFormDraft = Object.freeze({
@@ -29,6 +36,7 @@ export const EMPTY_ROE_DRAFT: RulesOfEngagementFormDraft = Object.freeze({
   stopConditions: '',
   signedBy: '',
   signedDate: '',
+  automatedScanning: EMPTY_AUTOMATED_SCANNING_DRAFT,
 });
 
 export function splitNonEmptyLines(text: string): string[] {
@@ -53,6 +61,8 @@ export interface ProfileDetailsFieldsProps {
   readonly availableFrameworks: readonly FrameworkCatalogSummaryResponse[];
   readonly fieldErrors: Readonly<Record<string, string>>;
   readonly onChangeField: (path: string, value: unknown) => void;
+  readonly scanSourceIp?: string | null | undefined;
+  readonly availableScanKinds?: readonly ScanKind[] | undefined;
 }
 
 function formatEnumOptionLabel(option: string): string {
@@ -71,6 +81,8 @@ export function ProfileDetailsFields({
   availableFrameworks,
   fieldErrors,
   onChangeField,
+  scanSourceIp,
+  availableScanKinds,
 }: ProfileDetailsFieldsProps) {
   if (fields.length === 0) {
     return null;
@@ -509,6 +521,23 @@ export function ProfileDetailsFields({
                           value={roe.stopConditions ?? ''}
                           onChange={(event) => updateRoe({ stopConditions: event.target.value })}
                           className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+                        />
+                      </div>
+                      <div className="sm:col-span-2">
+                        <AutomatedScanningFields
+                          idPrefix={`${inputId}-scanning`}
+                          draft={roe.automatedScanning ?? EMPTY_AUTOMATED_SCANNING_DRAFT}
+                          onChange={(nextScanning) =>
+                            updateRoe({ automatedScanning: nextScanning })
+                          }
+                          sourceIpsText={roe.sourceIpsText ?? ''}
+                          onAddSourceIp={(ip) =>
+                            updateRoe({
+                              sourceIpsText: appendSourceIpLine(roe.sourceIpsText ?? '', ip),
+                            })
+                          }
+                          scanSourceIp={scanSourceIp}
+                          availableScanKinds={availableScanKinds}
                         />
                       </div>
                     </div>

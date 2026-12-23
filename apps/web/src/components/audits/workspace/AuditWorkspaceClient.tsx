@@ -193,6 +193,7 @@ export interface AuditWorkspaceClientProps {
   readonly canManageTimeline?: boolean | undefined;
   readonly canManageRetest?: boolean | undefined;
   readonly canTransitionAudit: boolean;
+  readonly scanSourceIp?: string | null | undefined;
 }
 
 type WorkspaceTopView =
@@ -340,6 +341,7 @@ export function AuditWorkspaceClient({
   canManageTimeline,
   canManageRetest,
   canTransitionAudit,
+  scanSourceIp,
 }: AuditWorkspaceClientProps) {
   const [currentAudit, setCurrentAudit] = useState<AuditDetailResponse>(audit);
   const [gateSnapshot, setGateSnapshot] = useState<AuditGateSnapshotResponse>(initialGateSnapshot);
@@ -3640,6 +3642,7 @@ export function AuditWorkspaceClient({
             onEvidenceCreated={handleFindingEvidenceCreated}
             onReturnToChecklist={() => setActiveModuleKey(null)}
             onEditScopeAndDates={handleOpenScopeEditor}
+            scanSourceIp={scanSourceIp}
           />
         ) : activeModuleKey === 'attack_narrative' ? (
           <AttackNarrativeWorkspacePanel

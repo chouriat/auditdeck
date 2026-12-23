@@ -16,6 +16,7 @@ import {
   type SummaryPosition as SummaryPositionType,
   type TargetType,
 } from './enums.js';
+import { AutomatedScanningSchema } from './scan.js';
 import {
   MAX_LIST_ITEMS,
   MAX_LONG_TEXT_LENGTH,
@@ -99,6 +100,7 @@ export const RulesOfEngagementBaseSchema = z.strictObject({
   dataHandling: longTextString,
   thirdPartyPermission: longTextString.optional(),
   stopConditions: longTextString.optional(),
+  automatedScanning: AutomatedScanningSchema.optional(),
   signedBy: shortString.optional(),
   signedDate: isoDateOrDateTime.optional(),
   documentEvidenceId: shortString.optional(),

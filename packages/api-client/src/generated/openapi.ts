@@ -3741,6 +3741,17 @@ export interface operations {
                         dataHandling: string;
                         thirdPartyPermission?: string;
                         stopConditions?: string;
+                        automatedScanning?: {
+                            kinds: ("KNOWN_VULNERABILITIES" | "WEBSITE_PASSIVE" | "WEBSITE_ACTIVE" | "OPEN_PORTS" | "SIGNED_IN")[];
+                            /** @default 10 */
+                            maxRequestsPerSecond?: number;
+                            hours?: {
+                                timeZone: string;
+                                days: ("MON" | "TUE" | "WED" | "THU" | "FRI" | "SAT" | "SUN")[];
+                                from: string;
+                                to: string;
+                            };
+                        };
                         signedBy?: string;
                         signedDate?: string;
                         documentEvidenceId?: string;

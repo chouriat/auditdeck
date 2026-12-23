@@ -2,7 +2,7 @@ import 'server-only';
 
 import { z } from 'zod';
 
-import { APP_NAME as DEFAULT_APP_NAME } from '@auditdeck/core';
+import { APP_NAME as DEFAULT_APP_NAME, parseIpv4 } from '@auditdeck/core';
 
 const optionalNonEmptyString = z
   .string()
@@ -96,6 +96,17 @@ const baseEnvSchema = z.object({
   ANTHROPIC_API_KEY: optionalNonEmptyString,
   /** Model id for AI assist drafts. Defaults to the provider's default model. */
   AI_MODEL: optionalNonEmptyString,
+
+  /**
+   * Fixed outbound IPv4 address of the separate built-in scan server (FR-120 / docs/DEPLOYMENT.md).
+   * Optional; when set, enabling automated scanning offers to add this IP to Rules of Engagement source IPs.
+   */
+  SCAN_SOURCE_IP: optionalNonEmptyString.refine(
+    (val) => val === undefined || parseIpv4(val) !== null,
+    {
+      message: 'SCAN_SOURCE_IP must be a valid IPv4 address',
+    },
+  ),
 });
 
 export const envKeys = Object.keys(baseEnvSchema.shape) as ReadonlyArray<

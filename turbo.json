@@ -35,7 +35,8 @@
         "REPORT_RENDER_BASE_URL",
         "AI_PROVIDER",
         "ANTHROPIC_API_KEY",
-        "AI_MODEL"
+        "AI_MODEL",
+        "SCAN_SOURCE_IP"
       ]
     },
     "lint": {
@@ -75,7 +76,8 @@
         "REPORT_RENDER_BASE_URL",
         "AI_PROVIDER",
         "ANTHROPIC_API_KEY",
-        "AI_MODEL"
+        "AI_MODEL",
+        "SCAN_SOURCE_IP"
       ]
     },
     "db:migrate": {

@@ -518,19 +518,21 @@ export function buildFollowUpWizardPrefill(options: {
     if (!source || !isPlainRecord(source.objectiveDetails)) {
       return Object.freeze({});
     }
-    const sanitized = clearRulesOfEngagementSignature(source.objectiveDetails);
-    for (const [key, val] of Object.entries(sanitized)) {
-      if (isPlainRecord(val)) {
-        const innerClone: Record<string, unknown> = { ...val };
-        for (const [innerKey, innerVal] of Object.entries(innerClone)) {
-          if (isPlainRecord(innerVal)) {
-            innerClone[innerKey] = Object.freeze({ ...innerVal });
-          }
-        }
-        sanitized[key] = Object.freeze(innerClone);
+    const freezeDeep = (val: unknown): unknown => {
+      if (Array.isArray(val)) {
+        return Object.freeze(val.map(freezeDeep));
       }
-    }
-    return Object.freeze(sanitized);
+      if (isPlainRecord(val)) {
+        const clone: Record<string, unknown> = {};
+        for (const [k, v] of Object.entries(val)) {
+          clone[k] = freezeDeep(v);
+        }
+        return Object.freeze(clone);
+      }
+      return val;
+    };
+    const sanitized = clearRulesOfEngagementSignature(source.objectiveDetails);
+    return freezeDeep(sanitized) as Readonly<Record<string, unknown>>;
   })();
 
   const rawScope = source && isPlainRecord(source.scope) ? source.scope : null;

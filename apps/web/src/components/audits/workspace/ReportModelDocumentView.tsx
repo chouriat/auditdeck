@@ -15,11 +15,13 @@ import {
 } from '@auditdeck/core';
 import {
   ACTION_STATUS_LABELS,
+  AUTOMATED_SCANNING_NOT_PERMITTED_TEXT,
   CAP_DECISION_LABELS,
   CLASSIFICATION_LABELS,
   CONTROL_STATUS_LABELS,
   CVSS_SEVERITY_LABELS,
   DEADLINE_STATUS_LABELS,
+  describeAutomatedScanning,
   EVIDENCE_REQUEST_STATUS_LABELS,
   FINDING_STATUS_LABELS,
   formatAccreditationLabel,
@@ -1157,6 +1159,35 @@ function ProfileSectionView({
                     </span>
                   ))
                 : 'None specified'}
+            </li>
+            <li>
+              <strong>Automated Scanning:</strong>{' '}
+              {(() => {
+                const automatedScanning = describeAutomatedScanning(section.automatedScanning);
+                if (automatedScanning === null) {
+                  return AUTOMATED_SCANNING_NOT_PERMITTED_TEXT;
+                }
+                return (
+                  <ul className="mt-1 list-disc space-y-1 pl-5">
+                    <li>
+                      <strong>Permitted Scans:</strong>{' '}
+                      {automatedScanning.kinds
+                        .map((kind) =>
+                          kind.description.length > 0
+                            ? `${kind.label} — ${kind.description}`
+                            : kind.label,
+                        )
+                        .join('; ')}
+                    </li>
+                    <li>
+                      <strong>Maximum Request Rate:</strong> {automatedScanning.rateText}
+                    </li>
+                    <li>
+                      <strong>Permitted Hours:</strong> {automatedScanning.hoursText}
+                    </li>
+                  </ul>
+                );
+              })()}
             </li>
             <li>
               <strong>Data Handling &amp; Destruction:</strong>{' '}
