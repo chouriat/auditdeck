@@ -93,6 +93,7 @@ See docs/PLAN.md for tasks. Mark each task done here when its PR merges.
 - [x] 10.3 CVSS 4.0 scoring and finding proof
 - [x] 10.4 Re-test flow
 - [x] 10.5 Pen test report
+- [x] 10.5b Report polish (client-readable dates, enum labels, Key Recommendations lists, A4 table widths)
 
 ## MVP acceptance walkthrough (Task 7.3, 2026-12-18)
 

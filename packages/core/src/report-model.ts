@@ -242,6 +242,7 @@ export interface ReportFollowUpInput {
   readonly dueDate: Date | string;
   readonly targetId?: string | null;
   readonly targetIds?: readonly string[];
+  readonly targetNames?: readonly string[];
 }
 
 export interface ReportEvidenceInput {
@@ -494,6 +495,11 @@ export interface ReportSummaryBlock {
   readonly openCountsByRiskLevel: Readonly<Record<RiskLevelType, number>>;
   readonly topFindings: readonly ReportFindingRow[];
   readonly keyRecommendations: readonly string[];
+  /**
+   * Optional finding codes corresponding 1:1 with `keyRecommendations` (`Task 10.5b`).
+   * Each entry lists all reportable findings sharing that remediation text in `sortedFindings` order.
+   */
+  readonly keyRecommendationFindingCodes?: readonly (readonly string[])[];
   readonly riskMatrix: RiskMatrix;
   readonly findings: readonly ReportFindingRow[];
 }
@@ -512,6 +518,7 @@ export interface ReportFollowUpRow {
   readonly kind: ScheduledAuditKind;
   readonly dueDate: string;
   readonly targetIds: readonly string[];
+  readonly targetNames?: readonly string[];
 }
 
 export interface ReportNextStepsBlock {
@@ -1560,17 +1567,28 @@ export function buildReportModel(
   }
 
   const topFindings = Object.freeze(sortedFindings.slice(0, TOP_FINDINGS_LIMIT));
-  const seenRecommendations = new Set<string>();
+  const recommendationIndexByText = new Map<string, number>();
   const keyRecommendations: string[] = [];
+  const keyRecommendationCodesMutable: string[][] = [];
   for (const f of sortedFindings) {
-    if (f.remediation !== null && !seenRecommendations.has(f.remediation)) {
-      seenRecommendations.add(f.remediation);
-      keyRecommendations.push(f.remediation);
-      if (keyRecommendations.length >= KEY_RECOMMENDATIONS_LIMIT) {
-        break;
+    if (f.remediation === null) {
+      continue;
+    }
+    const existingIdx = recommendationIndexByText.get(f.remediation);
+    if (existingIdx !== undefined) {
+      const codes = keyRecommendationCodesMutable[existingIdx]!;
+      if (!codes.includes(f.code)) {
+        codes.push(f.code);
       }
+    } else if (keyRecommendations.length < KEY_RECOMMENDATIONS_LIMIT) {
+      recommendationIndexByText.set(f.remediation, keyRecommendations.length);
+      keyRecommendations.push(f.remediation);
+      keyRecommendationCodesMutable.push([f.code]);
     }
   }
+  const keyRecommendationFindingCodes = Object.freeze(
+    keyRecommendationCodesMutable.map((codes) => Object.freeze(codes)),
+  );
 
   const summary: ReportSummaryBlock = Object.freeze({
     overview: cleanStringOrNull(audit.summaryOverview),
@@ -1580,6 +1598,7 @@ export function buildReportModel(
     openCountsByRiskLevel: Object.freeze({ ...openCountsByRiskLevel }),
     topFindings,
     keyRecommendations: Object.freeze(keyRecommendations),
+    keyRecommendationFindingCodes,
     riskMatrix: buildRiskMatrix(
       sortedFindings.map((f) => ({
         likelihood: f.likelihood,
@@ -2318,7 +2337,7 @@ export function buildReportModel(
         dueMs: Date.parse(dueDate),
         row: Object.freeze<ReportActionRow>({
           title: requireNonEmptyString(action.title, 'action.title'),
-          description: cleanStringOrNull(action.description),
+          description: cleanMultilineTextOrNull(action.description),
           dueDate,
           owner: resolveActionOwnerLabel(action),
           resources: cleanStringOrNull(action.resources),
@@ -2332,6 +2351,13 @@ export function buildReportModel(
       a.dueMs !== b.dueMs ? a.dueMs - b.dueMs : a.row.title.localeCompare(b.row.title),
     )
     .map((entry) => entry.row);
+
+  const auditTargetNameById = new Map<string, string>();
+  for (const target of validatedTargets) {
+    if (target.id !== null) {
+      auditTargetNameById.set(target.id, target.name);
+    }
+  }
 
   const followUpRows = followUps
     .map((fu) => {
@@ -2349,12 +2375,20 @@ export function buildReportModel(
           targetIds.push(id.trim());
         }
       }
+      const dedupedTargetIds = dedupeStrings(targetIds);
+      const explicitTargetNames = cleanStringArray(fu.targetNames);
+      const resolvedTargetNames =
+        explicitTargetNames.length > 0
+          ? dedupeStrings(explicitTargetNames)
+          : dedupeStrings(dedupedTargetIds.map((id) => auditTargetNameById.get(id) ?? id));
+
       return {
         dueMs: Date.parse(dueDate),
         row: Object.freeze<ReportFollowUpRow>({
           kind: validatedKind,
           dueDate,
-          targetIds: dedupeStrings(targetIds),
+          targetIds: dedupedTargetIds,
+          targetNames: resolvedTargetNames,
         }),
       };
     })

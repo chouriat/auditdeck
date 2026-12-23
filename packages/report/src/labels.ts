@@ -11,6 +11,7 @@ import {
   type EvidenceRequestStatus,
   type FindingClassification,
   type FindingStatus,
+  type ItemResult,
   type RetestOutcome,
   type RiskLevel,
   type RiskStatus,
@@ -171,6 +172,101 @@ export const TEST_APPROACH_LABELS: Readonly<Record<string, string>> = Object.fre
   WHITE_BOX: 'White-box',
 });
 
+export const ITEM_RESULT_LABELS: Readonly<Record<ItemResult, string>> = Object.freeze({
+  PASS: 'Pass',
+  FAIL: 'Fail',
+  PARTIAL: 'Partial',
+  NA: 'N/A',
+  NEEDS_REVIEW: 'Needs review',
+  NOT_STARTED: 'Not started',
+});
+
+export const AUDIT_PURPOSE_LABELS: Readonly<Record<string, string>> = Object.freeze({
+  ROUTINE_CONTROL_CHECK: 'Routine control check',
+  READINESS_FOR_EXTERNAL_AUDIT: 'Readiness for external audit',
+  MANAGEMENT_REQUEST: 'Management request',
+  OTHER: 'Other',
+});
+
+export const ACCREDITATION_LABELS: Readonly<Record<string, string>> = Object.freeze({
+  CPA_FIRM_AICPA: 'CPA firm (AICPA)',
+  ISO_CERTIFICATION_BODY: 'ISO certification body',
+  PCI_QSA: 'PCI Qualified Security Assessor (QSA)',
+  OTHER_ACCREDITED: 'Other accredited assessor',
+  NONE: 'None',
+});
+
+export const ENGAGEMENT_TYPE_LABELS: Readonly<Record<string, string>> = Object.freeze({
+  SOC2_TYPE1: 'SOC 2 Type I',
+  SOC2_TYPE2: 'SOC 2 Type II',
+  ISO27001_STAGE1: 'ISO/IEC 27001 Stage 1',
+  ISO27001_STAGE2: 'ISO/IEC 27001 Stage 2',
+  ISO27001_SURVEILLANCE: 'ISO/IEC 27001 surveillance audit',
+  ISO27001_RECERTIFICATION: 'ISO/IEC 27001 recertification audit',
+  PCI_DSS_ROC: 'PCI DSS Report on Compliance (ROC)',
+  REGULATORY_ASSESSMENT: 'Regulatory assessment',
+  INDEPENDENT_PENTEST: 'Independent penetration test',
+  OTHER: 'Other',
+});
+
+export const RISK_METHODOLOGY_LABELS: Readonly<Record<string, string>> = Object.freeze({
+  ISO_27005: 'ISO/IEC 27005',
+  NIST_SP_800_30: 'NIST SP 800-30',
+  FAIR: 'FAIR (Factor Analysis of Information Risk)',
+  CUSTOM: 'Custom methodology',
+});
+
+/**
+ * Looks up a human-readable label in `map`, returning `value` as-is (without error) when unknown.
+ */
+export function lookupLabel(
+  map: Readonly<Record<string, string>>,
+  value: string | null | undefined,
+): string {
+  if (typeof value !== 'string') {
+    return '';
+  }
+  const clean = value.trim();
+  if (clean.length === 0) {
+    return value;
+  }
+  return Object.hasOwn(map, clean) ? (map[clean] ?? value) : value;
+}
+
+export function formatItemResultLabel(value: string): string {
+  return lookupLabel(ITEM_RESULT_LABELS, value);
+}
+
+export function formatAuditPurposeLabel(value: string): string {
+  return lookupLabel(AUDIT_PURPOSE_LABELS, value);
+}
+
+export function formatAccreditationLabel(value: string): string {
+  return lookupLabel(ACCREDITATION_LABELS, value);
+}
+
+export function formatEngagementTypeLabel(value: string): string {
+  return lookupLabel(ENGAGEMENT_TYPE_LABELS, value);
+}
+
+export function formatRiskMethodologyLabel(value: string): string {
+  return lookupLabel(RISK_METHODOLOGY_LABELS, value);
+}
+
+/**
+ * Formats report titles for client display, replacing raw `EventTrigger` enum tokens in
+ * `"Event-Driven Security Review: {TRIGGER} at ..."` on both current models and stored snapshots.
+ */
+export function formatDisplayReportTitle(title: string): string {
+  return title.replace(
+    /^(Event-Driven Security Review:\s*)([A-Z][A-Z0-9_]+)(\s+at\s+)/,
+    (full, prefix: string, rawTrigger: string, suffix: string) =>
+      Object.hasOwn(TRIGGER_LABELS, rawTrigger)
+        ? `${prefix}${TRIGGER_LABELS[rawTrigger as EventTrigger]}${suffix}`
+        : full,
+  );
+}
+
 export function formatTestApproachLabel(value: string | null | undefined): string {
   if (!value) {
     return 'Not specified';
@@ -287,6 +383,50 @@ export function resolveAttackStepEvidenceLabels(
     return ids;
   }
   return ids.map((id) => evidenceFileNameById.get(id) ?? id);
+}
+
+/**
+ * Resolves the finding codes for a `Key Recommendations` entry, falling back to matching
+ * `summary.findings` by remediation text on older `ReportSnapshot` JSON records.
+ */
+export function resolveKeyRecommendationFindingCodes(
+  summary: {
+    readonly keyRecommendationFindingCodes?: readonly (readonly string[])[] | undefined;
+    readonly findings?:
+      | readonly {
+          readonly code: string;
+          readonly remediation: string | null;
+        }[]
+      | undefined;
+  },
+  index: number,
+  recommendation: string,
+): readonly string[] {
+  const stored = summary.keyRecommendationFindingCodes?.[index];
+  if (Array.isArray(stored) && stored.length > 0) {
+    return stored;
+  }
+  const derived: string[] = [];
+  for (const finding of summary.findings ?? []) {
+    if (finding.remediation === recommendation && !derived.includes(finding.code)) {
+      derived.push(finding.code);
+    }
+  }
+  return derived;
+}
+
+/**
+ * Resolves target display labels for a follow-up schedule row, falling back to `targetIds`
+ * on older stored `ReportSnapshot` records without `targetNames`.
+ */
+export function resolveFollowUpTargetLabels(followUp: {
+  readonly targetIds?: readonly string[] | undefined;
+  readonly targetNames?: readonly string[] | undefined;
+}): readonly string[] {
+  if (Array.isArray(followUp.targetNames) && followUp.targetNames.length > 0) {
+    return followUp.targetNames;
+  }
+  return followUp.targetIds ?? [];
 }
 
 export const LIKELIHOOD_AXIS_LABELS: Readonly<Record<number, string>> = Object.freeze({

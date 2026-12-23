@@ -22,17 +22,26 @@ import {
   DEADLINE_STATUS_LABELS,
   EVIDENCE_REQUEST_STATUS_LABELS,
   FINDING_STATUS_LABELS,
+  formatAccreditationLabel,
+  formatAuditPurposeLabel,
   formatByteCount,
+  formatDisplayReportTitle,
+  formatEngagementTypeLabel,
   formatHumanDateOrDateTime,
+  formatItemResultLabel,
   formatNotRepeatedChecksLabel,
   formatRatePercent,
+  formatRiskMethodologyLabel,
   formatTestApproachLabel,
   IMPACT_AXIS_LABELS,
   LIKELIHOOD_AXIS_LABELS,
+  lookupLabel,
   OBJECTIVE_LABELS,
   OPINION_LABELS,
   PARTY_LABELS,
   resolveAttackStepEvidenceLabels,
+  resolveFollowUpTargetLabels,
+  resolveKeyRecommendationFindingCodes,
   RETEST_OUTCOME_LABELS,
   RISK_LEVEL_LABELS,
   RISK_STATUS_LABELS,
@@ -52,11 +61,12 @@ const RISK_BADGE_CLASSES: Readonly<Record<RiskLevel, string>> = Object.freeze({
 });
 
 function RiskBadge({ level, detail }: { readonly level: RiskLevel; readonly detail?: string }) {
+  const badgeClasses = RISK_BADGE_CLASSES[level] ?? 'border-slate-300 bg-slate-100 text-slate-900';
   return (
     <span
-      className={`inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-semibold ${RISK_BADGE_CLASSES[level]}`}
+      className={`inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-semibold whitespace-nowrap ${badgeClasses}`}
     >
-      {RISK_LEVEL_LABELS[level]}
+      {lookupLabel(RISK_LEVEL_LABELS, level)}
       {detail ? ` (${detail})` : ''}
     </span>
   );
@@ -138,7 +148,7 @@ function ChecklistItemRow({ item }: { readonly item: ReportChecklistItemLine }) 
       <span className="font-bold">{item.itemKey}</span>
       <span>{item.title}</span>
       <span className="rounded border border-slate-300 bg-slate-100 px-1.5 py-0.5 text-[11px] font-semibold text-slate-800">
-        {item.result}
+        {formatItemResultLabel(item.result)}
       </span>
       {item.isCustom ? (
         <span className="rounded border border-indigo-300 bg-indigo-50 px-1.5 py-0.5 text-[11px] font-semibold text-indigo-950">
@@ -261,18 +271,23 @@ function ProfileSectionView({
             </li>
             {section.accreditation ? (
               <li>
-                <strong>Accreditation:</strong> {section.accreditation}
+                <strong>Accreditation:</strong> {formatAccreditationLabel(section.accreditation)}
               </li>
             ) : null}
             {section.engagementType ? (
               <li>
-                <strong>Engagement Type:</strong> {section.engagementType}
+                <strong>Engagement Type:</strong>{' '}
+                {formatEngagementTypeLabel(section.engagementType)}
               </li>
             ) : null}
             {section.periodUnderReview ? (
               <li>
-                <strong>Period Under Review:</strong> {section.periodUnderReview.start} to{' '}
-                {section.periodUnderReview.end}
+                <strong>Period Under Review:</strong>{' '}
+                {formatHumanDateOrDateTime(section.periodUnderReview.start) ??
+                  section.periodUnderReview.start}{' '}
+                to{' '}
+                {formatHumanDateOrDateTime(section.periodUnderReview.end) ??
+                  section.periodUnderReview.end}
               </li>
             ) : null}
             {section.samplingMethod ? (
@@ -301,8 +316,8 @@ function ProfileSectionView({
           {section.opinion ? (
             <div className="space-y-1 rounded-lg border border-slate-300 bg-slate-50 p-3.5 text-xs text-slate-900">
               <p>
-                <strong>Overall Opinion:</strong> {OPINION_LABELS[section.opinion.value]} (
-                <code>{section.opinion.value}</code>)
+                <strong>Overall Opinion:</strong>{' '}
+                {lookupLabel(OPINION_LABELS, section.opinion.value)}
               </p>
               <p>
                 <strong>Opinion Statement:</strong> {section.opinion.statement}
@@ -314,7 +329,9 @@ function ProfileSectionView({
               ) : null}
               {section.opinion.decidedAt ? (
                 <p>
-                  <strong>Decision Date:</strong> {section.opinion.decidedAt}
+                  <strong>Decision Date:</strong>{' '}
+                  {formatHumanDateOrDateTime(section.opinion.decidedAt) ??
+                    section.opinion.decidedAt}
                 </p>
               ) : null}
             </div>
@@ -337,7 +354,7 @@ function ProfileSectionView({
                 {FindingClassificationValues.map((cls) => (
                   <tr key={cls}>
                     <td className="border border-slate-300 px-2.5 py-1.5 text-slate-900">
-                      {CLASSIFICATION_LABELS[cls]} (<code>{cls}</code>)
+                      {lookupLabel(CLASSIFICATION_LABELS, cls)}
                     </td>
                     <td className="border border-slate-300 px-2.5 py-1.5 text-right font-semibold text-slate-900">
                       {section.classificationCounts[cls]}
@@ -360,18 +377,20 @@ function ProfileSectionView({
           <ul className="space-y-1 text-xs text-slate-800">
             <li>
               <strong>Trigger:</strong>{' '}
-              {section.trigger ? `${TRIGGER_LABELS[section.trigger]} (${section.trigger})` : '—'}
+              {section.trigger ? lookupLabel(TRIGGER_LABELS, section.trigger) : '—'}
             </li>
             {section.triggerDate ? (
               <li>
-                <strong>Event Date:</strong> {section.triggerDate}
+                <strong>Event Date:</strong>{' '}
+                {formatHumanDateOrDateTime(section.triggerDate) ?? section.triggerDate}
               </li>
             ) : null}
             {section.deadline ? (
               <li>
-                <strong>Review Deadline:</strong> {section.deadline}
+                <strong>Review Deadline:</strong>{' '}
+                {formatHumanDateOrDateTime(section.deadline) ?? section.deadline}
                 {section.deadlineStatus
-                  ? ` — ${DEADLINE_STATUS_LABELS[section.deadlineStatus]} (${section.deadlineStatus})`
+                  ? ` — ${lookupLabel(DEADLINE_STATUS_LABELS, section.deadlineStatus)}`
                   : ''}
               </li>
             ) : null}
@@ -403,7 +422,10 @@ function ProfileSectionView({
               <table className="min-w-full border-collapse border border-slate-300 text-xs">
                 <thead>
                   <tr className="bg-slate-100 text-slate-900">
-                    <th scope="col" className="border border-slate-300 px-2.5 py-1.5 text-left">
+                    <th
+                      scope="col"
+                      className="border border-slate-300 px-2.5 py-1.5 text-left whitespace-nowrap"
+                    >
                       Timestamp (UTC)
                     </th>
                     <th scope="col" className="border border-slate-300 px-2.5 py-1.5 text-left">
@@ -420,8 +442,8 @@ function ProfileSectionView({
                 <tbody>
                   {section.entries.map((entry, idx) => (
                     <tr key={`${entry.at}-${idx}`}>
-                      <td className="border border-slate-300 px-2.5 py-1.5 text-slate-900">
-                        {entry.at}
+                      <td className="border border-slate-300 px-2.5 py-1.5 whitespace-nowrap text-slate-900">
+                        {formatHumanDateOrDateTime(entry.at) ?? entry.at}
                       </td>
                       <td className="border border-slate-300 px-2.5 py-1.5 text-slate-900">
                         {entry.description}
@@ -499,8 +521,8 @@ function ProfileSectionView({
                       <td className="border border-slate-300 px-2.5 py-1.5 text-slate-900">
                         {req.requirement}
                       </td>
-                      <td className="border border-slate-300 px-2.5 py-1.5 font-semibold text-slate-900">
-                        {req.status}
+                      <td className="border border-slate-300 px-2.5 py-1.5 font-semibold whitespace-nowrap text-slate-900">
+                        {lookupLabel(CONTROL_STATUS_LABELS, req.status)}
                       </td>
                       <td className="border border-slate-300 px-2.5 py-1.5 text-slate-700">
                         {req.note ?? '—'}
@@ -568,13 +590,15 @@ function ProfileSectionView({
                             {ctrl.title}
                           </td>
                           <td className="border border-slate-300 px-2 py-1.5 text-slate-800">
-                            {CONTROL_STATUS_LABELS[ctrl.derivedStatus]}
+                            {lookupLabel(CONTROL_STATUS_LABELS, ctrl.derivedStatus)}
                           </td>
                           <td className="border border-slate-300 px-2 py-1.5 text-slate-800">
-                            {ctrl.overrideStatus ? CONTROL_STATUS_LABELS[ctrl.overrideStatus] : '—'}
+                            {ctrl.overrideStatus
+                              ? lookupLabel(CONTROL_STATUS_LABELS, ctrl.overrideStatus)
+                              : '—'}
                           </td>
                           <td className="border border-slate-300 px-2 py-1.5 font-bold text-slate-900">
-                            {CONTROL_STATUS_LABELS[ctrl.effectiveStatus]}
+                            {lookupLabel(CONTROL_STATUS_LABELS, ctrl.effectiveStatus)}
                           </td>
                           <td className="border border-slate-300 px-2 py-1.5 text-slate-700">
                             {ctrl.mappedItemKeys.join(', ') || '—'}
@@ -689,7 +713,7 @@ function ProfileSectionView({
           <ul className="space-y-1 text-xs text-slate-800">
             {section.purpose ? (
               <li>
-                <strong>Purpose:</strong> {section.purpose}
+                <strong>Purpose:</strong> {formatAuditPurposeLabel(section.purpose)}
               </li>
             ) : null}
             {section.independenceNote ? (
@@ -744,7 +768,7 @@ function ProfileSectionView({
                             {ctrl.title}
                           </td>
                           <td className="border border-slate-300 px-2 py-1.5 font-semibold text-slate-900">
-                            {CONTROL_STATUS_LABELS[ctrl.effectiveStatus]}
+                            {lookupLabel(CONTROL_STATUS_LABELS, ctrl.effectiveStatus)}
                           </td>
                         </tr>
                       ))}
@@ -768,7 +792,8 @@ function ProfileSectionView({
           </h3>
           <ul className="space-y-1 text-xs text-slate-800">
             <li>
-              <strong>Methodology:</strong> {section.methodology ?? '—'}
+              <strong>Methodology:</strong>{' '}
+              {section.methodology ? formatRiskMethodologyLabel(section.methodology) : '—'}
             </li>
             <li>
               <strong>Risk Appetite Threshold:</strong>{' '}
@@ -803,6 +828,12 @@ function ProfileSectionView({
                     <th scope="col" className="border border-slate-300 px-2 py-1.5 text-left">
                       Treatment
                     </th>
+                    <th
+                      scope="col"
+                      className="border border-slate-300 px-2 py-1.5 text-left whitespace-nowrap"
+                    >
+                      Due Date
+                    </th>
                     <th scope="col" className="border border-slate-300 px-2 py-1.5 text-left">
                       Status
                     </th>
@@ -836,10 +867,15 @@ function ProfileSectionView({
                         {entry.aboveAppetite ? 'Yes' : 'No'}
                       </td>
                       <td className="border border-slate-300 px-2 py-1.5 text-slate-800">
-                        {entry.treatment ? RISK_TREATMENT_LABELS[entry.treatment] : '—'}
+                        {entry.treatment
+                          ? lookupLabel(RISK_TREATMENT_LABELS, entry.treatment)
+                          : '—'}
                       </td>
-                      <td className="border border-slate-300 px-2 py-1.5 text-slate-800">
-                        {RISK_STATUS_LABELS[entry.status]}
+                      <td className="border border-slate-300 px-2 py-1.5 whitespace-nowrap text-slate-800">
+                        {formatHumanDateOrDateTime(entry.dueDate) ?? '—'}
+                      </td>
+                      <td className="border border-slate-300 px-2 py-1.5 whitespace-nowrap text-slate-800">
+                        {lookupLabel(RISK_STATUS_LABELS, entry.status)}
                       </td>
                     </tr>
                   ))}
@@ -899,9 +935,15 @@ function ProfileSectionView({
                       Treatment
                     </th>
                     <th scope="col" className="border border-slate-300 px-2 py-1.5 text-left">
-                      Owner
+                      Plan / Acceptance
                     </th>
                     <th scope="col" className="border border-slate-300 px-2 py-1.5 text-left">
+                      Owner
+                    </th>
+                    <th
+                      scope="col"
+                      className="border border-slate-300 px-2 py-1.5 text-left whitespace-nowrap"
+                    >
                       Due Date
                     </th>
                     <th scope="col" className="border border-slate-300 px-2 py-1.5 text-left">
@@ -910,34 +952,48 @@ function ProfileSectionView({
                   </tr>
                 </thead>
                 <tbody>
-                  {section.entries.map((entry) => (
-                    <tr key={entry.code}>
-                      <td className="border border-slate-300 px-2 py-1.5 font-mono text-slate-900">
-                        {entry.code}
-                      </td>
-                      <td className="border border-slate-300 px-2 py-1.5 text-slate-900">
-                        {entry.title}
-                      </td>
-                      <td className="border border-slate-300 px-2 py-1.5">
-                        <RiskBadge
-                          level={entry.residualLevel}
-                          detail={String(entry.residualScore)}
-                        />
-                      </td>
-                      <td className="border border-slate-300 px-2 py-1.5 text-slate-800">
-                        {entry.treatment ? RISK_TREATMENT_LABELS[entry.treatment] : '—'}
-                      </td>
-                      <td className="border border-slate-300 px-2 py-1.5 text-slate-800">
-                        {entry.ownerName ?? '—'}
-                      </td>
-                      <td className="border border-slate-300 px-2 py-1.5 text-slate-800">
-                        {entry.dueDate ?? '—'}
-                      </td>
-                      <td className="border border-slate-300 px-2 py-1.5 text-slate-800">
-                        {RISK_STATUS_LABELS[entry.status]}
-                      </td>
-                    </tr>
-                  ))}
+                  {section.entries.map((entry) => {
+                    const acceptedAtLabel =
+                      formatHumanDateOrDateTime(entry.acceptedAt) ?? entry.acceptedAt ?? null;
+                    const planText =
+                      entry.treatmentDetails ??
+                      (entry.acceptedBy
+                        ? `Accepted by ${entry.acceptedBy}${acceptedAtLabel ? ` (${acceptedAtLabel})` : ''}`
+                        : null);
+                    return (
+                      <tr key={entry.code}>
+                        <td className="border border-slate-300 px-2 py-1.5 font-mono text-slate-900">
+                          {entry.code}
+                        </td>
+                        <td className="border border-slate-300 px-2 py-1.5 text-slate-900">
+                          {entry.title}
+                        </td>
+                        <td className="border border-slate-300 px-2 py-1.5">
+                          <RiskBadge
+                            level={entry.residualLevel}
+                            detail={String(entry.residualScore)}
+                          />
+                        </td>
+                        <td className="border border-slate-300 px-2 py-1.5 text-slate-800">
+                          {entry.treatment
+                            ? lookupLabel(RISK_TREATMENT_LABELS, entry.treatment)
+                            : '—'}
+                        </td>
+                        <td className="border border-slate-300 px-2 py-1.5 text-slate-800">
+                          {planText ?? '—'}
+                        </td>
+                        <td className="border border-slate-300 px-2 py-1.5 text-slate-800">
+                          {entry.ownerName ?? '—'}
+                        </td>
+                        <td className="border border-slate-300 px-2 py-1.5 whitespace-nowrap text-slate-800">
+                          {formatHumanDateOrDateTime(entry.dueDate) ?? '—'}
+                        </td>
+                        <td className="border border-slate-300 px-2 py-1.5 whitespace-nowrap text-slate-800">
+                          {lookupLabel(RISK_STATUS_LABELS, entry.status)}
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
@@ -1006,8 +1062,8 @@ function ProfileSectionView({
                           detail={`${item.originalRiskScore}: ${item.originalLikelihood}×${item.originalImpact}`}
                         />
                       </td>
-                      <td className="border border-slate-300 px-2 py-1.5 font-semibold text-slate-900">
-                        {RETEST_OUTCOME_LABELS[item.outcome]}
+                      <td className="border border-slate-300 px-2 py-1.5 font-semibold whitespace-nowrap text-slate-900">
+                        {lookupLabel(RETEST_OUTCOME_LABELS, item.outcome)}
                       </td>
                       <td className="border border-slate-300 px-2 py-1.5 text-slate-800">
                         {item.notes ?? '—'}
@@ -1216,18 +1272,18 @@ function ProfileSectionView({
                         detail={`Score ${f.riskScore}: ${f.likelihood}×${f.impact}`}
                       />
                       <span className="rounded-full border border-slate-300 bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-800">
-                        {FINDING_STATUS_LABELS[f.status]}
+                        {lookupLabel(FINDING_STATUS_LABELS, f.status)}
                       </span>
                       {f.classification ? (
                         <span className="rounded-full border border-slate-300 bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-800">
-                          {CLASSIFICATION_LABELS[f.classification]}
+                          {lookupLabel(CLASSIFICATION_LABELS, f.classification)}
                         </span>
                       ) : null}
                       {f.cvssScore !== null || f.cvssVector ? (
                         <span>
                           <strong>CVSS 4.0:</strong>{' '}
                           {f.cvssScore !== null
-                            ? `${f.cvssScore.toFixed(1)}${f.cvssSeverity ? ` ${CVSS_SEVERITY_LABELS[f.cvssSeverity]}` : ''}`
+                            ? `${f.cvssScore.toFixed(1)}${f.cvssSeverity ? ` ${lookupLabel(CVSS_SEVERITY_LABELS, f.cvssSeverity)}` : ''}`
                             : 'Recorded'}
                           {f.cvssVector ? (
                             <>
@@ -1408,67 +1464,111 @@ function ProfileSectionView({
               <table className="min-w-full border-collapse border border-slate-300 text-xs">
                 <thead>
                   <tr className="bg-slate-100 text-slate-900">
-                    <th scope="col" className="border border-slate-300 px-2 py-1.5 text-left">
-                      Type
+                    <th
+                      scope="col"
+                      className="border border-slate-300 px-2 py-1.5 text-left whitespace-nowrap"
+                    >
+                      Campaign
                     </th>
-                    <th scope="col" className="border border-slate-300 px-2 py-1.5 text-right">
+                    <th
+                      scope="col"
+                      className="border border-slate-300 px-2 py-1.5 text-left whitespace-nowrap"
+                    >
+                      Window
+                    </th>
+                    <th
+                      scope="col"
+                      className="border border-slate-300 px-2 py-1.5 text-right whitespace-nowrap"
+                    >
                       Population
                     </th>
-                    <th scope="col" className="border border-slate-300 px-2 py-1.5 text-right">
+                    <th
+                      scope="col"
+                      className="border border-slate-300 px-2 py-1.5 text-right whitespace-nowrap"
+                    >
                       Sent
                     </th>
-                    <th scope="col" className="border border-slate-300 px-2 py-1.5 text-right">
+                    <th
+                      scope="col"
+                      className="border border-slate-300 px-2 py-1.5 text-right whitespace-nowrap"
+                    >
                       Delivered
                     </th>
-                    <th scope="col" className="border border-slate-300 px-2 py-1.5 text-right">
+                    <th
+                      scope="col"
+                      className="border border-slate-300 px-2 py-1.5 text-right whitespace-nowrap"
+                    >
+                      Opened
+                    </th>
+                    <th
+                      scope="col"
+                      className="border border-slate-300 px-2 py-1.5 text-right whitespace-nowrap"
+                    >
                       Clicked
                     </th>
-                    <th scope="col" className="border border-slate-300 px-2 py-1.5 text-right">
+                    <th
+                      scope="col"
+                      className="border border-slate-300 px-2 py-1.5 text-right whitespace-nowrap"
+                    >
                       Submitted
                     </th>
-                    <th scope="col" className="border border-slate-300 px-2 py-1.5 text-right">
+                    <th
+                      scope="col"
+                      className="border border-slate-300 px-2 py-1.5 text-right whitespace-nowrap"
+                    >
                       Reported
                     </th>
-                    <th scope="col" className="border border-slate-300 px-2 py-1.5 text-right">
-                      Click %
-                    </th>
-                    <th scope="col" className="border border-slate-300 px-2 py-1.5 text-right">
-                      Report %
+                    <th
+                      scope="col"
+                      className="border border-slate-300 px-2 py-1.5 text-right whitespace-nowrap"
+                    >
+                      First Report
                     </th>
                   </tr>
                 </thead>
                 <tbody>
-                  {section.campaigns.map((camp, idx) => (
-                    <tr key={`${camp.type}-${idx}`}>
-                      <td className="border border-slate-300 px-2 py-1.5 text-slate-900">
-                        {SE_CAMPAIGN_TYPE_LABELS[camp.type]}
-                      </td>
-                      <td className="border border-slate-300 px-2 py-1.5 text-right text-slate-900">
-                        {camp.populationSize}
-                      </td>
-                      <td className="border border-slate-300 px-2 py-1.5 text-right text-slate-900">
-                        {camp.metrics.sent}
-                      </td>
-                      <td className="border border-slate-300 px-2 py-1.5 text-right text-slate-900">
-                        {camp.metrics.delivered}
-                      </td>
-                      <td className="border border-slate-300 px-2 py-1.5 text-right text-slate-900">
-                        {camp.metrics.clicked}
-                      </td>
-                      <td className="border border-slate-300 px-2 py-1.5 text-right text-slate-900">
-                        {camp.metrics.submitted}
-                      </td>
-                      <td className="border border-slate-300 px-2 py-1.5 text-right text-slate-900">
-                        {camp.metrics.reported}
-                      </td>
-                      <td className="border border-slate-300 px-2 py-1.5 text-right font-semibold text-slate-900">
-                        {formatRatePercent(camp.rates.clickRate)}
-                      </td>
-                      <td className="border border-slate-300 px-2 py-1.5 text-right font-semibold text-slate-900">
-                        {formatRatePercent(camp.rates.reportRate)}
-                      </td>
-                    </tr>
-                  ))}
+                  {section.campaigns.map((camp, idx) => {
+                    const startLabel = formatHumanDateOrDateTime(camp.startAt);
+                    const endLabel = formatHumanDateOrDateTime(camp.endAt);
+                    const windowLabel =
+                      startLabel || endLabel ? `${startLabel ?? '—'} → ${endLabel ?? '—'}` : '—';
+                    return (
+                      <tr key={`${camp.type}-${idx}`}>
+                        <td className="border border-slate-300 px-2 py-1.5 text-slate-900">
+                          {lookupLabel(SE_CAMPAIGN_TYPE_LABELS, camp.type)}
+                        </td>
+                        <td className="border border-slate-300 px-2 py-1.5 text-slate-800">
+                          {windowLabel}
+                        </td>
+                        <td className="border border-slate-300 px-2 py-1.5 text-right whitespace-nowrap text-slate-900">
+                          {camp.populationSize}
+                        </td>
+                        <td className="border border-slate-300 px-2 py-1.5 text-right whitespace-nowrap text-slate-900">
+                          {camp.metrics.sent}
+                        </td>
+                        <td className="border border-slate-300 px-2 py-1.5 text-right whitespace-nowrap text-slate-900">
+                          {camp.metrics.delivered} ({formatRatePercent(camp.rates.deliveryRate)})
+                        </td>
+                        <td className="border border-slate-300 px-2 py-1.5 text-right whitespace-nowrap text-slate-900">
+                          {camp.metrics.opened} ({formatRatePercent(camp.rates.openRate)})
+                        </td>
+                        <td className="border border-slate-300 px-2 py-1.5 text-right font-semibold whitespace-nowrap text-slate-900">
+                          {camp.metrics.clicked} ({formatRatePercent(camp.rates.clickRate)})
+                        </td>
+                        <td className="border border-slate-300 px-2 py-1.5 text-right whitespace-nowrap text-slate-900">
+                          {camp.metrics.submitted} ({formatRatePercent(camp.rates.submitRate)})
+                        </td>
+                        <td className="border border-slate-300 px-2 py-1.5 text-right font-semibold whitespace-nowrap text-slate-900">
+                          {camp.metrics.reported} ({formatRatePercent(camp.rates.reportRate)})
+                        </td>
+                        <td className="border border-slate-300 px-2 py-1.5 text-right whitespace-nowrap text-slate-800">
+                          {camp.metrics.minutesToFirstReport !== null
+                            ? `${camp.metrics.minutesToFirstReport} min`
+                            : '—'}
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
@@ -1542,10 +1642,16 @@ function ProfileSectionView({
                     <th scope="col" className="border border-slate-300 px-2 py-1.5 text-left">
                       Responsible Owner
                     </th>
-                    <th scope="col" className="border border-slate-300 px-2 py-1.5 text-left">
+                    <th
+                      scope="col"
+                      className="border border-slate-300 px-2 py-1.5 text-left whitespace-nowrap"
+                    >
                       Target Date
                     </th>
-                    <th scope="col" className="border border-slate-300 px-2 py-1.5 text-left">
+                    <th
+                      scope="col"
+                      className="border border-slate-300 px-2 py-1.5 text-left whitespace-nowrap"
+                    >
                       Decision
                     </th>
                   </tr>
@@ -1562,11 +1668,11 @@ function ProfileSectionView({
                       <td className="border border-slate-300 px-2 py-1.5 text-slate-800">
                         {plan.ownerName}
                       </td>
-                      <td className="border border-slate-300 px-2 py-1.5 text-slate-800">
-                        {plan.targetDate}
+                      <td className="border border-slate-300 px-2 py-1.5 whitespace-nowrap text-slate-800">
+                        {formatHumanDateOrDateTime(plan.targetDate) ?? plan.targetDate}
                       </td>
-                      <td className="border border-slate-300 px-2 py-1.5 font-semibold text-slate-900">
-                        {CAP_DECISION_LABELS[plan.decision]}
+                      <td className="border border-slate-300 px-2 py-1.5 font-semibold whitespace-nowrap text-slate-900">
+                        {lookupLabel(CAP_DECISION_LABELS, plan.decision)}
                       </td>
                     </tr>
                   ))}
@@ -1607,10 +1713,16 @@ function ProfileSectionView({
                     <th scope="col" className="border border-slate-300 px-2 py-1.5 text-left">
                       Requested From
                     </th>
-                    <th scope="col" className="border border-slate-300 px-2 py-1.5 text-left">
+                    <th
+                      scope="col"
+                      className="border border-slate-300 px-2 py-1.5 text-left whitespace-nowrap"
+                    >
                       Due Date
                     </th>
-                    <th scope="col" className="border border-slate-300 px-2 py-1.5 text-left">
+                    <th
+                      scope="col"
+                      className="border border-slate-300 px-2 py-1.5 text-left whitespace-nowrap"
+                    >
                       Status
                     </th>
                   </tr>
@@ -1627,11 +1739,11 @@ function ProfileSectionView({
                       <td className="border border-slate-300 px-2 py-1.5 text-slate-800">
                         {req.requestedFrom ?? '—'}
                       </td>
-                      <td className="border border-slate-300 px-2 py-1.5 text-slate-800">
-                        {req.dueDate ?? '—'}
+                      <td className="border border-slate-300 px-2 py-1.5 whitespace-nowrap text-slate-800">
+                        {formatHumanDateOrDateTime(req.dueDate) ?? '—'}
                       </td>
-                      <td className="border border-slate-300 px-2 py-1.5 font-semibold text-slate-900">
-                        {EVIDENCE_REQUEST_STATUS_LABELS[req.status]}
+                      <td className="border border-slate-300 px-2 py-1.5 font-semibold whitespace-nowrap text-slate-900">
+                        {lookupLabel(EVIDENCE_REQUEST_STATUS_LABELS, req.status)}
                       </td>
                     </tr>
                   ))}
@@ -1758,7 +1870,9 @@ export function ReportModelDocumentView({ model }: { readonly model: ReportModel
                   level={f.riskLevel}
                   detail={`${f.riskScore}: ${f.likelihood}×${f.impact}`}
                 />{' '}
-                <span className="text-slate-700">({FINDING_STATUS_LABELS[f.status]}):</span>{' '}
+                <span className="text-slate-700">
+                  ({lookupLabel(FINDING_STATUS_LABELS, f.status)}):
+                </span>{' '}
                 {f.description}
               </li>
             ))}
@@ -1771,10 +1885,27 @@ export function ReportModelDocumentView({ model }: { readonly model: ReportModel
         {model.summary.keyRecommendations.length === 0 ? (
           <p className="text-xs italic text-slate-700">No remediation recommendations recorded.</p>
         ) : (
-          <ol className="list-decimal space-y-1 pl-5 text-xs text-slate-900">
-            {model.summary.keyRecommendations.map((rec, idx) => (
-              <li key={`${idx}-${rec.slice(0, 24)}`}>{rec}</li>
-            ))}
+          <ol className="list-decimal space-y-2 pl-5 text-xs text-slate-900">
+            {model.summary.keyRecommendations.map((rec, idx) => {
+              const codes = resolveKeyRecommendationFindingCodes(model.summary, idx, rec);
+              const paragraphs = splitRichParagraphs(rec);
+              const effectiveParagraphs = paragraphs.length > 0 ? paragraphs : [rec];
+              return (
+                <li key={`${idx}-${rec.slice(0, 24)}`} className="space-y-1.5 leading-relaxed">
+                  {effectiveParagraphs.map((paragraph, pIdx) => (
+                    <p
+                      key={`${pIdx}-${paragraph.slice(0, 20)}`}
+                      className="whitespace-pre-line break-words [overflow-wrap:anywhere]"
+                    >
+                      {pIdx === 0 && codes.length > 0 ? (
+                        <strong>{codes.join(', ')}: </strong>
+                      ) : null}
+                      {paragraph}
+                    </p>
+                  ))}
+                </li>
+              );
+            })}
           </ol>
         )}
       </div>
@@ -1826,13 +1957,13 @@ export function ReportModelDocumentView({ model }: { readonly model: ReportModel
               <tbody>
                 {model.summary.findings.map((f) => (
                   <tr key={f.code}>
-                    <td className="border border-slate-300 px-2 py-1.5 font-mono text-slate-900">
+                    <td className="border border-slate-300 px-2 py-1.5 font-mono whitespace-nowrap text-slate-900">
                       {f.code}
                     </td>
                     <td className="border border-slate-300 px-2 py-1.5 text-slate-900">
                       {f.title}
                     </td>
-                    <td className="border border-slate-300 px-2 py-1.5 font-mono text-slate-800">
+                    <td className="border border-slate-300 px-2 py-1.5 font-mono whitespace-nowrap text-slate-800">
                       {f.areaKey}
                     </td>
                     <td className="border border-slate-300 px-2 py-1.5">
@@ -1843,11 +1974,13 @@ export function ReportModelDocumentView({ model }: { readonly model: ReportModel
                     </td>
                     {showClassification ? (
                       <td className="border border-slate-300 px-2 py-1.5 text-slate-800">
-                        {f.classification ? CLASSIFICATION_LABELS[f.classification] : '—'}
+                        {f.classification
+                          ? lookupLabel(CLASSIFICATION_LABELS, f.classification)
+                          : '—'}
                       </td>
                     ) : null}
-                    <td className="border border-slate-300 px-2 py-1.5 text-slate-800">
-                      {FINDING_STATUS_LABELS[f.status]}
+                    <td className="border border-slate-300 px-2 py-1.5 whitespace-nowrap text-slate-800">
+                      {lookupLabel(FINDING_STATUS_LABELS, f.status)}
                     </td>
                     <td className="border border-slate-300 px-2 py-1.5 text-slate-700">
                       {f.linkedItemKeys.join(', ') || '—'}
@@ -1862,6 +1995,9 @@ export function ReportModelDocumentView({ model }: { readonly model: ReportModel
     </section>
   );
 
+  const appendixWindowStart = formatHumanDateOrDateTime(model.appendix.scope.windowStart);
+  const appendixWindowEnd = formatHumanDateOrDateTime(model.appendix.scope.windowEnd);
+
   return (
     <article
       aria-label="Formatted audit report preview"
@@ -1872,7 +2008,7 @@ export function ReportModelDocumentView({ model }: { readonly model: ReportModel
       <header className="space-y-4 border-b-2 border-slate-900 pb-5">
         <h3 data-testid="report-preview-title" className="text-xl font-bold text-slate-900">
           <span aria-hidden="true">{model.icon} </span>
-          {model.title}
+          {formatDisplayReportTitle(model.title)}
         </h3>
 
         <dl className="grid gap-3 rounded-lg border border-slate-200 bg-slate-50 p-4 text-xs sm:grid-cols-2 lg:grid-cols-3">
@@ -1882,12 +2018,14 @@ export function ReportModelDocumentView({ model }: { readonly model: ReportModel
           </div>
           <div>
             <dt className="font-bold uppercase tracking-wide text-slate-700">Audit Party</dt>
-            <dd className="mt-0.5 text-slate-900">{PARTY_LABELS[model.cover.party]}</dd>
+            <dd className="mt-0.5 text-slate-900">
+              {lookupLabel(PARTY_LABELS, model.cover.party)}
+            </dd>
           </div>
           <div>
             <dt className="font-bold uppercase tracking-wide text-slate-700">Objectives</dt>
             <dd className="mt-0.5 text-slate-900">
-              {model.cover.objectives.map((o) => OBJECTIVE_LABELS[o]).join(', ')}
+              {model.cover.objectives.map((o) => lookupLabel(OBJECTIVE_LABELS, o)).join(', ')}
             </dd>
           </div>
           <div>
@@ -1900,19 +2038,39 @@ export function ReportModelDocumentView({ model }: { readonly model: ReportModel
               {model.cover.targets
                 .map(
                   (t) =>
-                    `${t.name} (${TARGET_TYPE_LABELS[t.type]}${t.environment ? `, ${t.environment}` : ''})`,
+                    `${t.name} (${lookupLabel(TARGET_TYPE_LABELS, t.type)}${t.environment ? `, ${t.environment}` : ''})`,
                 )
                 .join('; ')}
             </dd>
           </div>
           <div>
             <dt className="font-bold uppercase tracking-wide text-slate-700">Publication</dt>
-            <dd className="mt-0.5 text-slate-900">{model.cover.publishedAt ?? 'Draft Preview'}</dd>
+            <dd className="mt-0.5 text-slate-900">
+              {formatHumanDateOrDateTime(model.cover.publishedAt) ?? 'Draft Preview'}
+            </dd>
           </div>
           {model.cover.leadAuditor ? (
             <div>
               <dt className="font-bold uppercase tracking-wide text-slate-700">Lead Auditor</dt>
               <dd className="mt-0.5 text-slate-900">{model.cover.leadAuditor}</dd>
+            </div>
+          ) : null}
+          {model.cover.assessor ? (
+            <div>
+              <dt className="font-bold uppercase tracking-wide text-slate-700">
+                Independent Assessor
+              </dt>
+              <dd className="mt-0.5 text-slate-900">
+                {[
+                  model.cover.assessor.firm,
+                  ...(model.cover.assessor.accreditation
+                    ? [formatAccreditationLabel(model.cover.assessor.accreditation)]
+                    : []),
+                  ...(model.cover.assessor.engagementType
+                    ? [formatEngagementTypeLabel(model.cover.assessor.engagementType)]
+                    : []),
+                ].join(' · ')}
+              </dd>
             </div>
           ) : null}
           {model.cover.periodUnderReview ? (
@@ -1921,7 +2079,11 @@ export function ReportModelDocumentView({ model }: { readonly model: ReportModel
                 Period Under Review
               </dt>
               <dd className="mt-0.5 text-slate-900">
-                {model.cover.periodUnderReview.start} to {model.cover.periodUnderReview.end}
+                {formatHumanDateOrDateTime(model.cover.periodUnderReview.start) ??
+                  model.cover.periodUnderReview.start}{' '}
+                to{' '}
+                {formatHumanDateOrDateTime(model.cover.periodUnderReview.end) ??
+                  model.cover.periodUnderReview.end}
               </dd>
             </div>
           ) : null}
@@ -1955,50 +2117,87 @@ export function ReportModelDocumentView({ model }: { readonly model: ReportModel
               <table className="min-w-full border-collapse border border-slate-300 text-xs">
                 <thead>
                   <tr className="bg-slate-100 text-slate-900">
-                    <th scope="col" className="border border-slate-300 px-2 py-1.5 text-left">
+                    <th
+                      scope="col"
+                      className="w-[32%] border border-slate-300 px-2 py-1.5 text-left"
+                    >
                       Action
                     </th>
-                    <th scope="col" className="border border-slate-300 px-2 py-1.5 text-left">
+                    <th
+                      scope="col"
+                      className="min-w-[5.5rem] border border-slate-300 px-2 py-1.5 text-left"
+                    >
                       Linked Findings
                     </th>
-                    <th scope="col" className="border border-slate-300 px-2 py-1.5 text-left">
+                    <th
+                      scope="col"
+                      className="w-[15%] min-w-[6.5rem] border border-slate-300 px-2 py-1.5 text-left"
+                    >
                       Responsible Party
                     </th>
-                    <th scope="col" className="border border-slate-300 px-2 py-1.5 text-left">
+                    <th
+                      scope="col"
+                      className="border border-slate-300 px-2 py-1.5 text-left whitespace-nowrap"
+                    >
                       Timeline (Due Date)
                     </th>
-                    <th scope="col" className="border border-slate-300 px-2 py-1.5 text-left">
+                    <th
+                      scope="col"
+                      className="w-[15%] min-w-[6.5rem] border border-slate-300 px-2 py-1.5 text-left"
+                    >
                       Required Resources
                     </th>
-                    <th scope="col" className="border border-slate-300 px-2 py-1.5 text-left">
+                    <th
+                      scope="col"
+                      className="border border-slate-300 px-2 py-1.5 text-left whitespace-nowrap"
+                    >
                       Status
                     </th>
                   </tr>
                 </thead>
                 <tbody>
-                  {model.nextSteps.actions.map((act, idx) => (
-                    <tr key={`${act.title}-${idx}`}>
-                      <td className="border border-slate-300 px-2 py-1.5 text-slate-900">
-                        <strong>{act.title}</strong>
-                        {act.description ? ` — ${act.description}` : ''}
-                      </td>
-                      <td className="border border-slate-300 px-2 py-1.5 text-slate-700">
-                        {act.linkedFindingCodes.join(', ') || '—'}
-                      </td>
-                      <td className="border border-slate-300 px-2 py-1.5 text-slate-800">
-                        {act.owner ?? 'Unassigned'}
-                      </td>
-                      <td className="border border-slate-300 px-2 py-1.5 text-slate-800">
-                        {act.dueDate}
-                      </td>
-                      <td className="border border-slate-300 px-2 py-1.5 text-slate-700">
-                        {act.resources ?? '—'}
-                      </td>
-                      <td className="border border-slate-300 px-2 py-1.5 font-semibold text-slate-900">
-                        {ACTION_STATUS_LABELS[act.status]}
-                      </td>
-                    </tr>
-                  ))}
+                  {model.nextSteps.actions.map((act, idx) => {
+                    const descParagraphs = splitRichParagraphs(act.description);
+                    return (
+                      <tr key={`${act.title}-${idx}`}>
+                        <td className="border border-slate-300 px-2 py-1.5 text-slate-900">
+                          <div className="font-bold break-words [overflow-wrap:anywhere]">
+                            {act.title}
+                          </div>
+                          {descParagraphs.map((paragraph, pIdx) => (
+                            <p
+                              key={`${pIdx}-${paragraph.slice(0, 20)}`}
+                              className="mt-1 whitespace-pre-line break-words [overflow-wrap:anywhere] text-slate-800"
+                            >
+                              {paragraph}
+                            </p>
+                          ))}
+                        </td>
+                        <td className="border border-slate-300 px-2 py-1.5 text-slate-700">
+                          {act.linkedFindingCodes.length > 0
+                            ? act.linkedFindingCodes.map((code, cIdx) => (
+                                <span key={`${code}-${cIdx}`}>
+                                  {cIdx > 0 ? ', ' : ''}
+                                  <span className="whitespace-nowrap">{code}</span>
+                                </span>
+                              ))
+                            : '—'}
+                        </td>
+                        <td className="border border-slate-300 px-2 py-1.5 break-words [overflow-wrap:anywhere] text-slate-800">
+                          {act.owner ?? 'Unassigned'}
+                        </td>
+                        <td className="border border-slate-300 px-2 py-1.5 whitespace-nowrap text-slate-800">
+                          {formatHumanDateOrDateTime(act.dueDate) ?? act.dueDate}
+                        </td>
+                        <td className="border border-slate-300 px-2 py-1.5 break-words [overflow-wrap:anywhere] text-slate-700">
+                          {act.resources ?? '—'}
+                        </td>
+                        <td className="border border-slate-300 px-2 py-1.5 font-semibold whitespace-nowrap text-slate-900">
+                          {lookupLabel(ACTION_STATUS_LABELS, act.status)}
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
@@ -2017,22 +2216,34 @@ export function ReportModelDocumentView({ model }: { readonly model: ReportModel
                     <th scope="col" className="border border-slate-300 px-2 py-1.5 text-left">
                       Follow-Up Type
                     </th>
-                    <th scope="col" className="border border-slate-300 px-2 py-1.5 text-left">
+                    <th
+                      scope="col"
+                      className="border border-slate-300 px-2 py-1.5 text-left whitespace-nowrap"
+                    >
                       Proposed Date
+                    </th>
+                    <th scope="col" className="border border-slate-300 px-2 py-1.5 text-left">
+                      Targets
                     </th>
                   </tr>
                 </thead>
                 <tbody>
-                  {model.nextSteps.followUps.map((fu, idx) => (
-                    <tr key={`${fu.kind}-${idx}`}>
-                      <td className="border border-slate-300 px-2 py-1.5 text-slate-900">
-                        {SCHEDULED_AUDIT_KIND_LABELS[fu.kind]} (<code>{fu.kind}</code>)
-                      </td>
-                      <td className="border border-slate-300 px-2 py-1.5 text-slate-800">
-                        {fu.dueDate}
-                      </td>
-                    </tr>
-                  ))}
+                  {model.nextSteps.followUps.map((fu, idx) => {
+                    const targetLabels = resolveFollowUpTargetLabels(fu);
+                    return (
+                      <tr key={`${fu.kind}-${idx}`}>
+                        <td className="border border-slate-300 px-2 py-1.5 text-slate-900">
+                          {lookupLabel(SCHEDULED_AUDIT_KIND_LABELS, fu.kind)}
+                        </td>
+                        <td className="border border-slate-300 px-2 py-1.5 whitespace-nowrap text-slate-800">
+                          {formatHumanDateOrDateTime(fu.dueDate) ?? fu.dueDate}
+                        </td>
+                        <td className="border border-slate-300 px-2 py-1.5 text-slate-800">
+                          {targetLabels.join(', ') || '—'}
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
@@ -2060,10 +2271,22 @@ export function ReportModelDocumentView({ model }: { readonly model: ReportModel
               : 'None recorded'}
           </li>
           <li>
+            <strong>Testing Window:</strong>{' '}
+            {appendixWindowStart || appendixWindowEnd
+              ? `${appendixWindowStart ?? '—'} to ${appendixWindowEnd ?? '—'}`
+              : 'Not specified'}
+          </li>
+          <li>
             <strong>Authorization:</strong>{' '}
             {model.appendix.authorization
-              ? `${model.appendix.authorization.name} (${model.appendix.authorization.role}) on ${model.appendix.authorization.date}`
+              ? `${model.appendix.authorization.name} (${model.appendix.authorization.role}) on ${formatHumanDateOrDateTime(model.appendix.authorization.date) ?? model.appendix.authorization.date}`
               : 'No authorization record attached'}
+          </li>
+          <li>
+            <strong>Methodology:</strong>{' '}
+            {model.appendix.methodology
+              ? formatRiskMethodologyLabel(model.appendix.methodology)
+              : 'Template-driven structured security assessment'}
           </li>
           <li>
             <strong>Templates Used:</strong>{' '}
@@ -2098,6 +2321,12 @@ export function ReportModelDocumentView({ model }: { readonly model: ReportModel
                     <th scope="col" className="border border-slate-300 px-2 py-1.5 text-left">
                       Linked Ref
                     </th>
+                    <th
+                      scope="col"
+                      className="border border-slate-300 px-2 py-1.5 text-left whitespace-nowrap"
+                    >
+                      Uploaded
+                    </th>
                   </tr>
                 </thead>
                 <tbody>
@@ -2109,13 +2338,16 @@ export function ReportModelDocumentView({ model }: { readonly model: ReportModel
                       <td className="border border-slate-300 px-2 py-1.5 font-mono text-slate-700">
                         {ev.contentType}
                       </td>
-                      <td className="border border-slate-300 px-2 py-1.5 text-right text-slate-800">
+                      <td className="border border-slate-300 px-2 py-1.5 text-right whitespace-nowrap text-slate-800">
                         {formatByteCount(ev.size)}
                       </td>
                       <td className="border border-slate-300 px-2 py-1.5 text-slate-700">
                         {[ev.linkedItemKey, ev.linkedFindingCode]
                           .filter((v): v is string => v !== null)
                           .join(', ') || '—'}
+                      </td>
+                      <td className="border border-slate-300 px-2 py-1.5 whitespace-nowrap text-slate-800">
+                        {formatHumanDateOrDateTime(ev.uploadedAt) ?? ev.uploadedAt}
                       </td>
                     </tr>
                   ))}

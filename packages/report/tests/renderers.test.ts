@@ -6,18 +6,36 @@ import { describe, expect, it } from 'vitest';
 
 import {
   AuditObjective,
+  AuditOpinionValues,
   AuditParty,
+  AuditPartyValues,
   buildReportModel,
+  ControlStatusValues,
+  DeadlineStatusValues,
+  EventTriggerValues,
+  FindingClassificationValues,
   FindingStatus,
   ItemResult,
+  ItemResultValues,
   ReportSectionKeyValues,
   resolveProfile,
+  ScheduledAuditKindValues,
   TargetType,
   type ReportModel,
   type ReportSectionKey,
 } from '@auditdeck/core';
 
-import { escapeHtml, toHtml, toMarkdown, toRulesOfEngagementHtml } from '../src/index.js';
+import {
+  ACCREDITATION_LABELS,
+  AUDIT_PURPOSE_LABELS,
+  ENGAGEMENT_TYPE_LABELS,
+  escapeHtml,
+  RISK_METHODOLOGY_LABELS,
+  TEST_APPROACH_LABELS,
+  toHtml,
+  toMarkdown,
+  toRulesOfEngagementHtml,
+} from '../src/index.js';
 import {
   buildAllReportFixtures,
   buildExternalIso27001ComplianceReportFixture,
@@ -104,11 +122,14 @@ describe('packages/report — toMarkdown golden-file & format tests (PLAN 6.2, F
     const md = toMarkdown(model);
     const html = toHtml(model);
 
-    // Opinion block (PLAN 6.2 Verify)
+    // Opinion block (PLAN 6.2 Verify / Task 10.5b human labels without raw enum codes)
     expect(md).toContain('## Audit Opinion & Conformity Summary');
-    expect(md).toContain('**Conforms with Exceptions** (`CONFORMS_WITH_EXCEPTIONS`)');
-    expect(md).toContain('Major Nonconformity (`MAJOR_NONCONFORMITY`)');
-    expect(md).toContain('Minor Nonconformity (`MINOR_NONCONFORMITY`)');
+    expect(md).toContain('- **Overall Opinion:** **Conforms with Exceptions**');
+    expect(md).toContain('| Major Nonconformity | 0 |');
+    expect(md).toContain('| Minor Nonconformity | 2 |');
+    expect(md).not.toContain('CONFORMS_WITH_EXCEPTIONS');
+    expect(md).not.toContain('MAJOR_NONCONFORMITY');
+    expect(md).not.toContain('MINOR_NONCONFORMITY');
 
     // Control conformity table (PLAN 6.2 Verify)
     expect(md).toContain('## Control Conformity Table');
@@ -121,7 +142,8 @@ describe('packages/report — toMarkdown golden-file & format tests (PLAN 6.2, F
 
     // HTML parity
     expect(html).toContain('data-section="opinion"');
-    expect(html).toContain('CONFORMS_WITH_EXCEPTIONS');
+    expect(html).toContain('Conforms with Exceptions');
+    expect(html).not.toContain('CONFORMS_WITH_EXCEPTIONS');
     expect(html).toContain('data-section="control_conformity"');
     expect(html).toContain('<code>A.5.1</code>');
     expect(html).toContain('<code>A.5.15</code>');
@@ -669,5 +691,380 @@ describe('packages/report — toHtml security, print CSS & zero-external-asset g
     expect(html).not.toContain('<script');
     expect(html).toContain('&lt;script&gt;alert(&quot;scope&quot;)&lt;/script&gt;');
     expect(html).toContain('&lt;script&gt;alert(&quot;dh&quot;)&lt;/script&gt;');
+  });
+});
+
+function collectUserEnteredReportStrings(model: ReportModel): readonly string[] {
+  const strings = new Set<string>();
+  const add = (value: string | null | undefined) => {
+    if (typeof value === 'string' && value.trim().length > 0) {
+      strings.add(value.trim());
+    }
+  };
+
+  add(model.summary.overview);
+  for (const finding of model.summary.findings) {
+    add(finding.description);
+    add(finding.remediation);
+  }
+  for (const tpl of model.checklists.templates) {
+    for (const area of tpl.areas) {
+      for (const item of area.items) {
+        add(item.note);
+      }
+    }
+  }
+  for (const item of model.checklists.customItems) {
+    add(item.note);
+  }
+  for (const section of model.sections) {
+    if (section.key === 'opinion' && section.opinion) {
+      add(section.opinion.statement);
+    } else if (section.key === 'corrective_action_plan') {
+      for (const plan of section.plans) {
+        add(plan.plannedAction);
+        add(plan.comment);
+        add(plan.decisionComment);
+      }
+    } else if (section.key === 'engagement_overview') {
+      add(section.testingWindows);
+    } else if (section.key === 'finding_details') {
+      for (const f of section.findings) {
+        add(f.description);
+        add(f.remediation);
+        add(f.stepsToReproduce);
+        add(f.proofRequest);
+        add(f.proofResponse);
+      }
+    }
+  }
+
+  return Array.from(strings).sort((a, b) => b.length - a.length);
+}
+
+describe('packages/report — Task 10.5b report polish (Key Recommendations lists, readable dates, human labels, legacy snapshots)', () => {
+  it('preserves multi-step remediation lists, groups shared finding codes, keeps action description line breaks, and neutralizes <script> & backticks', () => {
+    const content = getRealLoadedContent();
+    const webTemplate = content.templates.find((t) => t.key === 'web-app-security-audit')!;
+    const profile = resolveProfile(content.auditProfiles, AuditParty.INTERNAL, [
+      AuditObjective.VULNERABILITY_CONFIGURATION,
+    ]);
+
+    const sharedRemediation = [
+      'Apply all of these before promoting to production:',
+      '1. Intersect requested scopes <script>alert("rec")</script>',
+      '2. Reject unknown `grant_type` parameters with HTTP 400',
+      '3. Rotate staging secrets',
+      '',
+      'Verify with ```bash\ncurl -i https://api.acme.example\n``` regression checks.',
+    ].join('\n');
+
+    const model = buildReportModel(
+      {
+        id: 'audit-polish-001',
+        party: AuditParty.INTERNAL,
+        objectives: [AuditObjective.VULNERABILITY_CONFIGURATION],
+        partyDetails: {
+          purpose: 'ROUTINE_CONTROL_CHECK',
+          independenceNote: 'Independent internal security engineering review.',
+        },
+        auditee: { id: 'auditee-1', name: 'Acme Corp', isSelf: true },
+        targets: [
+          {
+            id: 'target-web',
+            name: 'Acme Portal',
+            type: TargetType.WEBSITE,
+            environment: 'production',
+          },
+          {
+            id: 'target-api',
+            name: 'Acme OpenBanking API',
+            type: TargetType.WEB_API,
+            environment: 'production',
+          },
+        ],
+        templates: [webTemplate],
+        scope: {
+          inScope: ['https://portal.acme.example'],
+          outOfScope: [],
+          windowStart: '2026-04-01T08:00:00.000Z',
+          windowEnd: '2026-04-09T18:00:00.000Z',
+        },
+        publishedAt: '2026-04-10T15:00:00.000Z',
+      },
+      profile,
+      [
+        {
+          id: 'item-1',
+          templateKey: webTemplate.key,
+          areaKey: 'AC',
+          itemKey: 'AC-03',
+          title: 'Role and permission enforcement',
+          result: ItemResult.FAIL,
+          sortOrder: 1,
+        },
+      ],
+      [
+        {
+          id: 'finding-1',
+          code: 'F-001',
+          title: 'OAuth refresh scope escalation',
+          description: 'Refresh endpoint accepts elevated scopes.',
+          areaKey: 'AC',
+          linkedItemKeys: ['AC-03'],
+          likelihood: 5,
+          impact: 5,
+          remediation: sharedRemediation,
+          status: FindingStatus.OPEN,
+          manuallyVerified: true,
+        },
+        {
+          id: 'finding-4',
+          code: 'F-004',
+          title: 'Partner token exchange scope bypass',
+          description: 'Partner grant handler shares the same unverified scope parser.',
+          areaKey: 'AC',
+          linkedItemKeys: ['AC-03'],
+          likelihood: 4,
+          impact: 5,
+          remediation: sharedRemediation,
+          status: FindingStatus.OPEN,
+          manuallyVerified: true,
+        },
+        {
+          id: 'finding-2',
+          code: 'F-002',
+          title: 'Missing session rotation',
+          description: 'Session identifier is not rotated.',
+          areaKey: 'AC',
+          linkedItemKeys: ['AC-03'],
+          likelihood: 3,
+          impact: 3,
+          remediation: 'Regenerate session token immediately after privilege elevation.',
+          status: FindingStatus.OPEN,
+          manuallyVerified: true,
+        },
+      ],
+      [
+        {
+          id: 'act-1',
+          title: 'Harden OAuth grant handlers',
+          description:
+            '1. Intersect requested scopes with stored grant <script>alert("act")</script>\n2. Add cross-client integration tests\n\nCoordinate rollout with partner team.',
+          linkedFindingIds: ['finding-1', 'finding-4', 'finding-2'],
+          ownerName: 'Koenraad van den Berghe — Principal Identity & OpenBanking Lead',
+          dueDate: '2026-04-21T18:00:00.000Z',
+          resources:
+            '2 senior IAM engineers, API gateway team review, and staging HSM rotation slot',
+          status: 'IN_PROGRESS',
+        },
+      ],
+      [
+        {
+          kind: 'RETEST',
+          dueDate: '2026-05-21T18:00:00.000Z',
+          targetIds: ['target-web', 'target-api'],
+        },
+      ],
+      {},
+      { id: 'org-1', name: 'Acme Corp' },
+    );
+
+    expect(model.summary.keyRecommendations).toHaveLength(2);
+    expect(model.summary.keyRecommendationFindingCodes).toEqual([['F-001', 'F-004'], ['F-002']]);
+    expect(model.nextSteps.followUps[0]?.targetNames).toEqual([
+      'Acme Portal',
+      'Acme OpenBanking API',
+    ]);
+
+    const html = toHtml(model);
+    const md = toMarkdown(model);
+
+    // HTML: Key Recommendations preserves paragraphs + single line breaks, prefixes shared codes, escapes <script>
+    expect(html).toContain('<ol class="recommendation-list">');
+    expect(html).toContain(
+      '<li><p class="multiline-para"><strong>F-001, F-004:</strong> Apply all of these before promoting to production:\n1. Intersect requested scopes &lt;script&gt;alert(&quot;rec&quot;)&lt;/script&gt;\n2. Reject unknown `grant_type` parameters with HTTP 400\n3. Rotate staging secrets</p><p class="multiline-para">Verify with ```bash\ncurl -i https://api.acme.example\n``` regression checks.</p></li>',
+    );
+    expect(html).toContain(
+      '<li><p class="multiline-para"><strong>F-002:</strong> Regenerate session token immediately after privilege elevation.</p></li>',
+    );
+    // HTML: Action plan column classes, non-splitting finding codes, preserved description line breaks, target names
+    expect(html).toContain('<table class="actions-table">');
+    expect(html).toContain('<span class="nowrap">F-001</span>, <span class="nowrap">F-004</span>');
+    expect(html).toContain(
+      '<p class="action-desc multiline-para">1. Intersect requested scopes with stored grant &lt;script&gt;alert(&quot;act&quot;)&lt;/script&gt;\n2. Add cross-client integration tests</p><p class="action-desc multiline-para">Coordinate rollout with partner team.</p>',
+    );
+    expect(html).toContain('<td>Acme Portal, Acme OpenBanking API</td>');
+    expect(html).not.toContain('target-web');
+    expect(html).not.toContain('<script');
+
+    // Markdown: indented continuation lines stay inside numbered item, backticks & <script> are inert
+    const expectedKeyRecMd = [
+      '1. **F-001, F-004:** Apply all of these before promoting to production:  ',
+      '   1. Intersect requested scopes &lt;script>alert("rec")&lt;/script>  ',
+      '   2. Reject unknown \\`grant_type\\` parameters with HTTP 400  ',
+      '   3. Rotate staging secrets',
+      '',
+      '   Verify with \\`\\`\\`bash  ',
+      '   curl -i https://api.acme.example  ',
+      '   \\`\\`\\` regression checks.',
+      '2. **F-002:** Regenerate session token immediately after privilege elevation.',
+    ].join('\n');
+    expect(md).toContain(expectedKeyRecMd);
+    expect(md).toContain(
+      '| **Harden OAuth grant handlers**<br>1. Intersect requested scopes with stored grant &lt;script>alert("act")&lt;/script><br>2. Add cross-client integration tests<br><br>Coordinate rollout with partner team. |',
+    );
+    expect(md).toContain('| Follow-Up Type | Proposed Date | Targets |');
+    expect(md).toContain(
+      '| Remediation Re-Test | 21 May 2026, 18:00 UTC | Acme Portal, Acme OpenBanking API |',
+    );
+    expect(md).not.toContain('<script');
+  });
+
+  it('contains zero ISO timestamps and zero raw enum codes across all 7 report fixtures in HTML and Markdown', () => {
+    const rawEnumTokens = Array.from(
+      new Set<string>([
+        ...AuditPartyValues,
+        ...AuditOpinionValues,
+        ...FindingClassificationValues,
+        ...ScheduledAuditKindValues,
+        ...EventTriggerValues,
+        ...DeadlineStatusValues,
+        ...ItemResultValues,
+        ...ControlStatusValues,
+        ...Object.keys(AUDIT_PURPOSE_LABELS),
+        ...Object.keys(ACCREDITATION_LABELS),
+        ...Object.keys(ENGAGEMENT_TYPE_LABELS),
+        ...Object.keys(RISK_METHODOLOGY_LABELS),
+        ...Object.keys(TEST_APPROACH_LABELS),
+      ]),
+    );
+
+    for (const fixture of buildAllReportFixtures()) {
+      const model = buildReportModelFromFixture(fixture);
+      const md = toMarkdown(model);
+      const html = toHtml(model);
+
+      // Zero machine ISO timestamps anywhere in full Markdown or HTML
+      expect(md, `${fixture.key} Markdown has ISO timestamp`).not.toMatch(
+        /\b\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/,
+      );
+      expect(html, `${fixture.key} HTML has ISO timestamp`).not.toMatch(
+        /\b\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/,
+      );
+
+      // Strip <style>, proof/fenced code blocks, and user-entered prose before checking YYYY-MM-DD dates & enum tokens
+      let strippedMd = md.replace(/```[\s\S]*?```/g, '');
+      let strippedHtml = html
+        .replace(/<style[\s\S]*?<\/style>/gi, '')
+        .replace(/<pre class="proof-block">[\s\S]*?<\/pre>/gi, '');
+
+      for (const userText of collectUserEnteredReportStrings(model)) {
+        strippedMd = strippedMd.split(userText).join('');
+        strippedHtml = strippedHtml.split(escapeHtml(userText)).join('');
+      }
+
+      expect(strippedMd, `${fixture.key} Markdown has raw YYYY-MM-DD date`).not.toMatch(
+        /\b\d{4}-\d{2}-\d{2}\b/,
+      );
+      expect(strippedHtml, `${fixture.key} HTML has raw YYYY-MM-DD date`).not.toMatch(
+        /\b\d{4}-\d{2}-\d{2}\b/,
+      );
+
+      for (const code of rawEnumTokens) {
+        const pattern = new RegExp(`\\b${code}\\b`);
+        expect(strippedMd, `${fixture.key} Markdown leaked raw code ${code}`).not.toMatch(pattern);
+        expect(strippedHtml, `${fixture.key} HTML leaked raw code ${code}`).not.toMatch(pattern);
+      }
+
+      // Client-usable identifiers remain intact
+      expect(md).toContain(`\`${model.cover.auditId}\``);
+      expect(html).toContain(`<code>${model.cover.auditId}</code>`);
+      for (const finding of model.summary.findings) {
+        expect(md).toContain(finding.code);
+        expect(html).toContain(finding.code);
+      }
+    }
+  });
+
+  it('renders older published ReportSnapshot records without new optional fields and prints unknown enum values verbatim without error', () => {
+    const baseModel = buildReportModelFromFixture(buildExternalIso27001ComplianceReportFixture());
+    const legacySnapshot = JSON.parse(JSON.stringify(baseModel)) as {
+      title: string;
+      cover: {
+        party: string;
+        assessor: { firm: string; accreditation: string; engagementType: string };
+      };
+      checklists: {
+        templates: Array<{ areas: Array<{ items: Array<{ result: string }> }> }>;
+      };
+      sections: Array<Record<string, unknown>>;
+      summary: {
+        keyRecommendations: string[];
+        keyRecommendationFindingCodes?: unknown;
+      };
+      nextSteps: {
+        followUps: Array<{
+          kind: string;
+          dueDate: string;
+          targetIds: string[];
+          targetNames?: unknown;
+        }>;
+      };
+      appendix: { methodology: string | null };
+    };
+
+    // Simulate a pre-10.5b stored snapshot + future unknown enum values
+    legacySnapshot.title = 'Event-Driven Security Review: SECURITY_INCIDENT at Nimbus Cloud SAS';
+    delete legacySnapshot.summary.keyRecommendationFindingCodes;
+    for (const fu of legacySnapshot.nextSteps.followUps) {
+      delete fu.targetNames;
+    }
+    legacySnapshot.cover.assessor.accreditation = 'FUTURE_ACCREDITATION_CODE';
+    legacySnapshot.cover.assessor.engagementType = 'FUTURE_ENGAGEMENT_CODE';
+    legacySnapshot.checklists.templates[0]!.areas[0]!.items[0]!.result = 'FUTURE_RESULT_CODE';
+    legacySnapshot.appendix.methodology = 'FUTURE_METHODOLOGY_CODE';
+    legacySnapshot.sections.push({
+      key: 'internal_readiness',
+      purpose: 'FUTURE_PURPOSE_CODE',
+      independenceNote: 'Independent.',
+      upcomingExternalAudit: null,
+      isReadinessAudit: false,
+      nonConformingControls: [],
+    });
+
+    const html = toHtml(legacySnapshot as unknown as ReportModel);
+    const md = toMarkdown(legacySnapshot as unknown as ReportModel);
+
+    // Event-driven raw trigger in legacy stored title is formatted to human label
+    expect(md.split('\n')[0]).toBe(
+      '🔒 **Event-Driven Security Review: Security Incident at Nimbus Cloud SAS**',
+    );
+    expect(html).toContain(
+      '<title>Event-Driven Security Review: Security Incident at Nimbus Cloud SAS</title>',
+    );
+    expect(md).not.toContain('SECURITY_INCIDENT');
+    expect(html).not.toContain('SECURITY_INCIDENT');
+
+    // Finding codes derived cleanly from summary.findings even when keyRecommendationFindingCodes is absent
+    expect(md).toContain('1. **NC-001:** Enroll all non-production bastion instances');
+    expect(html).toContain('<strong>NC-001:</strong> Enroll all non-production bastion instances');
+
+    // Follow-up schedule keeps showing stored targetIds when targetNames is absent
+    expect(md).toContain('| Follow-Up Type | Proposed Date | Targets |');
+    expect(md).toContain('| Remediation Re-Test | 22 May 2026, 00:00 UTC | target-nimbus-isms |');
+    expect(html).toContain('<td>target-nimbus-isms</td>');
+
+    // Unknown enum values print as-is without throwing
+    for (const unknownToken of [
+      'FUTURE_ACCREDITATION_CODE',
+      'FUTURE_ENGAGEMENT_CODE',
+      'FUTURE_RESULT_CODE',
+      'FUTURE_METHODOLOGY_CODE',
+      'FUTURE_PURPOSE_CODE',
+    ]) {
+      expect(md).toContain(unknownToken);
+      expect(html).toContain(unknownToken);
+    }
   });
 });

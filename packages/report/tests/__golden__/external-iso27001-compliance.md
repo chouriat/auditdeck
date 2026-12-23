@@ -4,39 +4,39 @@
 
 - **Organization:** Veritas Assurance LLP
 - **Audit ID:** `audit-iso-002`
-- **Audit Party:** External (Third-Party Independent Assessor) (`EXTERNAL`)
+- **Audit Party:** External (Third-Party Independent Assessor)
 - **Objectives:** Compliance *(Primary)*
 - **Auditee:** Nimbus Cloud SAS
 - **Targets:** Nimbus Cloud ISMS (Organization, corporate)
 - **Report Audience:** The audited organization and, where applicable, the certification body or regulator
 - **Lead Auditor:** Claire Moreau
 - **Audit Team:** Claire Moreau, Henrik Lindqvist
-- **Independent Assessor:** Veritas Assurance LLP · ISO_CERTIFICATION_BODY · ISO27001_STAGE2
-- **Period Under Review:** 2025-04-01 to 2026-03-31
-- **Publication Timestamp:** 2026-04-15T17:00:00.000Z
+- **Independent Assessor:** Veritas Assurance LLP · ISO certification body · ISO/IEC 27001 Stage 2
+- **Period Under Review:** 1 April 2025 to 31 March 2026
+- **Publication Timestamp:** 15 April 2026, 17:00 UTC
 
 ## Assessor Statement & Independence
 
 - **Assessing Firm:** Veritas Assurance LLP
-- **Accreditation:** ISO_CERTIFICATION_BODY
-- **Engagement Type:** ISO27001_STAGE2
-- **Period Under Review:** 2025-04-01 to 2026-03-31
+- **Accreditation:** ISO certification body
+- **Engagement Type:** ISO/IEC 27001 Stage 2
+- **Period Under Review:** 1 April 2025 to 31 March 2026
 - **Sampling Method:** Attribute sampling across 25 production change tickets, 15 onboarding/offboarding records, and 4 quarterly access reviews.
 - **Independence Declaration:** Veritas Assurance LLP and all assigned assessors confirm independence from Nimbus Cloud SAS in accordance with ISO/IEC 17021-1:2015.
 
 ## Audit Opinion & Conformity Summary
 
-- **Overall Opinion:** **Conforms with Exceptions** (`CONFORMS_WITH_EXCEPTIONS`)
+- **Overall Opinion:** **Conforms with Exceptions**
 - **Opinion Statement:** In our opinion, the Information Security Management System of Nimbus Cloud SAS conforms to ISO/IEC 27001:2022 for the period 2025-04-01 to 2026-03-31, subject to corrective action on two minor nonconformities (NC-001, NC-002).
 - **Decided By:** Claire Moreau, Lead ISO/IEC 27001 Auditor
-- **Decision Date:** 2026-04-15T15:30:00.000Z
+- **Decision Date:** 15 April 2026, 15:30 UTC
 
 | Conformity Classification | Count |
 | --- | ---: |
-| Major Nonconformity (`MAJOR_NONCONFORMITY`) | 0 |
-| Minor Nonconformity (`MINOR_NONCONFORMITY`) | 2 |
-| Observation (`OBSERVATION`) | 1 |
-| Opportunity for Improvement (`OPPORTUNITY_FOR_IMPROVEMENT`) | 0 |
+| Major Nonconformity | 0 |
+| Minor Nonconformity | 2 |
+| Observation | 1 |
+| Opportunity for Improvement | 0 |
 
 ## Control Conformity Table
 
@@ -157,59 +157,59 @@ Overall checklist completion: **25/25 (100%)**
 #### Area 1: Governance and Policies (`GOV`) (4/4 · 100%)
 *Objective:* Security is directed by approved policies with clear ownership.
 
-- ✅ **GOV-01** Information security policy approved and communicated — Conformity verified against sampled ISMS records.
-- ✅ **GOV-02** Security roles and responsibilities assigned — Conformity verified against sampled ISMS records.
-- ✅ **GOV-03** Legal, regulatory and contractual requirements identified — Conformity verified against sampled ISMS records.
-- ✅ **GOV-04** Internal audit and management review performed — Conformity verified against sampled ISMS records.
+- ✅ **GOV-01** Information security policy approved and communicated *(Pass)* — Conformity verified against sampled ISMS records.
+- ✅ **GOV-02** Security roles and responsibilities assigned *(Pass)* — Conformity verified against sampled ISMS records.
+- ✅ **GOV-03** Legal, regulatory and contractual requirements identified *(Pass)* — Conformity verified against sampled ISMS records.
+- ✅ **GOV-04** Internal audit and management review performed *(Pass)* — Conformity verified against sampled ISMS records.
 
 #### Area 2: Risk Management (`RSK`) (2/2 · 100%)
 *Objective:* Risks are assessed and treated with a repeatable method.
 
-- ✅ **RSK-01** Risk assessment method defined and performed — Conformity verified against sampled ISMS records.
-- ✅ **RSK-02** Risk treatment plan and Statement of Applicability maintained — Conformity verified against sampled ISMS records.
+- ✅ **RSK-01** Risk assessment method defined and performed *(Pass)* — Conformity verified against sampled ISMS records.
+- ✅ **RSK-02** Risk treatment plan and Statement of Applicability maintained *(Pass)* — Conformity verified against sampled ISMS records.
 
 #### Area 3: Asset and Access Management (`AST`) (4/4 · 100%)
 *Objective:* Assets are known and access to them is granted, reviewed and removed correctly.
 
-- ✅ **AST-01** Asset inventory maintained — Conformity verified against sampled ISMS records.
-- ✅ **AST-02** Joiner, mover and leaver access process — Conformity verified against sampled ISMS records.
-- ⚠️ **AST-03** Periodic access reviews performed — Q4 privileged access review completed 19 days after policy SLA.
-- ✅ **AST-04** MFA enforced for remote, administrative and cloud access — Conformity verified against sampled ISMS records.
+- ✅ **AST-01** Asset inventory maintained *(Pass)* — Conformity verified against sampled ISMS records.
+- ✅ **AST-02** Joiner, mover and leaver access process *(Pass)* — Conformity verified against sampled ISMS records.
+- ⚠️ **AST-03** Periodic access reviews performed *(Partial)* — Q4 privileged access review completed 19 days after policy SLA.
+- ✅ **AST-04** MFA enforced for remote, administrative and cloud access *(Pass)* — Conformity verified against sampled ISMS records.
 
 #### Area 4: Operations Security (`OPS`) (6/6 · 100%)
 *Objective:* Systems are hardened, patched, monitored and changed under control.
 
-- ❌ **OPS-01** Vulnerability management process — Three staging jump hosts missed monthly vulnerability patch window.
-- ✅ **OPS-02** Secure configuration baselines — Conformity verified against sampled ISMS records.
-- ✅ **OPS-03** Change management — Conformity verified against sampled ISMS records.
-- ✅ **OPS-04** Logging and monitoring — Conformity verified against sampled ISMS records.
-- ✅ **OPS-05** Cryptography and data in transit — Conformity verified against sampled ISMS records.
-- ✅ **OPS-06** Secure development life cycle — Conformity verified against sampled ISMS records.
+- ❌ **OPS-01** Vulnerability management process *(Fail)* — Three staging jump hosts missed monthly vulnerability patch window.
+- ✅ **OPS-02** Secure configuration baselines *(Pass)* — Conformity verified against sampled ISMS records.
+- ✅ **OPS-03** Change management *(Pass)* — Conformity verified against sampled ISMS records.
+- ✅ **OPS-04** Logging and monitoring *(Pass)* — Conformity verified against sampled ISMS records.
+- ✅ **OPS-05** Cryptography and data in transit *(Pass)* — Conformity verified against sampled ISMS records.
+- ✅ **OPS-06** Secure development life cycle *(Pass)* — Conformity verified against sampled ISMS records.
 
 #### Area 5: People (`PPL`) (2/2 · 100%)
 *Objective:* Staff are trustworthy, trained and aware.
 
-- ✅ **PPL-01** Background screening — Conformity verified against sampled ISMS records.
-- ✅ **PPL-02** Security awareness training — Conformity verified against sampled ISMS records.
+- ✅ **PPL-01** Background screening *(Pass)* — Conformity verified against sampled ISMS records.
+- ✅ **PPL-02** Security awareness training *(Pass)* — Conformity verified against sampled ISMS records.
 
 #### Area 6: Suppliers (`SUP`) (2/2 · 100%)
 *Objective:* Suppliers who handle data or systems meet security requirements.
 
-- ✅ **SUP-01** Supplier inventory and risk assessment — Conformity verified against sampled ISMS records.
-- ⚠️ **SUP-02** Security clauses in supplier contracts — 2 of 18 legacy supplier DPAs lack updated 24h incident notification addendum.
+- ✅ **SUP-01** Supplier inventory and risk assessment *(Pass)* — Conformity verified against sampled ISMS records.
+- ⚠️ **SUP-02** Security clauses in supplier contracts *(Partial)* — 2 of 18 legacy supplier DPAs lack updated 24h incident notification addendum.
 
 #### Area 7: Incidents and Resilience (`RES`) (3/3 · 100%)
 *Objective:* Incidents are handled and reported correctly; the business can recover.
 
-- ✅ **RES-01** Incident response plan and regulatory reporting — Conformity verified against sampled ISMS records.
-- ✅ **RES-02** Lessons learned from incidents — Conformity verified against sampled ISMS records.
-- ✅ **RES-03** Business continuity and backup — Conformity verified against sampled ISMS records.
+- ✅ **RES-01** Incident response plan and regulatory reporting *(Pass)* — Conformity verified against sampled ISMS records.
+- ✅ **RES-02** Lessons learned from incidents *(Pass)* — Conformity verified against sampled ISMS records.
+- ✅ **RES-03** Business continuity and backup *(Pass)* — Conformity verified against sampled ISMS records.
 
 #### Area 8: Privacy (`PRV`) (2/2 · 100%)
 *Objective:* Personal data is processed lawfully and securely.
 
-- ✅ **PRV-01** Records of processing and DPIAs — Conformity verified against sampled ISMS records.
-- ➖ **PRV-02** Security of processing appropriate to risk — GDPR Art. 32 technical annex evaluated under separate privacy engagement.
+- ✅ **PRV-01** Records of processing and DPIAs *(Pass)* — Conformity verified against sampled ISMS records.
+- ➖ **PRV-02** Security of processing appropriate to risk *(N/A)* — GDPR Art. 32 technical annex evaluated under separate privacy engagement.
 
 ## Client Evidence Request Status
 
@@ -217,10 +217,10 @@ Summary: **4** total (**2** accepted, **1** provided, **0** pending, **1** rejec
 
 | Evidence Request | Mapped Controls | Requested From | Due Date | Status |
 | --- | --- | --- | --- | --- |
-| Statement of Applicability (SoA) v4.1 signed by management | ISO27001-2022/6.1.3, ISO27001-2022/A.5.1 | Nadia Benali (Head of GRC) | 2026-04-07 | Accepted |
-| Q1–Q4 privileged access recertification exports | ISO27001-2022/A.5.18, ISO27001-2022/A.8.2 | Marc Delaunay (Head of Cloud Infra) | 2026-04-08 | Accepted |
-| March vulnerability scan & patch compliance export for EU-West VPC | ISO27001-2022/A.8.8 | Marc Delaunay (Head of Cloud Infra) | 2026-04-09 | Provided |
-| Signed 2026 security addenda for all Tier-1 suppliers | ISO27001-2022/A.5.20 | Legal & Procurement | 2026-04-10 | Rejected |
+| Statement of Applicability (SoA) v4.1 signed by management | ISO27001-2022/6.1.3, ISO27001-2022/A.5.1 | Nadia Benali (Head of GRC) | 7 April 2026 | Accepted |
+| Q1–Q4 privileged access recertification exports | ISO27001-2022/A.5.18, ISO27001-2022/A.8.2 | Marc Delaunay (Head of Cloud Infra) | 8 April 2026 | Accepted |
+| March vulnerability scan & patch compliance export for EU-West VPC | ISO27001-2022/A.8.8 | Marc Delaunay (Head of Cloud Infra) | 9 April 2026 | Provided |
+| Signed 2026 security addenda for all Tier-1 suppliers | ISO27001-2022/A.5.20 | Legal & Procurement | 10 April 2026 | Rejected |
 
 ## Audit Summary
 
@@ -234,9 +234,9 @@ Total reportable findings: **3** (**3** open) — **Low:** 1 (1 open) · **Mediu
 
 ### Key Recommendations
 
-1. Enroll all non-production bastion instances in automated SSM patch baselines with weekly compliance alerts.
-2. Automate quarterly IAM entitlement review tickets 14 days prior to quarter close with escalation to VP Engineering.
-3. Execute the 2026 security addendum at upcoming Q3 contract renewal.
+1. **NC-001:** Enroll all non-production bastion instances in automated SSM patch baselines with weekly compliance alerts.
+2. **NC-002:** Automate quarterly IAM entitlement review tickets 14 days prior to quarter close with escalation to VP Engineering.
+3. **OBS-001:** Execute the 2026 security addendum at upcoming Q3 contract renewal.
 
 ### Risk Assessment Matrix (Open Findings, 5×5)
 
@@ -262,15 +262,15 @@ Total reportable findings: **3** (**3** open) — **Low:** 1 (1 open) · **Mediu
 
 | Action | Linked Findings | Responsible Party | Timeline (Due Date) | Required Resources | Status |
 | --- | --- | --- | --- | --- | --- |
-| Enroll bastion fleet in automated weekly patch baseline — Close minor nonconformity NC-001 ahead of 90-day surveillance verification. | NC-001 | Marc Delaunay | 2026-05-15T00:00:00.000Z | Cloud Infrastructure Team (16h) | In Progress |
-| Automate quarterly IAM access review reminders and escalation — Close minor nonconformity NC-002. | NC-002 | Nadia Benali | 2026-06-30T00:00:00.000Z | IT Governance & Security Operations | To Do |
+| Enroll bastion fleet in automated weekly patch baseline — Close minor nonconformity NC-001 ahead of 90-day surveillance verification. | NC-001 | Marc Delaunay | 15 May 2026, 00:00 UTC | Cloud Infrastructure Team (16h) | In Progress |
+| Automate quarterly IAM access review reminders and escalation — Close minor nonconformity NC-002. | NC-002 | Nadia Benali | 30 June 2026, 00:00 UTC | IT Governance & Security Operations | To Do |
 
 ### Follow-Up Audit Schedule
 
-| Follow-Up Type | Proposed Date | Target IDs |
+| Follow-Up Type | Proposed Date | Targets |
 | --- | --- | --- |
-| Remediation Re-Test (`RETEST`) | 2026-05-22T00:00:00.000Z | target-nimbus-isms |
-| Periodic Full Re-Audit (`PERIODIC`) | 2027-04-15T17:00:00.000Z | target-nimbus-isms |
+| Remediation Re-Test | 22 May 2026, 00:00 UTC | Nimbus Cloud ISMS |
+| Periodic Full Re-Audit | 15 April 2027, 17:00 UTC | Nimbus Cloud ISMS |
 
 ## Appendix
 
@@ -278,12 +278,12 @@ Total reportable findings: **3** (**3** open) — **Low:** 1 (1 open) · **Mediu
 
 - **In Scope:** Cloud hosting platform operations (Paris & Frankfurt regions); Corporate IT, HR, Engineering, and Customer Support functions
 - **Out of Scope:** Legacy on-premises archive decommissioned in Q1 2025
-- **Testing Window:** 2026-04-06T08:00:00.000Z to 2026-04-14T18:00:00.000Z
+- **Testing Window:** 6 April 2026, 08:00 UTC to 14 April 2026, 18:00 UTC
 
 ### Engagement Authorization
 
 - **Authorized By:** Jean-Luc Garnier (Chief Executive Officer, Nimbus Cloud SAS)
-- **Authorization Date:** 2026-03-15
+- **Authorization Date:** 15 March 2026
 - **Signed Authorization Document:** On file (`ev-iso-engagement-letter`)
 
 ### Methodology, Tools & Templates
@@ -296,5 +296,5 @@ Total reportable findings: **3** (**3** open) — **Low:** 1 (1 open) · **Mediu
 
 | Evidence ID | File Name | Content Type | Size | SHA-256 | Linked Item / Finding | Uploaded |
 | --- | --- | --- | ---: | --- | --- | --- |
-| `ev-iso-engagement-letter` | veritas-nimbus-stage2-engagement-letter.pdf | `application/pdf` | 250.0 KB | `aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa` | — | 2026-03-15T10:00:00.000Z |
-| `ev-iso-soa` | nimbus-soa-v4.1-signed.pdf | `application/pdf` | 403.1 KB | `bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb` | RSK-02 | 2026-04-06T14:20:00.000Z |
+| `ev-iso-engagement-letter` | veritas-nimbus-stage2-engagement-letter.pdf | `application/pdf` | 250.0 KB | `aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa` | — | 15 March 2026, 10:00 UTC |
+| `ev-iso-soa` | nimbus-soa-v4.1-signed.pdf | `application/pdf` | 403.1 KB | `bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb` | RSK-02 | 6 April 2026, 14:20 UTC |

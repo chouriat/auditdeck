@@ -576,6 +576,14 @@ async function loadReportSourceTx(
         orgId: cleanOrgId,
         sourceAuditId: auditRow.id,
       },
+      include: {
+        target: {
+          select: {
+            id: true,
+            name: true,
+          },
+        },
+      },
       orderBy: [{ dueDate: 'asc' }, { id: 'asc' }],
     }),
     tx.auditControlStatus.findMany({
@@ -884,6 +892,12 @@ async function loadReportSourceTx(
 
   // Group persisted ScheduledAudit rows by (kind, dueDate ISO) into ReportFollowUpInput[]
   const auditTargetIds = auditRow.targets.map((entry) => entry.target.id);
+  const followUpTargetNameById = new Map<string, string>(
+    auditRow.targets.map((entry) => [entry.target.id, entry.target.name] as const),
+  );
+  for (const row of scheduledRows) {
+    followUpTargetNameById.set(row.target.id, row.target.name);
+  }
   const followUpGroupMap = new Map<
     string,
     { readonly kind: ScheduledAuditKind; readonly dueDate: string; readonly targetIds: string[] }
@@ -907,7 +921,14 @@ async function loadReportSourceTx(
       });
     }
   }
-  const persistedFollowUps: ReportFollowUpInput[] = Array.from(followUpGroupMap.values());
+  const persistedFollowUps: ReportFollowUpInput[] = Array.from(followUpGroupMap.values()).map(
+    (entry) => ({
+      kind: entry.kind,
+      dueDate: entry.dueDate,
+      targetIds: entry.targetIds,
+      targetNames: entry.targetIds.map((tid) => followUpTargetNameById.get(tid) ?? tid),
+    }),
+  );
 
   const evidence: ReportEvidenceInput[] = evidenceRows.map((row) => ({
     id: row.id,
