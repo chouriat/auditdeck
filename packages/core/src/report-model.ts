@@ -809,6 +809,7 @@ export interface AttackNarrativeReportSection {
     readonly description: string;
     readonly findingCodes: readonly string[];
     readonly evidenceIds: readonly string[];
+    readonly evidenceFileNames?: readonly string[];
   }[];
 }
 
@@ -1720,9 +1721,11 @@ export function buildReportModel(
     windowEnd: serializeDateOrString(audit.scope?.windowEnd, 'scope.windowEnd'),
   });
 
-  // Public evidence file names grouped by reportable finding code (for `finding_details`)
+  // Public evidence file names grouped by reportable finding code (`finding_details`) and ID (`attack_narrative`)
   const evidenceFileNamesByFindingCode = new Map<string, string[]>();
+  const publicEvidenceFileNameById = new Map<string, string>();
   for (const ev of evidenceIndex) {
+    publicEvidenceFileNameById.set(ev.id, ev.fileName);
     if (ev.linkedFindingCode !== null) {
       let bucket = evidenceFileNamesByFindingCode.get(ev.linkedFindingCode);
       if (!bucket) {
@@ -2077,12 +2080,18 @@ export function buildReportModel(
               .map((fid) => reportableFindingCodeById.get(fid.trim()))
               .filter((code): code is string => code !== undefined);
 
+            const publicStepEvidenceIds = filterPublicEvidenceRefs(step.evidenceIds);
+            const stepEvidenceFileNames = publicStepEvidenceIds
+              .map((id) => publicEvidenceFileNameById.get(id))
+              .filter((name): name is string => name !== undefined);
+
             return Object.freeze({
               order: step.order,
               at: serializeDateOrString(step.at, 'attackStep.at'),
               description: step.description.trim(),
               findingCodes: dedupeStrings(findingCodes),
-              evidenceIds: filterPublicEvidenceRefs(step.evidenceIds),
+              evidenceIds: publicStepEvidenceIds,
+              evidenceFileNames: Object.freeze(stepEvidenceFileNames),
             });
           });
 

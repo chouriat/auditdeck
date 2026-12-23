@@ -19,6 +19,7 @@ import {
   EVIDENCE_REQUEST_STATUS_LABELS,
   FINDING_STATUS_LABELS,
   formatByteCount,
+  formatHumanDateOrDateTime,
   formatNotRepeatedChecksLabel,
   formatRatePercent,
   formatTestApproachLabel,
@@ -27,12 +28,14 @@ import {
   OBJECTIVE_LABELS,
   OPINION_LABELS,
   PARTY_LABELS,
+  resolveAttackStepEvidenceLabels,
   RETEST_OUTCOME_LABELS,
   RISK_LEVEL_LABELS,
   RISK_STATUS_LABELS,
   RISK_TREATMENT_LABELS,
   SCHEDULED_AUDIT_KIND_LABELS,
   SE_CAMPAIGN_TYPE_LABELS,
+  splitRichParagraphs,
   TARGET_TYPE_LABELS,
   TRIGGER_LABELS,
 } from './labels.js';
@@ -81,6 +84,15 @@ function mdCell(value: string | number | null | undefined): string {
 
 function mdInline(value: string): string {
   return escapeMarkdownInlineText(value.replace(/\r?\n/g, ' ').replace(/\s+/g, ' ').trim());
+}
+
+function mdMultilineParagraphs(value: string): readonly string[] {
+  return splitRichParagraphs(value).map((paragraph) =>
+    paragraph
+      .split('\n')
+      .map((line) => escapeMarkdownInlineText(line.trim()))
+      .join('  \n'),
+  );
 }
 
 function renderMatrixMarkdownTable(matrix: RiskMatrix): string {
@@ -158,7 +170,10 @@ function renderChecklistsMarkdown(checklists: ReportChecklistsBlock): string {
   return blocks.join('\n');
 }
 
-function renderProfileSectionMarkdown(section: ReportSection): string {
+function renderProfileSectionMarkdown(
+  section: ReportSection,
+  evidenceFileNameById: ReadonlyMap<string, string>,
+): string {
   switch (section.key) {
     case 'assessor_statement': {
       const lines: string[] = ['## Assessor Statement & Independence'];
@@ -449,20 +464,23 @@ function renderProfileSectionMarkdown(section: ReportSection): string {
         '| --- | --- | --- | --- | --- | --- |',
         ...section.items.map(
           (item) =>
-            `| ${mdCodeSpan(item.code)} | ${mdCell(item.title)} | **${RISK_LEVEL_LABELS[item.originalRiskLevel]}** (${item.originalRiskScore}: ${item.originalLikelihood}×${item.originalImpact}) | **${RETEST_OUTCOME_LABELS[item.outcome]}** | ${mdCell(item.notes)} | ${mdCell(item.testedAt)} |`,
+            `| ${mdCodeSpan(item.code)} | ${mdCell(item.title)} | **${RISK_LEVEL_LABELS[item.originalRiskLevel]}** (${item.originalRiskScore}: ${item.originalLikelihood}×${item.originalImpact}) | **${RETEST_OUTCOME_LABELS[item.outcome]}** | ${mdCell(item.notes)} | ${mdCell(formatHumanDateOrDateTime(item.testedAt))} |`,
         ),
       );
       return lines.join('\n');
     }
 
     case 'engagement_overview': {
+      const startLabel = formatHumanDateOrDateTime(section.windowStart);
+      const endLabel = formatHumanDateOrDateTime(section.windowEnd);
+      const signedDateLabel = formatHumanDateOrDateTime(section.signedDate);
       const lines: string[] = ['## Engagement Scope & Rules of Engagement', ''];
       lines.push(
         `- **In Scope:** ${section.inScope.length > 0 ? section.inScope.map(mdCodeSpan).join('; ') : 'None recorded'}`,
         `- **Out of Scope:** ${section.outOfScope.length > 0 ? section.outOfScope.map(mdCodeSpan).join('; ') : 'None recorded'}`,
         `- **Testing Dates:** ${
-          section.windowStart || section.windowEnd
-            ? `${mdInline(section.windowStart ?? '—')} to ${mdInline(section.windowEnd ?? '—')}`
+          startLabel || endLabel
+            ? `${mdInline(startLabel ?? '—')} to ${mdInline(endLabel ?? '—')}`
             : 'Not specified'
         }`,
         `- **Testing Approach:** ${formatTestApproachLabel(section.testApproach)}`,
@@ -485,7 +503,7 @@ function renderProfileSectionMarkdown(section: ReportSection): string {
       lines.push(
         `- **Rules of Engagement Sign-Off:** ${
           section.signedBy
-            ? `${mdInline(section.signedBy)}${section.signedDate ? ` (${mdInline(section.signedDate)})` : ''}`
+            ? `${mdInline(section.signedBy)}${signedDateLabel ? ` (${mdInline(signedDateLabel)})` : ''}`
             : 'Unsigned'
         }`,
       );
@@ -495,10 +513,7 @@ function renderProfileSectionMarkdown(section: ReportSection): string {
     case 'attack_narrative': {
       const lines: string[] = ['## Penetration Test Attack Narrative', ''];
       if (section.testApproach) {
-        lines.push(
-          `- **Testing Approach:** ${formatTestApproachLabel(section.testApproach)} (${mdCodeSpan(section.testApproach)})`,
-          '',
-        );
+        lines.push(`- **Testing Approach:** ${formatTestApproachLabel(section.testApproach)}`, '');
       }
       if (section.steps.length === 0) {
         lines.push('_No attack narrative steps recorded._');
@@ -506,14 +521,15 @@ function renderProfileSectionMarkdown(section: ReportSection): string {
       }
       section.steps.forEach((step, idx) => {
         const findingCodes = step.findingCodes ?? [];
-        const evidenceIds = step.evidenceIds ?? [];
-        const prefix = step.at ? `**${mdInline(step.at)}** — ` : '';
+        const evidenceLabels = resolveAttackStepEvidenceLabels(step, evidenceFileNameById);
+        const formattedAt = formatHumanDateOrDateTime(step.at);
+        const prefix = formattedAt ? `**${mdInline(formattedAt)}** — ` : '';
         const refParts: string[] = [];
         if (findingCodes.length > 0) {
           refParts.push(`Linked findings: ${findingCodes.map(mdCodeSpan).join(', ')}`);
         }
-        if (evidenceIds.length > 0) {
-          refParts.push(`Evidence: ${evidenceIds.map(mdCodeSpan).join(', ')}`);
+        if (evidenceLabels.length > 0) {
+          refParts.push(`Evidence: ${evidenceLabels.map(mdCodeSpan).join(', ')}`);
         }
         const refSuffix = refParts.length > 0 ? ` *(${refParts.join('; ')})*` : '';
         lines.push(`${idx + 1}. ${prefix}${mdInline(step.description)}${refSuffix}`);
@@ -567,7 +583,15 @@ function renderProfileSectionMarkdown(section: ReportSection): string {
           }
         }
 
-        lines.push('', '#### Description', '', mdInline(f.description));
+        const descriptionParagraphs = mdMultilineParagraphs(f.description);
+        lines.push(
+          '',
+          '#### Description',
+          '',
+          descriptionParagraphs.length > 0
+            ? descriptionParagraphs.join('\n\n')
+            : mdInline(f.description),
+        );
 
         if (f.stepsToReproduce) {
           lines.push(
@@ -599,11 +623,14 @@ function renderProfileSectionMarkdown(section: ReportSection): string {
           );
         }
 
+        const remediationParagraphs = f.remediation ? mdMultilineParagraphs(f.remediation) : [];
         lines.push(
           '',
           '#### Remediation',
           '',
-          f.remediation ? mdInline(f.remediation) : '_No remediation guidance recorded._',
+          remediationParagraphs.length > 0
+            ? remediationParagraphs.join('\n\n')
+            : '_No remediation guidance recorded._',
         );
 
         const refs = f.references ?? [];
@@ -768,8 +795,12 @@ export function toMarkdown(model: ReportModel): string {
   blocks.push(coverLines.join('\n'));
 
   // 3. Profile sections in canonical FR-102 order, guaranteeing per-area checklists appear once
+  const evidenceFileNameById = new Map<string, string>(
+    (model.appendix?.evidenceIndex ?? []).map((ev) => [ev.id, ev.fileName] as const),
+  );
   const profileSectionBlocks: string[] = [];
   const hasAreaChecklistsSection = model.sections.some((s) => s.key === 'area_checklists');
+  const hasFindingDetailsSection = model.sections.some((s) => s.key === 'finding_details');
   const checklistsRank = REPORT_SECTION_ORDER.indexOf('area_checklists');
   let checklistsInserted = hasAreaChecklistsSection;
 
@@ -779,7 +810,7 @@ export function toMarkdown(model: ReportModel): string {
       profileSectionBlocks.push(renderChecklistsMarkdown(model.checklists));
       checklistsInserted = true;
     }
-    profileSectionBlocks.push(renderProfileSectionMarkdown(section));
+    profileSectionBlocks.push(renderProfileSectionMarkdown(section, evidenceFileNameById));
   }
 
   if (!checklistsInserted) {
@@ -798,10 +829,14 @@ export function toMarkdown(model: ReportModel): string {
   const overviewParagraphs: string[] = [];
   // FR-82 / FR-114: reviewed narrative overview (older snapshots have no `overview` key).
   if (model.summary.overview) {
-    for (const paragraph of model.summary.overview.split(/\n\s*\n/)) {
-      const text = paragraph.replace(/\s+/g, ' ').trim();
-      if (text.length > 0) {
-        overviewParagraphs.push(mdInline(text));
+    if (summaryFirst) {
+      overviewParagraphs.push(...mdMultilineParagraphs(model.summary.overview));
+    } else {
+      for (const paragraph of model.summary.overview.split(/\n\s*\n/)) {
+        const text = paragraph.replace(/\s+/g, ' ').trim();
+        if (text.length > 0) {
+          overviewParagraphs.push(mdInline(text));
+        }
       }
     }
   }
@@ -865,8 +900,11 @@ export function toMarkdown(model: ReportModel): string {
       '| Code | Title | Area | Risk (L×I) | Classification | CVSS 4.0 | Status | Linked Items |',
       '| --- | --- | --- | --- | --- | --- | --- | --- |',
       ...model.summary.findings.map((f) => {
-        const cvssText =
-          f.cvssScore !== null
+        const cvssText = hasFindingDetailsSection
+          ? f.cvssScore !== null
+            ? f.cvssScore.toFixed(1)
+            : null
+          : f.cvssScore !== null
             ? `${f.cvssScore.toFixed(1)}${f.cvssVector ? ` (${f.cvssVector})` : ''}`
             : f.cvssVector;
         return `| \`${mdCell(f.code)}\` | ${mdCell(f.title)} | \`${mdCell(f.areaKey)}\` | **${RISK_LEVEL_LABELS[f.riskLevel]}** (${f.riskScore}: ${f.likelihood}×${f.impact}) | ${mdCell(f.classification ? CLASSIFICATION_LABELS[f.classification] : null)} | ${mdCell(cvssText)} | ${FINDING_STATUS_LABELS[f.status]} | ${mdCell(f.linkedItemKeys.join(', ') || null)} |`;
@@ -877,8 +915,11 @@ export function toMarkdown(model: ReportModel): string {
       '| Code | Title | Area | Risk (L×I) | CVSS 4.0 | Status | Linked Items |',
       '| --- | --- | --- | --- | --- | --- | --- |',
       ...model.summary.findings.map((f) => {
-        const cvssText =
-          f.cvssScore !== null
+        const cvssText = hasFindingDetailsSection
+          ? f.cvssScore !== null
+            ? f.cvssScore.toFixed(1)
+            : null
+          : f.cvssScore !== null
             ? `${f.cvssScore.toFixed(1)}${f.cvssVector ? ` (${f.cvssVector})` : ''}`
             : f.cvssVector;
         return `| \`${mdCell(f.code)}\` | ${mdCell(f.title)} | \`${mdCell(f.areaKey)}\` | **${RISK_LEVEL_LABELS[f.riskLevel]}** (${f.riskScore}: ${f.likelihood}×${f.impact}) | ${mdCell(cvssText)} | ${FINDING_STATUS_LABELS[f.status]} | ${mdCell(f.linkedItemKeys.join(', ') || null)} |`;

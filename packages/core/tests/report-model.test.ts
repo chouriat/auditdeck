@@ -353,6 +353,9 @@ describe('buildReportModel — six PLAN 1.7 fixture audits', () => {
     expect(narrative?.steps.map((s) => s.order)).toEqual([1, 2, 3]);
     // Step 2 referenced both public 'ev-pt-oauth-trace' and internalOnly 'ev-pt-internal-raw'
     expect(narrative?.steps[1]?.evidenceIds).toEqual(['ev-pt-oauth-trace']);
+    expect(narrative?.steps[1]?.evidenceFileNames).toEqual([
+      'oauth-refresh-scope-escalation-redacted.txt',
+    ]);
 
     const findingDetails = model.sections.find((s) => s.key === 'finding_details');
     expect(findingDetails?.findings.map((f) => f.code)).toEqual(['PT-001', 'PT-002', 'PT-003']);

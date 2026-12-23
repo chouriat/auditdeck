@@ -32,6 +32,10 @@ export interface ReportWorkspacePanelProps {
   readonly canCreateAudit?: boolean | undefined;
   readonly initialPreview?: AuditReportPreviewResponse | undefined;
   readonly standalonePage?: boolean | undefined;
+  readonly executiveSummaryDraft?: string | null | undefined;
+  readonly onExecutiveSummaryDraftChange?: ((draft: string | null) => void) | undefined;
+  readonly savedExecutiveSummaryOverview?: string | null | undefined;
+  readonly onSavedExecutiveSummaryOverviewChange?: ((saved: string | null) => void) | undefined;
   readonly onAuditPublished?: ((published: PublishAuditReportResponse) => void) | undefined;
   readonly onFollowUpUpdated?: ((updated: ScheduledAuditResponse) => void) | undefined;
   readonly onSharingChanged?: (() => void) | undefined;
@@ -53,6 +57,10 @@ export function ReportWorkspacePanel({
   canCreateAudit = canPublishRole,
   initialPreview,
   standalonePage = false,
+  executiveSummaryDraft,
+  onExecutiveSummaryDraftChange,
+  savedExecutiveSummaryOverview,
+  onSavedExecutiveSummaryOverviewChange,
   onAuditPublished,
   onFollowUpUpdated,
   onSharingChanged,
@@ -68,30 +76,49 @@ export function ReportWorkspacePanel({
   const [publishNotice, setPublishNotice] = useState<string | null>(null);
   const [viewMode, setViewMode] = useState<'formatted' | 'markdown'>('formatted');
 
-  const [savedSummaryOverview, setSavedSummaryOverview] = useState<string | null>(
-    () => initialPreview?.model.summary.overview ?? null,
+  const [localSavedSummaryOverview, setLocalSavedSummaryOverview] = useState<string | null>(() =>
+    savedExecutiveSummaryOverview !== undefined
+      ? savedExecutiveSummaryOverview
+      : (initialPreview?.model.summary.overview ?? null),
   );
-  const [summaryText, setSummaryText] = useState<string>(
-    () => initialPreview?.model.summary.overview ?? '',
-  );
+  const [localSummaryDraft, setLocalSummaryDraft] = useState<string | null>(null);
   const [summaryIsAiDraft, setSummaryIsAiDraft] = useState<boolean>(false);
   const [summaryBusyAction, setSummaryBusyAction] = useState<'save' | 'approve' | 'clear' | null>(
     null,
   );
   const [summaryError, setSummaryError] = useState<string | null>(null);
   const [summaryNotice, setSummaryNotice] = useState<string | null>(null);
-  const summaryTouchedRef = useRef<boolean>(false);
 
-  const applyAiDraftSummaryState = useCallback((state: AiDraftStateResponse, forceText = false) => {
-    setSavedSummaryOverview(state.summaryOverview);
-    setSummaryIsAiDraft(state.summaryOverviewIsAiDraft);
-    if (forceText || !summaryTouchedRef.current) {
-      setSummaryText(state.summaryOverview ?? '');
-      if (forceText) {
-        summaryTouchedRef.current = false;
+  const savedSummaryOverview =
+    savedExecutiveSummaryOverview !== undefined
+      ? savedExecutiveSummaryOverview
+      : localSavedSummaryOverview;
+  const savedExecutiveSummaryPropRef = useRef(savedExecutiveSummaryOverview);
+  savedExecutiveSummaryPropRef.current = savedExecutiveSummaryOverview;
+  const activeSummaryDraft =
+    onExecutiveSummaryDraftChange !== undefined
+      ? (executiveSummaryDraft ?? null)
+      : localSummaryDraft;
+  const setActiveSummaryDraft = onExecutiveSummaryDraftChange ?? setLocalSummaryDraft;
+
+  const updateSavedSummaryOverview = useCallback(
+    (nextSaved: string | null) => {
+      setLocalSavedSummaryOverview(nextSaved);
+      onSavedExecutiveSummaryOverviewChange?.(nextSaved);
+    },
+    [onSavedExecutiveSummaryOverviewChange],
+  );
+
+  const applyAiDraftSummaryState = useCallback(
+    (state: AiDraftStateResponse, clearDraft = false) => {
+      updateSavedSummaryOverview(state.summaryOverview);
+      setSummaryIsAiDraft(state.summaryOverviewIsAiDraft);
+      if (clearDraft) {
+        setActiveSummaryDraft(null);
       }
-    }
-  }, []);
+    },
+    [setActiveSummaryDraft, updateSavedSummaryOverview],
+  );
 
   const refreshPreview = useCallback(async () => {
     setLoadError(null);
@@ -99,11 +126,12 @@ export function ReportWorkspacePanel({
     try {
       const next = await apiClient.audits.previewReport(auditId);
       setPreview(next);
-      setSavedSummaryOverview((prev) => prev ?? next.model.summary.overview ?? null);
-      if (!summaryTouchedRef.current) {
-        setSummaryText((prev) =>
-          prev.length === 0 && next.model.summary.overview ? next.model.summary.overview : prev,
-        );
+      if (
+        savedExecutiveSummaryPropRef.current === undefined &&
+        next.model.summary.overview !== null
+      ) {
+        setLocalSavedSummaryOverview((prev) => prev ?? next.model.summary.overview);
+        onSavedExecutiveSummaryOverviewChange?.(next.model.summary.overview);
       }
     } catch (err) {
       setLoadError(
@@ -114,7 +142,7 @@ export function ReportWorkspacePanel({
     } finally {
       setLoading(false);
     }
-  }, [auditId]);
+  }, [auditId, onSavedExecutiveSummaryOverviewChange]);
 
   useEffect(() => {
     if (initialPreview !== undefined) {
@@ -181,7 +209,33 @@ export function ReportWorkspacePanel({
     }
   }
 
+  const summaryText =
+    activeSummaryDraft !== null ? activeSummaryDraft : (savedSummaryOverview ?? '');
+  const hasUnsavedSummaryChanges =
+    isEditableSummary &&
+    activeSummaryDraft !== null &&
+    activeSummaryDraft !== (savedSummaryOverview ?? '');
+
+  function handleSummaryTextChange(nextValue: string) {
+    setSummaryError(null);
+    setSummaryNotice(null);
+    if (nextValue === (savedSummaryOverview ?? '')) {
+      setActiveSummaryDraft(null);
+    } else {
+      setActiveSummaryDraft(nextValue);
+    }
+  }
+
+  function handleDiscardSummaryChanges() {
+    setActiveSummaryDraft(null);
+    setSummaryError(null);
+    setSummaryNotice(null);
+  }
+
   async function handlePublishReport() {
+    if (hasUnsavedSummaryChanges) {
+      return;
+    }
     setPublishError(null);
     setPublishNotice(null);
     setPublishing(true);
@@ -225,7 +279,7 @@ export function ReportWorkspacePanel({
   const snapshots = preview?.snapshots ?? [];
   const latestSnapshot = snapshots[0] ?? null;
   const followUps = preview?.followUps ?? [];
-  const summaryChanged = summaryText.trim() !== (savedSummaryOverview ?? '').trim();
+  const summaryChanged = hasUnsavedSummaryChanges;
 
   return (
     <section
@@ -282,7 +336,8 @@ export function ReportWorkspacePanel({
                 publishing ||
                 !isPublishableStatus ||
                 blockers.length > 0 ||
-                preview === null
+                preview === null ||
+                hasUnsavedSummaryChanges
               }
               data-testid="publish-report-btn"
               onClick={() => void handlePublishReport()}
@@ -366,7 +421,7 @@ export function ReportWorkspacePanel({
               ))}
             </ul>
           </div>
-        ) : isPublishableStatus ? (
+        ) : hasUnsavedSummaryChanges ? null : isPublishableStatus ? (
           <div
             data-testid="report-publish-ready"
             className="rounded-lg border border-emerald-300 bg-emerald-50 px-4 py-2.5 text-xs font-semibold text-emerald-950"
@@ -374,6 +429,25 @@ export function ReportWorkspacePanel({
             All publish gates satisfied. Ready to freeze a published report snapshot.
           </div>
         ) : null
+      ) : null}
+
+      {hasUnsavedSummaryChanges ? (
+        <div
+          role="status"
+          data-testid="report-unsaved-summary-warning"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-300 bg-amber-50 px-4 py-2.5 text-xs font-semibold text-amber-950"
+        >
+          <span>Save or discard your executive summary changes before publishing</span>
+          <button
+            type="button"
+            data-testid="report-unsaved-summary-discard-btn"
+            disabled={summaryBusyAction !== null}
+            onClick={handleDiscardSummaryChanges}
+            className="rounded-lg border border-amber-400 bg-white px-2.5 py-1 text-xs font-semibold text-slate-900 hover:bg-amber-100 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+          >
+            Discard changes
+          </button>
+        </div>
       ) : null}
 
       {warnings.length > 0 ? (
@@ -455,11 +529,7 @@ export function ReportWorkspacePanel({
             maxLength={AI_ASSIST_LIMITS.maxOutputChars}
             disabled={summaryBusyAction !== null}
             value={summaryText}
-            onChange={(event) => {
-              summaryTouchedRef.current = true;
-              setSummaryText(event.target.value);
-              setSummaryNotice(null);
-            }}
+            onChange={(event) => handleSummaryTextChange(event.target.value)}
             placeholder="Write the executive summary for this report…"
             className="block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs leading-relaxed text-slate-900 placeholder:text-slate-500 disabled:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
           />
@@ -484,6 +554,18 @@ export function ReportWorkspacePanel({
             >
               {summaryBusyAction === 'save' ? 'Saving…' : 'Save executive summary'}
             </button>
+
+            {hasUnsavedSummaryChanges ? (
+              <button
+                type="button"
+                data-testid="report-executive-summary-discard-btn"
+                disabled={summaryBusyAction !== null}
+                onClick={handleDiscardSummaryChanges}
+                className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-900 hover:bg-slate-100 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+              >
+                Discard changes
+              </button>
+            ) : null}
 
             {summaryIsAiDraft && !summaryChanged ? (
               <button

@@ -23,6 +23,7 @@ import {
   EVIDENCE_REQUEST_STATUS_LABELS,
   FINDING_STATUS_LABELS,
   formatByteCount,
+  formatHumanDateOrDateTime,
   formatNotRepeatedChecksLabel,
   formatRatePercent,
   formatTestApproachLabel,
@@ -31,12 +32,14 @@ import {
   OBJECTIVE_LABELS,
   OPINION_LABELS,
   PARTY_LABELS,
+  resolveAttackStepEvidenceLabels,
   RETEST_OUTCOME_LABELS,
   RISK_LEVEL_LABELS,
   RISK_STATUS_LABELS,
   RISK_TREATMENT_LABELS,
   SCHEDULED_AUDIT_KIND_LABELS,
   SE_CAMPAIGN_TYPE_LABELS,
+  splitRichParagraphs,
   TARGET_TYPE_LABELS,
   TRIGGER_LABELS,
 } from '@auditdeck/report';
@@ -235,7 +238,13 @@ function ChecklistsSectionView({ checklists }: { readonly checklists: ReportChec
   );
 }
 
-function ProfileSectionView({ section }: { readonly section: ReportSection }) {
+function ProfileSectionView({
+  section,
+  evidenceFileNameById,
+}: {
+  readonly section: ReportSection;
+  readonly evidenceFileNameById: ReadonlyMap<string, string>;
+}) {
   switch (section.key) {
     case 'assessor_statement':
       return (
@@ -1003,8 +1012,8 @@ function ProfileSectionView({ section }: { readonly section: ReportSection }) {
                       <td className="border border-slate-300 px-2 py-1.5 text-slate-800">
                         {item.notes ?? '—'}
                       </td>
-                      <td className="border border-slate-300 px-2 py-1.5 text-slate-800">
-                        {item.testedAt ?? '—'}
+                      <td className="border border-slate-300 px-2 py-1.5 whitespace-nowrap text-slate-800">
+                        {formatHumanDateOrDateTime(item.testedAt) ?? '—'}
                       </td>
                     </tr>
                   ))}
@@ -1015,7 +1024,10 @@ function ProfileSectionView({ section }: { readonly section: ReportSection }) {
         </section>
       );
 
-    case 'engagement_overview':
+    case 'engagement_overview': {
+      const startLabel = formatHumanDateOrDateTime(section.windowStart);
+      const endLabel = formatHumanDateOrDateTime(section.windowEnd);
+      const signedDateLabel = formatHumanDateOrDateTime(section.signedDate);
       return (
         <section
           data-testid="report-section-engagement_overview"
@@ -1053,8 +1065,8 @@ function ProfileSectionView({ section }: { readonly section: ReportSection }) {
             </li>
             <li>
               <strong>Testing Dates:</strong>{' '}
-              {section.windowStart || section.windowEnd
-                ? `${section.windowStart ?? '—'} to ${section.windowEnd ?? '—'}`
+              {startLabel || endLabel
+                ? `${startLabel ?? '—'} to ${endLabel ?? '—'}`
                 : 'Not specified'}
             </li>
             <li>
@@ -1107,12 +1119,13 @@ function ProfileSectionView({ section }: { readonly section: ReportSection }) {
             <li>
               <strong>Rules of Engagement Sign-Off:</strong>{' '}
               {section.signedBy
-                ? `${section.signedBy}${section.signedDate ? ` (${section.signedDate})` : ''}`
+                ? `${section.signedBy}${signedDateLabel ? ` (${signedDateLabel})` : ''}`
                 : 'Unsigned'}
             </li>
           </ul>
         </section>
       );
+    }
 
     case 'attack_narrative':
       return (
@@ -1123,8 +1136,7 @@ function ProfileSectionView({ section }: { readonly section: ReportSection }) {
           <h3 className="text-base font-bold text-slate-900">Penetration Test Attack Narrative</h3>
           {section.testApproach ? (
             <p className="text-xs text-slate-800">
-              <strong>Testing Approach:</strong> {formatTestApproachLabel(section.testApproach)} (
-              <code>{section.testApproach}</code>)
+              <strong>Testing Approach:</strong> {formatTestApproachLabel(section.testApproach)}
             </p>
           ) : null}
           {section.steps.length === 0 ? (
@@ -1133,12 +1145,13 @@ function ProfileSectionView({ section }: { readonly section: ReportSection }) {
             <ol className="list-decimal space-y-2 pl-5 text-xs text-slate-900">
               {section.steps.map((step) => {
                 const findingCodes = step.findingCodes ?? [];
-                const evidenceIds = step.evidenceIds ?? [];
+                const evidenceLabels = resolveAttackStepEvidenceLabels(step, evidenceFileNameById);
+                const formattedAt = formatHumanDateOrDateTime(step.at);
                 return (
                   <li key={step.order} className="leading-relaxed">
-                    {step.at ? (
+                    {formattedAt ? (
                       <>
-                        <strong className="font-semibold text-slate-900">{step.at}</strong>
+                        <strong className="font-semibold text-slate-900">{formattedAt}</strong>
                         {' — '}
                       </>
                     ) : null}
@@ -1157,9 +1170,9 @@ function ProfileSectionView({ section }: { readonly section: ReportSection }) {
                         <span>)</span>
                       </span>
                     ) : null}
-                    {evidenceIds.length > 0 ? (
+                    {evidenceLabels.length > 0 ? (
                       <span className="ml-1.5 text-slate-700">
-                        (Evidence: {evidenceIds.join(', ')})
+                        (Evidence: {evidenceLabels.join(', ')})
                       </span>
                     ) : null}
                   </li>
@@ -1194,7 +1207,7 @@ function ProfileSectionView({ section }: { readonly section: ReportSection }) {
                   className="space-y-3 rounded-lg border border-slate-300 bg-white p-4"
                 >
                   <div className="space-y-2 border-b border-slate-200 pb-3">
-                    <h4 className="text-sm font-bold text-slate-900">
+                    <h4 className="text-sm font-bold break-words [overflow-wrap:anywhere] text-slate-900">
                       {f.code}: {f.title}
                     </h4>
                     <div className="flex flex-wrap items-center gap-2 text-xs text-slate-800">
@@ -1286,13 +1299,14 @@ function ProfileSectionView({ section }: { readonly section: ReportSection }) {
                   <div className="space-y-1">
                     <p className="text-xs font-bold text-slate-900">Description</p>
                     <div className="space-y-1.5 text-xs leading-relaxed text-slate-900">
-                      {f.description
-                        .split(/\n\s*\n/)
-                        .map((p) => p.trim())
-                        .filter((p) => p.length > 0)
-                        .map((p, idx) => (
-                          <p key={`${idx}-${p.slice(0, 20)}`}>{p}</p>
-                        ))}
+                      {splitRichParagraphs(f.description).map((p, idx) => (
+                        <p
+                          key={`${idx}-${p.slice(0, 20)}`}
+                          className="whitespace-pre-line break-words [overflow-wrap:anywhere]"
+                        >
+                          {p}
+                        </p>
+                      ))}
                     </div>
                   </div>
 
@@ -1341,7 +1355,16 @@ function ProfileSectionView({ section }: { readonly section: ReportSection }) {
                   <div className="space-y-1">
                     <p className="text-xs font-bold text-slate-900">Remediation</p>
                     {f.remediation ? (
-                      <p className="text-xs leading-relaxed text-slate-900">{f.remediation}</p>
+                      <div className="space-y-1.5 text-xs leading-relaxed text-slate-900">
+                        {splitRichParagraphs(f.remediation).map((p, idx) => (
+                          <p
+                            key={`${idx}-${p.slice(0, 20)}`}
+                            className="whitespace-pre-line break-words [overflow-wrap:anywhere]"
+                          >
+                            {p}
+                          </p>
+                        ))}
+                      </div>
                     ) : (
                       <p className="text-xs italic text-slate-700">
                         No remediation guidance recorded.
@@ -1627,6 +1650,10 @@ export function ReportModelDocumentView({ model }: { readonly model: ReportModel
   const orderedNodes: React.ReactNode[] = [];
   let checklistsInserted = hasAreaChecklistsSection;
 
+  const evidenceFileNameById = new Map<string, string>(
+    (model.appendix?.evidenceIndex ?? []).map((ev) => [ev.id, ev.fileName] as const),
+  );
+
   for (const section of model.sections) {
     const rank = REPORT_SECTION_ORDER.indexOf(section.key);
     if (!checklistsInserted && rank > checklistsRank) {
@@ -1635,7 +1662,13 @@ export function ReportModelDocumentView({ model }: { readonly model: ReportModel
       );
       checklistsInserted = true;
     }
-    orderedNodes.push(<ProfileSectionView key={section.key} section={section} />);
+    orderedNodes.push(
+      <ProfileSectionView
+        key={section.key}
+        section={section}
+        evidenceFileNameById={evidenceFileNameById}
+      />,
+    );
   }
   if (!checklistsInserted) {
     orderedNodes.push(
@@ -1648,16 +1681,30 @@ export function ReportModelDocumentView({ model }: { readonly model: ReportModel
     model.cover.findingScheme === 'CONFORMITY' ||
     model.summary.findings.some((f) => f.classification !== null);
 
-  const overviewNode = model.summary.overview ? (
-    <div data-testid="report-summary-overview" className="space-y-2 text-sm text-slate-900">
-      {model.summary.overview
-        .split(/\n\s*\n/)
-        .filter((paragraph) => paragraph.trim().length > 0)
-        .map((paragraph, idx) => (
-          <p key={`${idx}-${paragraph.slice(0, 24)}`}>{paragraph.trim()}</p>
+  const overviewParagraphs = model.summary.overview
+    ? summaryFirst
+      ? splitRichParagraphs(model.summary.overview)
+      : model.summary.overview
+          .split(/\n\s*\n/)
+          .map((paragraph) => paragraph.trim())
+          .filter((paragraph) => paragraph.length > 0)
+    : [];
+
+  const overviewNode =
+    overviewParagraphs.length > 0 ? (
+      <div data-testid="report-summary-overview" className="space-y-2 text-sm text-slate-900">
+        {overviewParagraphs.map((paragraph, idx) => (
+          <p
+            key={`${idx}-${paragraph.slice(0, 24)}`}
+            className={
+              summaryFirst ? 'whitespace-pre-line break-words [overflow-wrap:anywhere]' : undefined
+            }
+          >
+            {paragraph}
+          </p>
         ))}
-    </div>
-  ) : null;
+      </div>
+    ) : null;
 
   const totalsNode = (
     <div className="flex flex-wrap items-center gap-2 text-xs text-slate-800">

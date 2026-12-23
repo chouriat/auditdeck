@@ -389,6 +389,10 @@ export function AuditWorkspaceClient({
   const [retestUploadingById, setRetestUploadingById] = useState<Readonly<Record<string, boolean>>>(
     {},
   );
+  const [executiveSummaryDraft, setExecutiveSummaryDraft] = useState<string | null>(null);
+  const [savedExecutiveSummaryOverview, setSavedExecutiveSummaryOverview] = useState<
+    string | null | undefined
+  >(undefined);
   const [assets, setAssets] = useState<readonly AssetResponse[]>(initialAssets);
   const [risks, setRisks] = useState<readonly RiskEntryResponse[]>(initialRisks);
   const [timelineEntries, setTimelineEntries] =
@@ -531,6 +535,11 @@ export function AuditWorkspaceClient({
     canAssignAuditors && currentAudit.status !== 'CLOSED' && currentAudit.status !== 'ARCHIVED';
   const canRecordAuthorization =
     canUpdateAudit && !currentAudit.authorization && isAuditChecklistEditable(currentAudit.status);
+  const hasUnsavedExecutiveSummary =
+    can(actorRole, 'audit.publish') &&
+    isAuditChecklistEditable(currentAudit.status) &&
+    executiveSummaryDraft !== null &&
+    executiveSummaryDraft !== (savedExecutiveSummaryOverview ?? '');
 
   const sections = useMemo(
     () =>
@@ -1837,6 +1846,10 @@ export function AuditWorkspaceClient({
     if (!canTransitionAudit || transitioningToStatus !== null) {
       return;
     }
+    if (nextStatus === 'PUBLISHED' && hasUnsavedExecutiveSummary) {
+      setTransitionError('Save or discard your executive summary changes before publishing');
+      return;
+    }
     if (selectedItemId !== null) {
       flushDebouncedNotesForItem(selectedItemId);
     }
@@ -1853,6 +1866,7 @@ export function AuditWorkspaceClient({
         setCustomItemFormOpen(false);
         setAuthFormOpen(false);
         setScopePanelOpen(false);
+        setExecutiveSummaryDraft(null);
       }
       if (transitioned.audit.status === 'PUBLISHED') {
         void apiClient.followUps
@@ -2791,7 +2805,10 @@ export function AuditWorkspaceClient({
                         <button
                           key={nextStatus}
                           type="button"
-                          disabled={transitioningToStatus !== null}
+                          disabled={
+                            transitioningToStatus !== null ||
+                            (nextStatus === 'PUBLISHED' && hasUnsavedExecutiveSummary)
+                          }
                           data-testid={`audit-transition-btn-${nextStatus}`}
                           onClick={() => void handleTransitionStatus(nextStatus)}
                           className={`rounded-lg px-3.5 py-2 text-sm font-semibold disabled:opacity-60 ${FOCUS_RING_ON_DARK} ${
@@ -2966,6 +2983,39 @@ export function AuditWorkspaceClient({
                 </code>
               </p>
             ) : null}
+          </div>
+        ) : null}
+
+        {currentAudit.status === 'IN_REVIEW' &&
+        hasUnsavedExecutiveSummary &&
+        activeTopView !== 'report' ? (
+          <div
+            role="status"
+            data-testid="workspace-unsaved-summary-banner"
+            className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-950"
+          >
+            <span>Save or discard your executive summary changes before publishing</span>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                data-testid="workspace-open-report-summary-btn"
+                onClick={() => {
+                  setActiveModuleKey(null);
+                  setActiveTopView('report');
+                }}
+                className={`rounded-lg border border-amber-400 bg-white px-3 py-1 text-xs font-semibold text-slate-900 hover:bg-amber-100 ${FOCUS_RING}`}
+              >
+                Open report
+              </button>
+              <button
+                type="button"
+                data-testid="workspace-discard-summary-btn"
+                onClick={() => setExecutiveSummaryDraft(null)}
+                className={`rounded-lg border border-amber-400 bg-white px-3 py-1 text-xs font-semibold text-slate-900 hover:bg-amber-100 ${FOCUS_RING}`}
+              >
+                Discard changes
+              </button>
+            </div>
           </div>
         ) : null}
 
@@ -3943,6 +3993,10 @@ export function AuditWorkspaceClient({
             canManageSharing={can(actorRole, 'shareLink.manage')}
             canManageFollowUps={canManageFollowUps}
             canCreateAudit={canCreateAudit}
+            executiveSummaryDraft={executiveSummaryDraft}
+            onExecutiveSummaryDraftChange={setExecutiveSummaryDraft}
+            savedExecutiveSummaryOverview={savedExecutiveSummaryOverview}
+            onSavedExecutiveSummaryOverviewChange={setSavedExecutiveSummaryOverview}
             onSharingChanged={() => void refreshActivityFeed()}
             onSummaryUpdated={({ hasReviewedSummaryOverview, summaryOverviewIsAiDraft }) => {
               setGateSnapshot((prev) => ({
@@ -3963,6 +4017,7 @@ export function AuditWorkspaceClient({
               }
               setCustomItemFormOpen(false);
               setAuthFormOpen(false);
+              setExecutiveSummaryDraft(null);
               void refreshActivityFeed();
             }}
             onFollowUpUpdated={(updated) => {

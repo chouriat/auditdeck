@@ -5125,6 +5125,7 @@ exports[`buildReportModel — six PLAN 1.7 fixture audits > matches snapshot for
         {
           "at": "2026-04-02T09:40:00.000Z",
           "description": "Authenticated with grey-box read-only sandbox TPP client credentials and enumerated token endpoint parameters.",
+          "evidenceFileNames": [],
           "evidenceIds": [],
           "findingCodes": [],
           "order": 1,
@@ -5132,6 +5133,9 @@ exports[`buildReportModel — six PLAN 1.7 fixture audits > matches snapshot for
         {
           "at": "2026-04-02T10:14:00.000Z",
           "description": "Replayed refresh_token grant with elevated scope="payments:initiate" and obtained privileged bearer token.",
+          "evidenceFileNames": [
+            "oauth-refresh-scope-escalation-redacted.txt",
+          ],
           "evidenceIds": [
             "ev-pt-oauth-trace",
           ],
@@ -5143,6 +5147,7 @@ exports[`buildReportModel — six PLAN 1.7 fixture audits > matches snapshot for
         {
           "at": "2026-04-03T14:05:00.000Z",
           "description": "Triggered password reset on test retail account and confirmed prior refresh token continued minting access tokens.",
+          "evidenceFileNames": [],
           "evidenceIds": [],
           "findingCodes": [
             "PT-002",
@@ -6646,6 +6651,9 @@ exports[`buildReportModel — six PLAN 1.7 fixture audits > matches snapshot for
         {
           "at": "2026-05-21T14:10:00.000Z",
           "description": "Confirmed PT-001 fix rejected scope escalation, then replayed a mobile refresh token immediately after password reset to identify the 15-minute edge cache window.",
+          "evidenceFileNames": [
+            "mobile-refresh-cache-window-trace.txt",
+          ],
           "evidenceIds": [
             "ev-ptr-trace",
           ],

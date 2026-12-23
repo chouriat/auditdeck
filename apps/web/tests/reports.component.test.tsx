@@ -340,7 +340,8 @@ describe('Task 6.2: report-render-token HMAC verification & ReportWorkspacePanel
           date: '2026-05-19',
           documentEvidenceId: 'ev_roe_1',
         },
-        summaryOverview: 'Reviewed executive summary paragraph for the re-test.',
+        summaryOverview:
+          'Reviewed executive summary:\n1. Confirmed OAuth scope fix.\n2. Checked session cache.\n\nNo critical exposure remains.',
         publishedAt: '2026-05-22T15:00:00.000Z',
       },
       profile,
@@ -379,7 +380,7 @@ describe('Task 6.2: report-render-token HMAC verification & ReportWorkspacePanel
           id: 'f_pt_1',
           code: 'PT-001',
           title: `Reflected payload ${hostile.replace(/\n/g, ' ')}`,
-          description: `Echoed ${hostile}`,
+          description: `Observed in staging:\n1. Echoed ${hostile}\n2. No output encoding.\n\nSecond description paragraph.`,
           areaKey: 'WSTG-ATHZ',
           affectedLocations: [
             {
@@ -396,7 +397,8 @@ describe('Task 6.2: report-render-token HMAC verification & ReportWorkspacePanel
           stepsToReproduce: `1. Send ${hostile}`,
           proofRequest: `GET /search HTTP/1.1\nHost: staging.helios.example\nAuthorization: Bearer live-token-secret\nX-Payload: ${hostile}`,
           proofResponse: `HTTP/1.1 200 OK\n\n<div>${hostile}</div>`,
-          remediation: 'Encode HTML contextually.',
+          remediation:
+            'Apply all of these:\n1. Validate the scope on the server.\n2. Rotate client secrets.\n\nLonger term, move to PAR.',
           references: ['OWASP WSTG-INPV-01'],
           status: FindingStatus.OPEN,
           manuallyVerified: true,
@@ -405,6 +407,26 @@ describe('Task 6.2: report-render-token HMAC verification & ReportWorkspacePanel
       [],
       [],
       {
+        evidence: [
+          {
+            id: 'ev_trace_public',
+            fileName: 'retest-search-trace.txt',
+            contentType: 'text/plain',
+            size: 512,
+            sha256: 'a'.repeat(64),
+            findingId: 'f_pt_1',
+            internalOnly: false,
+          },
+          {
+            id: 'ev_trace_internal',
+            fileName: 'internal-burp-state.json',
+            contentType: 'application/json',
+            size: 1024,
+            sha256: 'b'.repeat(64),
+            findingId: 'f_pt_1',
+            internalOnly: true,
+          },
+        ],
         retestItems: [
           {
             code: 'ORIG-001',
@@ -423,7 +445,7 @@ describe('Task 6.2: report-render-token HMAC verification & ReportWorkspacePanel
               at: '2026-05-21T11:00:00.000Z',
               description: 'Re-tested OAuth scope handling and probed search parameter.',
               findingIds: ['f_pt_1'],
-              evidenceIds: [],
+              evidenceIds: ['ev_trace_public', 'ev_trace_internal'],
             },
           ],
           seCampaigns: [],
@@ -446,6 +468,30 @@ describe('Task 6.2: report-render-token HMAC verification & ReportWorkspacePanel
     expect(docHtml).toContain('data-testid="report-section-attack_narrative"');
     expect(docHtml).toContain('data-testid="report-section-finding_details"');
     expect(docHtml).toContain('2 checks not repeated in this re-test');
+
+    // Human dates, public evidence file name (no DB id or internal file), no raw GREY_BOX code, overflow-wrap:anywhere heading
+    expect(docHtml).toContain('21 May 2026, 10:00 UTC');
+    expect(docHtml).toContain('21 May 2026, 11:00 UTC');
+    expect(docHtml).toContain('20 May 2026 to 22 May 2026');
+    expect(docHtml).toContain('Hendrik van Dijk, CISO (19 May 2026)');
+    expect(docHtml).not.toContain('2026-05-21T10:00:00.000Z');
+    expect(docHtml).not.toContain('2026-05-21T11:00:00.000Z');
+    expect(docHtml).toContain('retest-search-trace.txt');
+    expect(docHtml).not.toContain('ev_trace_public');
+    expect(docHtml).not.toContain('internal-burp-state.json');
+    expect(docHtml).not.toContain('GREY_BOX');
+    expect(docHtml).toContain('[overflow-wrap:anywhere]');
+
+    // Paragraph splitting and preserved single line breaks in summaryOverview, description, and remediation
+    expect(docHtml).toContain(
+      '<p class="whitespace-pre-line break-words [overflow-wrap:anywhere]">Reviewed executive summary:\n1. Confirmed OAuth scope fix.\n2. Checked session cache.</p><p class="whitespace-pre-line break-words [overflow-wrap:anywhere]">No critical exposure remains.</p>',
+    );
+    expect(docHtml).toContain(
+      '2. No output encoding.</p><p class="whitespace-pre-line break-words [overflow-wrap:anywhere]">Second description paragraph.</p>',
+    );
+    expect(docHtml).toContain(
+      '<p class="whitespace-pre-line break-words [overflow-wrap:anywhere]">Apply all of these:\n1. Validate the scope on the server.\n2. Rotate client secrets.</p><p class="whitespace-pre-line break-words [overflow-wrap:anywhere]">Longer term, move to PAR.</p>',
+    );
 
     // Privacy & security: emergencyStopContact absent, Authorization redacted, hostile HTML inert
     expect(docHtml).not.toContain('Secret SOC Phone');
@@ -504,6 +550,26 @@ describe('Task 6.2: report-render-token HMAC verification & ReportWorkspacePanel
     expect(panelInReviewHtml).toContain('data-testid="report-executive-summary-editor"');
     expect(panelInReviewHtml).toContain('data-testid="report-executive-summary-input"');
     expect(panelInReviewHtml).toContain('data-testid="report-executive-summary-save-btn"');
+
+    // Unsaved executive summary draft disables Publish report and shows discard prompt
+    const panelUnsavedDraftHtml = renderToStaticMarkup(
+      <ReportWorkspacePanel
+        auditId="aud_pt_retest_1"
+        auditStatus="IN_REVIEW"
+        canPublishRole={true}
+        initialPreview={inReviewPreview}
+        savedExecutiveSummaryOverview="Saved executive summary."
+        executiveSummaryDraft="Unsaved executive summary edit."
+        onExecutiveSummaryDraftChange={() => {}}
+      />,
+    );
+    expect(panelUnsavedDraftHtml).toContain('data-testid="report-unsaved-summary-warning"');
+    expect(panelUnsavedDraftHtml).toContain(
+      'Save or discard your executive summary changes before publishing',
+    );
+    expect(panelUnsavedDraftHtml).toContain('data-testid="report-unsaved-summary-discard-btn"');
+    expect(panelUnsavedDraftHtml).toContain('data-testid="report-executive-summary-discard-btn"');
+    expect(panelUnsavedDraftHtml).toMatch(/disabled=""[^>]*data-testid="publish-report-btn"/);
 
     const panelPublishedHtml = renderToStaticMarkup(
       <ReportWorkspacePanel

@@ -179,28 +179,71 @@ describe('packages/report — toMarkdown golden-file & format tests (PLAN 6.2, F
       expect(htmlExecIdx).toBeLessThan(htmlScopeIdx);
       expect(html).toContain('<h2>Executive Summary</h2>');
 
-      // Attack narrative renders as numbered story steps (<ol class="narrative-list">) rather than a 5-column table
+      // Attack narrative renders as numbered story steps (<ol class="narrative-list">) rather than a 5-column table,
+      // with human-formatted dates, public evidence file names (no database ids), and no raw GREY_BOX enum code
       expect(html).toContain('<ol class="narrative-list">');
+      expect(html).not.toContain('GREY_BOX');
+      expect(md).not.toContain('GREY_BOX');
 
-      // Print CSS rules for finding headers and wrapped proof blocks
+      // Print CSS rules for finding headers (including overflow-wrap: anywhere) and wrapped proof/paragraph blocks
       expect(html).toContain('.proof-block');
       expect(html).toContain('white-space: pre-wrap;');
+      expect(html).toContain('.multiline-para');
+      expect(html).toContain('white-space: pre-line;');
       expect(html).toContain('.finding-detail-header');
+      expect(html).toContain('overflow-wrap: anywhere;');
       expect(html).toContain('page-break-after: avoid;');
     }
+
+    const ptModel = buildReportModelFromFixture(buildPentestWithSeReportFixture());
+    const ptMd = toMarkdown(ptModel);
+    const ptHtml = toHtml(ptModel);
+    const ptMdNarrative = ptMd.slice(
+      ptMd.indexOf('## Penetration Test Attack Narrative'),
+      ptMd.indexOf('## Finding Details'),
+    );
+    const ptHtmlNarrative = ptHtml.slice(
+      ptHtml.indexOf('data-section="attack_narrative"'),
+      ptHtml.indexOf('data-section="finding_details"'),
+    );
+    expect(ptMd).toContain('2 April 2026, 09:40 UTC');
+    expect(ptMd).toContain('30 March 2026, 08:00 UTC to 10 April 2026, 18:00 UTC');
+    expect(ptMd).toContain('Hendrik van Dijk, CISO (24 March 2026)');
+    expect(ptMdNarrative).toContain('Evidence: `oauth-refresh-scope-escalation-redacted.txt`');
+    expect(ptMdNarrative).not.toContain('ev-pt-oauth-trace');
+    expect(ptMd).not.toContain('2026-04-02T09:40:00.000Z');
+    // Findings Register omits CVSS vector when Finding Details is present; Finding Details retains full vector
+    expect(ptMd).toContain(
+      '| `PT-001` | Privilege escalation via unverified OAuth scope parameter on OpenBanking token endpoint | `AC` | **Critical** (20: 4×5) | Major Nonconformity | 8.7 | Open | AC-03 |',
+    );
+    expect(ptMd).toContain(
+      '- **CVSS 4.0:** **8.7 High** (`CVSS:4.0/AV:N/AC:L/AT:N/PR:L/UI:N/VC:H/VI:H/VA:N/SC:N/SI:N/SA:N`)',
+    );
+    expect(ptHtml).toContain('2 April 2026, 09:40 UTC');
+    expect(ptHtmlNarrative).toContain('<code>oauth-refresh-scope-escalation-redacted.txt</code>');
+    expect(ptHtmlNarrative).not.toContain('ev-pt-oauth-trace');
 
     const retestModel = buildReportModelFromFixture(buildPentestRetestReportFixture());
     const retestMd = toMarkdown(retestModel);
     const retestHtml = toHtml(retestModel);
+    const retestMdNarrative = retestMd.slice(
+      retestMd.indexOf('## Penetration Test Attack Narrative'),
+      retestMd.indexOf('## Finding Details'),
+    );
 
     expect(retestMd.split('\n')[0]).toBe(
       '🔒 **Penetration Re-test Report for Helios Online Banking, Helios OpenBanking API**',
     );
     expect(retestMd).toContain('## Re-test Results');
+    expect(retestMd).toContain('21 May 2026, 10:30 UTC');
+    expect(retestMd).not.toContain('2026-05-21T10:30:00.000Z');
+    expect(retestMdNarrative).toContain('Evidence: `mobile-refresh-cache-window-trace.txt`');
+    expect(retestMdNarrative).not.toContain('ev-ptr-trace');
     expect(retestMd).toContain('10 checks not repeated in this re-test');
     expect(retestMd).toContain('3 checks not repeated in this re-test');
     expect(retestMd).toContain('1 check not repeated in this re-test');
     expect(retestHtml).toContain('data-section="retest_results"');
+    expect(retestHtml).toContain('<td class="nowrap">21 May 2026, 10:30 UTC</td>');
     expect(retestHtml).toContain('10 checks not repeated in this re-test');
     expect(retestHtml).toContain('1 check not repeated in this re-test');
   });
@@ -392,6 +435,63 @@ describe('packages/report — toHtml security, print CSS & zero-external-asset g
     expect(mdOutsideCode).toContain('&lt;/pre>&lt;script>alert("pwn")&lt;/script>');
   });
 
+  it('preserves paragraph breaks and single line breaks (including numbered lists) in finding_details description/remediation and FIRST executive summary while keeping escaping intact', () => {
+    const pt = buildPentestWithSeReportFixture();
+    const multilineSummary =
+      'Penetration test summary:\n1. Scope escalation confirmed on /oauth/token.\n2. Refresh tokens survived password reset.\n\nImmediate server-side scope checks are required <script>no()</script>.';
+    const multilineDescription =
+      'Observed on POST /oauth/token:\n1. Request refresh_token grant with elevated scope.\n2. Receive 200 OK with `payments:initiate`.\n\nImpact reaches every sandbox TPP client <img src=x onerror=alert(1)>.';
+    const multilineRemediation =
+      'Apply all of these:\n1. Validate the scope on the server.\n2. Rotate client secrets.\n\nLonger term, move to PAR.';
+
+    const model = buildReportModel(
+      {
+        ...pt.audit,
+        summaryOverview: multilineSummary,
+      },
+      pt.profile,
+      pt.items,
+      [
+        {
+          ...pt.findings[0]!,
+          description: multilineDescription,
+          remediation: multilineRemediation,
+        },
+      ],
+      [],
+      [],
+      pt.moduleData,
+      pt.org,
+    );
+
+    const html = toHtml(model);
+    const md = toMarkdown(model);
+
+    // HTML splits on blank lines into separate <p class="... multiline-para"> elements and preserves single \n inside each paragraph
+    expect(html).toContain(
+      '<p class="summary-overview multiline-para">Penetration test summary:\n1. Scope escalation confirmed on /oauth/token.\n2. Refresh tokens survived password reset.</p>\n<p class="summary-overview multiline-para">Immediate server-side scope checks are required &lt;script&gt;no()&lt;/script&gt;.</p>',
+    );
+    expect(html).toContain(
+      '<p class="multiline-para">Observed on POST /oauth/token:\n1. Request refresh_token grant with elevated scope.\n2. Receive 200 OK with `payments:initiate`.</p>\n<p class="multiline-para">Impact reaches every sandbox TPP client &lt;img src=x onerror=alert(1)&gt;.</p>',
+    );
+    expect(html).toContain(
+      '<h4>Remediation</h4>\n<p class="multiline-para">Apply all of these:\n1. Validate the scope on the server.\n2. Rotate client secrets.</p>\n<p class="multiline-para">Longer term, move to PAR.</p>',
+    );
+    expect(html).not.toContain('<script');
+    expect(html).not.toContain('<img');
+
+    // Markdown splits on blank lines (\n\n) and turns single line breaks into CommonMark hard breaks ('  \n') with full escaping
+    expect(md).toContain(
+      'Penetration test summary:  \n1. Scope escalation confirmed on /oauth/token.  \n2. Refresh tokens survived password reset.\n\nImmediate server-side scope checks are required &lt;script>no()&lt;/script>.',
+    );
+    expect(md).toContain(
+      'Observed on POST /oauth/token:  \n1. Request refresh_token grant with elevated scope.  \n2. Receive 200 OK with \\`payments:initiate\\`.\n\nImpact reaches every sandbox TPP client &lt;img src=x onerror=alert(1)>.',
+    );
+    expect(md).toContain(
+      '#### Remediation\n\nApply all of these:  \n1. Validate the scope on the server.  \n2. Rotate client secrets.\n\nLonger term, move to PAR.',
+    );
+  });
+
   it('renders an older stored ReportModel snapshot without new Task 10.5 fields cleanly in HTML and Markdown', () => {
     const legacyBase = buildReportModelFromFixture(buildInternalVulnerabilityReportFixture());
     const legacySnapshotJson = JSON.parse(JSON.stringify(legacyBase)) as Record<string, unknown>;
@@ -407,6 +507,27 @@ describe('packages/report — toHtml security, print CSS & zero-external-asset g
     expect(md.indexOf('## Audit Checklists')).toBeLessThan(md.indexOf('## Audit Summary'));
     expect(html.indexOf('data-section="area_checklists"')).toBeLessThan(
       html.indexOf('id="audit-summary"'),
+    );
+
+    // Older pentest snapshot without step.evidenceFileNames resolves file names from appendix.evidenceIndex (or falls back to step.evidenceIds)
+    const ptModel = buildReportModelFromFixture(buildPentestWithSeReportFixture());
+    const legacyPtJson = JSON.parse(JSON.stringify(ptModel)) as {
+      sections: Array<{
+        key: string;
+        steps?: Array<{ evidenceIds: string[]; evidenceFileNames?: string[] }>;
+      }>;
+    };
+    const narrativeSection = legacyPtJson.sections.find((s) => s.key === 'attack_narrative')!;
+    delete narrativeSection.steps![1]!['evidenceFileNames'];
+    narrativeSection.steps![1]!.evidenceIds.push('legacy-unindexed-ev-id');
+
+    const legacyPtModel = legacyPtJson as unknown as ReportModel;
+    const legacyPtHtml = toHtml(legacyPtModel);
+    const legacyPtMd = toMarkdown(legacyPtModel);
+    expect(legacyPtHtml).toContain('<code>oauth-refresh-scope-escalation-redacted.txt</code>');
+    expect(legacyPtHtml).toContain('<code>legacy-unindexed-ev-id</code>');
+    expect(legacyPtMd).toContain(
+      'Evidence: `oauth-refresh-scope-escalation-redacted.txt`, `legacy-unindexed-ev-id`',
     );
   });
 
