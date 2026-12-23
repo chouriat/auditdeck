@@ -9,6 +9,7 @@ import { parse } from 'yaml';
 import {
   type AuditReportPreviewResponse,
   type PublicSharedReportResponse,
+  type ViewerPortalAuditDetailResponse,
 } from '@auditdeck/api-client';
 import {
   AuditObjective,
@@ -44,6 +45,7 @@ import {
 import { ReportModelDocumentView } from '../src/components/audits/workspace/ReportModelDocumentView';
 import { ReportWorkspacePanel } from '../src/components/audits/workspace/ReportWorkspacePanel';
 import { PublicSharedReportClient } from '../src/components/portal/PublicSharedReportClient';
+import { ViewerPortalAuditDetailClient } from '../src/components/portal/ViewerPortalAuditDetailClient';
 import { signReportRenderToken, verifyReportRenderToken } from '../src/server/report-render-token';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
@@ -1161,5 +1163,42 @@ describe('Task 6.2: report-render-token HMAC verification & ReportWorkspacePanel
     expect(html).toContain('Published 23 December 2026, 15:30 UTC');
     expect(html).toContain('Link expires <span>30 December 2026, 15:30 UTC</span>');
     expect(html).not.toMatch(/\b\d{4}-\d{2}-\d{2}\b/);
+
+    const snapshotSummary = {
+      id: 'snap_evt_1',
+      auditId: 'aud_shared_evt',
+      version: 1,
+      publishedAt: '2026-12-23T15:30:00.000Z',
+      publishedBy: { id: 'usr_lead_1', name: 'Lead Auditor' },
+      pdfReady: true,
+      markdownDownloadUrl: '/api/v1/reports/snap_evt_1/markdown',
+      pdfDownloadUrl: '/api/v1/reports/snap_evt_1/pdf',
+    };
+    const portalDetail: ViewerPortalAuditDetailResponse = {
+      audit: {
+        id: 'aud_shared_evt',
+        title: 'Acme CI Incident Review',
+        status: 'PUBLISHED',
+        party: AuditParty.INTERNAL,
+        publishedAt: '2026-12-23T15:30:00.000Z',
+        auditee: { id: 'auditee_a', name: 'Acme Corp', isSelf: true },
+      },
+      latestSnapshot: snapshotSummary,
+      snapshots: [snapshotSummary],
+      model: eventModel,
+      markdown: toMarkdown(eventModel),
+      actions: [],
+      publicEvidence: [],
+    };
+
+    const portalHtml = renderToStaticMarkup(
+      <ViewerPortalAuditDetailClient initialDetail={portalDetail} />,
+    );
+    expect(portalHtml).toMatch(
+      /<h1[^>]*>Event-Driven Security Review: Security Incident at Acme Corp<\/h1>/,
+    );
+    expect(portalHtml).not.toContain('SECURITY_INCIDENT');
+    expect(portalHtml).toContain('Published 23 December 2026, 15:30 UTC');
+    expect(eventModel.title).toBe('Event-Driven Security Review: SECURITY_INCIDENT at Acme Corp');
   });
 });

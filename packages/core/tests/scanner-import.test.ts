@@ -455,6 +455,27 @@ describe('draft findings and de-duplication', () => {
     )!;
     expect('cweId' in noValidCweDraft).toBe(false);
     expect(noValidCweDraft.cweId).toBeUndefined();
+
+    // Parameters with NUL or unpaired surrogates are left out while keeping URL + method; URLs with unpaired surrogates are skipped
+    const badCharsDraft = buildScannerFindingDraft(
+      issue({
+        instances: [
+          'https://portal.example.com/nul-param',
+          'https://portal.example.com/surrogate-param',
+          'https://portal.example.com/bad-\ud800-url',
+        ],
+        instanceDetails: [
+          { uri: 'https://portal.example.com/nul-param', method: 'GET', param: 'q\u0000x' },
+          { uri: 'https://portal.example.com/surrogate-param', method: 'POST', param: 'p\ud800y' },
+          { uri: 'https://portal.example.com/bad-\ud800-url', method: 'GET', param: 'ok' },
+        ],
+      }),
+      'WSTG-INPV',
+    )!;
+    expect(badCharsDraft.affectedLocations).toEqual([
+      { url: 'https://portal.example.com/nul-param', method: 'GET' },
+      { url: 'https://portal.example.com/surrogate-param', method: 'POST' },
+    ]);
   });
 
   it('builds a draft with risk from severity and a capped location list', () => {

@@ -685,9 +685,14 @@ function extractFirstValidCweId(cweList: readonly string[]): string | undefined 
   return undefined;
 }
 
+/** Postgres JSON columns reject NUL and unpaired surrogates. */
+function isStorableText(value: string): boolean {
+  return !value.includes('\0') && !/\p{Surrogate}/u.test(value);
+}
+
 function toValidFindingLocation(raw: ScannerInstance): FindingLocation | null {
   const url = raw.uri.trim();
-  if (!/^https?:\/\/[^/\s?#][^\r\n]*$/i.test(url)) {
+  if (!/^https?:\/\/[^/\s?#][^\r\n]*$/i.test(url) || !isStorableText(url)) {
     return null;
   }
 
@@ -697,7 +702,7 @@ function toValidFindingLocation(raw: ScannerInstance): FindingLocation | null {
 
   const rawParam = raw.param?.trim();
   const parsedParam =
-    rawParam && rawParam.length > 0
+    rawParam && rawParam.length > 0 && isStorableText(rawParam)
       ? FindingLocationSchema.shape.parameter.safeParse(rawParam)
       : null;
 
