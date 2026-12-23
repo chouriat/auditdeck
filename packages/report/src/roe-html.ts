@@ -40,6 +40,7 @@ export interface RulesOfEngagementHtmlDocument {
   };
   readonly testApproach?: string | null | undefined;
   readonly rulesOfEngagement: RulesOfEngagement;
+  readonly proposed?: boolean | undefined;
   readonly generatedAt?: string | null | undefined;
 }
 
@@ -68,6 +69,16 @@ const EMBEDDED_ROE_CSS = `
     border-bottom: 2px solid #0f172a;
     padding-bottom: 16px;
     margin-bottom: 22px;
+  }
+  .proposed-banner {
+    border: 2px solid #b45309;
+    border-radius: 6px;
+    background: #fffbeb;
+    color: #78350f;
+    font-weight: 700;
+    font-size: 10.5pt;
+    padding: 10px 14px;
+    margin-bottom: 18px;
   }
   h1 {
     font-size: 19pt;
@@ -330,6 +341,14 @@ export function toRulesOfEngagementHtml(
     );
   }
 
+  const isProposed = doc.proposed === true;
+  const proposedBannerHtml = isProposed
+    ? '<div class="proposed-banner" role="note">Proposed terms, not in force until signed</div>'
+    : '';
+  const clientSignerNameHtml = isProposed
+    ? formatTextOrPlaceholder(undefined, '______________________________')
+    : formatTextOrPlaceholder(roe.signedBy, '______________________________');
+
   return [
     '<!DOCTYPE html>',
     '<html lang="en">',
@@ -341,6 +360,7 @@ export function toRulesOfEngagementHtml(
     '</head>',
     '<body>',
     '<main class="roe-container">',
+    ...(proposedBannerHtml ? [proposedBannerHtml] : []),
     '<header class="roe-header">',
     '<h1>Rules of engagement, for signature</h1>',
     `<p class="roe-subtitle">${escapeHtml(doc.auditTitle)}</p>`,
@@ -405,7 +425,7 @@ export function toRulesOfEngagementHtml(
     '<h3>Client signature</h3>',
     '<div class="signature-line"></div>',
     '<div class="signature-caption">Authorized client signature</div>',
-    `<p><strong>Name and title:</strong> ${formatTextOrPlaceholder(roe.signedBy, '______________________________')}</p>`,
+    `<p><strong>Name and title:</strong> ${clientSignerNameHtml}</p>`,
     `<p><strong>Client:</strong> ${escapeHtml(doc.clientName)}</p>`,
     '<p><strong>Date:</strong> <span class="muted">______________________________</span></p>',
     '</div>',

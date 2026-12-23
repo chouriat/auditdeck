@@ -262,6 +262,7 @@ export function RulesOfEngagementWorkspacePanel({
   const [clientNow, setClientNow] = useState<Date | null>(() => now ?? null);
   const [uploadingDoc, setUploadingDoc] = useState(false);
   const [downloadingDoc, setDownloadingDoc] = useState(false);
+  const [printingChangedTerms, setPrintingChangedTerms] = useState(false);
   const [savingRoe, setSavingRoe] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [noticeMessage, setNoticeMessage] = useState<string | null>(null);
@@ -511,6 +512,75 @@ export function RulesOfEngagementWorkspacePanel({
       );
     } finally {
       setDownloadingDoc(false);
+    }
+  }
+
+  async function handlePrintChangedTerms() {
+    if (!canEditRoe || printingChangedTerms) {
+      return;
+    }
+
+    const allowedTechniques = splitNonEmptyLines(allowedTechniquesText);
+    const forbiddenTechniques = splitNonEmptyLines(forbiddenTechniquesText);
+    const sourceIps = splitNonEmptyLines(sourceIpsText);
+    const cleanWindows = testingWindows.trim();
+    const cleanStopContact = emergencyStopContact.trim();
+    const cleanDataHandling = dataHandling.trim();
+    const cleanThirdPartyPermission = thirdPartyPermission.trim();
+    const cleanStopConditions = stopConditions.trim();
+
+    if (allowedTechniques.length === 0) {
+      setErrorMessage('Enter at least one allowed technique before printing.');
+      return;
+    }
+    if (cleanStopContact.length === 0) {
+      setErrorMessage('Emergency stop contact is required before printing.');
+      return;
+    }
+    if (cleanDataHandling.length === 0) {
+      setErrorMessage('Data-handling rules are required before printing.');
+      return;
+    }
+    if (audit.scope.inScope.length === 0) {
+      setErrorMessage('Record at least one in-scope item before printing.');
+      return;
+    }
+
+    setErrorMessage(null);
+    setPrintingChangedTerms(true);
+    try {
+      const html = await apiClient.audits.renderProposedRulesOfEngagementHtml(audit.id, {
+        scope: {
+          inScope: [...audit.scope.inScope],
+          outOfScope: [...audit.scope.outOfScope],
+          ...(audit.scope.windowStart ? { windowStart: audit.scope.windowStart } : {}),
+          ...(audit.scope.windowEnd ? { windowEnd: audit.scope.windowEnd } : {}),
+        },
+        rulesOfEngagement: {
+          allowedTechniques,
+          forbiddenTechniques,
+          ...(cleanWindows.length > 0 ? { testingWindows: cleanWindows } : {}),
+          sourceIps,
+          emergencyStopContact: cleanStopContact,
+          dataHandling: cleanDataHandling,
+          ...(cleanThirdPartyPermission.length > 0
+            ? { thirdPartyPermission: cleanThirdPartyPermission }
+            : {}),
+          ...(cleanStopConditions.length > 0 ? { stopConditions: cleanStopConditions } : {}),
+        },
+      });
+
+      const blobUrl = URL.createObjectURL(new Blob([html], { type: 'text/html;charset=utf-8' }));
+      window.open(blobUrl, '_blank');
+      window.setTimeout(() => URL.revokeObjectURL(blobUrl), 60_000);
+    } catch (err) {
+      setErrorMessage(
+        err instanceof ApiClientError
+          ? err.message
+          : 'Unable to open changed rules of engagement for signature right now.',
+      );
+    } finally {
+      setPrintingChangedTerms(false);
     }
   }
 
@@ -977,12 +1047,25 @@ export function RulesOfEngagementWorkspacePanel({
 
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
-              <label
-                htmlFor="roe-document-upload"
-                className="block text-xs font-semibold text-slate-800"
-              >
-                Upload signed document (evidence)
-              </label>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <label
+                  htmlFor="roe-document-upload"
+                  className="block text-xs font-semibold text-slate-800"
+                >
+                  Upload signed document (evidence)
+                </label>
+                {pendingChangedTerms.length > 0 && canEditRoe ? (
+                  <button
+                    type="button"
+                    data-testid="roe-print-changed-terms-btn"
+                    disabled={printingChangedTerms}
+                    onClick={() => void handlePrintChangedTerms()}
+                    className="min-h-7 rounded-lg border border-amber-400 bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-950 hover:bg-amber-100 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+                  >
+                    {printingChangedTerms ? 'Opening…' : 'Print changed terms for signature'}
+                  </button>
+                ) : null}
+              </div>
               <input
                 ref={fileInputRef}
                 id="roe-document-upload"

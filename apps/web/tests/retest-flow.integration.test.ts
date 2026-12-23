@@ -3,7 +3,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { generate as generateTotp } from 'otplib';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
-import { disconnectDatabase, getRepositories } from '@auditdeck/db';
+import { disconnectDatabase, getRepositories, RepositoryValidationError } from '@auditdeck/db';
 
 import { POST as authPost } from '../src/app/api/auth/[...all]/route';
 import { POST as createAuditeeRoute } from '../src/app/api/v1/auditees/route';
@@ -882,7 +882,7 @@ describe.skipIf(!canRun)(
         ).toBe(404);
       }
 
-      // 4. PATCH while Re-test 1 is still DRAFT -> 409 CONFLICT
+      // 4. PATCH while Re-test 1 is still DRAFT -> 409 CONFLICT with sentence-case labels (no raw IN_PROGRESS / IN_REVIEW)
       const draftPatchRes = await patchRetestItemRoute(
         buildRequest(`/api/v1/retest-items/${item1Id}`, {
           method: 'PATCH',
@@ -892,6 +892,11 @@ describe.skipIf(!canRun)(
         { params: Promise.resolve({ id: item1Id }) },
       );
       expect(draftPatchRes.status).toBe(409);
+      const draftPatchBody = (await draftPatchRes.json()) as { error: { message: string } };
+      expect(draftPatchBody.error.message).toContain('In progress or In review');
+      expect(draftPatchBody.error.message).toContain('(current status: Draft)');
+      expect(draftPatchBody.error.message).not.toContain('IN_PROGRESS');
+      expect(draftPatchBody.error.message).not.toContain('IN_REVIEW');
 
       // Start Re-test 1 -> IN_PROGRESS
       await transitionAuditRoute(
@@ -958,6 +963,25 @@ describe.skipIf(!canRun)(
       );
       expect(wrongAuditEvRes.status).toBe(422);
 
+      // NUL character in evidenceIds -> 422 (not 500), both via HTTP route and direct repository call
+      const nulEvidenceRes = await patchRetestItemRoute(
+        buildRequest(`/api/v1/retest-items/${item1Id}`, {
+          method: 'PATCH',
+          jar: assignedAuditorA.jar,
+          body: { outcome: 'FIXED', notes: 'Has notes', evidenceIds: ['ev_bad_\u0000_id'] },
+        }),
+        { params: Promise.resolve({ id: item1Id }) },
+      );
+      expect(nulEvidenceRes.status).toBe(422);
+      await expect(
+        getRepositories().retestItems.update(
+          orgA.orgId,
+          item1Id,
+          { evidenceIds: ['ev_bad_\u0000_id'] },
+          { actorUserId: orgA.userId },
+        ),
+      ).rejects.toBeInstanceOf(RepositoryValidationError);
+
       // FIXED with valid re-test audit evidence (and no notes) -> 200, sets testedBy & testedAt
       const fixedWithEvidenceRes = await patchRetestItemRoute(
         buildRequest(`/api/v1/retest-items/${item1Id}`, {
@@ -1002,7 +1026,7 @@ describe.skipIf(!canRun)(
       expect(pendingItem1.testedBy).toBeNull();
       expect(pendingItem1.testedAt).toBeNull();
 
-      // Re-record item1 = FIXED (with notes + evidence), item2 = PARTIALLY_FIXED, leave item3 = PENDING
+      // Re-record item1 = FIXED (with notes + evidence)
       await patchRetestItemRoute(
         buildRequest(`/api/v1/retest-items/${item1Id}`, {
           method: 'PATCH',
@@ -1015,16 +1039,131 @@ describe.skipIf(!canRun)(
         }),
         { params: Promise.resolve({ id: item1Id }) },
       );
-      await patchRetestItemRoute(
+
+      // Tester & testedAt preservation: Owner records NOT_FIXED on item2; Lead then edits only notes,
+      // only evidenceIds, and re-sends the same outcome with new notes (as the UI form does) —
+      // testedBy and testedAt stay Owner's original values until outcome actually changes!
+      const ownerRecordNotFixedRes = await patchRetestItemRoute(
+        buildRequest(`/api/v1/retest-items/${item2Id}`, {
+          method: 'PATCH',
+          jar: orgA.jar,
+          body: {
+            outcome: 'NOT_FIXED',
+            notes: 'Initial verification note with a small tpyo.',
+            evidenceIds: [],
+          },
+        }),
+        { params: Promise.resolve({ id: item2Id }) },
+      );
+      expect(ownerRecordNotFixedRes.status).toBe(200);
+      const ownerRecordedItem2 = (
+        (await ownerRecordNotFixedRes.json()) as {
+          item: { testedBy: { id: string } | null; testedAt: string | null };
+        }
+      ).item;
+      expect(ownerRecordedItem2.testedBy?.id).toBe(orgA.userId);
+      expect(ownerRecordedItem2.testedAt).not.toBeNull();
+      const originalOwnerTestedAt = ownerRecordedItem2.testedAt!;
+
+      await new Promise((resolve) => setTimeout(resolve, 20));
+
+      // (a) Second member (leadA) edits ONLY notes
+      const leadNotesOnlyRes = await patchRetestItemRoute(
+        buildRequest(`/api/v1/retest-items/${item2Id}`, {
+          method: 'PATCH',
+          jar: leadA.jar,
+          body: {
+            notes: 'Initial verification note with typo corrected.',
+          },
+        }),
+        { params: Promise.resolve({ id: item2Id }) },
+      );
+      expect(leadNotesOnlyRes.status).toBe(200);
+      const afterNotesEdit = (
+        (await leadNotesOnlyRes.json()) as {
+          item: { testedBy: { id: string } | null; testedAt: string | null; notes: string | null };
+        }
+      ).item;
+      expect(afterNotesEdit.notes).toBe('Initial verification note with typo corrected.');
+      expect(afterNotesEdit.testedBy?.id).toBe(orgA.userId);
+      expect(afterNotesEdit.testedAt).toBe(originalOwnerTestedAt);
+
+      await new Promise((resolve) => setTimeout(resolve, 20));
+
+      // (b) Second member (leadA) edits ONLY evidenceIds
+      const leadEvidenceOnlyRes = await patchRetestItemRoute(
+        buildRequest(`/api/v1/retest-items/${item2Id}`, {
+          method: 'PATCH',
+          jar: leadA.jar,
+          body: {
+            evidenceIds: [retest1EvidenceId],
+          },
+        }),
+        { params: Promise.resolve({ id: item2Id }) },
+      );
+      expect(leadEvidenceOnlyRes.status).toBe(200);
+      const afterEvidenceEdit = (
+        (await leadEvidenceOnlyRes.json()) as {
+          item: {
+            testedBy: { id: string } | null;
+            testedAt: string | null;
+            evidenceIds: string[];
+          };
+        }
+      ).item;
+      expect(afterEvidenceEdit.evidenceIds).toEqual([retest1EvidenceId]);
+      expect(afterEvidenceEdit.testedBy?.id).toBe(orgA.userId);
+      expect(afterEvidenceEdit.testedAt).toBe(originalOwnerTestedAt);
+
+      await new Promise((resolve) => setTimeout(resolve, 20));
+
+      // (c) Second member (leadA) re-sends the SAME outcome ('NOT_FIXED') with new notes + evidenceIds (UI form shape)
+      const leadSameOutcomeRes = await patchRetestItemRoute(
+        buildRequest(`/api/v1/retest-items/${item2Id}`, {
+          method: 'PATCH',
+          jar: leadA.jar,
+          body: {
+            outcome: 'NOT_FIXED',
+            notes: 'Re-saved full card form without changing outcome.',
+            evidenceIds: [retest1EvidenceId],
+          },
+        }),
+        { params: Promise.resolve({ id: item2Id }) },
+      );
+      expect(leadSameOutcomeRes.status).toBe(200);
+      const afterSameOutcomeEdit = (
+        (await leadSameOutcomeRes.json()) as {
+          item: { testedBy: { id: string } | null; testedAt: string | null };
+        }
+      ).item;
+      expect(afterSameOutcomeEdit.testedBy?.id).toBe(orgA.userId);
+      expect(afterSameOutcomeEdit.testedAt).toBe(originalOwnerTestedAt);
+
+      await new Promise((resolve) => setTimeout(resolve, 20));
+
+      // (d) Changing the outcome ('NOT_FIXED' -> 'PARTIALLY_FIXED') updates both testedBy and testedAt!
+      const changeOutcomeRes = await patchRetestItemRoute(
         buildRequest(`/api/v1/retest-items/${item2Id}`, {
           method: 'PATCH',
           jar: assignedAuditorA.jar,
           body: {
             outcome: 'PARTIALLY_FIXED',
             notes: 'HTML escaped in UI view, but PDF export path remains unescaped.',
+            evidenceIds: [],
           },
         }),
         { params: Promise.resolve({ id: item2Id }) },
+      );
+      expect(changeOutcomeRes.status).toBe(200);
+      const afterOutcomeChanged = (
+        (await changeOutcomeRes.json()) as {
+          item: { testedBy: { id: string } | null; testedAt: string | null };
+        }
+      ).item;
+      expect(afterOutcomeChanged.testedBy?.id).toBe(assignedAuditorA.userId);
+      expect(afterOutcomeChanged.testedAt).not.toBeNull();
+      expect(Date.parse(afterOutcomeChanged.testedAt!)).toBeGreaterThan(
+        Date.parse(originalOwnerTestedAt),
       );
 
       // Merged-row validation: clearing notes while item2 is PARTIALLY_FIXED -> 422

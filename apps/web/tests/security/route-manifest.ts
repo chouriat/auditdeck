@@ -223,7 +223,20 @@ export const ROUTE_MANIFEST: Readonly<Record<string, RouteSpec>> = {
   '/audits/[id]/risk-matrix': { kind: 'scoped', params: audit },
   '/audits/[id]/risks': { kind: 'scoped', params: audit },
   '/audits/[id]/risks/actions': { kind: 'scoped', params: audit, bodies: { POST: () => ({}) } },
-  '/audits/[id]/rules-of-engagement/html': { kind: 'scoped', params: audit },
+  '/audits/[id]/rules-of-engagement/html': {
+    kind: 'scoped',
+    params: audit,
+    bodies: {
+      POST: () => ({
+        scope: { inScope: ['https://example.test'] },
+        rulesOfEngagement: {
+          allowedTechniques: ['Passive review'],
+          emergencyStopContact: 'soc@example.test',
+          dataHandling: 'Purge within 7 days',
+        },
+      }),
+    },
+  },
   '/audits/[id]/se-campaigns': { kind: 'scoped', params: audit },
   '/audits/[id]/timeline': {
     kind: 'scoped',

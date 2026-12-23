@@ -107,7 +107,7 @@ import { EvidenceRequestsWorkspacePanel } from './EvidenceRequestsWorkspacePanel
 import { ExternalAuditOpinionWorkspacePanel } from './ExternalAuditOpinionWorkspacePanel';
 import { FindingsWorkspacePanel } from './FindingsWorkspacePanel';
 import { ReportWorkspacePanel } from './ReportWorkspacePanel';
-import { RetestWorkspacePanel } from './RetestWorkspacePanel';
+import { RetestWorkspacePanel, type RetestItemDraft } from './RetestWorkspacePanel';
 import { RiskMatrixWorkspacePanel } from './RiskMatrixWorkspacePanel';
 import { RiskRegisterWorkspacePanel } from './RiskRegisterWorkspacePanel';
 import { RulesOfEngagementWorkspacePanel } from './RulesOfEngagementWorkspacePanel';
@@ -371,6 +371,9 @@ export function AuditWorkspaceClient({
   const [attackSteps, setAttackSteps] = useState<readonly AttackStepResponse[]>(initialAttackSteps);
   const [seCampaigns, setSeCampaigns] = useState<readonly SeCampaignResponse[]>(initialSeCampaigns);
   const [retestItems, setRetestItems] = useState<readonly RetestItemResponse[]>(initialRetestItems);
+  const [retestDraftsById, setRetestDraftsById] = useState<
+    Readonly<Record<string, RetestItemDraft>>
+  >({});
   const [assets, setAssets] = useState<readonly AssetResponse[]>(initialAssets);
   const [risks, setRisks] = useState<readonly RiskEntryResponse[]>(initialRisks);
   const [timelineEntries, setTimelineEntries] =
@@ -432,10 +435,13 @@ export function AuditWorkspaceClient({
   const [scopeReplacementDocId, setScopeReplacementDocId] = useState('');
   const [scopeReplacementSignedBy, setScopeReplacementSignedBy] = useState('');
   const [scopeReplacementSignedDate, setScopeReplacementSignedDate] = useState('');
+  const [uploadingScopeReplacementDoc, setUploadingScopeReplacementDoc] = useState(false);
+  const [printingChangedScopeTerms, setPrintingChangedScopeTerms] = useState(false);
   const [savingScope, setSavingScope] = useState(false);
   const [scopeError, setScopeError] = useState<string | null>(null);
   const scopeFormRef = useRef<HTMLFormElement | null>(null);
   const scopeInScopeInputRef = useRef<HTMLTextAreaElement | null>(null);
+  const scopeReplacementFileInputRef = useRef<HTMLInputElement | null>(null);
 
   // Status transition state (FR-31 / PLAN 4.5)
   const [transitioningToStatus, setTransitioningToStatus] = useState<AuditStatus | null>(null);
@@ -1450,6 +1456,167 @@ export function AuditWorkspaceClient({
     }, 0);
   }
 
+  function handleRetestDraftChange(itemId: string, nextDraft: RetestItemDraft | null) {
+    setRetestDraftsById((prev) => {
+      if (nextDraft === null) {
+        if (!Object.hasOwn(prev, itemId)) {
+          return prev;
+        }
+        const copy = { ...prev };
+        delete copy[itemId];
+        return copy;
+      }
+      return {
+        ...prev,
+        [itemId]: nextDraft,
+      };
+    });
+  }
+
+  async function handleUploadScopeReplacementDocument(event: React.ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    if (!file || !canUploadEvidence) {
+      return;
+    }
+
+    setScopeError(null);
+    if (file.size === 0) {
+      setScopeError('Signed rules of engagement document must not be empty.');
+      event.target.value = '';
+      return;
+    }
+    if (file.size > MAX_EVIDENCE_SIZE_BYTES) {
+      setScopeError(
+        `Signed rules of engagement document exceeds maximum size of ${formatEvidenceByteSize(MAX_EVIDENCE_SIZE_BYTES)}.`,
+      );
+      event.target.value = '';
+      return;
+    }
+
+    setUploadingScopeReplacementDoc(true);
+    try {
+      const buffer = await file.arrayBuffer();
+      const sha256 = await computeBrowserSha256Hex(buffer);
+
+      const presigned = await apiClient.evidence.presign({
+        auditId: currentAudit.id,
+        fileName: file.name,
+        ...(file.type.trim().length > 0 ? { contentType: file.type.trim() } : {}),
+        size: file.size,
+        sha256,
+        internalOnly: false,
+      });
+
+      const putResponse = await fetch(presigned.uploadUrl, {
+        method: presigned.uploadMethod,
+        headers: presigned.uploadHeaders,
+        body: buffer,
+      });
+      if (!putResponse.ok) {
+        throw new Error(`Storage upload failed (status ${putResponse.status}).`);
+      }
+
+      const confirmed = await apiClient.evidence.confirm({
+        uploadToken: presigned.uploadToken,
+        internalOnly: false,
+      });
+
+      handleFindingEvidenceCreated(confirmed.evidence);
+      setScopeReplacementDocId(confirmed.evidence.id);
+      setScopeReplacementSignedDate('');
+    } catch (err) {
+      setScopeError(
+        err instanceof ApiClientError
+          ? err.message
+          : err instanceof Error
+            ? err.message
+            : 'Unable to upload signed rules of engagement document right now.',
+      );
+    } finally {
+      setUploadingScopeReplacementDoc(false);
+      if (scopeReplacementFileInputRef.current) {
+        scopeReplacementFileInputRef.current.value = '';
+      }
+    }
+  }
+
+  async function handlePrintChangedScopeTerms() {
+    if (!canEditScope || printingChangedScopeTerms) {
+      return;
+    }
+
+    const inScope = scopeInScopeText
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter((line) => line.length > 0);
+    const outOfScope = scopeOutOfScopeText
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter((line) => line.length > 0);
+    const effectiveStart = scopeWindowStartTouched
+      ? scopeWindowStart.trim().length > 0
+        ? scopeWindowStart.trim()
+        : undefined
+      : currentAudit.scope.windowStart;
+    const effectiveEnd = scopeWindowEndTouched
+      ? scopeWindowEnd.trim().length > 0
+        ? scopeWindowEnd.trim()
+        : undefined
+      : currentAudit.scope.windowEnd;
+
+    if (inScope.length === 0) {
+      setScopeError('Enter at least one in-scope item before printing.');
+      return;
+    }
+    if (
+      effectiveStart !== undefined &&
+      effectiveEnd !== undefined &&
+      Date.parse(effectiveEnd) < Date.parse(effectiveStart)
+    ) {
+      setScopeError('Testing end date must not be earlier than testing start date.');
+      return;
+    }
+
+    const existingRoe = extractRulesOfEngagementFromDetails(currentAudit.objectiveDetails);
+    if (!existingRoe) {
+      setScopeError('Save the rules of engagement before printing changed terms.');
+      return;
+    }
+
+    const {
+      signedBy: _sb,
+      signedDate: _sd,
+      documentEvidenceId: _docId,
+      ...unsignedRoe
+    } = existingRoe;
+
+    setScopeError(null);
+    setPrintingChangedScopeTerms(true);
+    try {
+      const html = await apiClient.audits.renderProposedRulesOfEngagementHtml(currentAudit.id, {
+        scope: {
+          inScope,
+          outOfScope,
+          ...(effectiveStart ? { windowStart: effectiveStart } : {}),
+          ...(effectiveEnd ? { windowEnd: effectiveEnd } : {}),
+        },
+        rulesOfEngagement: unsignedRoe,
+      });
+
+      const blobUrl = URL.createObjectURL(new Blob([html], { type: 'text/html;charset=utf-8' }));
+      window.open(blobUrl, '_blank');
+      window.setTimeout(() => URL.revokeObjectURL(blobUrl), 60_000);
+    } catch (err) {
+      setScopeError(
+        err instanceof ApiClientError
+          ? err.message
+          : 'Unable to open changed engagement terms for signature right now.',
+      );
+    } finally {
+      setPrintingChangedScopeTerms(false);
+    }
+  }
+
   async function handleSaveScope(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!canEditScope) {
@@ -1510,11 +1677,16 @@ export function AuditWorkspaceClient({
           )
         : [];
 
-    const needsReplacementSignature =
-      currentAudit.status !== 'DRAFT' && changedScopeTerms.length > 0;
     const cleanReplacementDocId = scopeReplacementDocId.trim();
     const cleanReplacementSignedBy = scopeReplacementSignedBy.trim();
     const cleanReplacementSignedDate = scopeReplacementSignedDate.trim();
+    const hasDraftReplacementDoc =
+      currentAudit.status === 'DRAFT' &&
+      changedScopeTerms.length > 0 &&
+      cleanReplacementDocId.length > 0 &&
+      cleanReplacementDocId !== (existingRoe?.documentEvidenceId ?? '');
+    const needsReplacementSignature =
+      (currentAudit.status !== 'DRAFT' && changedScopeTerms.length > 0) || hasDraftReplacementDoc;
 
     if (needsReplacementSignature) {
       if (
@@ -2911,9 +3083,43 @@ export function AuditWorkspaceClient({
                 <p>
                   {currentAudit.status === 'DRAFT'
                     ? 'Signed terms have changed. Saving in draft will remove the current rules of engagement signature unless you attach a newly signed document.'
-                    : 'Signed terms have changed. Select a newly uploaded signed document and record its signer and date below before saving while the audit is in progress.'}
+                    : 'Signed terms have changed. Print the changed terms for signature, upload or select the newly signed document, and record its signer and date below before saving while the audit is in progress.'}
                 </p>
-                {currentAudit.status !== 'DRAFT' ? (
+
+                <div className="flex flex-wrap items-end justify-between gap-3">
+                  {canUploadEvidence ? (
+                    <div className="min-w-0 flex-1">
+                      <label
+                        htmlFor="audit-scope-replacement-upload"
+                        className="block text-xs font-semibold text-amber-950"
+                      >
+                        Upload newly signed document (evidence)
+                      </label>
+                      <input
+                        ref={scopeReplacementFileInputRef}
+                        id="audit-scope-replacement-upload"
+                        data-testid="audit-scope-replacement-upload-input"
+                        type="file"
+                        accept={EVIDENCE_FILE_INPUT_ACCEPT}
+                        disabled={savingScope || uploadingScopeReplacementDoc}
+                        onChange={(event) => void handleUploadScopeReplacementDocument(event)}
+                        className="mt-1 block w-full text-xs text-amber-950 file:mr-3 file:min-h-7 file:rounded-lg file:border file:border-amber-400 file:bg-white file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-amber-950 hover:file:bg-amber-100 disabled:opacity-50"
+                      />
+                    </div>
+                  ) : null}
+
+                  <button
+                    type="button"
+                    data-testid="scope-print-changed-terms-btn"
+                    disabled={printingChangedScopeTerms || savingScope}
+                    onClick={() => void handlePrintChangedScopeTerms()}
+                    className="min-h-8 shrink-0 rounded-lg border border-amber-400 bg-white px-3 py-1.5 text-xs font-semibold text-amber-950 hover:bg-amber-100 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+                  >
+                    {printingChangedScopeTerms ? 'Opening…' : 'Print changed terms for signature'}
+                  </button>
+                </div>
+
+                {currentAudit.status !== 'DRAFT' || scopeReplacementDocId.trim().length > 0 ? (
                   <div className="grid gap-3 sm:grid-cols-3">
                     <div>
                       <label
@@ -3562,7 +3768,10 @@ export function AuditWorkspaceClient({
             evidenceList={evidenceList}
             canManageRetest={effectiveCanManageRetest}
             canUploadEvidence={canUploadEvidence}
+            draftsByItemId={retestDraftsById}
+            onDraftChange={handleRetestDraftChange}
             onItemUpdated={(updatedItem) => {
+              handleRetestDraftChange(updatedItem.id, null);
               setRetestItems((prev) =>
                 prev.map((existing) => (existing.id === updatedItem.id ? updatedItem : existing)),
               );

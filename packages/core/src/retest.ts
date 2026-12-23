@@ -43,6 +43,32 @@ export const RETEST_OUTCOME_LABELS: Readonly<Record<RetestOutcomeType, string>> 
 });
 
 /**
+ * Sentence-case labels for `FindingStatus` values, avoiding raw enum names in workspace/activity copy.
+ */
+export const SENTENCE_FINDING_STATUS_LABELS: Readonly<Record<FindingStatusType, string>> =
+  Object.freeze({
+    OPEN: 'Open',
+    IN_REMEDIATION: 'In remediation',
+    FIXED: 'Fixed',
+    VERIFIED: 'Verified',
+    ACCEPTED_RISK: 'Accepted risk',
+    FALSE_POSITIVE: 'False positive',
+  });
+
+/**
+ * Sentence-case labels for `AuditStatus` values, avoiding raw enum names in API/UI messages.
+ */
+export const SENTENCE_AUDIT_STATUS_LABELS: Readonly<Record<AuditStatusType, string>> =
+  Object.freeze({
+    DRAFT: 'Draft',
+    IN_PROGRESS: 'In progress',
+    IN_REVIEW: 'In review',
+    PUBLISHED: 'Published',
+    CLOSED: 'Closed',
+    ARCHIVED: 'Archived',
+  });
+
+/**
  * Finding statuses included when seeding `RetestItem` rows for a re-test audit (`FR-113` Rules 1–2):
  * `OPEN`, `IN_REMEDIATION`, and `FIXED` (`VERIFIED`, `ACCEPTED_RISK`, and `FALSE_POSITIVE` are skipped).
  */

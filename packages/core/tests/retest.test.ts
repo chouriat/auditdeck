@@ -6,6 +6,8 @@ import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
 
 import {
+  ActivityAction,
+  ActivityEntityType,
   ALLOWED_FINDING_TRANSITIONS,
   AuditProfilesConfigSchema,
   AuditStatusValues,
@@ -13,9 +15,11 @@ import {
   canTransitionFinding,
   DEFAULT_REAUDIT_MONTHS,
   DEFAULT_SLA_DAYS,
+  describeAuditActivityEntry,
   FindingStatusValues,
   isAuditEditableForRetest,
   isRetestSeedableFindingStatus,
+  ProposedRulesOfEngagementHtmlInputSchema,
   proposeFollowUps,
   publishBlockers,
   resolveProfile,
@@ -388,6 +392,121 @@ describe('Task 10.4 — Re-test core domain rules (FR-113)', () => {
         publishDate,
       );
       expect(proposals.map((p) => p.kind)).toEqual(['PERIODIC']);
+    });
+  });
+
+  describe('activity formatting, NUL evidenceIds rejection, and proposed RoE HTML schema', () => {
+    it('formats finding.retested and retest_item.updated using sentence-case labels instead of raw enum names', () => {
+      expect(
+        describeAuditActivityEntry({
+          action: ActivityAction.RETEST_ITEM_UPDATED,
+          entityType: ActivityEntityType.RETEST_ITEM,
+          actorName: 'Nadia Lead',
+          meta: {
+            code: 'F-001',
+            outcome: 'PARTIALLY_FIXED',
+          },
+        }),
+      ).toBe('Nadia Lead recorded re-test outcome Partially fixed for F-001');
+
+      expect(
+        describeAuditActivityEntry({
+          action: ActivityAction.FINDING_RETESTED,
+          entityType: ActivityEntityType.FINDING,
+          actorName: 'Nadia Lead',
+          meta: {
+            code: 'F-001',
+            oldStatus: 'OPEN',
+            newStatus: 'VERIFIED',
+            outcome: 'FIXED',
+          },
+        }),
+      ).toBe('Nadia Lead updated finding F-001 from Open to Verified via re-test (Fixed)');
+
+      expect(
+        describeAuditActivityEntry({
+          action: ActivityAction.FINDING_RETESTED,
+          entityType: ActivityEntityType.FINDING,
+          actorName: 'Nadia Lead',
+          meta: {
+            code: 'F-002',
+            oldStatus: 'IN_REMEDIATION',
+            newStatus: 'OPEN',
+            outcome: 'NOT_FIXED',
+          },
+        }),
+      ).toBe(
+        'Nadia Lead updated finding F-002 from In remediation to Open via re-test (Not fixed)',
+      );
+    });
+
+    it('rejects NUL characters in UpdateRetestItemInputSchema evidenceIds as well as notes', () => {
+      expect(
+        UpdateRetestItemInputSchema.safeParse({
+          evidenceIds: ['ev_valid', 'ev_bad\u0000id'],
+        }).success,
+      ).toBe(false);
+
+      expect(
+        UpdateRetestItemInputSchema.safeParse({
+          notes: 'bad\u0000note',
+        }).success,
+      ).toBe(false);
+    });
+
+    it('validates proposed scope and rulesOfEngagement for POST /rules-of-engagement/html', () => {
+      const ok = ProposedRulesOfEngagementHtmlInputSchema.safeParse({
+        scope: {
+          inScope: ['https://api.example.test'],
+          outOfScope: ['https://status.example.test'],
+          windowStart: '2026-12-20',
+          windowEnd: '2026-12-30',
+        },
+        rulesOfEngagement: {
+          allowedTechniques: ['Authenticated API testing'],
+          emergencyStopContact: 'soc@example.test',
+          dataHandling: 'Purge captured data within 7 days.',
+        },
+      });
+      expect(ok.success).toBe(true);
+
+      // Empty inScope or windowEnd < windowStart or empty allowedTechniques -> invalid
+      expect(
+        ProposedRulesOfEngagementHtmlInputSchema.safeParse({
+          scope: { inScope: [] },
+          rulesOfEngagement: {
+            allowedTechniques: ['Authenticated API testing'],
+            emergencyStopContact: 'soc@example.test',
+            dataHandling: 'Purge captured data within 7 days.',
+          },
+        }).success,
+      ).toBe(false);
+
+      expect(
+        ProposedRulesOfEngagementHtmlInputSchema.safeParse({
+          scope: {
+            inScope: ['https://api.example.test'],
+            windowStart: '2026-12-30',
+            windowEnd: '2026-12-20',
+          },
+          rulesOfEngagement: {
+            allowedTechniques: ['Authenticated API testing'],
+            emergencyStopContact: 'soc@example.test',
+            dataHandling: 'Purge captured data within 7 days.',
+          },
+        }).success,
+      ).toBe(false);
+
+      expect(
+        ProposedRulesOfEngagementHtmlInputSchema.safeParse({
+          scope: { inScope: ['https://api.example.test'] },
+          rulesOfEngagement: {
+            allowedTechniques: [],
+            emergencyStopContact: 'soc@example.test',
+            dataHandling: 'Purge captured data within 7 days.',
+          },
+        }).success,
+      ).toBe(false);
     });
   });
 });

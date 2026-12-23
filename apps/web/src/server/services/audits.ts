@@ -63,6 +63,7 @@ import {
   type GateSeCampaignInput,
   type ItemResult,
   type PermissionContext,
+  type ProposedRulesOfEngagementHtmlInput,
   type PublishGateData,
   type PublishReadiness,
   type RecordAuditOpinionInput,
@@ -2157,56 +2158,26 @@ export async function transitionAuditStatusForOrg(options: {
   };
 }
 
-export async function renderRulesOfEngagementHtmlForOrg(options: {
-  readonly orgId: string;
+function buildRulesOfEngagementHtmlFromAuditRow(options: {
   readonly organizationName: string;
-  readonly auditId: string;
-  readonly actorRole: Role;
-  readonly actorUserId: string;
+  readonly auditRow: Awaited<ReturnType<typeof loadAuthorizedAuditRow>>;
+  readonly scope: {
+    readonly inScope: readonly string[];
+    readonly outOfScope: readonly string[];
+    readonly windowStart: string | null;
+    readonly windowEnd: string | null;
+  };
+  readonly rulesOfEngagement: NonNullable<ReturnType<typeof extractRulesOfEngagementFromDetails>>;
+  readonly proposed?: boolean | undefined;
   readonly cspNonce?: string | undefined;
-}): Promise<string> {
-  const auditRow = await loadAuthorizedAuditRow({
-    orgId: options.orgId,
-    auditId: options.auditId,
-    actorRole: options.actorRole,
-    actorUserId: options.actorUserId,
-    action: 'item.view',
-  });
-
-  const roe = extractRulesOfEngagementFromDetails(auditRow.objectiveDetails);
-  if (roe === null) {
-    const msg = 'Save the rules of engagement before opening the document for signature.';
-    throw new ApiError({
-      code: 'VALIDATION_ERROR',
-      status: 422,
-      message: msg,
-      fields: {
-        rulesOfEngagement: msg,
-      },
-    });
-  }
-
+}): string {
+  const { auditRow } = options;
   const objectiveRec = toPlainObject(auditRow.objectiveDetails);
   const pentestBucket = Object.hasOwn(objectiveRec, 'PENETRATION_SOCIAL_ENGINEERING')
     ? toPlainObject(objectiveRec['PENETRATION_SOCIAL_ENGINEERING'])
     : objectiveRec;
   const testApproach =
     typeof pentestBucket['testApproach'] === 'string' ? pentestBucket['testApproach'] : null;
-
-  const parsedScope = ScopeInputSchema.safeParse(auditRow.scope);
-  const scope = parsedScope.success
-    ? {
-        inScope: parsedScope.data.inScope,
-        outOfScope: parsedScope.data.outOfScope,
-        windowStart: parsedScope.data.windowStart ?? null,
-        windowEnd: parsedScope.data.windowEnd ?? null,
-      }
-    : {
-        inScope: [],
-        outOfScope: [],
-        windowStart: null,
-        windowEnd: null,
-      };
 
   const parsedContacts = z.array(ContactPersonSchema).safeParse(auditRow.auditee.contacts);
   const clientContacts = parsedContacts.success ? parsedContacts.data : [];
@@ -2241,10 +2212,103 @@ export async function renderRulesOfEngagementHtmlForOrg(options: {
       clientContacts,
       authorization: parseAuthorizationOrNull(auditRow.authorization),
       targets,
-      scope,
+      scope: options.scope,
       testApproach,
-      rulesOfEngagement: roe,
+      rulesOfEngagement: options.rulesOfEngagement,
+      ...(options.proposed === true ? { proposed: true } : {}),
     },
     options.cspNonce !== undefined ? { cspNonce: options.cspNonce } : undefined,
   );
+}
+
+export async function renderRulesOfEngagementHtmlForOrg(options: {
+  readonly orgId: string;
+  readonly organizationName: string;
+  readonly auditId: string;
+  readonly actorRole: Role;
+  readonly actorUserId: string;
+  readonly cspNonce?: string | undefined;
+}): Promise<string> {
+  const auditRow = await loadAuthorizedAuditRow({
+    orgId: options.orgId,
+    auditId: options.auditId,
+    actorRole: options.actorRole,
+    actorUserId: options.actorUserId,
+    action: 'item.view',
+  });
+
+  const roe = extractRulesOfEngagementFromDetails(auditRow.objectiveDetails);
+  if (roe === null) {
+    const msg = 'Save the rules of engagement before opening the document for signature.';
+    throw new ApiError({
+      code: 'VALIDATION_ERROR',
+      status: 422,
+      message: msg,
+      fields: {
+        rulesOfEngagement: msg,
+      },
+    });
+  }
+
+  const parsedScope = ScopeInputSchema.safeParse(auditRow.scope);
+  const scope = parsedScope.success
+    ? {
+        inScope: parsedScope.data.inScope,
+        outOfScope: parsedScope.data.outOfScope,
+        windowStart: parsedScope.data.windowStart ?? null,
+        windowEnd: parsedScope.data.windowEnd ?? null,
+      }
+    : {
+        inScope: [],
+        outOfScope: [],
+        windowStart: null,
+        windowEnd: null,
+      };
+
+  return buildRulesOfEngagementHtmlFromAuditRow({
+    organizationName: options.organizationName,
+    auditRow,
+    scope,
+    rulesOfEngagement: roe,
+    cspNonce: options.cspNonce,
+  });
+}
+
+export async function renderProposedRulesOfEngagementHtmlForOrg(options: {
+  readonly orgId: string;
+  readonly organizationName: string;
+  readonly auditId: string;
+  readonly actorRole: Role;
+  readonly actorUserId: string;
+  readonly input: ProposedRulesOfEngagementHtmlInput;
+  readonly cspNonce?: string | undefined;
+}): Promise<string> {
+  const auditRow = await loadAuthorizedAuditRow({
+    orgId: options.orgId,
+    auditId: options.auditId,
+    actorRole: options.actorRole,
+    actorUserId: options.actorUserId,
+    action: 'audit.update',
+  });
+
+  const {
+    signedBy: _sb,
+    signedDate: _sd,
+    documentEvidenceId: _docId,
+    ...unsignedRoe
+  } = options.input.rulesOfEngagement;
+
+  return buildRulesOfEngagementHtmlFromAuditRow({
+    organizationName: options.organizationName,
+    auditRow,
+    scope: {
+      inScope: options.input.scope.inScope,
+      outOfScope: options.input.scope.outOfScope,
+      windowStart: options.input.scope.windowStart ?? null,
+      windowEnd: options.input.scope.windowEnd ?? null,
+    },
+    rulesOfEngagement: unsignedRoe,
+    proposed: true,
+    cspNonce: options.cspNonce,
+  });
 }

@@ -2,6 +2,7 @@ import {
   isAuditEditableForRetest,
   MAX_LONG_TEXT_LENGTH,
   RetestOutcomeSchema,
+  SENTENCE_AUDIT_STATUS_LABELS,
   validateRetestItemOutcome,
   type AuditStatus,
   type RetestOutcome,
@@ -87,6 +88,12 @@ async function requireEvidenceInRetestAuditTx(
   auditId: string,
   evidenceIds: readonly string[],
 ): Promise<readonly string[]> {
+  if (evidenceIds.some((id) => typeof id === 'string' && id.includes('\u0000'))) {
+    const msg = 'Evidence IDs must not contain NUL characters';
+    throw new RepositoryValidationError(msg, {
+      evidenceIds: msg,
+    });
+  }
   const uniqueIds = dedupeTrimmedIds(evidenceIds, 'evidenceId');
   if (uniqueIds.length === 0) {
     return [];
@@ -293,7 +300,7 @@ export function createRetestItemsRepository(db: PrismaClient) {
 
         if (!isAuditEditableForRetest(locked.auditStatus)) {
           throw new ConflictError(
-            `Re-test results can only be recorded while the audit is IN_PROGRESS or IN_REVIEW (current status: ${locked.auditStatus})`,
+            `Re-test results can only be recorded while the audit is ${SENTENCE_AUDIT_STATUS_LABELS.IN_PROGRESS} or ${SENTENCE_AUDIT_STATUS_LABELS.IN_REVIEW} (current status: ${SENTENCE_AUDIT_STATUS_LABELS[locked.auditStatus]})`,
           );
         }
 
@@ -362,8 +369,11 @@ export function createRetestItemsRepository(db: PrismaClient) {
           });
         }
 
-        const nextTestedById = mergedOutcome === 'PENDING' ? null : actor.userId;
-        const nextTestedAt = mergedOutcome === 'PENDING' ? null : now;
+        const outcomeChanged = mergedOutcome !== existing.outcome;
+        const nextTestedById =
+          mergedOutcome === 'PENDING' ? null : outcomeChanged ? actor.userId : existing.testedById;
+        const nextTestedAt =
+          mergedOutcome === 'PENDING' ? null : outcomeChanged ? now : existing.testedAt;
 
         const updated = await tx.retestItem.update({
           where: { id: existing.id },
