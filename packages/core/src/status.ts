@@ -13,6 +13,8 @@ import {
   FindingStatus,
   GateKey,
   ItemResult,
+  RetestOutcome,
+  RetestOutcomeSchema,
   RiskLevel,
   RiskTreatment,
   RiskTreatmentSchema,
@@ -24,6 +26,7 @@ import {
   type FindingStatus as FindingStatusType,
   type GateKey as GateKeyType,
   type ItemResult as ItemResultType,
+  type RetestOutcome as RetestOutcomeType,
   type RiskLevel as RiskLevelType,
   type RiskStatus,
   type RiskTreatment as RiskTreatmentType,
@@ -144,12 +147,19 @@ export interface GateSeCampaignInput {
   readonly approval?: unknown;
 }
 
+export interface GateRetestItemInput {
+  readonly id?: string;
+  readonly code?: string;
+  readonly outcome: RetestOutcomeType;
+}
+
 export interface PublishGateData {
   readonly items?: readonly GateAuditItemInput[];
   readonly findings?: readonly GateFindingInput[];
   readonly controlStatuses?: readonly GateControlStatusInput[];
   readonly riskEntries?: readonly GateRiskEntryInput[];
   readonly seCampaigns?: readonly GateSeCampaignInput[];
+  readonly retestItems?: readonly GateRetestItemInput[];
   /** True while the audit's summary overview is an unreviewed AI draft (FR-82). */
   readonly summaryOverviewIsAiDraft?: boolean;
 }
@@ -159,6 +169,7 @@ export type PublishBlockerCode =
   | 'invalid_scope'
   | 'invalid_audit_details'
   | 'unreviewed_ai_draft'
+  | 'retest_outcomes_missing'
   | GateKeyType;
 
 export interface PublishBlocker {
@@ -848,8 +859,47 @@ export function publishBlockers(
   }
 
   blockers.push(...unreviewedAiDraftBlockers(data));
+  blockers.push(...retestOutcomesMissingBlockers(data));
 
   return Object.freeze(blockers);
+}
+
+function retestItemLabel(item: GateRetestItemInput, index: number): string {
+  if (item.code && item.code.trim().length > 0) {
+    return item.code.trim();
+  }
+  if (item.id && item.id.trim().length > 0) {
+    return item.id.trim();
+  }
+  return `#${index + 1}`;
+}
+
+/**
+ * FR-113: Every re-test item on a re-test audit must have a recorded outcome before publishing.
+ * Data-driven rather than profile-driven so re-test audits of any profile cannot publish while
+ * items remain pending. Names at most 10 pending codes via `joinLabels`.
+ */
+function retestOutcomesMissingBlockers(data: PublishGateData): PublishBlocker[] {
+  const pendingLabels: string[] = [];
+  for (const [idx, item] of (data.retestItems ?? []).entries()) {
+    if (
+      !RetestOutcomeSchema.safeParse(item.outcome).success ||
+      item.outcome === RetestOutcome.PENDING
+    ) {
+      pendingLabels.push(retestItemLabel(item, idx));
+    }
+  }
+  if (pendingLabels.length === 0) {
+    return [];
+  }
+  return [
+    Object.freeze({
+      code: 'retest_outcomes_missing',
+      severity: 'blocker',
+      field: 'retestItems',
+      message: `All re-test items must have a recorded outcome before publishing (pending: ${joinLabels(pendingLabels)}).`,
+    }),
+  ];
 }
 
 /**

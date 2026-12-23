@@ -8,6 +8,7 @@ import {
   type ActionOwnerMemberResponse,
   type AuditActionResponse,
   type AuditFindingResponse,
+  type RetestItemResponse,
   type ScheduledAuditResponse,
 } from '@auditdeck/api-client';
 import {
@@ -29,6 +30,7 @@ export interface ActionsWorkspacePanelProps {
   readonly auditStatus: AuditStatus;
   readonly actions: readonly AuditActionResponse[];
   readonly findings: readonly AuditFindingResponse[];
+  readonly retestItems?: readonly RetestItemResponse[] | undefined;
   readonly ownerMembers: readonly ActionOwnerMemberResponse[];
   readonly slaDays: SlaDays;
   readonly reauditMonths?: number | undefined;
@@ -673,6 +675,7 @@ export function ActionsWorkspacePanel({
   auditStatus,
   actions,
   findings,
+  retestItems,
   ownerMembers,
   slaDays,
   reauditMonths,
@@ -1301,6 +1304,7 @@ export function ActionsWorkspacePanel({
         followUps={followUps}
         findings={findings}
         actions={actions}
+        retestItems={retestItems}
         slaDays={slaDays}
         reauditMonths={reauditMonths}
         canManageFollowUps={canManageFollowUps}

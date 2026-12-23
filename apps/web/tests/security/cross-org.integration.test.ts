@@ -134,6 +134,7 @@ async function seedOrg(
     cap: id(),
     attackStep: id(),
     seCampaign: id(),
+    retestItem: id(),
     asset: id(),
     risk: id(),
     report: id(),
@@ -210,6 +211,28 @@ async function seedOrg(
     `INSERT INTO "SocialEngineeringCampaign" (id,"orgId","auditId",type,approval,"populationSize",metrics)
      VALUES ($1,$2,$3,'PHISHING',$4,10,'{}')`,
     [f.seCampaign, orgId, f.audit, JSON.stringify({ note: label('se') })],
+  );
+  await q(
+    `INSERT INTO "RetestItem" (id,"orgId","auditId","sourceFindingId","sourceSnapshot",outcome)
+     VALUES ($1,$2,$3,$4,$5,'PENDING')`,
+    [
+      f.retestItem,
+      orgId,
+      f.audit,
+      f.finding,
+      JSON.stringify({
+        code: 'F-001',
+        title: label('retest'),
+        likelihood: 3,
+        impact: 3,
+        riskLevel: 'MEDIUM',
+        cvssVector: null,
+        cvssScore: null,
+        affectedAsset: null,
+        remediation: null,
+        sourceAuditTitle: label('audit'),
+      }),
+    ],
   );
   await q(
     `INSERT INTO "Asset" (id,"orgId","auditeeId",name,type,confidentiality,integrity,availability) VALUES ($1,$2,$3,$4,'DATA',3,3,3)`,

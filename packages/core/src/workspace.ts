@@ -648,6 +648,32 @@ export function describeAuditActivityEntry(entry: AuditActivityDescriptorInput):
         : `${actorLabel} manually verified a finding`;
     }
 
+    case ActivityAction.FINDING_RETESTED: {
+      const code = readMetaString(meta, 'code');
+      const oldStatus = readMetaString(meta, 'oldStatus');
+      const newStatus = readMetaString(meta, 'newStatus');
+      const outcome = readMetaString(meta, 'outcome');
+      if (code && oldStatus && newStatus) {
+        return outcome
+          ? `${actorLabel} updated finding ${code} from ${oldStatus} to ${newStatus} via re-test (${outcome})`
+          : `${actorLabel} updated finding ${code} from ${oldStatus} to ${newStatus} via re-test`;
+      }
+      return code
+        ? `${actorLabel} updated finding ${code} via re-test`
+        : `${actorLabel} updated a finding via re-test`;
+    }
+
+    case ActivityAction.RETEST_ITEM_UPDATED: {
+      const code = readMetaString(meta, 'code');
+      const outcome = readMetaString(meta, 'outcome');
+      if (code && outcome) {
+        return `${actorLabel} recorded re-test outcome ${outcome} for ${code}`;
+      }
+      return code
+        ? `${actorLabel} updated re-test item ${code}`
+        : `${actorLabel} updated a re-test item`;
+    }
+
     case ActivityAction.ACTION_CREATED: {
       const title = readMetaString(meta, 'title');
       return title

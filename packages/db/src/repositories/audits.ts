@@ -16,6 +16,7 @@ import {
   type EventTrigger,
   type GeneratedAuditItem,
   type PublishGateData,
+  type ScheduledAuditKind,
   type TargetType,
 } from '@auditdeck/core';
 
@@ -40,6 +41,11 @@ import {
   requireVisibleFrameworks,
   toInputJson,
 } from './_guards.js';
+import {
+  applyRetestOutcomesOnPublishTx,
+  parseRetestSourceSnapshot,
+  seedRetestItemsFromScheduleTx,
+} from './_retest.js';
 
 export interface CreateAuditRepoInput {
   readonly auditeeId: string;
@@ -300,8 +306,8 @@ async function loadPublishGateDataTx(
   cleanOrgId: string,
   auditId: string,
 ): Promise<PublishGateData> {
-  const [itemRows, findingRows, auditFrameworks, controlRows, riskRows, seRows] = await Promise.all(
-    [
+  const [itemRows, findingRows, auditFrameworks, controlRows, riskRows, seRows, retestRows] =
+    await Promise.all([
       tx.auditItem.findMany({
         where: {
           auditId,
@@ -415,8 +421,19 @@ async function loadPublishGateDataTx(
         },
         orderBy: [{ id: 'asc' }],
       }),
-    ],
-  );
+      tx.retestItem.findMany({
+        where: {
+          orgId: cleanOrgId,
+          auditId,
+        },
+        select: {
+          id: true,
+          sourceSnapshot: true,
+          outcome: true,
+        },
+        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      }),
+    ]);
 
   const acceptedByIds = [
     ...new Set(
@@ -549,6 +566,13 @@ async function loadPublishGateDataTx(
       type: row.type,
       approval: row.approval,
     })),
+    retestItems: retestRows
+      .map((row) => ({
+        id: row.id,
+        code: parseRetestSourceSnapshot(row.sourceSnapshot).code,
+        outcome: row.outcome,
+      }))
+      .sort((a, b) => a.code.localeCompare(b.code) || a.id.localeCompare(b.id)),
   };
 }
 
@@ -1030,12 +1054,16 @@ export function createAuditsRepository(db: PrismaClient) {
         );
 
         let lockedScheduledAuditId: string | null = null;
+        let lockedScheduleKind: ScheduledAuditKind | null = null;
+        let lockedScheduleSourceAuditId: string | null = null;
         if (input.scheduledAuditId !== undefined && input.scheduledAuditId.trim().length > 0) {
           const cleanSchedId = requireId(input.scheduledAuditId, 'scheduledAuditId');
           const schedRows = await tx.$queryRaw<
             Array<{
               id: string;
               targetId: string;
+              kind: ScheduledAuditKind;
+              sourceAuditId: string | null;
               createdAuditId: string | null;
               createdAuditDeletedAt: Date | null;
             }>
@@ -1043,6 +1071,8 @@ export function createAuditsRepository(db: PrismaClient) {
             SELECT
               sa."id",
               sa."targetId",
+              sa."kind",
+              sa."sourceAuditId",
               sa."createdAuditId",
               ca."deletedAt" AS "createdAuditDeletedAt"
             FROM "ScheduledAudit" sa
@@ -1067,6 +1097,8 @@ export function createAuditsRepository(db: PrismaClient) {
             });
           }
           lockedScheduledAuditId = schedRow.id;
+          lockedScheduleKind = schedRow.kind;
+          lockedScheduleSourceAuditId = schedRow.sourceAuditId;
         }
 
         const created = await tx.audit.create({
@@ -1145,6 +1177,14 @@ export function createAuditsRepository(db: PrismaClient) {
 
         if (frameworkIds.length > 0) {
           await syncAuditControlStatusesTx(tx, cleanOrgId, created.id);
+        }
+
+        if (lockedScheduleKind === 'RETEST' && lockedScheduleSourceAuditId !== null) {
+          await seedRetestItemsFromScheduleTx(tx, {
+            orgId: cleanOrgId,
+            createdAuditId: created.id,
+            sourceAuditId: lockedScheduleSourceAuditId,
+          });
         }
 
         return created;
@@ -1647,6 +1687,7 @@ export function createAuditsRepository(db: PrismaClient) {
       auditId: string,
       options: {
         readonly targetStatus: AuditStatus;
+        readonly actorUserId?: string | null;
         readonly now?: Date;
         readonly evaluateInTx: (args: {
           readonly audit: Awaited<ReturnType<PrismaClient['audit']['findUniqueOrThrow']>> &
@@ -1708,6 +1749,15 @@ export function createAuditsRepository(db: PrismaClient) {
           },
           include: AUDIT_DETAIL_INCLUDE,
         });
+
+        if (targetStatus === 'PUBLISHED') {
+          await applyRetestOutcomesOnPublishTx(tx, {
+            orgId: cleanOrgId,
+            retestAuditId: existing.id,
+            actorUserId: options.actorUserId,
+            now,
+          });
+        }
 
         return {
           previousStatus: existing.status,

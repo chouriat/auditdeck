@@ -17,6 +17,7 @@ import { createFindingsRepository, type FindingsRepository } from './findings.js
 import { createItemsRepository, type ItemsRepository } from './items.js';
 import { createMembersRepository, type MembersRepository } from './members.js';
 import { createReportsRepository, type ReportsRepository } from './reports.js';
+import { createRetestItemsRepository, type RetestItemsRepository } from './retest-items.js';
 import { createRisksRepository, type RisksRepository } from './risks.js';
 import { createSeCampaignsRepository, type SeCampaignsRepository } from './se-campaigns.js';
 import { createTargetsRepository, type TargetsRepository } from './targets.js';
@@ -34,6 +35,7 @@ export interface Repositories {
   readonly evidenceRequests: EvidenceRequestsRepository;
   readonly attackSteps: AttackStepsRepository;
   readonly seCampaigns: SeCampaignsRepository;
+  readonly retestItems: RetestItemsRepository;
   readonly risks: RisksRepository;
   readonly timeline: TimelineRepository;
   readonly reports: ReportsRepository;
@@ -58,6 +60,7 @@ export function createRepositories(db: PrismaClient): Repositories {
     evidenceRequests: createEvidenceRequestsRepository(db),
     attackSteps: createAttackStepsRepository(db),
     seCampaigns: createSeCampaignsRepository(db),
+    retestItems: createRetestItemsRepository(db),
     risks: createRisksRepository(db),
     timeline: createTimelineRepository(db),
     reports: createReportsRepository(db),
@@ -124,6 +127,7 @@ export type {
   ItemsRepository,
   MembersRepository,
   ReportsRepository,
+  RetestItemsRepository,
   RisksRepository,
   SeCampaignsRepository,
   TargetsRepository,
@@ -187,12 +191,19 @@ export type {
   CreateShareLinkInput,
   ListScheduledAuditsFilter,
   LoadedAuditReportSource,
+  LoadedRetestItemInput,
   ReportSnapshotRecord,
   ScheduledAuditPrefillRecord,
   ScheduledAuditSummaryRecord,
   ShareLinkSummaryRecord,
   ShareLinkWithReportRecord,
 } from './reports.js';
+export type {
+  RetestItemLinkedEvidenceRecord,
+  RetestItemRecord,
+  SourceFindingRetestSummaryRecord,
+  UpdateRetestItemRepoInput,
+} from './retest-items.js';
 export type {
   CreateRiskEntryRepoInput,
   RiskEntryAssetSummaryRecord,

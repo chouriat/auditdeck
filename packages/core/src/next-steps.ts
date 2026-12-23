@@ -3,10 +3,13 @@ import { z } from 'zod';
 import {
   ActionStatus,
   FindingStatusSchema,
+  RetestOutcome,
+  RetestOutcomeSchema,
   RiskLevel,
   RiskLevelValues,
   ScheduledAuditKind,
   type FindingStatus,
+  type RetestOutcome as RetestOutcomeType,
   type RiskLevel as RiskLevelType,
   type ScheduledAuditKind as ScheduledAuditKindType,
 } from './enums.js';
@@ -48,11 +51,22 @@ export interface DraftAction {
   readonly resources: null;
 }
 
+export interface FollowUpRetestItemInput {
+  readonly outcome: RetestOutcomeType;
+  readonly sourceSnapshot: {
+    readonly likelihood?: number;
+    readonly impact?: number;
+    readonly riskLevel?: RiskLevelType;
+  };
+}
+
 export interface FollowUpAuditInput {
   readonly id?: string | null;
   readonly targetId?: string | null;
   readonly targetIds?: readonly string[];
   readonly publishedAt?: Date | string | null;
+  /** Re-test items on the audit (`FR-113`); non-`FIXED` items count as open findings for the next re-test. */
+  readonly retestItems?: readonly FollowUpRetestItemInput[];
 }
 
 export interface FollowUpFindingInput {
@@ -530,6 +544,24 @@ export function proposeFollowUps(
         : dueDateFor(level, publishDate, settings);
 
     const dueMs = findingDue.getTime();
+    if (latestHighOrCriticalDueMs === null || dueMs > latestHighOrCriticalDueMs) {
+      latestHighOrCriticalDueMs = dueMs;
+    }
+  }
+
+  for (const item of audit.retestItems ?? []) {
+    if (!RetestOutcomeSchema.safeParse(item.outcome).success) {
+      throw new RangeError(`Invalid re-test outcome: ${String(item.outcome)}`);
+    }
+    if (item.outcome === RetestOutcome.FIXED) {
+      continue;
+    }
+    const level = resolveValidatedRiskLevel(item.sourceSnapshot);
+    if (level !== RiskLevel.CRITICAL && level !== RiskLevel.HIGH) {
+      continue;
+    }
+    const itemDue = dueDateFor(level, publishDate, settings);
+    const dueMs = itemDue.getTime();
     if (latestHighOrCriticalDueMs === null || dueMs > latestHighOrCriticalDueMs) {
       latestHighOrCriticalDueMs = dueMs;
     }

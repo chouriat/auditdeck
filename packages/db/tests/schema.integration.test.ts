@@ -63,6 +63,7 @@ describe.skipIf(!isCI && !databaseUrl)('Prisma schema & migration integration (T
       'CorrectiveActionPlan',
       'AttackStep',
       'SocialEngineeringCampaign',
+      'RetestItem',
       'Asset',
       'RiskEntry',
       'TimelineEntry',

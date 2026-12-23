@@ -28,6 +28,8 @@ import {
   type ReportRiskEntryInput,
   type ReportSeCampaignInput,
   type ReportTimelineEntryInput,
+  type RetestOutcome,
+  type RetestSourceSnapshot,
   type Role,
   type ScheduledAuditKind,
   type TargetType,
@@ -46,6 +48,7 @@ import {
   requireTargetInOrg,
   toInputJson,
 } from './_guards.js';
+import { applyRetestOutcomesOnPublishTx, parseRetestSourceSnapshot } from './_retest.js';
 
 export interface CreateReportSnapshotInput {
   readonly data: ReportModel | Record<string, unknown>;
@@ -292,6 +295,18 @@ export type ShareLinkWithReportRecord = Prisma.ShareLinkGetPayload<{
   include: typeof SHARE_LINK_WITH_REPORT_INCLUDE;
 }>;
 
+export interface LoadedRetestItemInput {
+  readonly id: string;
+  readonly sourceFindingId: string | null;
+  readonly sourceSnapshot: RetestSourceSnapshot;
+  readonly outcome: RetestOutcome;
+  readonly notes: string | null;
+  readonly evidenceIds: readonly string[];
+  readonly testedByName: string | null;
+  readonly testedAt: Date | null;
+  readonly appliedAt: Date | null;
+}
+
 export interface LoadedAuditReportSource {
   readonly org: {
     readonly id: string;
@@ -351,6 +366,7 @@ export interface LoadedAuditReportSource {
   readonly correctiveActionPlans: readonly ReportCapInput[];
   readonly attackSteps: readonly ReportAttackStepInput[];
   readonly seCampaigns: readonly ReportSeCampaignInput[];
+  readonly retestItems: readonly LoadedRetestItemInput[];
   readonly assets: readonly ReportAssetInput[];
   readonly riskEntries: readonly ReportRiskEntryInput[];
   readonly timelineEntries: readonly ReportTimelineEntryInput[];
@@ -489,6 +505,7 @@ async function loadReportSourceTx(
     evidenceRequestRows,
     attackStepRows,
     seRows,
+    retestRows,
     assetRows,
     riskRows,
     timelineRows,
@@ -611,6 +628,21 @@ async function loadReportSourceTx(
         auditId: auditRow.id,
       },
       orderBy: [{ id: 'asc' }],
+    }),
+    tx.retestItem.findMany({
+      where: {
+        orgId: cleanOrgId,
+        auditId: auditRow.id,
+      },
+      include: {
+        testedBy: {
+          select: {
+            id: true,
+            name: true,
+          },
+        },
+      },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
     }),
     tx.asset.findMany({
       where: {
@@ -917,6 +949,23 @@ async function loadReportSourceTx(
     });
   }
 
+  const retestItems: LoadedRetestItemInput[] = retestRows
+    .map((row) => ({
+      id: row.id,
+      sourceFindingId: row.sourceFindingId,
+      sourceSnapshot: parseRetestSourceSnapshot(row.sourceSnapshot),
+      outcome: row.outcome,
+      notes: row.notes,
+      evidenceIds: [...row.evidenceIds],
+      testedByName: row.testedBy?.name ?? null,
+      testedAt: row.testedAt,
+      appliedAt: row.appliedAt,
+    }))
+    .sort(
+      (a, b) =>
+        a.sourceSnapshot.code.localeCompare(b.sourceSnapshot.code) || a.id.localeCompare(b.id),
+    );
+
   const assets: ReportAssetInput[] = assetRows.map((row) => ({
     id: row.id,
     name: row.name,
@@ -1011,6 +1060,11 @@ async function loadReportSourceTx(
       type: row.type,
       approval: row.approval,
     })),
+    retestItems: retestItems.map((item) => ({
+      id: item.id,
+      code: item.sourceSnapshot.code,
+      outcome: item.outcome,
+    })),
   };
 
   const auditorNameSet = new Set<string>([auditRow.lead.name]);
@@ -1064,6 +1118,7 @@ async function loadReportSourceTx(
     correctiveActionPlans,
     attackSteps,
     seCampaigns,
+    retestItems,
     assets,
     riskEntries,
     timelineEntries,
@@ -1105,6 +1160,7 @@ async function ensureProposedScheduledAuditsInTx(
       id: source.audit.id,
       targetIds: source.audit.targets.map((t) => t.id),
       publishedAt: publishTimestamp,
+      retestItems: source.retestItems,
     },
     enrichedFindings,
     orgSettings,
@@ -1265,6 +1321,13 @@ export function createReportsRepository(db: PrismaClient) {
             });
           }
 
+          await applyRetestOutcomesOnPublishTx(tx, {
+            orgId: cleanOrgId,
+            retestAuditId: source.audit.id,
+            actorUserId: publisher.userId,
+            now: auditPublishedAt,
+          });
+
           // 5. Ensure proposed ScheduledAudit follow-up rows exist on initial publish (FR-52, PLAN 6.3)
           const scheduledAudits = await ensureProposedScheduledAuditsInTx(
             tx,
@@ -1420,11 +1483,21 @@ export function createReportsRepository(db: PrismaClient) {
             throw new RepositoryValidationError('Report markdown must not be empty');
           }
 
+          const effectiveInitialPublishedAt =
+            built.publishedAt ?? source.audit.publishedAt ?? new Date();
+
+          await applyRetestOutcomesOnPublishTx(tx, {
+            orgId: cleanOrgId,
+            retestAuditId: source.audit.id,
+            actorUserId: publisher.userId,
+            now: effectiveInitialPublishedAt,
+          });
+
           await ensureProposedScheduledAuditsInTx(
             tx,
             cleanOrgId,
             source,
-            built.publishedAt ?? source.audit.publishedAt ?? new Date(),
+            effectiveInitialPublishedAt,
           );
 
           return tx.reportSnapshot.create({

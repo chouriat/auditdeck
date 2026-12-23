@@ -314,6 +314,7 @@ function buildReportModelAndReadinessFromSource(
         id: source.audit.id,
         targetIds: source.audit.targets.map((t) => t.id),
         publishedAt: effectivePublishedAt ?? referenceNow,
+        retestItems: source.retestItems,
       },
       enrichedFindings,
       orgSettings,
