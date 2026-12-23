@@ -5,11 +5,13 @@ import {
   type AuditParty,
   type CapDecision,
   type ControlStatus,
+  type Cvss4Severity,
   type DeadlineStatus,
   type EventTrigger,
   type EvidenceRequestStatus,
   type FindingClassification,
   type FindingStatus,
+  type RetestOutcome,
   type RiskLevel,
   type RiskStatus,
   type RiskTreatment,
@@ -146,6 +148,45 @@ export const RISK_STATUS_LABELS: Readonly<Record<RiskStatus, string>> = Object.f
   TREATING: 'Treating',
   CLOSED: 'Closed',
 });
+
+export const RETEST_OUTCOME_LABELS: Readonly<Record<RetestOutcome, string>> = Object.freeze({
+  FIXED: 'Fixed',
+  PARTIALLY_FIXED: 'Partially Fixed',
+  NOT_FIXED: 'Not Fixed',
+  NOT_TESTED: 'Not Tested',
+  PENDING: 'Pending',
+});
+
+export const CVSS_SEVERITY_LABELS: Readonly<Record<Cvss4Severity, string>> = Object.freeze({
+  NONE: 'None',
+  LOW: 'Low',
+  MEDIUM: 'Medium',
+  HIGH: 'High',
+  CRITICAL: 'Critical',
+});
+
+export const TEST_APPROACH_LABELS: Readonly<Record<string, string>> = Object.freeze({
+  BLACK_BOX: 'Black-box',
+  GREY_BOX: 'Grey-box',
+  WHITE_BOX: 'White-box',
+});
+
+export function formatTestApproachLabel(value: string | null | undefined): string {
+  if (!value) {
+    return 'Not specified';
+  }
+  const clean = value.trim();
+  if (clean.length === 0) {
+    return 'Not specified';
+  }
+  return Object.hasOwn(TEST_APPROACH_LABELS, clean)
+    ? (TEST_APPROACH_LABELS[clean] ?? clean)
+    : clean;
+}
+
+export function formatNotRepeatedChecksLabel(count: number): string {
+  return `${count} ${count === 1 ? 'check' : 'checks'} not repeated in this re-test`;
+}
 
 export const LIKELIHOOD_AXIS_LABELS: Readonly<Record<number, string>> = Object.freeze({
   5: '5 — Almost certain',

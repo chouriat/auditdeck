@@ -49,6 +49,7 @@ import {
   toInputJson,
 } from './_guards.js';
 import { applyRetestOutcomesOnPublishTx, parseRetestSourceSnapshot } from './_retest.js';
+import { parseStoredFindingLocations } from './findings.js';
 
 export interface CreateReportSnapshotInput {
   readonly data: ReportModel | Record<string, unknown>;
@@ -826,6 +827,7 @@ async function loadReportSourceTx(
     title: row.title,
     description: row.description,
     affectedAsset: row.affectedAsset,
+    affectedLocations: parseStoredFindingLocations(row.affectedLocations),
     areaKey: row.areaKey,
     linkedItemIds: row.findingItems.map((fi) => fi.auditItem.id),
     linkedItemKeys: row.findingItems.map((fi) => fi.auditItem.itemKey),
@@ -833,8 +835,11 @@ async function loadReportSourceTx(
     impact: row.impact,
     cvssVector: row.cvssVector,
     cvssScore: row.cvssScore,
+    cweId: row.cweId,
     classification: row.classification,
     stepsToReproduce: row.stepsToReproduce,
+    proofRequest: row.proofRequest,
+    proofResponse: row.proofResponse,
     remediation: row.remediation,
     references: row.references,
     status: row.status,
@@ -1015,6 +1020,10 @@ async function loadReportSourceTx(
 
   const gateData: PublishGateData = {
     summaryOverviewIsAiDraft: auditRow.summaryOverviewIsAiDraft,
+    hasReviewedSummaryOverview:
+      !auditRow.summaryOverviewIsAiDraft &&
+      typeof auditRow.summaryOverview === 'string' &&
+      auditRow.summaryOverview.trim().length > 0,
     items: itemRows.map((row) => ({
       itemKey: row.itemKey,
       result: row.result,

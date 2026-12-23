@@ -1,20 +1,27 @@
 'use client';
 
 import Link from 'next/link';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 
 import {
   ApiClientError,
   apiClient,
+  type AiDraftStateResponse,
   type AuditReportPreviewResponse,
   type PublishAuditReportResponse,
   type ScheduledAuditResponse,
 } from '@auditdeck/api-client';
-import { type AuditStatus } from '@auditdeck/core';
+import {
+  AI_ASSIST_LIMITS,
+  isAuditChecklistEditable,
+  type AiDraftReviewInput,
+  type AuditStatus,
+} from '@auditdeck/core';
 
 import { FollowUpScheduleSection } from './FollowUpScheduleSection';
 import { ReportModelDocumentView } from './ReportModelDocumentView';
 import { ReportSharingSection } from './ReportSharingSection';
+import { AUDIT_STATUS_META } from './workspace-labels';
 
 export interface ReportWorkspacePanelProps {
   readonly auditId: string;
@@ -28,6 +35,12 @@ export interface ReportWorkspacePanelProps {
   readonly onAuditPublished?: ((published: PublishAuditReportResponse) => void) | undefined;
   readonly onFollowUpUpdated?: ((updated: ScheduledAuditResponse) => void) | undefined;
   readonly onSharingChanged?: (() => void) | undefined;
+  readonly onSummaryUpdated?:
+    | ((state: {
+        readonly hasReviewedSummaryOverview: boolean;
+        readonly summaryOverviewIsAiDraft: boolean;
+      }) => void)
+    | undefined;
   readonly onReturnToChecklist?: (() => void) | undefined;
 }
 
@@ -43,8 +56,10 @@ export function ReportWorkspacePanel({
   onAuditPublished,
   onFollowUpUpdated,
   onSharingChanged,
+  onSummaryUpdated,
   onReturnToChecklist,
 }: ReportWorkspacePanelProps) {
+  const executiveSummaryInputId = useId();
   const [preview, setPreview] = useState<AuditReportPreviewResponse | null>(initialPreview ?? null);
   const [loading, setLoading] = useState<boolean>(initialPreview === undefined);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -53,12 +68,43 @@ export function ReportWorkspacePanel({
   const [publishNotice, setPublishNotice] = useState<string | null>(null);
   const [viewMode, setViewMode] = useState<'formatted' | 'markdown'>('formatted');
 
+  const [savedSummaryOverview, setSavedSummaryOverview] = useState<string | null>(
+    () => initialPreview?.model.summary.overview ?? null,
+  );
+  const [summaryText, setSummaryText] = useState<string>(
+    () => initialPreview?.model.summary.overview ?? '',
+  );
+  const [summaryIsAiDraft, setSummaryIsAiDraft] = useState<boolean>(false);
+  const [summaryBusyAction, setSummaryBusyAction] = useState<'save' | 'approve' | 'clear' | null>(
+    null,
+  );
+  const [summaryError, setSummaryError] = useState<string | null>(null);
+  const [summaryNotice, setSummaryNotice] = useState<string | null>(null);
+  const summaryTouchedRef = useRef<boolean>(false);
+
+  const applyAiDraftSummaryState = useCallback((state: AiDraftStateResponse, forceText = false) => {
+    setSavedSummaryOverview(state.summaryOverview);
+    setSummaryIsAiDraft(state.summaryOverviewIsAiDraft);
+    if (forceText || !summaryTouchedRef.current) {
+      setSummaryText(state.summaryOverview ?? '');
+      if (forceText) {
+        summaryTouchedRef.current = false;
+      }
+    }
+  }, []);
+
   const refreshPreview = useCallback(async () => {
     setLoadError(null);
     setLoading(true);
     try {
       const next = await apiClient.audits.previewReport(auditId);
       setPreview(next);
+      setSavedSummaryOverview((prev) => prev ?? next.model.summary.overview ?? null);
+      if (!summaryTouchedRef.current) {
+        setSummaryText((prev) =>
+          prev.length === 0 && next.model.summary.overview ? next.model.summary.overview : prev,
+        );
+      }
     } catch (err) {
       setLoadError(
         err instanceof ApiClientError || err instanceof Error
@@ -76,6 +122,64 @@ export function ReportWorkspacePanel({
     }
     void refreshPreview();
   }, [initialPreview, refreshPreview]);
+
+  const effectiveStatus = preview?.auditStatus ?? auditStatus;
+  const isEditableSummary = canPublishRole && isAuditChecklistEditable(effectiveStatus);
+
+  useEffect(() => {
+    if (!isEditableSummary) {
+      return;
+    }
+    let cancelled = false;
+    void apiClient.automation
+      .getAiDrafts(auditId)
+      .then((res) => {
+        if (!cancelled) {
+          applyAiDraftSummaryState(res.aiDrafts, false);
+        }
+      })
+      .catch(() => {
+        // Ignore background summary state preload error; explicit save surfaces any error
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [applyAiDraftSummaryState, auditId, isEditableSummary]);
+
+  async function handleSummaryReview(
+    actionKey: 'save' | 'approve' | 'clear',
+    input: AiDraftReviewInput,
+    doneNotice: string,
+  ) {
+    if (!isEditableSummary || summaryBusyAction !== null) {
+      return;
+    }
+    setSummaryBusyAction(actionKey);
+    setSummaryError(null);
+    setSummaryNotice(null);
+    try {
+      const res = await apiClient.automation.reviewAiDraft(auditId, input);
+      applyAiDraftSummaryState(res.aiDrafts, true);
+      setSummaryNotice(doneNotice);
+      onSummaryUpdated?.({
+        hasReviewedSummaryOverview: Boolean(
+          res.aiDrafts.summaryOverview &&
+          res.aiDrafts.summaryOverview.trim().length > 0 &&
+          !res.aiDrafts.summaryOverviewIsAiDraft,
+        ),
+        summaryOverviewIsAiDraft: res.aiDrafts.summaryOverviewIsAiDraft,
+      });
+      await refreshPreview();
+    } catch (err) {
+      setSummaryError(
+        err instanceof ApiClientError || err instanceof Error
+          ? err.message
+          : 'Unable to save executive summary right now.',
+      );
+    } finally {
+      setSummaryBusyAction(null);
+    }
+  }
 
   async function handlePublishReport() {
     setPublishError(null);
@@ -114,7 +218,6 @@ export function ReportWorkspacePanel({
     }
   }
 
-  const effectiveStatus = preview?.auditStatus ?? auditStatus;
   const isClosedOrArchived = effectiveStatus === 'CLOSED' || effectiveStatus === 'ARCHIVED';
   const isPublishableStatus = effectiveStatus === 'IN_REVIEW' || effectiveStatus === 'PUBLISHED';
   const blockers = preview?.publishBlockers ?? [];
@@ -122,6 +225,7 @@ export function ReportWorkspacePanel({
   const snapshots = preview?.snapshots ?? [];
   const latestSnapshot = snapshots[0] ?? null;
   const followUps = preview?.followUps ?? [];
+  const summaryChanged = summaryText.trim() !== (savedSummaryOverview ?? '').trim();
 
   return (
     <section
@@ -241,8 +345,8 @@ export function ReportWorkspacePanel({
           data-testid="report-publish-status-gate"
           className="rounded-lg border border-amber-300 bg-amber-50 px-4 py-2.5 text-xs font-semibold text-amber-950"
         >
-          Audit must move through IN_PROGRESS to IN_REVIEW before publishing (current status:{' '}
-          {effectiveStatus}).
+          Move the audit to in review before publishing (current status:{' '}
+          {AUDIT_STATUS_META[effectiveStatus].label.toLowerCase()}).
         </div>
       ) : null}
 
@@ -282,9 +386,141 @@ export function ReportWorkspacePanel({
           </p>
           <ul className="mt-1 list-disc space-y-0.5 pl-5">
             {warnings.map((w, idx) => (
-              <li key={`${w.code}-${idx}`}>{w.message}</li>
+              <li key={`${w.code}-${idx}`} data-testid={`report-publish-warning-${w.code}`}>
+                {w.message}
+              </li>
             ))}
           </ul>
+        </div>
+      ) : null}
+
+      {/* Executive summary editor (`PENTEST-SPEC 10.5`, works with AI assist turned off) */}
+      {isEditableSummary ? (
+        <div
+          data-testid="report-executive-summary-editor"
+          className="space-y-3 rounded-lg border border-slate-200 bg-slate-50 p-4"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <label
+                htmlFor={executiveSummaryInputId}
+                className="text-sm font-semibold text-slate-900"
+              >
+                Executive summary
+              </label>
+              {summaryIsAiDraft ? (
+                <span
+                  data-testid="report-summary-ai-draft-badge"
+                  className="inline-flex rounded-full border border-slate-300 bg-white px-2 py-0.5 text-xs font-semibold text-slate-800"
+                >
+                  AI draft
+                </span>
+              ) : null}
+            </div>
+            <span className="text-xs text-slate-700">
+              {summaryText.length} / {AI_ASSIST_LIMITS.maxOutputChars}
+            </span>
+          </div>
+
+          <p className="text-xs text-slate-700">
+            Summarize what was tested, the overall security posture, and the top priorities for
+            leadership. Appears at the beginning of penetration test reports and in the audit
+            summary on other reports.
+          </p>
+
+          {summaryError ? (
+            <p
+              role="alert"
+              data-testid="report-executive-summary-error"
+              className="rounded-lg border border-rose-300 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-950"
+            >
+              {summaryError}
+            </p>
+          ) : null}
+
+          {summaryNotice ? (
+            <p
+              role="status"
+              data-testid="report-executive-summary-notice"
+              className="rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-950"
+            >
+              {summaryNotice}
+            </p>
+          ) : null}
+
+          <textarea
+            id={executiveSummaryInputId}
+            data-testid="report-executive-summary-input"
+            rows={4}
+            maxLength={AI_ASSIST_LIMITS.maxOutputChars}
+            disabled={summaryBusyAction !== null}
+            value={summaryText}
+            onChange={(event) => {
+              summaryTouchedRef.current = true;
+              setSummaryText(event.target.value);
+              setSummaryNotice(null);
+            }}
+            placeholder="Write the executive summary for this report…"
+            className="block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs leading-relaxed text-slate-900 placeholder:text-slate-500 disabled:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+          />
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              data-testid="report-executive-summary-save-btn"
+              disabled={
+                summaryBusyAction !== null ||
+                summaryText.trim().length === 0 ||
+                (!summaryChanged && !summaryIsAiDraft)
+              }
+              onClick={() =>
+                void handleSummaryReview(
+                  'save',
+                  { action: 'edit', target: 'summary_overview', text: summaryText },
+                  'Executive summary saved.',
+                )
+              }
+              className="rounded-lg bg-brand px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-brand-hover disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+            >
+              {summaryBusyAction === 'save' ? 'Saving…' : 'Save executive summary'}
+            </button>
+
+            {summaryIsAiDraft && !summaryChanged ? (
+              <button
+                type="button"
+                data-testid="report-executive-summary-approve-btn"
+                disabled={summaryBusyAction !== null}
+                onClick={() =>
+                  void handleSummaryReview(
+                    'approve',
+                    { action: 'approve', target: 'summary_overview' },
+                    'Executive summary approved.',
+                  )
+                }
+                className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-900 hover:bg-slate-100 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+              >
+                {summaryBusyAction === 'approve' ? 'Approving…' : 'Approve as written'}
+              </button>
+            ) : null}
+
+            {savedSummaryOverview !== null ? (
+              <button
+                type="button"
+                data-testid="report-executive-summary-clear-btn"
+                disabled={summaryBusyAction !== null}
+                onClick={() =>
+                  void handleSummaryReview(
+                    'clear',
+                    { action: 'discard', target: 'summary_overview' },
+                    'Executive summary cleared.',
+                  )
+                }
+                className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-900 hover:bg-slate-100 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+              >
+                {summaryBusyAction === 'clear' ? 'Clearing…' : 'Clear'}
+              </button>
+            ) : null}
+          </div>
         </div>
       ) : null}
 

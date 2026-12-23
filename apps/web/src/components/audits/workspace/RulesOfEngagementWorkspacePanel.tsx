@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import {
   ApiClientError,
@@ -267,11 +267,15 @@ export function RulesOfEngagementWorkspacePanel({
   const [uploadingDoc, setUploadingDoc] = useState(false);
   const [downloadingDoc, setDownloadingDoc] = useState(false);
   const [printingChangedTerms, setPrintingChangedTerms] = useState(false);
-  const [blockedPrintBlobUrl, setBlockedPrintBlobUrl] = useState<string | null>(null);
+  const [blockedPrint, setBlockedPrint] = useState<{
+    readonly blobUrl: string;
+    readonly termsKey: string;
+  } | null>(null);
   const [savingRoe, setSavingRoe] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [noticeMessage, setNoticeMessage] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const blockedPrintUrlRef = useRef<string | null>(null);
   const prevRoeSignedRef = useRef(roeSigned);
   const lastAuditIdRef = useRef(audit.id);
   const lastServerTermsRef = useRef<RoeTermFieldsSnapshot>(toRoeTermFieldsSnapshot(currentRoe));
@@ -414,21 +418,70 @@ export function RulesOfEngagementWorkspacePanel({
 
   const pendingChangedTerms = roeSigned ? unsavedMaterialTerms : [];
 
-  useEffect(() => {
-    if (!blockedPrintBlobUrl) {
-      return;
-    }
-    const urlToRevoke = blockedPrintBlobUrl;
-    return () => {
-      window.setTimeout(() => revokeProposedRoeBlobUrl(urlToRevoke), 60_000);
-    };
-  }, [blockedPrintBlobUrl]);
+  const currentProposedTermsKey = useMemo(
+    () =>
+      JSON.stringify({
+        scope: audit.scope,
+        testApproach:
+          typeof pentestBucket['testApproach'] === 'string' ? pentestBucket['testApproach'] : null,
+        allowedTechniquesText,
+        forbiddenTechniquesText,
+        testingWindows,
+        sourceIpsText,
+        emergencyStopContact,
+        dataHandling,
+        thirdPartyPermission,
+        stopConditions,
+      }),
+    [
+      audit.scope,
+      pentestBucket,
+      allowedTechniquesText,
+      forbiddenTechniquesText,
+      testingWindows,
+      sourceIpsText,
+      emergencyStopContact,
+      dataHandling,
+      thirdPartyPermission,
+      stopConditions,
+    ],
+  );
+
+  const clearBlockedPrint = useCallback(() => {
+    setBlockedPrint((prev) => {
+      if (prev) {
+        revokeProposedRoeBlobUrl(prev.blobUrl);
+      }
+      return null;
+    });
+  }, []);
 
   useEffect(() => {
-    if (pendingChangedTerms.length === 0) {
-      setBlockedPrintBlobUrl(null);
+    blockedPrintUrlRef.current = blockedPrint?.blobUrl ?? null;
+  }, [blockedPrint]);
+
+  useEffect(() => {
+    return () => {
+      revokeProposedRoeBlobUrl(blockedPrintUrlRef.current);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!blockedPrint) {
+      return;
     }
-  }, [pendingChangedTerms.length]);
+    if (pendingChangedTerms.length === 0 || blockedPrint.termsKey !== currentProposedTermsKey) {
+      revokeProposedRoeBlobUrl(blockedPrint.blobUrl);
+      setBlockedPrint(null);
+    }
+  }, [blockedPrint, currentProposedTermsKey, pendingChangedTerms.length]);
+
+  const activeBlockedPrintBlobUrl =
+    blockedPrint &&
+    pendingChangedTerms.length > 0 &&
+    blockedPrint.termsKey === currentProposedTermsKey
+      ? blockedPrint.blobUrl
+      : null;
 
   const hasNewSignedDocumentSelected = useMemo(() => {
     const cleanDocId = documentEvidenceId.trim();
@@ -567,8 +620,9 @@ export function RulesOfEngagementWorkspacePanel({
       return;
     }
 
+    const printedTermsKey = currentProposedTermsKey;
     setErrorMessage(null);
-    setBlockedPrintBlobUrl(null);
+    clearBlockedPrint();
     setPrintingChangedTerms(true);
     try {
       const result = await openProposedRulesOfEngagementDocument({
@@ -598,7 +652,7 @@ export function RulesOfEngagementWorkspacePanel({
       if (result.kind === 'error') {
         setErrorMessage(result.message);
       } else if (result.kind === 'popup_blocked') {
-        setBlockedPrintBlobUrl(result.blobUrl);
+        setBlockedPrint({ blobUrl: result.blobUrl, termsKey: printedTermsKey });
       }
     } finally {
       setPrintingChangedTerms(false);
@@ -641,7 +695,7 @@ export function RulesOfEngagementWorkspacePanel({
 
     setErrorMessage(null);
     setNoticeMessage(null);
-    setBlockedPrintBlobUrl(null);
+    clearBlockedPrint();
     setSavingRoe(true);
     try {
       const nextRoe = buildRulesOfEngagementPatchPayload({
@@ -1103,7 +1157,7 @@ export function RulesOfEngagementWorkspacePanel({
                   Uploading signed document…
                 </p>
               ) : null}
-              {blockedPrintBlobUrl ? (
+              {activeBlockedPrintBlobUrl ? (
                 <p
                   role="status"
                   data-testid="roe-print-popup-blocked"
@@ -1111,7 +1165,7 @@ export function RulesOfEngagementWorkspacePanel({
                 >
                   Your browser blocked opening the document automatically.{' '}
                   <a
-                    href={blockedPrintBlobUrl}
+                    href={activeBlockedPrintBlobUrl}
                     target="_blank"
                     data-testid="roe-print-fallback-link"
                     className="font-semibold text-amber-950 underline underline-offset-2 hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"

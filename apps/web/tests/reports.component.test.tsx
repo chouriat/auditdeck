@@ -17,9 +17,12 @@ import {
   ItemResult,
   loadContent,
   resolveProfile,
+  RetestOutcome,
   TargetType,
+  type ReportModel,
 } from '@auditdeck/core';
 
+import { ReportModelDocumentView } from '../src/components/audits/workspace/ReportModelDocumentView';
 import { ReportWorkspacePanel } from '../src/components/audits/workspace/ReportWorkspacePanel';
 import { signReportRenderToken, verifyReportRenderToken } from '../src/server/report-render-token';
 
@@ -269,5 +272,247 @@ describe('Task 6.2: report-render-token HMAC verification & ReportWorkspacePanel
     expect(html).toContain('CONFORMS_WITH_EXCEPTIONS');
     expect(html).toContain('data-testid="report-section-control_conformity"');
     expect(html).toContain('A.5.1');
+  });
+
+  it('renders pen-test re-test ReportModelDocumentView & Executive Summary editor safely with hostile payloads and legacy snapshots (Task 10.5 / FR-114)', () => {
+    const catalog = loadRealCatalog();
+    const wstgTemplate = catalog.templates.find((tpl) => tpl.key === 'owasp-wstg-4-2')!;
+    const profile = resolveProfile(
+      catalog.auditProfiles,
+      AuditParty.INTERNAL,
+      [AuditObjective.PENETRATION_SOCIAL_ENGINEERING],
+      {
+        auditee: 'Helios Bank NV',
+        targets: ['Helios Portal'],
+        targetTypes: [TargetType.WEBSITE],
+      },
+    );
+
+    const hostile =
+      'Payload </pre><script>alert(1)</script><img src=x onerror=alert(2)> ```js\nalert(3)\n```';
+
+    const model = buildReportModel(
+      {
+        id: 'aud_pt_retest_1',
+        party: AuditParty.INTERNAL,
+        objectives: [AuditObjective.PENETRATION_SOCIAL_ENGINEERING],
+        partyDetails: {
+          purpose: 'MANAGEMENT_REQUEST',
+          independenceNote: 'Independent red team.',
+        },
+        objectiveDetails: {
+          PENETRATION_SOCIAL_ENGINEERING: {
+            testApproach: 'GREY_BOX',
+            rulesOfEngagement: {
+              allowedTechniques: ['Authenticated OWASP WSTG testing'],
+              forbiddenTechniques: ['Volumetric DoS'],
+              testingWindows: '09:00-17:00 UTC',
+              sourceIps: ['198.51.100.10/32'],
+              emergencyStopContact: 'Secret SOC Phone (+31-20-555-9999)',
+              dataHandling: 'Purge captures after 7 days.',
+              thirdPartyPermission: 'VPC authorization #99',
+              stopConditions: 'Stop on 5xx burst.',
+              signedBy: 'Hendrik van Dijk, CISO',
+              signedDate: '2026-05-19',
+              documentEvidenceId: 'ev_roe_1',
+            },
+          },
+        },
+        auditee: { id: 'auditee_h', name: 'Helios Bank NV', isSelf: true },
+        targets: [
+          {
+            id: 'target_h',
+            name: 'Helios Portal',
+            type: TargetType.WEBSITE,
+            environment: 'staging',
+          },
+        ],
+        templates: [wstgTemplate],
+        scope: {
+          inScope: ['https://staging.helios.example'],
+          outOfScope: ['https://prod.helios.example'],
+          windowStart: '2026-05-20',
+          windowEnd: '2026-05-22',
+        },
+        authorization: {
+          name: 'Hendrik van Dijk',
+          role: 'CISO',
+          date: '2026-05-19',
+          documentEvidenceId: 'ev_roe_1',
+        },
+        summaryOverview: 'Reviewed executive summary paragraph for the re-test.',
+        publishedAt: '2026-05-22T15:00:00.000Z',
+      },
+      profile,
+      [
+        {
+          id: 'it_1',
+          templateKey: wstgTemplate.key,
+          areaKey: 'WSTG-ATHZ',
+          itemKey: 'WSTG-ATHZ-01',
+          title: 'Testing Directory Traversal File Include',
+          result: ItemResult.PASS,
+          notes: 'Verified fixed.',
+          sortOrder: 1,
+        },
+        {
+          id: 'it_2',
+          templateKey: wstgTemplate.key,
+          areaKey: 'WSTG-ATHZ',
+          itemKey: 'WSTG-ATHZ-02',
+          title: 'Testing for Bypassing Authorization Schema',
+          result: ItemResult.NOT_STARTED,
+          sortOrder: 2,
+        },
+        {
+          id: 'it_3',
+          templateKey: wstgTemplate.key,
+          areaKey: 'WSTG-ATHZ',
+          itemKey: 'WSTG-ATHZ-03',
+          title: 'Testing for Privilege Escalation',
+          result: ItemResult.NOT_STARTED,
+          sortOrder: 3,
+        },
+      ],
+      [
+        {
+          id: 'f_pt_1',
+          code: 'PT-001',
+          title: `Reflected payload ${hostile.replace(/\n/g, ' ')}`,
+          description: `Echoed ${hostile}`,
+          areaKey: 'WSTG-ATHZ',
+          affectedLocations: [
+            {
+              url: 'https://staging.helios.example/search?q=<script>alert(1)</script>',
+              method: 'GET',
+              parameter: 'q',
+            },
+          ],
+          likelihood: 4,
+          impact: 4,
+          cvssVector: 'CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:A/VC:H/VI:H/VA:N/SC:N/SI:N/SA:N',
+          cvssScore: 8.6,
+          cweId: 'CWE-79',
+          stepsToReproduce: `1. Send ${hostile}`,
+          proofRequest: `GET /search HTTP/1.1\nHost: staging.helios.example\nAuthorization: Bearer live-token-secret\nX-Payload: ${hostile}`,
+          proofResponse: `HTTP/1.1 200 OK\n\n<div>${hostile}</div>`,
+          remediation: 'Encode HTML contextually.',
+          references: ['OWASP WSTG-INPV-01'],
+          status: FindingStatus.OPEN,
+          manuallyVerified: true,
+        },
+      ],
+      [],
+      [],
+      {
+        retestItems: [
+          {
+            code: 'ORIG-001',
+            title: 'Prior OAuth scope escalation',
+            likelihood: 4,
+            impact: 5,
+            outcome: RetestOutcome.FIXED,
+            notes: 'Confirmed fixed.',
+            testedAt: '2026-05-21T10:00:00.000Z',
+          },
+        ],
+        pentest: {
+          attackSteps: [
+            {
+              order: 1,
+              at: '2026-05-21T11:00:00.000Z',
+              description: 'Re-tested OAuth scope handling and probed search parameter.',
+              findingIds: ['f_pt_1'],
+              evidenceIds: [],
+            },
+          ],
+          seCampaigns: [],
+        },
+      },
+      { id: 'org_helios', name: 'Helios Bank NV' },
+    );
+
+    const docHtml = renderToStaticMarkup(<ReportModelDocumentView model={model} />);
+
+    // Title & section ordering
+    expect(docHtml).toContain('Penetration Re-test Report for Helios Portal');
+    expect(docHtml.indexOf('data-testid="report-section-audit-summary"')).toBeGreaterThan(0);
+    expect(docHtml.indexOf('data-testid="report-section-audit-summary"')).toBeLessThan(
+      docHtml.indexOf('data-testid="report-section-engagement_overview"'),
+    );
+    expect(docHtml).toContain('Executive Summary');
+    expect(docHtml).toContain('data-testid="report-section-retest_results"');
+    expect(docHtml).toContain('data-testid="report-section-engagement_overview"');
+    expect(docHtml).toContain('data-testid="report-section-attack_narrative"');
+    expect(docHtml).toContain('data-testid="report-section-finding_details"');
+    expect(docHtml).toContain('2 checks not repeated in this re-test');
+
+    // Privacy & security: emergencyStopContact absent, Authorization redacted, hostile HTML inert
+    expect(docHtml).not.toContain('Secret SOC Phone');
+    expect(docHtml).not.toContain('+31-20-555-9999');
+    expect(docHtml).not.toContain('live-token-secret');
+    expect(docHtml).toContain('Authorization: [redacted]');
+    expect(docHtml).not.toContain('<script');
+    expect(docHtml).not.toContain('<img');
+    const openPres = (docHtml.match(/<pre\b/gi) ?? []).length;
+    const closePres = (docHtml.match(/<\/pre>/gi) ?? []).length;
+    expect(openPres).toBe(3);
+    expect(closePres).toBe(3);
+
+    // Legacy stored snapshot without summaryPosition renders Audit Summary after sections cleanly
+    const legacyRaw = JSON.parse(JSON.stringify(model)) as Record<string, unknown>;
+    delete legacyRaw['summaryPosition'];
+    const legacyHtml = renderToStaticMarkup(
+      <ReportModelDocumentView model={legacyRaw as unknown as ReportModel} />,
+    );
+    expect(legacyHtml).toContain('Audit Summary');
+    expect(legacyHtml.indexOf('data-testid="report-section-engagement_overview"')).toBeGreaterThan(
+      0,
+    );
+    expect(legacyHtml.indexOf('data-testid="report-section-engagement_overview"')).toBeLessThan(
+      legacyHtml.indexOf('data-testid="report-section-audit-summary"'),
+    );
+
+    // ReportWorkspacePanel renders Executive summary editor in IN_REVIEW with AI assist off, and hides textarea once PUBLISHED
+    const inReviewPreview: AuditReportPreviewResponse = {
+      auditId: 'aud_pt_retest_1',
+      auditStatus: 'IN_REVIEW',
+      publishedAt: null,
+      model,
+      markdown: '🔒 **Penetration Re-test Report for Helios Portal**',
+      publishBlockers: [],
+      publishWarnings: [
+        {
+          code: 'missing_executive_summary',
+          severity: 'warning',
+          count: 1,
+          message: 'No reviewed executive summary has been written for this report.',
+        },
+      ],
+      canPublish: true,
+      snapshots: [],
+    };
+
+    const panelInReviewHtml = renderToStaticMarkup(
+      <ReportWorkspacePanel
+        auditId="aud_pt_retest_1"
+        auditStatus="IN_REVIEW"
+        canPublishRole={true}
+        initialPreview={inReviewPreview}
+      />,
+    );
+    expect(panelInReviewHtml).toContain('data-testid="report-executive-summary-editor"');
+    expect(panelInReviewHtml).toContain('data-testid="report-executive-summary-input"');
+    expect(panelInReviewHtml).toContain('data-testid="report-executive-summary-save-btn"');
+
+    const panelPublishedHtml = renderToStaticMarkup(
+      <ReportWorkspacePanel
+        auditId="aud_pt_retest_1"
+        auditStatus="PUBLISHED"
+        canPublishRole={true}
+        initialPreview={{ ...inReviewPreview, auditStatus: 'PUBLISHED' }}
+      />,
+    );
+    expect(panelPublishedHtml).not.toContain('data-testid="report-executive-summary-input"');
   });
 });

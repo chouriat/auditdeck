@@ -342,6 +342,20 @@ function buildReportModelAndReadinessFromSource(
   const moduleData: ReportModuleDataInput = {
     referenceNow: (effectivePublishedAt ?? referenceNow).toISOString(),
     evidence: source.evidence,
+    ...(source.retestItems.length > 0
+      ? {
+          retestItems: source.retestItems.map((item) => ({
+            code: item.sourceSnapshot.code,
+            title: item.sourceSnapshot.title,
+            likelihood: item.sourceSnapshot.likelihood,
+            impact: item.sourceSnapshot.impact,
+            outcome: item.outcome,
+            notes: item.notes,
+            testedAt: item.testedAt ? item.testedAt.toISOString() : null,
+            sourceAuditTitle: item.sourceSnapshot.sourceAuditTitle ?? null,
+          })),
+        }
+      : {}),
     compliance: {
       frameworks: source.complianceFrameworks,
       evidenceRequests: source.evidenceRequests,

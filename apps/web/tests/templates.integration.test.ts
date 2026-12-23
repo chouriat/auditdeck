@@ -142,7 +142,7 @@ function buildValidCustomYaml(tag: string): string {
     '    title: Authorization & Tenant Isolation',
     '    objective: Ensure strict server-side tenant isolation on every endpoint.',
     '    items:',
-    `      - key: ${upperTag}-01`,
+    `      - key: "${upperTag}-01"`,
     '        title: Enforce orgId scope on every repository call',
     '        why: Prevents horizontal privilege escalation across organizations.',
     '        howToTest:',
@@ -166,7 +166,7 @@ function buildValidCustomYaml(tag: string): string {
     '    title: Incident Readiness',
     '    objective: Confirm incident containment procedures after a security trigger.',
     '    items:',
-    `      - key: ${upperTag}-02`,
+    `      - key: "${upperTag}-02"`,
     '        title: Containment runbook executed',
     '        why: Limits blast radius during active security incidents.',
     '        howToTest:',
@@ -868,8 +868,14 @@ describe.skipIf(!canRun)('Task 3.2 Template library API integration tests (Postg
     // 6. Unknown framework control ref -> 422 with `areas.0.items.0.controls.0`
     const badControlYaml = customYaml
       .replace(`key: custom-audit-${runTag}`, `key: bad-ctrl-${runTag}`)
-      .replace(`- key: ${runTag.toUpperCase()}-01`, `- key: UNIQCTRL-${runTag.toUpperCase()}-01`)
-      .replace(`- key: ${runTag.toUpperCase()}-02`, `- key: UNIQCTRL-${runTag.toUpperCase()}-02`)
+      .replace(
+        `- key: "${runTag.toUpperCase()}-01"`,
+        `- key: "UNIQCTRL-${runTag.toUpperCase()}-01"`,
+      )
+      .replace(
+        `- key: "${runTag.toUpperCase()}-02"`,
+        `- key: "UNIQCTRL-${runTag.toUpperCase()}-02"`,
+      )
       .replace('ISO27001-2022/A.8.8', 'ISO27001-2022/FAKE-999');
     const badControlRes = await importTemplateRoute(
       buildRequest('/api/v1/templates/import', {
@@ -889,7 +895,7 @@ describe.skipIf(!canRun)('Task 3.2 Template library API integration tests (Postg
     // 7. Duplicate item key colliding with existing visible template -> 422 with `areas.0.items.0.key`
     const dupItemKeyYaml = customYaml
       .replace(`key: custom-audit-${runTag}`, `key: dup-item-${runTag}`)
-      .replace(`- key: ${runTag.toUpperCase()}-01`, '- key: AC-03');
+      .replace(`- key: "${runTag.toUpperCase()}-01"`, '- key: "AC-03"');
     const dupItemRes = await importTemplateRoute(
       buildRequest('/api/v1/templates/import', {
         method: 'POST',
@@ -903,7 +909,23 @@ describe.skipIf(!canRun)('Task 3.2 Template library API integration tests (Postg
     };
     expect(dupItemBody.error.fields['areas.0.items.0.key']).toContain('web-app-security-audit');
 
-    // 8. Editor save with invalid control ref or invalid clone key -> 422
+    // 8. Fixed scientific-notation-shaped hex tag `15849e` (`15849E-01` / `15849E-02`) imports cleanly as strings
+    const sciTagOwner = await createOwnerWithMfa('tpl-sci-tag');
+    const sciTagRes = await importTemplateRoute(
+      buildRequest('/api/v1/templates/import', {
+        method: 'POST',
+        jar: sciTagOwner.jar,
+        body: { yaml: buildValidCustomYaml('15849e') },
+      }),
+    );
+    expect(sciTagRes.status).toBe(201);
+    const sciImported = (await sciTagRes.json()) as {
+      version: { content: TemplateContent };
+    };
+    expect(sciImported.version.content.areas[0]?.items[0]?.key).toBe('15849E-01');
+    expect(sciImported.version.content.areas[1]?.items[0]?.key).toBe('15849E-02');
+
+    // 9. Editor save with invalid control ref or invalid clone key -> 422
     const badCloneKeyRes = await cloneTemplateRoute(
       buildRequest(`/api/v1/templates/${eventTemplate.id}/clone`, {
         method: 'POST',

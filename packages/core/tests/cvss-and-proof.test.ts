@@ -559,6 +559,7 @@ describe('Task 10.3: CVSS 4.0 parser, scorer, builder, severity bands & HTTP pro
 
     // High finding without repro steps or proof: blocked by high_findings_have_repro_steps AND warns high_findings_without_proof
     const missingBoth = evaluatePublishGate(validPentestAudit, pentestProfile, {
+      hasReviewedSummaryOverview: true,
       findings: [
         {
           code: 'F-001',
@@ -591,6 +592,7 @@ describe('Task 10.3: CVSS 4.0 parser, scorer, builder, severity bands & HTTP pro
 
     // Adding repro steps unblocks publishing even while proof is still absent (warning does not block)
     const stepsOnly = evaluatePublishGate(validPentestAudit, pentestProfile, {
+      hasReviewedSummaryOverview: true,
       findings: [
         {
           code: 'F-001',
@@ -611,6 +613,7 @@ describe('Task 10.3: CVSS 4.0 parser, scorer, builder, severity bands & HTTP pro
 
     // Adding proof clears high_findings_without_proof warning
     const withProof = evaluatePublishGate(validPentestAudit, pentestProfile, {
+      hasReviewedSummaryOverview: true,
       findings: [
         {
           code: 'F-001',

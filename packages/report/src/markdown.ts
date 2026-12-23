@@ -14,16 +14,20 @@ import {
   CAP_DECISION_LABELS,
   CLASSIFICATION_LABELS,
   CONTROL_STATUS_LABELS,
+  CVSS_SEVERITY_LABELS,
   DEADLINE_STATUS_LABELS,
   EVIDENCE_REQUEST_STATUS_LABELS,
   FINDING_STATUS_LABELS,
   formatByteCount,
+  formatNotRepeatedChecksLabel,
   formatRatePercent,
+  formatTestApproachLabel,
   IMPACT_AXIS_LABELS,
   LIKELIHOOD_AXIS_LABELS,
   OBJECTIVE_LABELS,
   OPINION_LABELS,
   PARTY_LABELS,
+  RETEST_OUTCOME_LABELS,
   RISK_LEVEL_LABELS,
   RISK_STATUS_LABELS,
   RISK_TREATMENT_LABELS,
@@ -33,6 +37,37 @@ import {
   TRIGGER_LABELS,
 } from './labels.js';
 
+function escapeMarkdownInlineText(value: string): string {
+  return value.replace(/<(?=[A-Za-z/!?])/g, '&lt;').replace(/`/g, '\\`');
+}
+
+function longestBacktickRun(value: string): number {
+  let max = 0;
+  for (const match of value.matchAll(/`+/g)) {
+    if (match[0].length > max) {
+      max = match[0].length;
+    }
+  }
+  return max;
+}
+
+function mdCodeSpan(value: string): string {
+  const clean = value.replace(/\r?\n/g, ' ').replace(/\s+/g, ' ').trim();
+  const maxRun = longestBacktickRun(clean);
+  const fence = '`'.repeat(maxRun + 1);
+  return maxRun > 0 || clean.startsWith('`') || clean.endsWith('`')
+    ? `${fence} ${clean} ${fence}`
+    : `${fence}${clean}${fence}`;
+}
+
+function mdFencedCodeBlock(value: string, info = ''): string {
+  const normalized = value.replace(/\r\n/g, '\n');
+  const maxRun = longestBacktickRun(normalized);
+  const fence = '`'.repeat(Math.max(3, maxRun + 1));
+  const safeInfo = info.replace(/`/g, '');
+  return [`${fence}${safeInfo}`, normalized, fence].join('\n');
+}
+
 function mdCell(value: string | number | null | undefined): string {
   if (value === null || value === undefined) {
     return '—';
@@ -41,11 +76,11 @@ function mdCell(value: string | number | null | undefined): string {
   if (text.length === 0) {
     return '—';
   }
-  return text.replace(/\|/g, '\\|');
+  return escapeMarkdownInlineText(text).replace(/\|/g, '\\|');
 }
 
 function mdInline(value: string): string {
-  return value.replace(/\r?\n/g, ' ').replace(/\s+/g, ' ').trim();
+  return escapeMarkdownInlineText(value.replace(/\r?\n/g, ' ').replace(/\s+/g, ' ').trim());
 }
 
 function renderMatrixMarkdownTable(matrix: RiskMatrix): string {
@@ -95,10 +130,18 @@ function renderChecklistsMarkdown(checklists: ReportChecklistsBlock): string {
         blocks.push(`*Objective:* ${mdInline(area.objective)}`);
       }
 
-      if (!area.hasApplicableItems || area.items.length === 0) {
+      const notRepeatedCount = area.notRepeatedCount ?? 0;
+      if (!area.hasApplicableItems) {
+        blocks.push('', `_${area.emptyStateLabel ?? 'No applicable items'}_`);
+      } else if (area.items.length === 0 && notRepeatedCount > 0) {
+        blocks.push('', `_${formatNotRepeatedChecksLabel(notRepeatedCount)}_`);
+      } else if (area.items.length === 0) {
         blocks.push('', `_${area.emptyStateLabel ?? 'No applicable items'}_`);
       } else {
         blocks.push('', ...area.items.map(renderChecklistItemMarkdownLine));
+        if (notRepeatedCount > 0) {
+          blocks.push(`- _${formatNotRepeatedChecksLabel(notRepeatedCount)}_`);
+        }
       }
     }
   }
@@ -388,23 +431,186 @@ function renderProfileSectionMarkdown(section: ReportSection): string {
       return lines.join('\n');
     }
 
+    case 'retest_results': {
+      const lines: string[] = ['## Re-test Results', ''];
+      if (section.sourceAuditTitle) {
+        lines.push(`- **Original Audit:** ${mdInline(section.sourceAuditTitle)}`, '');
+      }
+      lines.push(
+        `Total findings re-tested: **${section.totals.total}** — **Fixed:** ${section.totals.FIXED} · **Partially Fixed:** ${section.totals.PARTIALLY_FIXED} · **Not Fixed:** ${section.totals.NOT_FIXED} · **Not Tested:** ${section.totals.NOT_TESTED} · **Pending:** ${section.totals.PENDING}`,
+        '',
+      );
+      if (section.items.length === 0) {
+        lines.push('_No re-test items recorded._');
+        return lines.join('\n');
+      }
+      lines.push(
+        '| Code | Title | Original Risk | Result | Notes | Date |',
+        '| --- | --- | --- | --- | --- | --- |',
+        ...section.items.map(
+          (item) =>
+            `| ${mdCodeSpan(item.code)} | ${mdCell(item.title)} | **${RISK_LEVEL_LABELS[item.originalRiskLevel]}** (${item.originalRiskScore}: ${item.originalLikelihood}×${item.originalImpact}) | **${RETEST_OUTCOME_LABELS[item.outcome]}** | ${mdCell(item.notes)} | ${mdCell(item.testedAt)} |`,
+        ),
+      );
+      return lines.join('\n');
+    }
+
+    case 'engagement_overview': {
+      const lines: string[] = ['## Engagement Scope & Rules of Engagement', ''];
+      lines.push(
+        `- **In Scope:** ${section.inScope.length > 0 ? section.inScope.map(mdCodeSpan).join('; ') : 'None recorded'}`,
+        `- **Out of Scope:** ${section.outOfScope.length > 0 ? section.outOfScope.map(mdCodeSpan).join('; ') : 'None recorded'}`,
+        `- **Testing Dates:** ${
+          section.windowStart || section.windowEnd
+            ? `${mdInline(section.windowStart ?? '—')} to ${mdInline(section.windowEnd ?? '—')}`
+            : 'Not specified'
+        }`,
+        `- **Testing Approach:** ${formatTestApproachLabel(section.testApproach)}`,
+      );
+      if (section.testingWindows) {
+        lines.push(`- **Testing Windows:** ${mdInline(section.testingWindows)}`);
+      }
+      lines.push(
+        `- **Allowed Techniques:** ${section.allowedTechniques.length > 0 ? section.allowedTechniques.map(mdInline).join('; ') : 'None recorded'}`,
+        `- **Forbidden Techniques:** ${section.forbiddenTechniques.length > 0 ? section.forbiddenTechniques.map(mdInline).join('; ') : 'None specified'}`,
+        `- **Authorized Source IPs:** ${section.sourceIps.length > 0 ? section.sourceIps.map(mdCodeSpan).join(', ') : 'None specified'}`,
+        `- **Data Handling & Destruction:** ${section.dataHandling ? mdInline(section.dataHandling) : 'Not recorded'}`,
+      );
+      if (section.thirdPartyPermission) {
+        lines.push(`- **Third-Party Permission:** ${mdInline(section.thirdPartyPermission)}`);
+      }
+      if (section.stopConditions) {
+        lines.push(`- **Stop Conditions:** ${mdInline(section.stopConditions)}`);
+      }
+      lines.push(
+        `- **Rules of Engagement Sign-Off:** ${
+          section.signedBy
+            ? `${mdInline(section.signedBy)}${section.signedDate ? ` (${mdInline(section.signedDate)})` : ''}`
+            : 'Unsigned'
+        }`,
+      );
+      return lines.join('\n');
+    }
+
     case 'attack_narrative': {
       const lines: string[] = ['## Penetration Test Attack Narrative', ''];
       if (section.testApproach) {
-        lines.push(`- **Testing Approach:** ${mdInline(section.testApproach)}`, '');
+        lines.push(
+          `- **Testing Approach:** ${formatTestApproachLabel(section.testApproach)} (${mdCodeSpan(section.testApproach)})`,
+          '',
+        );
       }
       if (section.steps.length === 0) {
         lines.push('_No attack narrative steps recorded._');
         return lines.join('\n');
       }
-      lines.push(
-        '| Step | Timestamp | Narrative Description | Linked Findings | Evidence IDs |',
-        '| ---: | --- | --- | --- | --- |',
-        ...section.steps.map(
-          (step) =>
-            `| ${step.order} | ${mdCell(step.at)} | ${mdCell(step.description)} | ${mdCell(step.findingCodes.join(', ') || null)} | ${mdCell(step.evidenceIds.join(', ') || null)} |`,
-        ),
-      );
+      section.steps.forEach((step, idx) => {
+        const findingCodes = step.findingCodes ?? [];
+        const evidenceIds = step.evidenceIds ?? [];
+        const prefix = step.at ? `**${mdInline(step.at)}** — ` : '';
+        const refParts: string[] = [];
+        if (findingCodes.length > 0) {
+          refParts.push(`Linked findings: ${findingCodes.map(mdCodeSpan).join(', ')}`);
+        }
+        if (evidenceIds.length > 0) {
+          refParts.push(`Evidence: ${evidenceIds.map(mdCodeSpan).join(', ')}`);
+        }
+        const refSuffix = refParts.length > 0 ? ` *(${refParts.join('; ')})*` : '';
+        lines.push(`${idx + 1}. ${prefix}${mdInline(step.description)}${refSuffix}`);
+      });
+      return lines.join('\n');
+    }
+
+    case 'finding_details': {
+      const lines: string[] = ['## Finding Details'];
+      const findings = section.findings ?? [];
+      if (findings.length === 0) {
+        lines.push('', '_No reportable findings recorded._');
+        return lines.join('\n');
+      }
+      for (const f of findings) {
+        lines.push('', `### ${mdInline(f.code)}: ${mdInline(f.title)}`, '');
+        const metaLines: string[] = [
+          `- **Risk Rating:** **${RISK_LEVEL_LABELS[f.riskLevel]}** (Score ${f.riskScore}: ${f.likelihood}×${f.impact})`,
+          `- **Status:** ${FINDING_STATUS_LABELS[f.status]}`,
+        ];
+        if (f.classification) {
+          metaLines.push(`- **Classification:** ${CLASSIFICATION_LABELS[f.classification]}`);
+        }
+        if (f.cvssScore !== null || f.cvssVector) {
+          const sevLabel = f.cvssSeverity ? ` ${CVSS_SEVERITY_LABELS[f.cvssSeverity]}` : '';
+          const scorePart =
+            f.cvssScore !== null ? `**${f.cvssScore.toFixed(1)}${sevLabel}**` : 'Recorded';
+          const vecPart = f.cvssVector ? ` (${mdCodeSpan(f.cvssVector)})` : '';
+          metaLines.push(`- **CVSS 4.0:** ${scorePart}${vecPart}`);
+        }
+        if (f.cweId) {
+          metaLines.push(`- **CWE:** ${mdCodeSpan(f.cweId)}`);
+        }
+        metaLines.push(`- **Checklist Area:** ${mdCodeSpan(f.areaKey)}`);
+        const linkedItemKeys = f.linkedItemKeys ?? [];
+        if (linkedItemKeys.length > 0) {
+          metaLines.push(`- **Linked Checks:** ${linkedItemKeys.map(mdCodeSpan).join(', ')}`);
+        }
+        if (f.affectedAsset) {
+          metaLines.push(`- **Affected Asset:** ${mdCodeSpan(f.affectedAsset)}`);
+        }
+        lines.push(...metaLines);
+
+        const locations = f.affectedLocations ?? [];
+        if (locations.length > 0) {
+          lines.push('', '#### Affected Locations', '');
+          for (const loc of locations) {
+            const methodPrefix = loc.method ? `${loc.method} ` : '';
+            const paramSuffix = loc.parameter ? ` — parameter: ${mdCodeSpan(loc.parameter)}` : '';
+            lines.push(`- ${mdCodeSpan(`${methodPrefix}${loc.url}`)}${paramSuffix}`);
+          }
+        }
+
+        lines.push('', '#### Description', '', mdInline(f.description));
+
+        if (f.stepsToReproduce) {
+          lines.push(
+            '',
+            '#### Steps to Reproduce',
+            '',
+            mdFencedCodeBlock(f.stepsToReproduce, 'text'),
+          );
+        }
+        if (f.proofRequest) {
+          lines.push('', '#### HTTP Request Proof', '', mdFencedCodeBlock(f.proofRequest, 'http'));
+        }
+        if (f.proofResponse) {
+          lines.push(
+            '',
+            '#### HTTP Response Proof',
+            '',
+            mdFencedCodeBlock(f.proofResponse, 'http'),
+          );
+        }
+
+        const evidenceNames = f.evidenceFileNames ?? [];
+        if (evidenceNames.length > 0) {
+          lines.push(
+            '',
+            '#### Supporting Evidence Files',
+            '',
+            ...evidenceNames.map((name) => `- ${mdCodeSpan(name)}`),
+          );
+        }
+
+        lines.push(
+          '',
+          '#### Remediation',
+          '',
+          f.remediation ? mdInline(f.remediation) : '_No remediation guidance recorded._',
+        );
+
+        const refs = f.references ?? [];
+        if (refs.length > 0) {
+          lines.push('', '#### References', '', ...refs.map((ref) => `- ${mdInline(ref)}`));
+        }
+      }
       return lines.join('\n');
     }
 
@@ -562,6 +768,7 @@ export function toMarkdown(model: ReportModel): string {
   blocks.push(coverLines.join('\n'));
 
   // 3. Profile sections in canonical FR-102 order, guaranteeing per-area checklists appear once
+  const profileSectionBlocks: string[] = [];
   const hasAreaChecklistsSection = model.sections.some((s) => s.key === 'area_checklists');
   const checklistsRank = REPORT_SECTION_ORDER.indexOf('area_checklists');
   let checklistsInserted = hasAreaChecklistsSection;
@@ -569,35 +776,47 @@ export function toMarkdown(model: ReportModel): string {
   for (const section of model.sections) {
     const rank = REPORT_SECTION_ORDER.indexOf(section.key);
     if (!checklistsInserted && rank > checklistsRank) {
-      blocks.push(renderChecklistsMarkdown(model.checklists));
+      profileSectionBlocks.push(renderChecklistsMarkdown(model.checklists));
       checklistsInserted = true;
     }
-    blocks.push(renderProfileSectionMarkdown(section));
+    profileSectionBlocks.push(renderProfileSectionMarkdown(section));
   }
 
   if (!checklistsInserted) {
-    blocks.push(renderChecklistsMarkdown(model.checklists));
+    profileSectionBlocks.push(renderChecklistsMarkdown(model.checklists));
   }
 
-  // 4. Audit Summary (FR-61)
-  const summaryLines: string[] = [
-    '## Audit Summary',
-    '',
+  // 4. Executive Summary (`summaryPosition === 'FIRST'`) or Audit Summary (FR-61 / FR-114)
+  const summaryFirst = model.summaryPosition === 'FIRST';
+  const totalsMarkdownLine =
     `Total reportable findings: **${model.summary.totalFindings}** (**${model.summary.openFindings}** open) — ` +
-      RiskLevelValues.map(
-        (lvl) =>
-          `**${RISK_LEVEL_LABELS[lvl]}:** ${model.summary.countsByRiskLevel[lvl]} (${model.summary.openCountsByRiskLevel[lvl]} open)`,
-      ).join(' · '),
-    '',
-  ];
+    RiskLevelValues.map(
+      (lvl) =>
+        `**${RISK_LEVEL_LABELS[lvl]}:** ${model.summary.countsByRiskLevel[lvl]} (${model.summary.openCountsByRiskLevel[lvl]} open)`,
+    ).join(' · ');
 
-  // FR-82: reviewed narrative overview (older snapshots have no `overview` key).
+  const overviewParagraphs: string[] = [];
+  // FR-82 / FR-114: reviewed narrative overview (older snapshots have no `overview` key).
   if (model.summary.overview) {
     for (const paragraph of model.summary.overview.split(/\n\s*\n/)) {
       const text = paragraph.replace(/\s+/g, ' ').trim();
       if (text.length > 0) {
-        summaryLines.push(mdInline(text), '');
+        overviewParagraphs.push(mdInline(text));
       }
+    }
+  }
+
+  const summaryLines: string[] = [summaryFirst ? '## Executive Summary' : '## Audit Summary', ''];
+
+  if (summaryFirst) {
+    for (const para of overviewParagraphs) {
+      summaryLines.push(para, '');
+    }
+    summaryLines.push(totalsMarkdownLine, '');
+  } else {
+    summaryLines.push(totalsMarkdownLine, '');
+    for (const para of overviewParagraphs) {
+      summaryLines.push(para, '');
     }
   }
 
@@ -666,7 +885,12 @@ export function toMarkdown(model: ReportModel): string {
       }),
     );
   }
-  blocks.push(summaryLines.join('\n'));
+  const summaryBlock = summaryLines.join('\n');
+  if (summaryFirst) {
+    blocks.push(summaryBlock, ...profileSectionBlocks);
+  } else {
+    blocks.push(...profileSectionBlocks, summaryBlock);
+  }
 
   // 5. Next Steps (FR-61)
   const nextStepsLines: string[] = ['## Next Steps', '', '### Remediation Action Plan', ''];

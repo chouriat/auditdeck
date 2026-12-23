@@ -22,6 +22,7 @@ import {
   buildAllReportFixtures,
   buildExternalIso27001ComplianceReportFixture,
   buildInternalVulnerabilityReportFixture,
+  buildPentestRetestReportFixture,
   buildPentestWithSeReportFixture,
   buildReportModelFromFixture,
   getRealLoadedContent,
@@ -30,11 +31,11 @@ import {
 const testDir = path.dirname(fileURLToPath(import.meta.url));
 const goldenDir = path.join(testDir, '__golden__');
 
-describe('packages/report — toMarkdown golden-file & format tests (PLAN 6.2, FR-60, FR-61, FR-102)', () => {
+describe('packages/report — toMarkdown golden-file & format tests (PLAN 6.2, FR-60, FR-61, FR-102, FR-114)', () => {
   const fixtures = buildAllReportFixtures();
 
-  it('covers all 6 PLAN 1.7 fixture audits and exercises every ReportSectionKey across Markdown and HTML', () => {
-    expect(fixtures).toHaveLength(6);
+  it('covers all 7 fixture audits and exercises every ReportSectionKey across Markdown and HTML', () => {
+    expect(fixtures).toHaveLength(7);
 
     const renderedKeys = new Set<ReportSectionKey>();
     for (const fixture of fixtures) {
@@ -131,12 +132,77 @@ describe('packages/report — toMarkdown golden-file & format tests (PLAN 6.2, F
     const md = toMarkdown(model);
     const html = toHtml(model);
 
+    expect(md).toContain('## Executive Summary');
+    expect(md).toContain('## Engagement Scope & Rules of Engagement');
     expect(md).toContain('## Penetration Test Attack Narrative');
+    expect(md).toContain('## Finding Details');
     expect(md).toContain('## Social Engineering Campaign Results (Aggregate Only)');
     expect(md).toContain(
       'Open, click, submit, and report rates use delivered messages as the denominator; delivery rate uses sent messages. Only aggregate counts are reported.',
     );
+    expect(html).toContain('data-section="engagement_overview"');
+    expect(html).toContain('data-section="attack_narrative"');
+    expect(html).toContain('data-section="finding_details"');
     expect(html).toContain('data-section="social_engineering_results"');
+  });
+
+  it('places Executive Summary first, omits emergencyStopContact in JSON/HTML/Markdown, and renders retest_results + collapsed WSTG checks (FR-114)', () => {
+    for (const fixture of [buildPentestWithSeReportFixture(), buildPentestRetestReportFixture()]) {
+      const model = buildReportModelFromFixture(fixture);
+      const json = JSON.stringify(model);
+      const md = toMarkdown(model);
+      const html = toHtml(model);
+
+      // Never print emergencyStopContact anywhere (FR-114)
+      for (const output of [json, md, html]) {
+        expect(output).not.toContain('Helios SOC Duty Manager');
+        expect(output).not.toContain('+31-20-555-0199');
+        expect(output).not.toContain('emergencyStopContact');
+      }
+
+      // Executive Summary appears BEFORE profile sections, with summaryOverview before counts/register
+      const mdExecIdx = md.indexOf('## Executive Summary');
+      const mdScopeIdx = md.indexOf('## Engagement Scope & Rules of Engagement');
+      const mdNarrativeIdx = md.indexOf('## Penetration Test Attack Narrative');
+      const mdFindingDetailsIdx = md.indexOf('## Finding Details');
+      const mdNextStepsIdx = md.indexOf('## Next Steps');
+      expect(mdExecIdx).toBeGreaterThan(0);
+      expect(mdExecIdx).toBeLessThan(mdScopeIdx);
+      expect(mdScopeIdx).toBeLessThan(mdNarrativeIdx);
+      expect(mdNarrativeIdx).toBeLessThan(mdFindingDetailsIdx);
+      expect(mdFindingDetailsIdx).toBeLessThan(mdNextStepsIdx);
+      expect(md).not.toContain('## Audit Summary');
+
+      const htmlExecIdx = html.indexOf('id="executive-summary"');
+      const htmlScopeIdx = html.indexOf('data-section="engagement_overview"');
+      expect(htmlExecIdx).toBeGreaterThan(0);
+      expect(htmlExecIdx).toBeLessThan(htmlScopeIdx);
+      expect(html).toContain('<h2>Executive Summary</h2>');
+
+      // Attack narrative renders as numbered story steps (<ol class="narrative-list">) rather than a 5-column table
+      expect(html).toContain('<ol class="narrative-list">');
+
+      // Print CSS rules for finding headers and wrapped proof blocks
+      expect(html).toContain('.proof-block');
+      expect(html).toContain('white-space: pre-wrap;');
+      expect(html).toContain('.finding-detail-header');
+      expect(html).toContain('page-break-after: avoid;');
+    }
+
+    const retestModel = buildReportModelFromFixture(buildPentestRetestReportFixture());
+    const retestMd = toMarkdown(retestModel);
+    const retestHtml = toHtml(retestModel);
+
+    expect(retestMd.split('\n')[0]).toBe(
+      '🔒 **Penetration Re-test Report for Helios Online Banking, Helios OpenBanking API**',
+    );
+    expect(retestMd).toContain('## Re-test Results');
+    expect(retestMd).toContain('10 checks not repeated in this re-test');
+    expect(retestMd).toContain('3 checks not repeated in this re-test');
+    expect(retestMd).toContain('1 check not repeated in this re-test');
+    expect(retestHtml).toContain('data-section="retest_results"');
+    expect(retestHtml).toContain('10 checks not repeated in this re-test');
+    expect(retestHtml).toContain('1 check not repeated in this re-test');
   });
 });
 
@@ -241,6 +307,107 @@ describe('packages/report — toHtml security, print CSS & zero-external-asset g
     expect(html).not.toMatch(/url\s*\(/i);
 
     expect(escapeHtml(`& < > " '`)).toBe('&amp; &lt; &gt; &quot; &#39;');
+  });
+
+  it('renders finding with <script>, </pre>, and backtick fences in title, steps, and proof completely inert in HTML and Markdown (FR-114)', () => {
+    const pt = buildPentestWithSeReportFixture();
+    const hostilePayload =
+      'Payload </pre><script>alert("pwn")</script><img src=x onerror=alert(1)> ```js\nalert(2)\n``` and ````html\n<svg onload=alert(3)>\n````';
+
+    const model = buildReportModel(
+      pt.audit,
+      pt.profile,
+      pt.items,
+      [
+        {
+          id: 'f-hostile-1',
+          code: 'PT-999',
+          title: `DOM XSS via ${hostilePayload.replace(/\n/g, ' ')}`,
+          description: `Observed reflection of ${hostilePayload}`,
+          affectedAsset: 'https://portal.example.test/search?q=<script>alert(1)</script>',
+          affectedLocations: [
+            {
+              url: 'https://portal.example.test/search?q=</pre><script>alert(1)</script>',
+              method: 'GET',
+              parameter: 'q`<script>',
+            },
+          ],
+          areaKey: 'AC',
+          linkedItemIds: [pt.items[0]!.id!],
+          likelihood: 4,
+          impact: 5,
+          cvssVector: 'CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:A/VC:H/VI:H/VA:N/SC:N/SI:N/SA:N',
+          cvssScore: 8.6,
+          cweId: 'CWE-79',
+          classification: 'MAJOR_NONCONFORMITY',
+          stepsToReproduce: `1. Send payload:\n${hostilePayload}\n2. Observe response.`,
+          proofRequest: `GET /search?q=</pre><script>alert(1)</script> HTTP/1.1\nHost: portal.example.test\nAuthorization: Bearer secret-live-token\nX-Fence: \`\`\`\`\n`,
+          proofResponse: `HTTP/1.1 200 OK\nContent-Type: text/html\n\n<div>${hostilePayload}</div>`,
+          remediation:
+            'Contextually encode output and enforce strict CSP </pre><script>no()</script>.',
+          references: ['https://owasp.org/xss?<script>alert(1)</script>'],
+          status: FindingStatus.OPEN,
+          manuallyVerified: true,
+        },
+      ],
+      [],
+      [],
+      pt.moduleData,
+      pt.org,
+    );
+
+    const html = toHtml(model, { cspNonce: 'pentest-nonce-1' });
+    const md = toMarkdown(model);
+
+    // HTML checks: zero executable tags, balanced <pre class="proof-block">...</pre>, zero external attributes, secret redacted
+    expect(html).not.toContain('<script');
+    expect(html).not.toContain('<img');
+    expect(html).not.toContain('<svg');
+    expect(html).not.toContain('secret-live-token');
+    expect(html).toContain('Authorization: [redacted]');
+    const openPreCount = (html.match(/<pre\b/gi) ?? []).length;
+    const closePreCount = (html.match(/<\/pre>/gi) ?? []).length;
+    expect(openPreCount).toBe(3); // stepsToReproduce + proofRequest + proofResponse
+    expect(closePreCount).toBe(3);
+    expect(html).toContain('&lt;/pre&gt;&lt;script&gt;alert(&quot;pwn&quot;)&lt;/script&gt;');
+
+    const openingTags = html.match(/<[a-z][^>]*>/gi) ?? [];
+    for (const tag of openingTags) {
+      expect(tag).not.toMatch(/\b(?:src|href|onerror|onload|onmouseover)\s*=/i);
+    }
+
+    // Markdown checks: outer fence uses >= 5 backticks (longer than the 4-backtick run in content),
+    // inline HTML tags outside fences are escaped as &lt;script / &lt;/pre, and secret is redacted
+    expect(md).not.toContain('secret-live-token');
+    expect(md).toContain('Authorization: [redacted]');
+    expect(md).toContain('`````text');
+    expect(md).toContain('`````http');
+
+    // Strip fenced code blocks and matched CommonMark inline code spans, then verify zero raw `<script`, `</pre`, `<img`, `<svg` remain in Markdown prose/headings/tables
+    const mdOutsideCode = md
+      .replace(/(`{3,})[^\n]*\n[\s\S]*?\n\1/g, '')
+      .replace(/(?<!\\)(`+)([^\n]*?)(?<!\\)\1/g, '');
+    expect(mdOutsideCode).not.toMatch(/<(?:script|img|svg)\b/i);
+    expect(mdOutsideCode).not.toMatch(/<\/pre>/i);
+    expect(mdOutsideCode).toContain('&lt;/pre>&lt;script>alert("pwn")&lt;/script>');
+  });
+
+  it('renders an older stored ReportModel snapshot without new Task 10.5 fields cleanly in HTML and Markdown', () => {
+    const legacyBase = buildReportModelFromFixture(buildInternalVulnerabilityReportFixture());
+    const legacySnapshotJson = JSON.parse(JSON.stringify(legacyBase)) as Record<string, unknown>;
+    delete legacySnapshotJson['summaryPosition'];
+
+    const legacyModel = legacySnapshotJson as unknown as ReportModel;
+    const html = toHtml(legacyModel);
+    const md = toMarkdown(legacyModel);
+
+    expect(html).toContain('<h2>Audit Summary</h2>');
+    expect(md).toContain('## Audit Summary');
+    // Audit Summary remains AFTER profile sections on legacy snapshots
+    expect(md.indexOf('## Audit Checklists')).toBeLessThan(md.indexOf('## Audit Summary'));
+    expect(html.indexOf('data-section="area_checklists"')).toBeLessThan(
+      html.indexOf('id="audit-summary"'),
+    );
   });
 
   it('renders printable Rules of engagement HTML for signature with CSP nonce, full HTML escaping, and zero external assets (Task 10.2 / FR-111)', () => {
