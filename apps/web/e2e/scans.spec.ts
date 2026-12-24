@@ -59,6 +59,7 @@ test.describe('Built-in scans (SCANNING-SPEC 11.4), with a fake scan server', ()
   let s3: RunningS3TestServer;
   let server: ScanningServer;
   let auditUrl: string;
+  let host: string;
 
   test.beforeEach(async ({ page }) => {
     s3 = await startS3TestServer();
@@ -67,9 +68,10 @@ test.describe('Built-in scans (SCANNING-SPEC 11.4), with a fake scan server', ()
     });
     const orgId = await signUpOwner(page);
     server = await startScanningServer(orgId);
+    host = `portal-${randomUUID().slice(0, 8)}.halden.example`;
     const auditId = await createSignedPenTest(page, server.url, {
-      host: `portal-${randomUUID().slice(0, 8)}.halden.example`,
-      kinds: ['KNOWN_VULNERABILITIES', 'WEBSITE_ACTIVE'],
+      host,
+      kinds: ['KNOWN_VULNERABILITIES', 'WEBSITE_ACTIVE', 'SIGNED_IN'],
     });
     auditUrl = `${server.url}/audits/${auditId}`;
   });
@@ -140,6 +142,46 @@ test.describe('Built-in scans (SCANNING-SPEC 11.4), with a fake scan server', ()
         timeout: 10_000,
       },
     );
+  });
+
+  test('scans behind a login with one header, which nobody can read back', async ({ page }) => {
+    await page.goto(`${auditUrl}/automation`);
+    const panel = page.getByTestId('scans-panel');
+    await expect(panel.getByTestId('signed-in-fields')).toHaveCount(0);
+    await panel.getByLabel('Website active scan').check();
+    await panel.getByLabel('Scan as a signed-in test account').check();
+    await panel.getByLabel('Header value').fill('session=s3cr3t-c00kie-v4lue');
+    await panel.getByLabel('Page to check').fill(`https://${host}/account`);
+    await panel.getByLabel('Text on that page').fill('Sign out');
+    await assertZeroAxeViolations(page);
+    await page.setViewportSize({ width: 390, height: 844 });
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    );
+    expect(overflow).toBeLessThanOrEqual(0);
+    await panel.getByRole('button', { name: 'Review and start' }).click();
+
+    const review = page.getByTestId('scan-review');
+    await expect(review).toContainText(`checked on https://${host}/account`);
+    await review.getByLabel('I have read these terms and they allow this scan').check();
+    await review.getByLabel(/^The client knows this scan submits forms/).check();
+    const startButton = review.getByRole('button', { name: 'Start scan' });
+    await expect(startButton).toBeDisabled();
+    await review.getByLabel('This is a test account, and losing its data is acceptable.').check();
+    await assertZeroAxeViolations(page);
+    await startButton.click();
+    await expect(page.getByTestId('active-scan')).toContainText('Website active scan, signed in');
+
+    const job = await server.claim();
+    expect(JSON.stringify(job.signedIn)).toContain('wrappedKey');
+    expect(JSON.stringify(job)).not.toContain('s3cr3t');
+    await server.result(job, { reason: 'signed_out' });
+    const latest = page.getByTestId('latest-scan');
+    await expect(latest).toContainText('Check the page and the text, and sign in again.', {
+      timeout: 10_000,
+    });
+    await expect(panel.getByLabel('Scan as a signed-in test account')).not.toBeChecked();
+    expect(await page.content()).not.toContain('s3cr3t');
   });
 
   test('turns a finished scan into a finding that reaches the report only after a person checks it', async ({

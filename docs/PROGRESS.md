@@ -103,7 +103,7 @@ See docs/PLAN.md for tasks. Mark each task done here when its PR merges.
 - [x] 11.4 Results and scan screen
 - [x] 11.5 Website scan with ZAP
 - [x] 11.6 Port scan
-- [ ] 11.7 Website scan behind a login
+- [x] 11.7 Website scan behind a login
 
 ## MVP acceptance walkthrough (Task 7.3, 2026-12-18)
 

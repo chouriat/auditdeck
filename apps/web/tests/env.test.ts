@@ -224,6 +224,15 @@ describe('apps/web/src/env.ts and .env.example', () => {
     );
   });
 
+  it('treats SCAN_WORKER_PUBLIC_KEY as optional and refuses a private key (FR-126)', () => {
+    const read = (value: string) => parseEnv({ ...exampleEnv, SCAN_WORKER_PUBLIC_KEY: value });
+    expect(read(' ').SCAN_WORKER_PUBLIC_KEY).toBeUndefined();
+    expect(read('A'.repeat(392)).SCAN_WORKER_PUBLIC_KEY).toBe('A'.repeat(392));
+    for (const wrong of ['short', `-----BEGIN PRIVATE KEY-----${'A'.repeat(400)}`]) {
+      expect(() => read(wrong)).toThrow('SCAN_WORKER_PUBLIC_KEY');
+    }
+  });
+
   it('treats SCAN_SOURCE_IP as optional and validates IPv4 syntax when set (FR-120)', () => {
     expect(parseEnv({ ...exampleEnv, SCAN_SOURCE_IP: undefined }).SCAN_SOURCE_IP).toBeUndefined();
     expect(parseEnv({ ...exampleEnv, SCAN_SOURCE_IP: '   ' }).SCAN_SOURCE_IP).toBeUndefined();

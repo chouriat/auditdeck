@@ -7,6 +7,7 @@ import {
   resolveScanScope,
   SCAN_END_REASON_META,
   scanEndMessage,
+  scanKeyToPem,
   ScanEndReasonValues,
   StartScanInputSchema,
   type ScanBlockerCode,
@@ -241,10 +242,27 @@ describe('Task 11.2: small helpers', () => {
   });
 
   it('checks a URL against the approved hosts and ports', () => {
-    const hosts = [{ host: 'app.example.com', ports: [443], urls: [], allPortsInScope: false }];
+    const urls = ['https://app.example.com/start'];
+    const hosts = [{ host: 'app.example.com', ports: [443, 8443], urls, allPortsInScope: false }];
     expect(isUrlInScanPlan('https://app.example.com/me', hosts)).toBe(true);
-    expect(isUrlInScanPlan('http://app.example.com/me', hosts)).toBe(false);
+    expect(isUrlInScanPlan('https://APP.example.com:443/', hosts)).toBe(true);
+    for (const url of [
+      'http://app.example.com/me',
+      'http://app.example.com:443/me',
+      'https://app.example.com:8443/me',
+      'https://app.example.com.evil.example/me',
+      'app.example.com/me',
+    ]) {
+      expect(isUrlInScanPlan(url, hosts), url).toBe(false);
+    }
     expect(isUrlInScanPlan('https://other.example.com/me', hosts)).toBe(false);
+  });
+
+  it('reads a key of the scan server from one line of base64 or from a PEM block', () => {
+    const pem = `-----BEGIN PUBLIC KEY-----\n${'A'.repeat(64)}\nBBBB\n-----END PUBLIC KEY-----\n`;
+    expect(scanKeyToPem(`${'A'.repeat(64)}BBBB`, 'PUBLIC KEY')).toBe(pem);
+    expect(scanKeyToPem(pem, 'PUBLIC KEY')).toBe(pem);
+    expect(scanKeyToPem(pem.replaceAll('\n', '\\n'), 'PUBLIC KEY')).toBe(pem);
   });
 
   it('has a plain message for every end reason, also before the start', () => {

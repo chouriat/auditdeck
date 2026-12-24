@@ -7,6 +7,12 @@ import { SCAN_KIND_META, type ScanRunKind } from '@auditdeck/core';
 import type { ScanRunResponse } from '@auditdeck/api-client';
 import type { ReactNode } from 'react';
 
+/** The kind of a run, and whether it was signed in. */
+export function runKindLabel(run: Pick<ScanRunResponse, 'kind' | 'signedIn'>): string {
+  const { label } = SCAN_KIND_META[run.kind];
+  return run.signedIn ? `${label}, signed in` : label;
+}
+
 /** "Known vulnerabilities scan", and no second "scan" when the label already ends with it. */
 export function scanTitle(kind: ScanRunKind): string {
   const { label } = SCAN_KIND_META[kind];

@@ -27,6 +27,9 @@ const SCAN_RUN_INCLUDE = {
   stopRequestedBy: { select: { id: true, name: true } },
 } as const;
 
+/** Ordinary reads never load the sealed header. Only `takeSealedHeader` does. */
+const SCAN_RUN_OMIT = { sealedHeader: true } as const;
+
 export interface CreateScanRunRepoInput {
   readonly targetId: string;
   readonly kind: ScanRunKind;
@@ -34,6 +37,8 @@ export interface CreateScanRunRepoInput {
   /** Host names of `plan`, compared with every active run. */
   readonly hosts: readonly string[];
   readonly plan: unknown;
+  /** Encrypts the header of a test account for the run with this id. */
+  readonly sealHeader?: (scanRunId: string) => unknown;
 }
 
 export interface EndScanRunRepoInput {
@@ -81,6 +86,7 @@ function endData(input: EndScanRunRepoInput) {
     partial: input.partial === true,
     endedAt: input.now,
     leaseHash: null,
+    sealedHeader: Prisma.DbNull,
     ...(input.neverStarted ? { startedAt: null, heartbeatAt: null } : {}),
     ...(input.requestCount !== undefined ? { requestCount: input.requestCount } : {}),
     ...(input.toolVersions !== undefined ? { toolVersions: toInputJson(input.toolVersions) } : {}),
@@ -99,6 +105,7 @@ export function createScansRepository(db: PrismaClient) {
       return db.scanRun.findMany({
         where: { orgId: cleanOrgId, auditId: audit.id },
         include: SCAN_RUN_INCLUDE,
+        omit: SCAN_RUN_OMIT,
         orderBy: [{ queuedAt: 'desc' }, { id: 'desc' }],
         take: 100,
       });
@@ -113,6 +120,7 @@ export function createScansRepository(db: PrismaClient) {
           audit: { orgId: cleanOrgId, deletedAt: null },
         },
         include: SCAN_RUN_INCLUDE,
+        omit: SCAN_RUN_OMIT,
       });
       if (!run) {
         throw new NotFoundError('Scan not found');
@@ -144,7 +152,7 @@ export function createScansRepository(db: PrismaClient) {
             `Your organization already has ${SCAN_LIMITS.maxQueuedPerOrg} scans waiting. Wait for one to finish.`,
           );
         }
-        return tx.scanRun.create({
+        const run = await tx.scanRun.create({
           data: {
             orgId: cleanOrgId,
             auditId: audit.id,
@@ -154,7 +162,16 @@ export function createScansRepository(db: PrismaClient) {
             plan: toInputJson(input.plan),
           },
           include: SCAN_RUN_INCLUDE,
+          omit: SCAN_RUN_OMIT,
         });
+        if (input.sealHeader) {
+          await tx.scanRun.update({
+            where: { id: run.id },
+            data: { sealedHeader: toInputJson(input.sealHeader(run.id)) },
+            select: { id: true },
+          });
+        }
+        return run;
       });
     },
 
@@ -198,6 +215,29 @@ export function createScansRepository(db: PrismaClient) {
         },
       });
       return updated.count > 0;
+    },
+
+    /** Hands out the sealed header once and removes it. Null when there is none (any more). */
+    async takeSealedHeader(orgId: string, scanRunId: string, leaseHash: string): Promise<unknown> {
+      const id = requireId(scanRunId, 'scanRunId');
+      const cleanOrgId = requireOrgId(orgId);
+      return db.$transaction(async (tx) => {
+        const rows = await tx.$queryRaw<Array<{ sealedHeader: unknown }>>(Prisma.sql`
+          SELECT "sealedHeader" FROM "ScanRun"
+          WHERE "id" = ${id} AND "orgId" = ${cleanOrgId}
+            AND "status" = 'RUNNING' AND "leaseHash" = ${leaseHash}
+          FOR UPDATE
+        `);
+        const sealed = rows[0]?.sealedHeader ?? null;
+        if (sealed !== null) {
+          await tx.scanRun.update({
+            where: { id },
+            data: { sealedHeader: Prisma.DbNull },
+            select: { id: true },
+          });
+        }
+        return sealed;
+      });
     },
 
     /** Stores the deadline worked out when the run really starts. */

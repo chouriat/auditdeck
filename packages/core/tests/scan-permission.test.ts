@@ -26,6 +26,7 @@ describe('Task 11.1 — Signed permission to scan (FR-120)', () => {
       'WEBSITE_PASSIVE',
       'WEBSITE_ACTIVE',
       'OPEN_PORTS',
+      'SIGNED_IN',
     ]);
     expect(Object.isFrozen(AVAILABLE_SCAN_KINDS)).toBe(true);
 

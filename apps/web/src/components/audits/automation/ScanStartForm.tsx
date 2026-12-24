@@ -12,6 +12,7 @@ import { isScanRunActive, SCAN_KIND_META, type ScanRunKind } from '@auditdeck/co
 
 import { buttonPrimary, buttonSecondary } from './automation-ui';
 import { Fact, hostLabel, LocalTime, Notice, scanTitle } from './scan-ui';
+import { EMPTY_SIGNED_IN, SignedInFields } from './SignedInFields';
 
 export interface ScanStartFormProps {
   readonly scans: AuditScansResponse;
@@ -36,6 +37,8 @@ export function ScanStartForm({ scans, onStarted, onOpenEvidence }: ScanStartFor
   const [reviewing, setReviewing] = useState(false);
   const [confirmed, setConfirmed] = useState(false);
   const [formsConfirmed, setFormsConfirmed] = useState(false);
+  const [accountConfirmed, setAccountConfirmed] = useState(false);
+  const [signedIn, setSignedIn] = useState(EMPTY_SIGNED_IN);
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const reviewHeading = useRef<HTMLHeadingElement>(null);
@@ -55,12 +58,16 @@ export function ScanStartForm({ scans, onStarted, onOpenEvidence }: ScanStartFor
     target.options.find((o) => o.kind === kind && o.ready) ?? target.options.find((o) => o.ready);
 
   const submitsForms = option?.kind === 'WEBSITE_ACTIVE';
-  const allConfirmed = confirmed && (!submitsForms || formsConfirmed);
+  const behindLogin = signedIn.enabled && option?.signedIn?.ready === true;
+  const needsTestAccount = submitsForms && behindLogin;
+  const allConfirmed =
+    confirmed && (!submitsForms || formsConfirmed) && (!needsTestAccount || accountConfirmed);
 
   function closeReview() {
     setReviewing(false);
     setConfirmed(false);
     setFormsConfirmed(false);
+    setAccountConfirmed(false);
   }
 
   async function onStart() {
@@ -75,8 +82,20 @@ export function ScanStartForm({ scans, onStarted, onOpenEvidence }: ScanStartFor
         kind: option.kind,
         confirmedTerms: true,
         ...(submitsForms ? { confirmedFormSubmission: true } : {}),
+        ...(needsTestAccount ? { confirmedTestAccount: true } : {}),
+        ...(behindLogin
+          ? {
+              signedIn: {
+                headerName: signedIn.headerName.trim(),
+                headerValue: signedIn.headerValue.trim(),
+                checkUrl: signedIn.checkUrl.trim(),
+                checkText: signedIn.checkText.trim(),
+              },
+            }
+          : {}),
       });
       closeReview();
+      setSignedIn(EMPTY_SIGNED_IN);
       onStarted(scan);
     } catch (err) {
       setError(err instanceof ApiClientError ? err.message : 'The scan could not be started.');
@@ -140,6 +159,12 @@ export function ScanStartForm({ scans, onStarted, onOpenEvidence }: ScanStartFor
           <Fact label="Ends at the latest">
             {option.deadline ? <LocalTime iso={option.deadline} /> : 'Not known'}
           </Fact>
+          {behindLogin ? (
+            <Fact label="Login">
+              As the test account, checked on {signedIn.checkUrl.trim()} before the scan and every
+              minute
+            </Fact>
+          ) : null}
         </dl>
 
         {option.refusedHosts.length > 0 ? (
@@ -184,6 +209,12 @@ export function ScanStartForm({ scans, onStarted, onOpenEvidence }: ScanStartFor
         {submitsForms ? (
           <Tick id={`${ids}-forms`} checked={formsConfirmed} onChange={setFormsConfirmed}>
             The client knows this scan submits forms and can create records or send emails
+          </Tick>
+        ) : null}
+
+        {needsTestAccount ? (
+          <Tick id={`${ids}-account`} checked={accountConfirmed} onChange={setAccountConfirmed}>
+            This is a test account, and losing its data is acceptable.
           </Tick>
         ) : null}
 
@@ -293,6 +324,15 @@ export function ScanStartForm({ scans, onStarted, onOpenEvidence }: ScanStartFor
           })}
         </div>
       </fieldset>
+
+      {option?.signedIn && !busy ? (
+        <SignedInFields
+          draft={signedIn}
+          exampleUrl={`${option.hosts[0]?.urls[0]?.replace(/\/$/, '') ?? 'https://example.com'}/account`}
+          unavailable={option.signedIn.ready ? null : option.signedIn.message}
+          onChange={setSignedIn}
+        />
+      ) : null}
 
       {busy ? (
         <p className="text-sm text-slate-700">

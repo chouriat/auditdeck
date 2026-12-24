@@ -115,6 +115,17 @@ const baseEnvSchema = z.object({
     message: 'SCAN_WORKER_TOKEN must hold at least 32 random bytes (openssl rand -hex 32)',
   }),
   /**
+   * RSA public key of the scan server (FR-126). Without it nobody can scan behind a login. The
+   * private key exists only on the scan server.
+   */
+  SCAN_WORKER_PUBLIC_KEY: optionalNonEmptyString.refine(
+    (val) => val === undefined || (val.length >= 300 && !val.includes('PRIVATE')),
+    {
+      message:
+        'SCAN_WORKER_PUBLIC_KEY must hold the RSA public key of the scan server (docs/DEPLOYMENT.md)',
+    },
+  ),
+  /**
    * Comma-separated ids of the organizations that may scan (FR-121). Empty by default, because
    * anyone can sign up. Nothing in the app can change it.
    */

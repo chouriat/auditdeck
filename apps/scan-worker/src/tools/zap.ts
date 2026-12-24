@@ -5,6 +5,7 @@ import { type ScanRunKind } from '@auditdeck/core';
 import {
   approvedOrigins,
   SCAN_HEADER,
+  ToolInputError,
   webRoutes,
   type ScanTool,
   type ToolContext,
@@ -86,8 +87,15 @@ export function zapMinutes(context: Pick<ToolContext, 'now' | 'deadline'>, activ
 
 export function buildZapPlan(context: ToolContext, active: boolean): string {
   const { plan, runId } = context.job;
+  const { signedIn } = context;
   const origins = approvedOrigins(plan.hosts);
-  const startUrls = plan.hosts.flatMap((host) => host.urls);
+  if (signedIn && !origins.includes(signedIn.origin)) {
+    throw new ToolInputError('The header belongs to an address that is not approved');
+  }
+  const startUrls = [
+    ...plan.hosts.flatMap((host) => host.urls),
+    ...(signedIn && context.job.signedIn ? [context.job.signedIn.checkUrl] : []),
+  ];
   const minutes = zapMinutes(context, active);
 
   // ZAP starts from every address of the context, not only from the first one.
@@ -102,6 +110,18 @@ export function buildZapPlan(context: ToolContext, active: boolean): string {
       logoutAvoidance: true,
     },
   });
+  // Also written between two steps, so there is something to keep when the scan ends early.
+  const report = {
+    type: 'report',
+    parameters: {
+      // Not `traditional-json-plus`, which holds whole requests and responses.
+      template: 'traditional-json',
+      reportDir: '/work',
+      reportFile: REPORT_FILE,
+      reportTitle: 'AuditDeck website scan',
+      displayReport: false,
+    },
+  };
   const waitForChecks = { type: 'passiveScan-wait', parameters: { maxDuration: minutes.wait } };
 
   const automationPlan = {
@@ -146,12 +166,25 @@ export function buildZapPlan(context: ToolContext, active: boolean): string {
             matchRegex: false,
             replacementString: runId,
           },
+          ...(signedIn
+            ? [
+                {
+                  description: 'Sign in as the test account',
+                  url: originPattern(signedIn.origin),
+                  matchType: 'req_header',
+                  matchString: signedIn.name,
+                  matchRegex: false,
+                  replacementString: signedIn.value,
+                },
+              ]
+            : []),
         ],
       },
       crawl(false, minutes.crawl),
       waitForChecks,
       ...(active
         ? [
+            report,
             crawl(true, minutes.formCrawl),
             waitForChecks,
             {
@@ -174,17 +207,7 @@ export function buildZapPlan(context: ToolContext, active: boolean): string {
             waitForChecks,
           ]
         : []),
-      {
-        type: 'report',
-        parameters: {
-          // Not `traditional-json-plus`, which holds whole requests and responses.
-          template: 'traditional-json',
-          reportDir: '/work',
-          reportFile: REPORT_FILE,
-          reportTitle: 'AuditDeck website scan',
-          displayReport: false,
-        },
-      },
+      report,
     ],
   };
   // ZAP does not read YAML aliases.
@@ -238,6 +261,7 @@ function zapTool(kind: Extract<ScanRunKind, 'WEBSITE_PASSIVE' | 'WEBSITE_ACTIVE'
     // 2 means that a step gave a warning, for example because it reached its time limit.
     successExitCodes: [0, 2],
     outputOptional: false,
+    reportMs: 120_000,
     reachedLimit: (line, context) => zapReachedLimit(line, zapMinutes(context, active)),
   };
 }

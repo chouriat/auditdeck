@@ -874,6 +874,9 @@ model ScanRun {
   resultCounts      Json?
   /// SHA-256 of the one-time lease. Null before a claim and after the end.
   leaseHash         String?
+  /// Header of a test account, encrypted for the scan server. Removed when the scan server takes
+  /// the run, and at the latest when the run ends (a CHECK constraint enforces it).
+  sealedHeader      Json?
   heartbeatAt       DateTime?
   queuedAt          DateTime      @default(now())
   startedAt         DateTime?

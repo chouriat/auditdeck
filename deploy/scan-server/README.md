@@ -41,14 +41,33 @@ docker compose up -d --build               # the scan program
 docker compose logs -f worker              # shows "started"
 ```
 
-| Setting             | Value                                                                     |
-| ------------------- | ------------------------------------------------------------------------- |
-| `AUDITDECK_URL`     | The address of AuditDeck, starting with `https://`                        |
-| `SCAN_WORKER_TOKEN` | A shared secret: `openssl rand -hex 32`. Use the same value on AuditDeck. |
-| `SCAN_SOURCE_IP`    | This server's public IPv4 address. Use the same value on AuditDeck.       |
+| Setting                   | Value                                                                     |
+| ------------------------- | ------------------------------------------------------------------------- |
+| `AUDITDECK_URL`           | The address of AuditDeck, starting with `https://`                        |
+| `SCAN_WORKER_TOKEN`       | A shared secret: `openssl rand -hex 32`. Use the same value on AuditDeck. |
+| `SCAN_SOURCE_IP`          | This server's public IPv4 address. Use the same value on AuditDeck.       |
+| `SCAN_WORKER_PRIVATE_KEY` | Only for scans behind a login, see below                                  |
 
 On the AuditDeck server, set `SCAN_WORKER_TOKEN`, `SCAN_SOURCE_IP` and `SCAN_ORG_IDS`
 (`docs/DEPLOYMENT.md`, "Automated scanning").
+
+### Scans behind a login (optional)
+
+An auditor can paste one request header of a test account. AuditDeck encrypts it with a public key,
+and only this server can open it. Make the key pair here:
+
+```bash
+umask 077
+openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072 -out scan-key.pem
+openssl pkey -in scan-key.pem -outform DER | base64 -w0; echo           # SCAN_WORKER_PRIVATE_KEY, here
+openssl pkey -in scan-key.pem -pubout -outform DER | base64 -w0; echo   # SCAN_WORKER_PUBLIC_KEY, on AuditDeck
+rm scan-key.pem
+```
+
+Put the first line in `.env` on this server and the second one in the settings of AuditDeck, then
+restart both. Never copy the private key to the AuditDeck server.
+
+To replace the key pair, wait until no scan is waiting, and repeat these steps.
 
 ## 4. Try it on your own site
 
@@ -66,6 +85,11 @@ right to change it. A name that is not approved cannot even be looked up.
 Website scans (ZAP) keep the pages they visit in a temporary folder on this server's disk, because a
 site can be larger than memory. The folder is deleted when the scan ends. Turn on disk encryption if
 your provider offers it. The other scanners write to memory only.
+
+In a scan behind a login, those pages and the test account's header are in that folder too. The
+header goes to one site only: the one of the page that the auditor chose for the check. Before the
+results leave this server, the header value and every token and cookie value in it are replaced with
+`[redacted]`.
 
 If the scan program dies or loses contact with AuditDeck, the scan ends within 75 seconds. When the
 program starts, it removes whatever an earlier scan left behind.

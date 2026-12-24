@@ -1,9 +1,15 @@
 import { parseIpv4 } from '@auditdeck/core';
 
+import { readPrivateKey } from './signed-in.js';
+
+import type { KeyObject } from 'node:crypto';
+
 export interface Settings {
   readonly auditDeckUrl: URL;
   readonly token: string;
   readonly sourceIp: string;
+  /** Opens the header of a test account. Null when scans behind a login are not set up. */
+  readonly privateKey: KeyObject | null;
 }
 
 export class SettingsError extends Error {
@@ -43,5 +49,13 @@ export function readSettings(env: Readonly<Record<string, string | undefined>>):
   if (!parseIpv4(sourceIp)) {
     throw new SettingsError('SCAN_SOURCE_IP must be an IPv4 address');
   }
-  return { auditDeckUrl, token, sourceIp };
+  let privateKey: KeyObject | null = null;
+  if (env.SCAN_WORKER_PRIVATE_KEY?.trim()) {
+    try {
+      privateKey = readPrivateKey(env.SCAN_WORKER_PRIVATE_KEY);
+    } catch {
+      throw new SettingsError('SCAN_WORKER_PRIVATE_KEY is not an RSA private key of 2048 bits');
+    }
+  }
+  return { auditDeckUrl, token, sourceIp, privateKey };
 }

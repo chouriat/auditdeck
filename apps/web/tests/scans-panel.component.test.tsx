@@ -12,6 +12,7 @@ const run: ScanRunResponse = {
   endReason: 'finished',
   endMessage: 'The scan finished.',
   partial: false,
+  signedIn: false,
   target: { id: 'target-1', name: '<script>alert(1)</script>', environment: 'staging' },
   startedBy: { id: 'user-1', name: 'Ines Owner' },
   stopRequestedBy: null,
@@ -99,6 +100,30 @@ describe('ScansPanel (FR-123)', () => {
     expect(html).toContain('6379 (Redis)');
     expect(html).toContain('about 1,000 common TCP ports');
     expect(html).toContain('scanner=naabu');
+  });
+
+  it('offers the login only for a scan that may use it, and says why when it cannot', () => {
+    const option = {
+      kind: 'WEBSITE_PASSIVE',
+      ready: true,
+      blocker: null,
+      message: null,
+      hosts: run.hosts,
+      refusedHosts: [],
+      requestsPerSecond: 10,
+      deadline: run.deadline,
+      signedIn: null,
+    } as const;
+    const withSignedIn = (
+      signedIn: AuditScansResponse['targets'][number]['options'][number]['signedIn'],
+    ) => render({ targets: [{ ...run.target, options: [{ ...option, signedIn }] }] });
+    expect(withSignedIn(null)).not.toContain('Pages behind a login');
+    expect(withSignedIn({ ready: true, message: null })).toContain('No password is needed');
+    const off = withSignedIn({ ready: false, message: 'Scans behind a login are not set up.' });
+    expect(off).toContain('Scans behind a login are not set up.');
+    expect(render({ runs: [{ ...run, kind: 'WEBSITE_PASSIVE', signedIn: true }] })).toContain(
+      ', signed in',
+    );
   });
 
   it('offers no findings link when the scan added nothing', () => {

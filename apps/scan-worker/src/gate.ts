@@ -79,6 +79,14 @@ export function buildGateRules(routes: readonly GateRoute[]): string {
   ].join('\n');
 }
 
+/** Loaded in one step. A refused connection ends at once, so the scanner does not wait for it. */
+const CUT_RULES = [
+  'flush chain inet gate output',
+  'add rule inet gate output oifname "lo" accept',
+  'add rule inet gate output meta l4proto tcp reject with tcp reset',
+  '',
+].join('\n');
+
 function collapse(text: string): string {
   return text.replace(/\s+/g, ' ').trim();
 }
@@ -281,6 +289,14 @@ export class Gate {
     }
     await this.docker.run(buildToolArgs(this.runId, tool));
     return this.docker.startAttached(name.tool, onLine);
+  }
+
+  /** Refuses all traffic, also on open connections. The scanner itself keeps running. */
+  public async cutTraffic(): Promise<void> {
+    await this.docker.run(['exec', '--interactive', names(this.runId).gate, 'nft', '-f', '-'], {
+      input: CUT_RULES,
+      timeoutMs: 10_000,
+    });
   }
 
   public async killTool(): Promise<void> {

@@ -1484,6 +1484,7 @@ export interface ScanOptionResponse {
   readonly refusedHosts: readonly ScanHostRefusal[];
   readonly requestsPerSecond: number | null;
   readonly deadline: string | null;
+  readonly signedIn: { readonly ready: boolean; readonly message: string | null } | null;
 }
 
 export interface ScanRunResponse {
@@ -1493,6 +1494,7 @@ export interface ScanRunResponse {
   readonly endReason: ScanEndReason | null;
   readonly endMessage: string | null;
   readonly partial: boolean;
+  readonly signedIn: boolean;
   readonly target: { readonly id: string; readonly name: string; readonly environment: string };
   readonly startedBy: { readonly id: string; readonly name: string } | null;
   readonly stopRequestedBy: { readonly id: string; readonly name: string } | null;

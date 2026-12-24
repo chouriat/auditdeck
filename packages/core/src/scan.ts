@@ -30,6 +30,7 @@ export const AVAILABLE_SCAN_KINDS: readonly ScanKind[] = Object.freeze<ScanKind[
   'WEBSITE_PASSIVE',
   'WEBSITE_ACTIVE',
   'OPEN_PORTS',
+  'SIGNED_IN',
 ]);
 
 export interface ScanKindMeta {

@@ -180,7 +180,7 @@ export function scanEndMessage(
       case 'window_closed':
         return 'The agreed testing time ended before the scan had results to keep.';
       case 'signed_out':
-        return 'The test account was signed out, so the scan stopped. There are no results to keep.';
+        return 'The page did not show that the test account is signed in, so the scan stopped. There are no results to keep. Check the page and the text, and sign in again.';
       default:
         break;
     }
@@ -675,13 +675,17 @@ export const StartScanInputSchema = z
   });
 export type StartScanInput = z.infer<typeof StartScanInputSchema>;
 
-/** True when `url` is on one of the plan's hosts and approved ports. */
+/** True when `url` has the scheme, host and port of one of the plan's addresses. */
 export function isUrlInScanPlan(url: string, hosts: readonly ScanPlanHost[]): boolean {
-  const address = parseTargetAddress(url);
+  const origin = (text: string): string | null => {
+    const scheme = /^(https?):\/\//i.exec(text.trim())?.[1]?.toLowerCase();
+    const address = scheme ? parseTargetAddress(text) : null;
+    return address ? `${scheme}://${address.host}:${address.port}` : null;
+  };
+  const wanted = origin(url);
   return (
-    address !== null &&
-    /^https?:\/\//i.test(url.trim()) &&
-    hosts.some((h) => h.host === address.host && h.ports.includes(address.port))
+    wanted !== null &&
+    hosts.some((host) => host.urls.some((approved) => origin(approved) === wanted))
   );
 }
 
@@ -695,6 +699,23 @@ export const SealedScanHeaderSchema = z.strictObject({
   ciphertext: z.string().max(20_000),
 });
 export type SealedScanHeader = z.infer<typeof SealedScanHeaderSchema>;
+
+/**
+ * What a sealed header is tied to. It cannot be opened for another run, under another name or for
+ * other hosts.
+ */
+export function sealedScanHeaderContext(options: {
+  readonly runId: string;
+  readonly headerName: string;
+  readonly hosts: readonly ScanPlanHost[];
+}): string {
+  return JSON.stringify([
+    'auditdeck.scan-header.v1',
+    options.runId,
+    options.headerName,
+    options.hosts.map((host) => host.host),
+  ]);
+}
 
 export const ScanSignedInPlanSchema = z.strictObject({
   headerName,
@@ -768,7 +789,15 @@ export type ScanResultRequestInput = z.input<typeof ScanResultInputSchema>;
 
 export const SCAN_LEASE_HEADER = 'x-auditdeck-lease';
 
-/** The part of the public key block people paste into an env file, with `\n` written out. */
-export function normalizePemText(value: string): string {
-  return value.replace(/\\n/g, '\n').trim();
+/**
+ * The key pair of the scan server, as one line of base64 (`openssl pkey -outform DER | base64 -w0`),
+ * which fits in every env file. A whole PEM block works too, also with `\n` written out.
+ */
+export function scanKeyToPem(value: string, label: 'PUBLIC KEY' | 'PRIVATE KEY'): string {
+  const text = value.replace(/\\n/g, '\n').trim();
+  if (text.startsWith('-----BEGIN ')) {
+    return `${text}\n`;
+  }
+  const lines = text.replace(/\s+/g, '').match(/.{1,64}/g) ?? [];
+  return [`-----BEGIN ${label}-----`, ...lines, `-----END ${label}-----`, ''].join('\n');
 }

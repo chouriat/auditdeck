@@ -31,6 +31,20 @@ describe('scan server assets (SCANNING-SPEC 11.3)', () => {
       expect(example, `${name} must be in the example file`).toMatch(new RegExp(`^${name}=`, 'm'));
     }
     expect(example).toMatch(/^SCAN_WORKER_TOKEN=$/m);
+    expect(example).toMatch(/^SCAN_WORKER_PRIVATE_KEY=$/m);
+  });
+
+  it('keeps the private key away from AuditDeck', () => {
+    for (const file of [
+      '.env.example',
+      'turbo.json',
+      'docker-compose.coolify.yml',
+      'deploy/vps/docker-compose.yml',
+      'deploy/vps/production.env.example',
+    ]) {
+      expect(read(file), file).toContain('SCAN_WORKER_PUBLIC_KEY');
+      expect(read(file), file).not.toContain('SCAN_WORKER_PRIVATE_KEY');
+    }
   });
 
   it('opens no port, and starts only the scan program by itself', () => {

@@ -258,6 +258,11 @@ On the web tier, set all three:
 | `SCAN_WORKER_TOKEN` | A secret shared with the scan server: `openssl rand -hex 32`. Without it, the scan server's routes answer 404.                   |
 | `SCAN_ORG_IDS`      | Comma-separated ids of the organizations that may scan. Sign-up is open, so nobody can scan until the operator lists them here.  |
 
+Optional, for scans behind a login: `SCAN_WORKER_PUBLIC_KEY`, the public key of the scan server as
+one line of base64. `deploy/scan-server/README.md` shows how to make the key pair. The private key
+stays on the scan server, so AuditDeck cannot read what it encrypted. Without the public key, the
+rest of scanning works as usual.
+
 To find an organization's id, run this on the server: `SELECT id, name FROM "Organization";`.
 Removing an organization from the list stops its running scan within seconds. The scan server calls
 AuditDeck; AuditDeck never calls the scan server.

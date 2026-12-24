@@ -13,7 +13,6 @@ import {
   isScanRunActive,
   NOTABLE_PORTS,
   portLabel,
-  SCAN_KIND_META,
   SCAN_KIND_RESULT_NOTES,
   type ScanBlockerCode,
 } from '@auditdeck/core';
@@ -27,6 +26,7 @@ import {
   LocalTime,
   Notice,
   RunBadge,
+  runKindLabel,
   scanTitle,
 } from './scan-ui';
 import { ScanStartForm } from './ScanStartForm';
@@ -268,9 +268,7 @@ function ActiveRun({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0 space-y-1">
           <div className="flex flex-wrap items-center gap-2">
-            <h3 className="text-base font-semibold text-slate-900">
-              {SCAN_KIND_META[run.kind].label}
-            </h3>
+            <h3 className="text-base font-semibold text-slate-900">{runKindLabel(run)}</h3>
             <RunBadge run={run} />
           </div>
           <p className="text-sm text-slate-700">
@@ -331,6 +329,7 @@ function EndedRun({ run, auditHref, onDownload }: EndedRunProps) {
       <div className="flex flex-wrap items-center gap-2">
         <h3 className="text-base font-semibold text-slate-900">
           {scanTitle(run.kind)} of {run.target.name}
+          {run.signedIn ? ', signed in' : ''}
         </h3>
         <RunBadge run={run} />
       </div>
@@ -436,7 +435,7 @@ function History({
               <div className="min-w-0 space-y-1">
                 <div className="flex flex-wrap items-center gap-2">
                   <p className="text-sm font-medium text-slate-900">
-                    {SCAN_KIND_META[run.kind].label}, {run.target.name}
+                    {runKindLabel(run)}, {run.target.name}
                   </p>
                   <RunBadge run={run} />
                 </div>

@@ -38,6 +38,7 @@
         "AI_MODEL",
         "SCAN_SOURCE_IP",
         "SCAN_WORKER_TOKEN",
+        "SCAN_WORKER_PUBLIC_KEY",
         "SCAN_ORG_IDS"
       ]
     },
@@ -81,6 +82,7 @@
         "AI_MODEL",
         "SCAN_SOURCE_IP",
         "SCAN_WORKER_TOKEN",
+        "SCAN_WORKER_PUBLIC_KEY",
         "SCAN_ORG_IDS"
       ]
     },

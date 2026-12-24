@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { createHash, generateKeyPairSync, randomBytes, randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -11,7 +11,7 @@ export const SCAN_SOURCE_IP = '203.0.113.42';
 export interface ScanningServer {
   readonly url: string;
   /** Takes the next job, like the scan server does. */
-  claim(): Promise<{ readonly runId: string; readonly lease: string }>;
+  claim(): Promise<{ readonly runId: string; readonly lease: string; readonly signedIn?: unknown }>;
   heartbeat(
     job: { readonly runId: string; readonly lease: string },
     body?: object,
@@ -29,6 +29,7 @@ export async function startScanningServer(orgId: string): Promise<ScanningServer
   const port = 3100 + Math.floor(Math.random() * 800);
   const url = `http://127.0.0.1:${port}`;
   const token = randomBytes(32).toString('hex');
+  const { publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
   const webDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
   const child = spawn(
     process.execPath,
@@ -43,6 +44,9 @@ export async function startScanningServer(orgId: string): Promise<ScanningServer
         SCAN_ORG_IDS: orgId,
         SCAN_WORKER_TOKEN: token,
         SCAN_SOURCE_IP,
+        SCAN_WORKER_PUBLIC_KEY: publicKey
+          .export({ type: 'spki', format: 'der' })
+          .toString('base64'),
       },
     },
   );
@@ -87,7 +91,7 @@ export async function startScanningServer(orgId: string): Promise<ScanningServer
     url,
     claim: async () => {
       const { job } = (await post('/claim', {})) as {
-        job: { runId: string; lease: string } | null;
+        job: { runId: string; lease: string; signedIn?: unknown } | null;
       };
       expect(job, 'there should be a scan to run').not.toBeNull();
       claimed.push(job!);

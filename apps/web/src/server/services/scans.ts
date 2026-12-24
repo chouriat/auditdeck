@@ -14,6 +14,8 @@ import {
   isAddressInSourceIps,
   isReadableScopeLine,
   isRulesOfEngagementSigned,
+  isUrlInScanPlan,
+  isWebsiteScanKind,
   listOpenPorts,
   parseScannerOutput,
   planScan,
@@ -31,6 +33,8 @@ import {
   ScanPlanHostSchema,
   ScanRunKindSchema,
   ScopeInputSchema,
+  SealedScanHeaderSchema,
+  sealedScanHeaderContext,
   TargetIdentifiersSchema,
   type PermissionContext,
   type Role,
@@ -47,6 +51,7 @@ import {
   type ScanResultInput,
   type ScanRunKind,
   type ScanRunStatus,
+  type ScanSignedInPlan,
   type ScannerIssue,
   type ScannerName,
   type ScopeInput,
@@ -67,6 +72,7 @@ import {
 import { env } from '../../env';
 import { recordOrgActivity } from '../activity-log';
 import { ApiError, ForbiddenError } from '../errors';
+import { scanServerPublicKey, sealScanHeader } from '../scan-header';
 import { deleteStoredObjectBestEffort } from '../storage/s3';
 import { logGeneratedEvidence, uploadGeneratedJsonEvidence } from './evidence';
 import { auditAreaKeys, FORMAT_SCANNER, logDraftFinding, toDraftFinding } from './scanner-drafts';
@@ -90,6 +96,8 @@ interface StoredScanPlan {
   readonly terms: ScanTermsSnapshot;
   /** The free-text terms the person read and confirmed. */
   readonly confirmed: ScanFreeTextTermsDto;
+  /** For a scan behind a login. The header's value is not here (`ScanRun.sealedHeader`). */
+  readonly signedIn?: ScanSignedInPlan;
 }
 
 export interface ScanFreeTextTermsDto {
@@ -109,6 +117,8 @@ export interface ScanOptionDto {
   readonly refusedHosts: readonly ScanHostRefusal[];
   readonly requestsPerSecond: number | null;
   readonly deadline: string | null;
+  /** Whether this scan can also run behind a login. Null when that was not agreed. */
+  readonly signedIn: { readonly ready: boolean; readonly message: string | null } | null;
 }
 
 export interface ScanTargetOptionsDto {
@@ -125,6 +135,8 @@ export interface ScanRunDto {
   readonly endReason: ScanEndReason | null;
   readonly endMessage: string | null;
   readonly partial: boolean;
+  /** True for a scan behind a login. */
+  readonly signedIn: boolean;
   readonly target: { readonly id: string; readonly name: string; readonly environment: string };
   readonly startedBy: { readonly id: string; readonly name: string } | null;
   readonly stopRequestedBy: { readonly id: string; readonly name: string } | null;
@@ -209,6 +221,7 @@ function planForAudit(
   request: {
     readonly targetId: string;
     readonly kind: ScanRunKind;
+    readonly signedIn?: boolean;
     readonly startedAt?: Date | undefined;
   },
   now: Date,
@@ -228,6 +241,7 @@ function planForAudit(
       scanSourceIp: env.SCAN_SOURCE_IP,
       target: target ? { type: target.type, urls: targetUrls(target) } : null,
       kind: request.kind,
+      signedIn: request.signedIn === true,
       ...(request.startedAt ? { startedAt: request.startedAt } : {}),
     },
     now,
@@ -267,6 +281,7 @@ function buildStoredPlan(
   plan: Extract<ScanPlan, { ready: true }>,
   terms: ScanTermsSnapshot,
   confirmed: ScanFreeTextTermsDto,
+  signedIn?: ScanSignedInPlan,
 ): StoredScanPlan {
   return {
     hosts: plan.hosts,
@@ -275,6 +290,7 @@ function buildStoredPlan(
     deadlineReason: plan.deadlineReason,
     terms,
     confirmed,
+    ...(signedIn ? { signedIn } : {}),
   };
 }
 
@@ -305,6 +321,7 @@ function checkRunAgainstAudit(run: ScanRunRecord, audit: AuditRow, now: Date): R
     {
       targetId: run.targetId,
       kind: ScanRunKindSchema.parse(run.kind),
+      signedIn: stored.signedIn !== undefined,
       startedAt: run.startedAt ?? undefined,
     },
     now,
@@ -372,6 +389,7 @@ async function logScan(
       hosts: plan.hosts.map((h) => h.host),
       requestsPerSecond: plan.requestsPerSecond,
       startedById: run.startedById,
+      ...(plan.signedIn ? { signedIn: true } : {}),
       ...options.meta,
     },
   });
@@ -457,6 +475,7 @@ function toScanRunDto(run: ScanRunRecord): ScanRunDto {
       ? scanEndMessage(endReason, run.startedAt !== null, counts !== null)
       : null,
     partial: run.partial,
+    signedIn: plan.signedIn !== undefined,
     target: { id: run.target.id, name: run.target.name, environment: run.target.environment },
     startedBy: run.startedBy,
     stopRequestedBy: run.stopRequestedBy,
@@ -476,7 +495,30 @@ function toScanRunDto(run: ScanRunRecord): ScanRunDto {
   };
 }
 
-function toOptionDto(kind: ScanRunKind, plan: ScanPlan): ScanOptionDto {
+/** Null when the signed terms do not mention it: then there is nothing to offer or to explain. */
+function signedInOption(
+  audit: AuditRow,
+  request: { readonly targetId: string; readonly kind: ScanRunKind },
+  now: Date,
+): ScanOptionDto['signedIn'] {
+  const agreed = auditTerms(audit).roe?.automatedScanning?.kinds.includes('SIGNED_IN') ?? false;
+  if (!agreed || !isWebsiteScanKind(request.kind)) {
+    return null;
+  }
+  if (scanServerPublicKey() === null) {
+    return { ready: false, message: SIGNED_IN_NOT_SET_UP };
+  }
+  const plan = planForAudit(audit, { ...request, signedIn: true }, now);
+  return { ready: plan.ready, message: plan.ready ? null : plan.message };
+}
+
+const SIGNED_IN_NOT_SET_UP = 'Scans behind a login are not set up on this server.';
+
+function toOptionDto(
+  kind: ScanRunKind,
+  plan: ScanPlan,
+  signedIn: ScanOptionDto['signedIn'],
+): ScanOptionDto {
   return {
     kind,
     ready: plan.ready,
@@ -486,6 +528,7 @@ function toOptionDto(kind: ScanRunKind, plan: ScanPlan): ScanOptionDto {
     refusedHosts: plan.refused,
     requestsPerSecond: plan.ready ? plan.requestsPerSecond : null,
     deadline: plan.ready ? plan.deadline.toISOString() : null,
+    signedIn: plan.ready ? signedIn : null,
   };
 }
 
@@ -526,7 +569,9 @@ export async function getAuditScansForOrg(options: {
         id: target.id,
         name: target.name,
         environment: target.environment,
-        options: planned.map(({ kind, plan }) => toOptionDto(kind, plan)),
+        options: planned.map(({ kind, plan }) =>
+          toOptionDto(kind, plan, signedInOption(audit, { targetId: target.id, kind }, now)),
+        ),
       });
     }
   }
@@ -569,12 +614,17 @@ export async function startScanForOrg(options: {
   const now = options.now ?? new Date();
   const repos = getRepositories();
   const audit = await repos.audits.getById(options.orgId, options.auditId);
-  if (options.input.signedIn) {
-    throw conflict('Scans behind a login are not set up on this server.');
-  }
-  const plan = planForAudit(audit, options.input, now);
+  const { signedIn, targetId, kind } = options.input;
+  const plan = planForAudit(audit, { targetId, kind, signedIn: signedIn !== undefined }, now);
   if (!plan.ready) {
     throw conflict(plan.message);
+  }
+  const publicKey = signedIn ? scanServerPublicKey() : null;
+  if (signedIn && !publicKey) {
+    throw conflict(SIGNED_IN_NOT_SET_UP);
+  }
+  if (signedIn && !isUrlInScanPlan(signedIn.checkUrl, plan.hosts)) {
+    throw conflict('The page that shows the account is signed in is not on a site of this scan.');
   }
   const { roe, scope } = auditTerms(audit);
   if (!roe || !scope) {
@@ -590,12 +640,37 @@ export async function startScanForOrg(options: {
       plan,
       snapshotTerms(roe, scope),
       freeTextTerms(roe, plan.unreadableLines),
+      // Without the value, which exists only in its sealed form.
+      signedIn
+        ? {
+            headerName: signedIn.headerName,
+            checkUrl: signedIn.checkUrl,
+            checkText: signedIn.checkText,
+          }
+        : undefined,
     ),
+    ...(signedIn && publicKey
+      ? {
+          sealHeader: (runId: string) =>
+            sealScanHeader(
+              signedIn.headerValue,
+              sealedScanHeaderContext({
+                runId,
+                headerName: signedIn.headerName,
+                hosts: plan.hosts,
+              }),
+              publicKey,
+            ),
+        }
+      : {}),
   });
   await logScan(ActivityAction.SCAN_QUEUED, run, {
     actorId: options.actorUserId,
     clientIp: options.clientIp,
-    meta: options.input.confirmedFormSubmission ? { confirmedFormSubmission: true } : {},
+    meta: {
+      ...(options.input.confirmedFormSubmission ? { confirmedFormSubmission: true } : {}),
+      ...(options.input.confirmedTestAccount ? { confirmedTestAccount: true } : {}),
+    },
   });
   return { scan: toScanRunDto(run) };
 }
@@ -688,7 +763,15 @@ export async function claimScanJob(
       continue;
     }
     // The four hours count from the real start, not from when the run was queued.
-    const plan = buildStoredPlan(verdict.plan, storedPlan(run).terms, storedPlan(run).confirmed);
+    const { terms, confirmed, signedIn } = storedPlan(run);
+    const sealed = SealedScanHeaderSchema.nullable()
+      .catch(null)
+      .parse(await repos.scans.takeSealedHeader(run.orgId, run.id, leaseHash));
+    if (signedIn && !sealed) {
+      await endRun(run, 'scanner_error', now, { neverStarted: true });
+      continue;
+    }
+    const plan = buildStoredPlan(verdict.plan, terms, confirmed, signedIn);
     await repos.scans.setPlan(run.orgId, run.id, plan);
     await logScan(ActivityAction.SCAN_STARTED, run, { actorId: run.startedById });
     return {
@@ -714,7 +797,7 @@ export async function claimScanJob(
           sourceIps: (roe.sourceIps ?? []).filter((line) => isAddressInSourceIps(sourceIp, [line])),
           target: { type: target.type, urls: verdict.plan.hosts.flatMap((host) => host.urls) },
         },
-        signedIn: null,
+        signedIn: signedIn && sealed ? { ...signedIn, sealedHeader: sealed } : null,
       },
     };
   }

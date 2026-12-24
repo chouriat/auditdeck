@@ -2,11 +2,11 @@
  * Built-in scanning, with a fake scan server (SCANNING-SPEC 11.2 and later). All tests that queue a
  * scan live in this one file: `claim` works across every organization in the shared database.
  */
-import { randomUUID } from 'node:crypto';
+import { generateKeyPairSync, randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 
 import pg from 'pg';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   SCAN_LEASE_HEADER,
@@ -29,6 +29,7 @@ import { POST as heartbeatRoute } from '../src/app/api/v1/scan-worker/runs/[id]/
 import { POST as resultRoute } from '../src/app/api/v1/scan-worker/runs/[id]/result/route';
 import { POST as stopScanRoute } from '../src/app/api/v1/scans/[id]/stop/route';
 import { resetEnvCacheForTesting } from '../src/env';
+import { openSignedInHeader } from '../../scan-worker/src/signed-in';
 import {
   buildRequest,
   canRunIntegration,
@@ -48,6 +49,10 @@ import type { AuditScansDto, ScanRunDto } from '../src/server/services/scans';
 
 const TOKEN = 'c3'.repeat(32);
 const SOURCE_IP = '203.0.113.42';
+const zapReport = readFileSync(
+  new URL('../../../packages/core/tests/fixtures/scanners/zap-2.17.1.json', import.meta.url),
+  'utf8',
+);
 
 describe.skipIf(!canRunIntegration)('Built-in scanning (FR-121 to FR-126)', () => {
   const harness = createHarness({ withS3: true });
@@ -74,15 +79,17 @@ describe.skipIf(!canRunIntegration)('Built-in scanning (FR-121 to FR-126)', () =
   beforeEach(async () => {
     // Left over from an earlier test or an aborted test run.
     await db.query(
-      `UPDATE "ScanRun" SET status='FAILED', "endReason"='scanner_error', "endedAt"=now(), "leaseHash"=NULL
+      `UPDATE "ScanRun" SET status='FAILED', "endReason"='scanner_error', "endedAt"=now(), "leaseHash"=NULL, "sealedHeader"=NULL
        WHERE status IN ('QUEUED','RUNNING')`,
     );
+    delete process.env.SCAN_WORKER_PUBLIC_KEY;
     configure([owner.orgId]);
   });
 
   afterAll(async () => {
     delete process.env.SCAN_ORG_IDS;
     delete process.env.SCAN_WORKER_TOKEN;
+    delete process.env.SCAN_WORKER_PUBLIC_KEY;
     delete process.env.SCAN_SOURCE_IP;
     resetEnvCacheForTesting();
     await db?.end();
@@ -529,13 +536,9 @@ describe.skipIf(!canRunIntegration)('Built-in scanning (FR-121 to FR-126)', () =
       await queue(audit, { kind: 'WEBSITE_ACTIVE', confirmedFormSubmission: true });
       const job = (await claim())!;
       expect(job.kind).toBe('WEBSITE_ACTIVE');
-      const report = readFileSync(
-        new URL('../../../packages/core/tests/fixtures/scanners/zap-2.17.1.json', import.meta.url),
-        'utf8',
-      );
       const res = await send(job, {
         reason: 'time_limit',
-        output: report,
+        output: zapReport,
         toolVersions: { zap: '2.17.1' },
       });
       expect(res.status).toBe(200);
@@ -685,6 +688,182 @@ describe.skipIf(!canRunIntegration)('Built-in scanning (FR-121 to FR-126)', () =
       const evidence = await getRepositories().evidence.getById(owner.orgId, run.evidenceId!);
       const row = await getRepositories().audits.getById(owner.orgId, audit.auditId);
       expect(evidence.uploadedBy.id).toBe(row.leadId);
+    });
+  });
+
+  describe('Task 11.7: scans behind a login', () => {
+    const { publicKey, privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
+    const secret = 'session=s3cr3t-c00kie-v4lue';
+    const kinds = ['KNOWN_VULNERABILITIES', 'WEBSITE_PASSIVE', 'WEBSITE_ACTIVE', 'SIGNED_IN'];
+    const login = (host: string, change = {}) => ({
+      kind: 'WEBSITE_PASSIVE',
+      signedIn: {
+        headerName: 'Cookie',
+        headerValue: secret,
+        checkUrl: `https://${host}/account`,
+        checkText: 'Sign out',
+        ...change,
+      },
+    });
+    const sealed = async (runId: string): Promise<unknown> =>
+      (
+        await db.query<{ sealedHeader: unknown }>(
+          `SELECT "sealedHeader" FROM "ScanRun" WHERE id=$1`,
+          [runId],
+        )
+      ).rows[0]!.sealedHeader;
+
+    beforeEach(() => {
+      process.env.SCAN_WORKER_PUBLIC_KEY = publicKey
+        .export({ type: 'spki', format: 'der' })
+        .toString('base64');
+      resetEnvCacheForTesting();
+    });
+
+    it('seals the header so that only the scan server can open it, and never shows it', async () => {
+      const lines: unknown[] = [];
+      const spies = (['log', 'info', 'warn', 'error'] as const).map((level) =>
+        vi.spyOn(console, level).mockImplementation((...args) => void lines.push(args)),
+      );
+      try {
+        const audit = await createSignedPenTest(owner, { kinds });
+        const started = await start(audit, owner.jar, login(audit.host));
+        const startedText = await started.text();
+        expect(started.status, startedText).toBe(200);
+        const { scan } = JSON.parse(startedText) as { scan: ScanRunDto };
+        expect(scan).toMatchObject({ kind: 'WEBSITE_PASSIVE', signedIn: true });
+        expect(await sealed(scan.id)).toMatchObject({ wrappedKey: expect.any(String) });
+
+        const claimed = await claimRoute(workerRequest('/claim', {}));
+        const claimedText = await claimed.text();
+        const job = ScanClaimResponseSchema.parse(JSON.parse(claimedText)).job!;
+        expect(openSignedInHeader(job, privateKey)).toEqual({
+          name: 'Cookie',
+          value: secret,
+          origin: `https://${audit.host}`,
+        });
+        // Handed out once, and gone from the database at that moment.
+        expect(await sealed(scan.id)).toBeNull();
+        expect(await (await heartbeat(job)).json()).toEqual({ action: 'continue' });
+        expect(await (await send(job, { reason: 'signed_out' })).json()).toEqual({
+          status: 'STOPPED',
+          endReason: 'signed_out',
+        });
+
+        const { rows } = await db.query<{ row: string }>(
+          `SELECT row_to_json(r)::text AS row FROM "ScanRun" r WHERE id=$1`,
+          [scan.id],
+        );
+        const everything = [
+          startedText,
+          claimedText,
+          JSON.stringify(await overview(audit)),
+          JSON.stringify(await getRepositories().activity.list(owner.orgId, { limit: 100 })),
+          JSON.stringify(lines),
+          rows[0]!.row,
+        ];
+        for (const text of everything) {
+          expect(text).not.toContain('s3cr3t-c00kie-v4lue');
+        }
+        for (const text of [startedText, everything[2], everything[3]]) {
+          expect(text).not.toContain('sealedHeader');
+        }
+      } finally {
+        spies.forEach((spy) => spy.mockRestore());
+      }
+    });
+
+    it('removes the stored header whatever ends the run', async () => {
+      const audit = await createSignedPenTest(owner, { kinds });
+      const cases: ((run: ScanRunDto) => Promise<string>)[] = [
+        async (run) => {
+          await stop(run.id, owner.jar);
+          return 'stopped_by_person';
+        },
+        async (run) => {
+          await db.query(`UPDATE "ScanRun" SET "queuedAt"=now() - interval '2 hours' WHERE id=$1`, [
+            run.id,
+          ]);
+          await overview(audit);
+          return 'not_started_in_time';
+        },
+        async () => {
+          await send((await claim())!, { reason: 'finished', output: zapReport });
+          return 'finished';
+        },
+        async () => {
+          await send((await claim())!, { reason: 'scanner_error' });
+          return 'scanner_error';
+        },
+        async (run) => {
+          const job = (await claim())!;
+          await stop(run.id, owner.jar);
+          await send(job, { reason: 'finished', output: zapReport });
+          return 'stopped_by_person';
+        },
+        async (run) => {
+          await claim();
+          await db.query(
+            `UPDATE "ScanRun" SET "heartbeatAt"=now() - interval '2 minutes' WHERE id=$1`,
+            [run.id],
+          );
+          await overview(audit);
+          return 'worker_lost';
+        },
+      ];
+      for (const end of cases) {
+        const run = await queue(audit, login(audit.host));
+        expect(await sealed(run.id)).not.toBeNull();
+        const reason = await end(run);
+        const ended = (await overview(audit)).runs.find((r) => r.id === run.id);
+        expect(ended?.endReason).toBe(reason);
+        expect(await sealed(run.id), reason).toBeNull();
+      }
+      // The database refuses to keep it on a run that has ended.
+      const run = await queue(audit, login(audit.host));
+      await expect(
+        db.query(`UPDATE "ScanRun" SET status='FAILED' WHERE id=$1`, [run.id]),
+      ).rejects.toThrow(/sealedHeader_active_check/);
+    });
+
+    it('asks for the test account, the right kind, an approved page and a signature', async () => {
+      const audit = await createSignedPenTest(owner, { kinds });
+      const refused = async (body: object, status: number, message: string) => {
+        const res = await start(audit, owner.jar, body);
+        const text = await res.text();
+        expect(res.status, text).toBe(status);
+        expect(text).toContain(message);
+        expect(text).not.toContain('s3cr3t');
+      };
+      const active = {
+        ...login(audit.host),
+        kind: 'WEBSITE_ACTIVE',
+        confirmedFormSubmission: true,
+      };
+      await refused(active, 422, 'test account');
+      await refused({ ...login(audit.host), kind: 'KNOWN_VULNERABILITIES' }, 422, 'website scan');
+      await refused(login(audit.host, { headerValue: `${secret}\r\nX-A: b` }), 422, 'one line');
+      await refused(login(audit.host, { headerName: 'Host' }), 422, 'cannot be set');
+      await refused(login('elsewhere.example'), 409, 'not on a site of this scan');
+      await refused(
+        login(audit.host, { checkUrl: `http://${audit.host}/account` }),
+        409,
+        'not on a site of this scan',
+      );
+      const optionOf = async (which: SignedPenTest) =>
+        (await overview(which)).targets[0]!.options.find((o) => o.kind === 'WEBSITE_PASSIVE');
+      expect(await optionOf(audit)).toMatchObject({ signedIn: { ready: true, message: null } });
+
+      delete process.env.SCAN_WORKER_PUBLIC_KEY;
+      resetEnvCacheForTesting();
+      await refused(login(audit.host), 409, 'not set up on this server');
+      expect(await optionOf(audit)).toMatchObject({ ready: true, signedIn: { ready: false } });
+
+      const without = await createSignedPenTest(owner, { kinds: ['WEBSITE_PASSIVE'] });
+      expect(await optionOf(without)).toMatchObject({ ready: true, signedIn: null });
+      const res = await start(without, owner.jar, login(without.host));
+      expect(res.status).toBe(409);
+      expect(await res.text()).toContain('do not allow this kind of scan');
     });
   });
 

@@ -38,6 +38,7 @@ async function main(): Promise<void> {
           resolver,
           tools: SCAN_TOOLS,
           sourceIp: settings.sourceIp,
+          privateKey: settings.privateKey,
           network: 'bridge',
           log,
           shutdown: shutdown.signal,

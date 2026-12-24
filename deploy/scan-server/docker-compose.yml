@@ -23,6 +23,7 @@ services:
       AUDITDECK_URL: ${AUDITDECK_URL:?set AUDITDECK_URL}
       SCAN_WORKER_TOKEN: ${SCAN_WORKER_TOKEN:?set SCAN_WORKER_TOKEN}
       SCAN_SOURCE_IP: ${SCAN_SOURCE_IP:?set SCAN_SOURCE_IP}
+      SCAN_WORKER_PRIVATE_KEY: ${SCAN_WORKER_PRIVATE_KEY:-}
     # Time to end a running scan and remove its containers.
     stop_grace_period: 60s
     logging:

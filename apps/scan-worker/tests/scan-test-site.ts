@@ -14,6 +14,8 @@ import { type ScanTool } from '../src/tools/tool.js';
 import { SOURCE_IP } from './job.js';
 import { type TestNetwork, type TestSite } from './test-network.js';
 
+import type { KeyObject } from 'node:crypto';
+
 export const HOST = 'app.scan.example';
 export const OTHER = 'other.scan.example';
 
@@ -29,8 +31,11 @@ export async function scanTestSite(options: {
   readonly site: TestSite;
   readonly job: ScanJob;
   readonly tool: ScanTool;
-  readonly onHeartbeat?: (count: number) => ScanHeartbeatResponse | Promise<never>;
+  readonly onHeartbeat?: (count: number) => ScanHeartbeatResponse | Promise<ScanHeartbeatResponse>;
   readonly timing?: Partial<RunTiming>;
+  readonly privateKey?: KeyObject;
+  /** For a job with more than one approved host. */
+  readonly addressOf?: (host: string) => string;
 }): Promise<Outcome> {
   const outcome: Outcome = { results: [], heartbeats: [] };
   await runJob(options.job, {
@@ -46,12 +51,13 @@ export async function scanTestSite(options: {
     docker: options.docker,
     resolver: new AddressResolver({
       sourceIp: SOURCE_IP,
-      lookup: async () => [options.site.address],
+      lookup: async (host) => [options.addressOf?.(host) ?? options.site.address],
       allowPrivateAddresses: true,
     }),
     tools: { [options.job.kind]: options.tool },
     sourceIp: SOURCE_IP,
     network: options.network.name,
+    ...(options.privateKey ? { privateKey: options.privateKey } : {}),
     log: () => undefined,
     ...(options.timing ? { timing: options.timing } : {}),
   });

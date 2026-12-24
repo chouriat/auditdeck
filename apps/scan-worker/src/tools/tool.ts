@@ -1,6 +1,7 @@
 import { type ScanJob, type ScanPlanHost } from '@auditdeck/core';
 
 import { type GateRoute, type ToolContainer } from '../gate.js';
+import { type SignedInHeader } from '../signed-in.js';
 
 export interface ToolContext {
   readonly job: ScanJob;
@@ -8,6 +9,8 @@ export interface ToolContext {
   readonly addresses: ReadonlyMap<string, string>;
   readonly now: Date;
   readonly deadline: Date;
+  /** For a scan behind a login. Only website scanners use it. */
+  readonly signedIn?: SignedInHeader | null;
 }
 
 /** How one scanner is started and read. Everything here is fixed by us, never by a person. */
@@ -23,6 +26,11 @@ export interface ScanTool {
   readonly outputOptional: boolean;
   /** Turns the raw file into what is uploaded. */
   cleanOutput?(raw: string, context: ToolContext): string;
+  /**
+   * How long the scanner may take to write its report after its traffic was cut off. Without it the
+   * scanner is ended at once.
+   */
+  readonly reportMs?: number;
   /** True when a line of output says that the scanner stopped early at a time limit of its own. */
   reachedLimit?(line: string, context: ToolContext): boolean;
   /** Requests sent so far, when a line of output says so. */

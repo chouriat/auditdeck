@@ -11,11 +11,19 @@ import {
 
 import { AddressRefusedError, type AddressResolver } from './addresses.js';
 import { ApiStatusError, type AuditDeckApi } from './api.js';
-import { type Docker } from './docker.js';
+import { type AttachedContainer, type Docker } from './docker.js';
 import { Gate, removeScanLeftovers } from './gate.js';
 import { errorName, type Log } from './log.js';
+import {
+  checkSignIn,
+  openSignedInHeader,
+  redactHeaderValue,
+  type SignedInHeader,
+} from './signed-in.js';
 import { isSiteHealthy } from './site-check.js';
 import { approvedOrigins, requireAddress, type ScanTool, type ToolContext } from './tools/tool.js';
+
+import type { KeyObject } from 'node:crypto';
 
 export type EndReason = ScanResultRequestInput['reason'];
 
@@ -27,6 +35,7 @@ export interface RunTiming {
   readonly giveUpMs: number;
   readonly siteCheckMs: number;
   readonly siteCheckFailures: number;
+  readonly signInCheckMs: number;
 }
 
 export const DEFAULT_TIMING: RunTiming = {
@@ -34,6 +43,7 @@ export const DEFAULT_TIMING: RunTiming = {
   giveUpMs: SCAN_LIMITS.workerGivesUpAfterMs,
   siteCheckMs: 30_000,
   siteCheckFailures: 3,
+  signInCheckMs: 60_000,
 };
 
 export interface RunDependencies {
@@ -42,6 +52,8 @@ export interface RunDependencies {
   readonly resolver: AddressResolver;
   readonly tools: Partial<Readonly<Record<ScanRunKind, ScanTool>>>;
   readonly sourceIp: string;
+  /** Opens the header of a test account (FR-126). */
+  readonly privateKey?: KeyObject | null;
   /** Docker network of the gate. */
   readonly network: string;
   readonly log: Log;
@@ -195,6 +207,7 @@ export async function runJob(job: ScanJob, deps: RunDependencies): Promise<void>
   let reason: StopReason;
   let output: string | null = null;
   let context: ToolContext | null = null;
+  let started: AttachedContainer | null = null;
   let toolEnded = false;
   const tool = deps.tools[job.kind];
   try {
@@ -214,9 +227,11 @@ export async function runJob(job: ScanJob, deps: RunDependencies): Promise<void>
       deps.resolver.resolve(job.plan.hosts.map((host) => host.host)),
     );
     resolvedAddresses = Object.fromEntries([...addresses].map(([host, ip]) => [host, [ip]]));
+    const signedIn = openSignedInHeader(job, deps.privateKey);
     const toolContext: ToolContext = {
       job,
       addresses,
+      signedIn,
       now: new Date(),
       deadline: new Date(job.plan.deadline),
     };
@@ -227,6 +242,10 @@ export async function runJob(job: ScanJob, deps: RunDependencies): Promise<void>
       if (!(await stop.race(isSiteHealthy(site)))) {
         throw new Stopped('target_unhealthy');
       }
+    }
+
+    if (signedIn && (await stop.race(signInState(toolContext, signedIn))) !== 'signed_in') {
+      throw new Stopped('signed_out');
     }
 
     gate = await Gate.open(deps.docker, {
@@ -245,7 +264,11 @@ export async function runJob(job: ScanJob, deps: RunDependencies): Promise<void>
       reachedLimit ||= tool.reachedLimit?.(line, toolContext) ?? false;
     });
     log('scan_started', { kind: job.kind, hosts: job.plan.hosts.length });
+    started = container;
     void watchSites(sites, timing, stop);
+    if (signedIn) {
+      void watchSignIn(toolContext, signedIn, timing, stop);
+    }
 
     const exitCode = await stop.race(container.exitCode);
     log('tool_ended', { exitCode });
@@ -264,13 +287,17 @@ export async function runJob(job: ScanJob, deps: RunDependencies): Promise<void>
   }
 
   // ---- first end the traffic, then look at the results
+  const keepsResults = reason !== 'lost' && SCAN_END_REASON_META[reason].keepsResults;
   try {
+    if (keepsResults && gate && started && !toolEnded && tool?.reportMs) {
+      await letToolReport(gate, started, tool.reportMs, log);
+    }
     await gate?.killTool();
     timers.forEach((timer) => clearInterval(timer));
     deps.shutdown?.removeEventListener('abort', onShutdown);
     stop.stop('scanner_error'); // ends the site checks
 
-    if (reason !== 'lost' && gate && tool && context && SCAN_END_REASON_META[reason].keepsResults) {
+    if (reason !== 'lost' && keepsResults && gate && tool && context) {
       ({ output, reason } = await collectOutput(gate, tool, context, reason, log, toolEnded));
     }
   } finally {
@@ -335,6 +362,50 @@ async function watchSites(
   }
 }
 
+async function signInState(context: ToolContext, header: SignedInHeader) {
+  const { job } = context;
+  const address = requireAddress(context, new URL(header.origin).hostname);
+  return checkSignIn({ job, header, address });
+}
+
+/** Three answers in a row that say nothing count as signed out: a check that fails stops the scan. */
+async function watchSignIn(
+  context: ToolContext,
+  header: SignedInHeader,
+  timing: RunTiming,
+  stop: StopSwitch,
+): Promise<void> {
+  let unknown = 0;
+  try {
+    for (;;) {
+      await stop.race(pause(timing.signInCheckMs));
+      const state = await stop.race(signInState(context, header));
+      unknown = state === 'unknown' ? unknown + 1 : 0;
+      if (state === 'signed_out' || unknown >= 3) {
+        stop.stop('signed_out');
+      }
+    }
+  } catch {
+    // The run ended.
+  }
+}
+
+/** Cuts the traffic first. Then the scanner ends its open steps and writes down what it found. */
+async function letToolReport(
+  gate: Gate,
+  container: AttachedContainer,
+  reportMs: number,
+  log: Log,
+): Promise<void> {
+  try {
+    await gate.cutTraffic();
+  } catch (err) {
+    log('cut_failed', { error: errorName(err) });
+    return; // The caller ends the scanner at once.
+  }
+  await Promise.race([container.exitCode.catch(() => undefined), pause(reportMs)]);
+}
+
 async function collectOutput(
   gate: Gate,
   tool: ScanTool,
@@ -359,7 +430,15 @@ async function collectOutput(
   if (Buffer.byteLength(raw) >= SCAN_LIMITS.maxResultBytes) {
     return { output: null, reason: 'result_too_large' };
   }
-  const output = tool.cleanOutput?.(raw, context) ?? raw;
+  let output: string;
+  try {
+    const cleaned = tool.cleanOutput?.(raw, context) ?? raw;
+    output = context.signedIn ? redactHeaderValue(cleaned, context.signedIn.value) : cleaned;
+  } catch (err) {
+    // Never upload what could not be cleaned.
+    log('output_not_cleaned', { error: errorName(err) });
+    return { output: null, reason: 'scanner_error' };
+  }
   return output.length > SCAN_LIMITS.maxOutputLength
     ? { output: null, reason: 'result_too_large' }
     : { output, reason };
