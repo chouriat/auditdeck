@@ -205,4 +205,22 @@ describe('apps/web/src/env.ts and .env.example', () => {
       expect(e2ePassThrough, `turbo.json test:e2e.passThroughEnv missing ${key}`).toContain(key);
     }
   });
+
+  it('treats SCAN_SOURCE_IP as optional and validates IPv4 syntax when set (FR-120)', () => {
+    expect(parseEnv({ ...exampleEnv, SCAN_SOURCE_IP: undefined }).SCAN_SOURCE_IP).toBeUndefined();
+    expect(parseEnv({ ...exampleEnv, SCAN_SOURCE_IP: '   ' }).SCAN_SOURCE_IP).toBeUndefined();
+    expect(parseEnv({ ...exampleEnv, SCAN_SOURCE_IP: '203.0.113.42' }).SCAN_SOURCE_IP).toBe(
+      '203.0.113.42',
+    );
+
+    expect(() => parseEnv({ ...exampleEnv, SCAN_SOURCE_IP: '999.0.0.1' })).toThrow(
+      EnvValidationError,
+    );
+    expect(() => parseEnv({ ...exampleEnv, SCAN_SOURCE_IP: 'scan.example.com' })).toThrow(
+      EnvValidationError,
+    );
+    expect(() => parseEnv({ ...exampleEnv, SCAN_SOURCE_IP: '2001:db8::1' })).toThrow(
+      EnvValidationError,
+    );
+  });
 });

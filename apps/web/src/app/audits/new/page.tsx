@@ -93,6 +93,7 @@ export default async function NewAuditPage({ searchParams }: NewAuditPageProps) 
           frameworks={frameworks}
           followUpDetail={followUpDetail ?? undefined}
           initialObjective={initialObjective}
+          scanSourceIp={env.SCAN_SOURCE_IP ?? null}
         />
       </main>
     </div>

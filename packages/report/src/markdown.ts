@@ -11,11 +11,13 @@ import {
 
 import {
   ACTION_STATUS_LABELS,
+  AUTOMATED_SCANNING_NOT_PERMITTED_TEXT,
   CAP_DECISION_LABELS,
   CLASSIFICATION_LABELS,
   CONTROL_STATUS_LABELS,
   CVSS_SEVERITY_LABELS,
   DEADLINE_STATUS_LABELS,
+  describeAutomatedScanning,
   EVIDENCE_REQUEST_STATUS_LABELS,
   FINDING_STATUS_LABELS,
   formatAccreditationLabel,
@@ -572,6 +574,26 @@ function renderProfileSectionMarkdown(
         `- **Allowed Techniques:** ${section.allowedTechniques.length > 0 ? section.allowedTechniques.map(mdInline).join('; ') : 'None recorded'}`,
         `- **Forbidden Techniques:** ${section.forbiddenTechniques.length > 0 ? section.forbiddenTechniques.map(mdInline).join('; ') : 'None specified'}`,
         `- **Authorized Source IPs:** ${section.sourceIps.length > 0 ? section.sourceIps.map(mdCodeSpan).join(', ') : 'None specified'}`,
+      );
+      const automatedScanning = describeAutomatedScanning(section.automatedScanning);
+      if (automatedScanning === null) {
+        lines.push(`- **Automated Scanning:** ${AUTOMATED_SCANNING_NOT_PERMITTED_TEXT}`);
+      } else {
+        const kindsMd = automatedScanning.kinds
+          .map((kind) =>
+            kind.description.length > 0
+              ? `${mdInline(kind.label)} — ${mdInline(kind.description)}`
+              : mdInline(kind.label),
+          )
+          .join('; ');
+        lines.push(
+          '- **Automated Scanning:**',
+          `  - **Permitted Scans:** ${kindsMd}`,
+          `  - **Maximum Request Rate:** ${mdInline(automatedScanning.rateText)}`,
+          `  - **Permitted Hours:** ${mdInline(automatedScanning.hoursText)}`,
+        );
+      }
+      lines.push(
         `- **Data Handling & Destruction:** ${section.dataHandling ? mdInline(section.dataHandling) : 'Not recorded'}`,
       );
       if (section.thirdPartyPermission) {

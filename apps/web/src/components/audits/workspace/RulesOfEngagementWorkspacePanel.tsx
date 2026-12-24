@@ -18,8 +18,20 @@ import {
   isRulesOfEngagementSigned,
   MAX_EVIDENCE_SIZE_BYTES,
   type RulesOfEngagement,
+  type ScanKind,
 } from '@auditdeck/core';
 
+import {
+  appendSourceIpLine,
+  areAutomatedScanningDraftsEqual,
+  AutomatedScanningFields,
+  EMPTY_AUTOMATED_SCANNING_DRAFT,
+  toAutomatedScanningFormDraft,
+  toPatchAutomatedScanningPayload,
+  toProposedAutomatedScanningInput,
+  validateAutomatedScanningDraft,
+  type AutomatedScanningFormDraft,
+} from '../AutomatedScanningFields';
 import {
   openProposedRulesOfEngagementDocument,
   revokeProposedRoeBlobUrl,
@@ -37,6 +49,8 @@ export interface RulesOfEngagementWorkspacePanelProps {
   readonly onReturnToChecklist: () => void;
   readonly onEditScopeAndDates?: (() => void) | undefined;
   readonly now?: Date | undefined;
+  readonly scanSourceIp?: string | null | undefined;
+  readonly availableScanKinds?: readonly ScanKind[] | undefined;
 }
 
 async function computeBrowserSha256Hex(buffer: ArrayBuffer): Promise<string> {
@@ -93,6 +107,7 @@ export interface RoeTermFieldsSnapshot {
   readonly dataHandling: string;
   readonly thirdPartyPermission: string;
   readonly stopConditions: string;
+  readonly automatedScanning: AutomatedScanningFormDraft;
 }
 
 export function toRoeTermFieldsSnapshot(roe: RulesOfEngagement | null): RoeTermFieldsSnapshot {
@@ -105,6 +120,7 @@ export function toRoeTermFieldsSnapshot(roe: RulesOfEngagement | null): RoeTermF
     dataHandling: roe?.dataHandling ?? '',
     thirdPartyPermission: roe?.thirdPartyPermission ?? '',
     stopConditions: roe?.stopConditions ?? '',
+    automatedScanning: toAutomatedScanningFormDraft(roe?.automatedScanning),
   };
 }
 
@@ -147,12 +163,19 @@ export function mergeRoeTermFieldsAfterServerRefresh(options: {
       currentDraft.stopConditions === previousServer.stopConditions
         ? nextServer.stopConditions
         : currentDraft.stopConditions,
+    automatedScanning: areAutomatedScanningDraftsEqual(
+      currentDraft.automatedScanning,
+      previousServer.automatedScanning,
+    )
+      ? nextServer.automatedScanning
+      : currentDraft.automatedScanning,
   };
 }
 
 export function buildRulesOfEngagementPatchPayload(options: {
   readonly currentRoe: RulesOfEngagement | null;
-  readonly draft: RoeTermFieldsSnapshot & {
+  readonly draft: Omit<RoeTermFieldsSnapshot, 'automatedScanning'> & {
+    readonly automatedScanning?: AutomatedScanningFormDraft | undefined;
     readonly signedBy: string;
     readonly signedDate: string;
     readonly documentEvidenceId: string;
@@ -181,6 +204,11 @@ export function buildRulesOfEngagementPatchPayload(options: {
     cleanSignedDate !== storedSignedDate ||
     cleanDocId !== storedDocId;
 
+  const automatedScanningPatch = toPatchAutomatedScanningPayload(
+    draft.automatedScanning ?? EMPTY_AUTOMATED_SCANNING_DRAFT,
+    currentRoe?.automatedScanning,
+  );
+
   return {
     allowedTechniques,
     forbiddenTechniques,
@@ -202,6 +230,7 @@ export function buildRulesOfEngagementPatchPayload(options: {
       : currentRoe?.stopConditions !== undefined
         ? { stopConditions: null }
         : {}),
+    ...(automatedScanningPatch !== undefined ? { automatedScanning: automatedScanningPatch } : {}),
     ...(signatureFieldsChanged
       ? {
           signedBy: cleanSignedBy.length > 0 ? cleanSignedBy : null,
@@ -223,6 +252,8 @@ export function RulesOfEngagementWorkspacePanel({
   onReturnToChecklist,
   onEditScopeAndDates,
   now,
+  scanSourceIp,
+  availableScanKinds,
 }: RulesOfEngagementWorkspacePanelProps) {
   const pentestBucket = useMemo(
     () => readPentestBucket(audit.objectiveDetails),
@@ -255,6 +286,9 @@ export function RulesOfEngagementWorkspacePanel({
     () => currentRoe?.thirdPartyPermission ?? '',
   );
   const [stopConditions, setStopConditions] = useState(() => currentRoe?.stopConditions ?? '');
+  const [automatedScanningDraft, setAutomatedScanningDraft] = useState<AutomatedScanningFormDraft>(
+    () => toAutomatedScanningFormDraft(currentRoe?.automatedScanning),
+  );
   const [signedBy, setSignedBy] = useState(() => currentRoe?.signedBy ?? '');
   const [signedDate, setSignedDate] = useState(() =>
     currentRoe?.signedDate ? currentRoe.signedDate.slice(0, 10) : '',
@@ -297,6 +331,7 @@ export function RulesOfEngagementWorkspacePanel({
       setDataHandling(nextServer.dataHandling);
       setThirdPartyPermission(nextServer.thirdPartyPermission);
       setStopConditions(nextServer.stopConditions);
+      setAutomatedScanningDraft(nextServer.automatedScanning);
     } else {
       const prevServer = lastServerTermsRef.current;
       lastServerTermsRef.current = nextServer;
@@ -323,6 +358,11 @@ export function RulesOfEngagementWorkspacePanel({
       );
       setStopConditions((curr) =>
         curr === prevServer.stopConditions ? nextServer.stopConditions : curr,
+      );
+      setAutomatedScanningDraft((curr) =>
+        areAutomatedScanningDraftsEqual(curr, prevServer.automatedScanning)
+          ? nextServer.automatedScanning
+          : curr,
       );
     }
 
@@ -367,6 +407,22 @@ export function RulesOfEngagementWorkspacePanel({
     if (!canEditRoe || !currentRoe) {
       return [];
     }
+    const draftAutomatedScanning = automatedScanningDraft.enabled
+      ? (toProposedAutomatedScanningInput(automatedScanningDraft) ?? {
+          kinds: [...automatedScanningDraft.kinds],
+          maxRequestsPerSecond: Number(automatedScanningDraft.maxRequestsPerSecond.trim()) || 10,
+          ...(automatedScanningDraft.hoursEnabled
+            ? {
+                hours: {
+                  timeZone: automatedScanningDraft.timeZone,
+                  days: [...automatedScanningDraft.days],
+                  from: automatedScanningDraft.from,
+                  to: automatedScanningDraft.to,
+                },
+              }
+            : {}),
+        })
+      : undefined;
     return changedEngagementTerms(
       {
         scope: audit.scope,
@@ -387,6 +443,7 @@ export function RulesOfEngagementWorkspacePanel({
           dataHandling,
           thirdPartyPermission,
           stopConditions,
+          ...(draftAutomatedScanning ? { automatedScanning: draftAutomatedScanning } : {}),
         },
       },
     );
@@ -404,6 +461,7 @@ export function RulesOfEngagementWorkspacePanel({
     dataHandling,
     thirdPartyPermission,
     stopConditions,
+    automatedScanningDraft,
   ]);
 
   const hasUnsavedTermChangesForDocument = useMemo(() => {
@@ -432,6 +490,7 @@ export function RulesOfEngagementWorkspacePanel({
         dataHandling,
         thirdPartyPermission,
         stopConditions,
+        automatedScanningDraft,
       }),
     [
       audit.scope,
@@ -444,6 +503,7 @@ export function RulesOfEngagementWorkspacePanel({
       dataHandling,
       thirdPartyPermission,
       stopConditions,
+      automatedScanningDraft,
     ],
   );
 
@@ -619,6 +679,12 @@ export function RulesOfEngagementWorkspacePanel({
       setErrorMessage('Record at least one in-scope item before printing.');
       return;
     }
+    const automatedScanningError = validateAutomatedScanningDraft(automatedScanningDraft);
+    if (automatedScanningError) {
+      setErrorMessage(automatedScanningError);
+      return;
+    }
+    const proposedAutomatedScanning = toProposedAutomatedScanningInput(automatedScanningDraft);
 
     const printedTermsKey = currentProposedTermsKey;
     setErrorMessage(null);
@@ -645,6 +711,7 @@ export function RulesOfEngagementWorkspacePanel({
               ? { thirdPartyPermission: cleanThirdPartyPermission }
               : {}),
             ...(cleanStopConditions.length > 0 ? { stopConditions: cleanStopConditions } : {}),
+            ...(proposedAutomatedScanning ? { automatedScanning: proposedAutomatedScanning } : {}),
           },
         },
         fallbackErrorMessage: 'Unable to open changed rules of engagement for signature right now.',
@@ -684,6 +751,11 @@ export function RulesOfEngagementWorkspacePanel({
       setErrorMessage('Data-handling rules are required.');
       return;
     }
+    const automatedScanningError = validateAutomatedScanningDraft(automatedScanningDraft);
+    if (automatedScanningError) {
+      setErrorMessage(automatedScanningError);
+      return;
+    }
     if ((cleanSignedDate.length > 0 || cleanDocId.length > 0) && cleanSignedBy.length === 0) {
       setErrorMessage('Signer name and title are required when attaching a signed document.');
       return;
@@ -709,6 +781,7 @@ export function RulesOfEngagementWorkspacePanel({
           dataHandling,
           thirdPartyPermission,
           stopConditions,
+          automatedScanning: automatedScanningDraft,
           signedBy,
           signedDate,
           documentEvidenceId,
@@ -733,6 +806,7 @@ export function RulesOfEngagementWorkspacePanel({
       setDataHandling(savedTerms.dataHandling);
       setThirdPartyPermission(savedTerms.thirdPartyPermission);
       setStopConditions(savedTerms.stopConditions);
+      setAutomatedScanningDraft(savedTerms.automatedScanning);
       setSignedBy(savedRoe?.signedBy ?? '');
       setSignedDate(savedRoe?.signedDate ? savedRoe.signedDate.slice(0, 10) : '');
       setDocumentEvidenceId(savedRoe?.documentEvidenceId ?? '');
@@ -1115,6 +1189,17 @@ export function RulesOfEngagementWorkspacePanel({
             />
           </div>
         </div>
+
+        <AutomatedScanningFields
+          idPrefix="roe"
+          draft={automatedScanningDraft}
+          onChange={setAutomatedScanningDraft}
+          sourceIpsText={sourceIpsText}
+          onAddSourceIp={(ip) => setSourceIpsText((curr) => appendSourceIpLine(curr, ip))}
+          scanSourceIp={scanSourceIp}
+          availableScanKinds={availableScanKinds}
+          disabled={!canEditRoe}
+        />
 
         <fieldset className="space-y-4 rounded-xl border border-slate-200 bg-slate-50 p-4">
           <legend className="px-1 text-xs font-semibold text-slate-900">

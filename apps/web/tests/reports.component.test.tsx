@@ -1201,4 +1201,113 @@ describe('Task 6.2: report-render-token HMAC verification & ReportWorkspacePanel
     expect(portalHtml).toContain('Published 23 December 2026, 15:30 UTC');
     expect(eventModel.title).toBe('Event-Driven Security Review: SECURITY_INCIDENT at Acme Corp');
   });
+
+  it('renders Automated Scanning in ReportModelDocumentView engagement_overview with and without scan terms (Task 11.1 / FR-120)', () => {
+    const catalog = loadRealCatalog();
+    const wstgTemplate = catalog.templates.find((tpl) => tpl.key === 'owasp-wstg-4-2')!;
+    const profile = resolveProfile(
+      catalog.auditProfiles,
+      AuditParty.INTERNAL,
+      [AuditObjective.PENETRATION_SOCIAL_ENGINEERING],
+      { targetTypes: [TargetType.WEBSITE] },
+    );
+
+    const baseAudit = {
+      id: 'aud_pt_scan_doc_1',
+      party: AuditParty.INTERNAL,
+      objectives: [AuditObjective.PENETRATION_SOCIAL_ENGINEERING],
+      partyDetails: {
+        purpose: 'MANAGEMENT_REQUEST',
+        independenceNote: 'Independent red team.',
+      },
+      objectiveDetails: {
+        PENETRATION_SOCIAL_ENGINEERING: {
+          testApproach: 'BLACK_BOX',
+          rulesOfEngagement: {
+            allowedTechniques: ['External web testing'],
+            forbiddenTechniques: ['Volumetric DoS'],
+            sourceIps: ['203.0.113.42'],
+            emergencyStopContact: 'soc@example.test',
+            dataHandling: 'Purge within 7 days.',
+            signedBy: 'Hendrik van Dijk, CISO',
+            signedDate: '2026-05-19',
+            documentEvidenceId: 'ev_roe_scan_1',
+          },
+        },
+      },
+      auditee: { id: 'auditee_h', name: 'Helios Bank NV', isSelf: true },
+      targets: [
+        {
+          id: 'target_h',
+          name: 'Helios Portal',
+          type: TargetType.WEBSITE,
+          environment: 'staging',
+        },
+      ],
+      templates: [wstgTemplate],
+      scope: {
+        inScope: ['https://staging.helios.example'],
+        outOfScope: [],
+        windowStart: '2026-05-20',
+        windowEnd: '2026-05-22',
+      },
+      authorization: null,
+      publishedAt: '2026-05-22T15:00:00.000Z',
+    };
+
+    const withoutScanHtml = renderToStaticMarkup(
+      <ReportModelDocumentView
+        model={buildReportModel(
+          baseAudit,
+          profile,
+          [],
+          [],
+          [],
+          [],
+          {},
+          { id: 'org_1', name: 'AuditDeck Org' },
+        )}
+      />,
+    );
+    expect(withoutScanHtml).toContain('Automated scanning is not permitted.');
+
+    const withScanModel = buildReportModel(
+      {
+        ...baseAudit,
+        objectiveDetails: {
+          PENETRATION_SOCIAL_ENGINEERING: {
+            ...baseAudit.objectiveDetails.PENETRATION_SOCIAL_ENGINEERING,
+            rulesOfEngagement: {
+              ...baseAudit.objectiveDetails.PENETRATION_SOCIAL_ENGINEERING.rulesOfEngagement,
+              automatedScanning: {
+                kinds: ['KNOWN_VULNERABILITIES', 'WEBSITE_ACTIVE'],
+                maxRequestsPerSecond: 10,
+                hours: {
+                  timeZone: 'Europe/Amsterdam',
+                  days: ['MON', 'TUE', 'WED', 'THU', 'FRI'],
+                  from: '09:00',
+                  to: '17:00',
+                },
+              },
+            },
+          },
+        },
+      },
+      profile,
+      [],
+      [],
+      [],
+      [],
+      {},
+      { id: 'org_1', name: 'AuditDeck Org' },
+    );
+    const withScanHtml = renderToStaticMarkup(<ReportModelDocumentView model={withScanModel} />);
+    expect(withScanHtml).toContain('Website active scan');
+    expect(withScanHtml).toContain(
+      'Sends attack-like requests and submits forms. This can create test records, send emails and slow the site down.',
+    );
+    expect(withScanHtml).toContain('Up to 10 requests per second');
+    expect(withScanHtml).toContain('09:00 to 17:00 (Europe/Amsterdam)');
+    expect(withScanHtml).not.toContain('WEBSITE_ACTIVE');
+  });
 });

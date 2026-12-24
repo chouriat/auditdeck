@@ -14,11 +14,13 @@ import {
 
 import {
   ACTION_STATUS_LABELS,
+  AUTOMATED_SCANNING_NOT_PERMITTED_TEXT,
   CAP_DECISION_LABELS,
   CLASSIFICATION_LABELS,
   CONTROL_STATUS_LABELS,
   CVSS_SEVERITY_LABELS,
   DEADLINE_STATUS_LABELS,
+  describeAutomatedScanning,
   EVIDENCE_REQUEST_STATUS_LABELS,
   FINDING_STATUS_LABELS,
   formatAccreditationLabel,
@@ -983,6 +985,29 @@ function renderProfileSectionHtml(
             ? section.sourceIps.map((ip) => `<code>${escapeHtml(ip)}</code>`).join(', ')
             : '<span class="muted">None specified</span>'
         }</li>`,
+      );
+      const automatedScanning = describeAutomatedScanning(section.automatedScanning);
+      if (automatedScanning === null) {
+        items.push(
+          `<li><strong>Automated Scanning:</strong> ${escapeHtml(AUTOMATED_SCANNING_NOT_PERMITTED_TEXT)}</li>`,
+        );
+      } else {
+        const kindsHtml = automatedScanning.kinds
+          .map((kind) =>
+            kind.description.length > 0
+              ? `${escapeHtml(kind.label)} — ${escapeHtml(kind.description)}`
+              : escapeHtml(kind.label),
+          )
+          .join('; ');
+        items.push(
+          `<li><strong>Automated Scanning:</strong><ul>` +
+            `<li><strong>Permitted Scans:</strong> ${kindsHtml}</li>` +
+            `<li><strong>Maximum Request Rate:</strong> ${escapeHtml(automatedScanning.rateText)}</li>` +
+            `<li><strong>Permitted Hours:</strong> ${escapeHtml(automatedScanning.hoursText)}</li>` +
+            `</ul></li>`,
+        );
+      }
+      items.push(
         `<li><strong>Data Handling &amp; Destruction:</strong> ${
           section.dataHandling
             ? escapeHtml(section.dataHandling)

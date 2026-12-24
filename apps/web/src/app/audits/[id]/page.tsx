@@ -332,6 +332,7 @@ export default async function AuditDetailPage({ params }: AuditDetailPageProps) 
           actionOwnerMembers={actionOwnerMembers}
           slaDays={orgSettingsEnvelope.settings.slaDays}
           reauditMonths={orgSettingsEnvelope.settings.reauditMonths}
+          scanSourceIp={env.SCAN_SOURCE_IP ?? null}
           currentUser={{
             id: actor.user.id,
             name: actor.user.name,

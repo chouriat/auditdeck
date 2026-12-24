@@ -304,3 +304,19 @@ export const DeadlineStatusValues = ['ON_TRACK', 'DUE_SOON', 'OVERDUE'] as const
 export const DeadlineStatusSchema = z.enum(DeadlineStatusValues);
 export type DeadlineStatus = z.infer<typeof DeadlineStatusSchema>;
 export const DeadlineStatus = DeadlineStatusSchema.enum;
+
+export const ScanKindValues = [
+  'KNOWN_VULNERABILITIES',
+  'WEBSITE_PASSIVE',
+  'WEBSITE_ACTIVE',
+  'OPEN_PORTS',
+  'SIGNED_IN',
+] as const;
+export const ScanKindSchema = z.enum(ScanKindValues);
+export type ScanKind = z.infer<typeof ScanKindSchema>;
+export const ScanKind = ScanKindSchema.enum;
+
+export const ScanDayValues = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'] as const;
+export const ScanDaySchema = z.enum(ScanDayValues);
+export type ScanDay = z.infer<typeof ScanDaySchema>;
+export const ScanDay = ScanDaySchema.enum;

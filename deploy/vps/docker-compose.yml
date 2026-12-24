@@ -31,6 +31,7 @@ x-app: &app
     SMTP_USER: ${SMTP_USER:-}
     SMTP_PASSWORD: ${SMTP_PASSWORD:-}
     EMAIL_FROM: ${EMAIL_FROM:?set EMAIL_FROM}
+    SCAN_SOURCE_IP: ${SCAN_SOURCE_IP:-}
   depends_on: &app-depends
     postgres:
       condition: service_healthy

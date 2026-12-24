@@ -54,6 +54,8 @@ import {
   type RiskLevel as RiskLevelType,
   type RiskStatus,
   type RiskTreatment,
+  type ScanDay,
+  type ScanKind,
   type ScheduledAuditKind,
   type SeCampaignType,
   type SummaryPosition as SummaryPositionType,
@@ -84,6 +86,7 @@ import {
   riskScore,
   type RiskMatrix,
 } from './risk.js';
+import { AutomatedScanningSchema, orderScanDays, orderScanKinds } from './scan.js';
 import { MAX_LONG_TEXT_LENGTH, type TemplateContent } from './schemas.js';
 
 export const REPORT_TITLE_ICON = '🔒' as const;
@@ -753,8 +756,21 @@ export interface RetestResultsReportSection {
   readonly items: readonly ReportRetestResultRow[];
 }
 
+export interface ReportAutomatedScanningHours {
+  readonly timeZone: string;
+  readonly days: readonly ScanDay[];
+  readonly from: string;
+  readonly to: string;
+}
+
+export interface ReportAutomatedScanning {
+  readonly kinds: readonly ScanKind[];
+  readonly maxRequestsPerSecond: number;
+  readonly hours: ReportAutomatedScanningHours | null;
+}
+
 /**
- * Scope, testing dates, approach, rules of engagement, and signer sign-off (`FR-114`).
+ * Scope, testing dates, approach, rules of engagement, and signer sign-off (`FR-114`, `FR-120`).
  * Security & privacy rule: `emergencyStopContact` is intentionally excluded and never printed.
  */
 export interface EngagementOverviewReportSection {
@@ -771,6 +787,7 @@ export interface EngagementOverviewReportSection {
   readonly dataHandling: string | null;
   readonly thirdPartyPermission: string | null;
   readonly stopConditions: string | null;
+  readonly automatedScanning?: ReportAutomatedScanning | undefined;
   readonly signedBy: string | null;
   readonly signedDate: string | null;
 }
@@ -2062,6 +2079,26 @@ export function buildReportModel(
           'PENETRATION_SOCIAL_ENGINEERING',
           'rulesOfEngagement',
         );
+        const rawAutomatedScanning = getOwnProp(rawRoe, 'automatedScanning');
+        const parsedAutomatedScanning =
+          rawAutomatedScanning !== undefined && rawAutomatedScanning !== null
+            ? AutomatedScanningSchema.safeParse(rawAutomatedScanning)
+            : null;
+        const automatedScanning: ReportAutomatedScanning | undefined =
+          parsedAutomatedScanning && parsedAutomatedScanning.success
+            ? Object.freeze({
+                kinds: Object.freeze(orderScanKinds(parsedAutomatedScanning.data.kinds)),
+                maxRequestsPerSecond: parsedAutomatedScanning.data.maxRequestsPerSecond,
+                hours: parsedAutomatedScanning.data.hours
+                  ? Object.freeze({
+                      timeZone: parsedAutomatedScanning.data.hours.timeZone,
+                      days: Object.freeze(orderScanDays(parsedAutomatedScanning.data.hours.days)),
+                      from: parsedAutomatedScanning.data.hours.from,
+                      to: parsedAutomatedScanning.data.hours.to,
+                    })
+                  : null,
+              })
+            : undefined;
         // Privacy & security rule (`FR-114`): `emergencyStopContact` is intentionally excluded.
         return Object.freeze({
           key: 'engagement_overview',
@@ -2083,6 +2120,7 @@ export function buildReportModel(
           dataHandling: cleanStringOrNull(getOwnProp(rawRoe, 'dataHandling')),
           thirdPartyPermission: cleanStringOrNull(getOwnProp(rawRoe, 'thirdPartyPermission')),
           stopConditions: cleanStringOrNull(getOwnProp(rawRoe, 'stopConditions')),
+          ...(automatedScanning ? { automatedScanning } : {}),
           signedBy: cleanStringOrNull(getOwnProp(rawRoe, 'signedBy')),
           signedDate: extractOptionalDateField(
             getOwnProp(rawRoe, 'signedDate'),

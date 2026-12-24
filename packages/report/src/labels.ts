@@ -1,4 +1,9 @@
 import {
+  formatAutomatedScanningRate,
+  SCAN_DAY_LABELS,
+  SCAN_KIND_META,
+  ScanDayValues,
+  ScanKindValues,
   type ActionStatus,
   type AuditObjective,
   type AuditOpinion,
@@ -16,6 +21,8 @@ import {
   type RiskLevel,
   type RiskStatus,
   type RiskTreatment,
+  type ScanDay,
+  type ScanKind,
   type ScheduledAuditKind,
   type SeCampaignType,
   type TargetType,
@@ -460,4 +467,96 @@ export function formatByteCount(bytes: number): string {
     return `${(bytes / 1024).toFixed(1)} KB`;
   }
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+export const AUTOMATED_SCANNING_NOT_PERMITTED_TEXT = 'Automated scanning is not permitted.';
+
+export interface AutomatedScanningDisplayKind {
+  readonly label: string;
+  readonly description: string;
+}
+
+export interface AutomatedScanningDisplay {
+  readonly kinds: readonly AutomatedScanningDisplayKind[];
+  readonly rateText: string;
+  readonly hoursText: string;
+}
+
+export function describeAutomatedScanning(
+  scanning:
+    | {
+        readonly kinds: readonly string[];
+        readonly maxRequestsPerSecond: number;
+        readonly hours?:
+          | {
+              readonly timeZone: string;
+              readonly days: readonly string[];
+              readonly from: string;
+              readonly to: string;
+            }
+          | null
+          | undefined;
+      }
+    | null
+    | undefined,
+): AutomatedScanningDisplay | null {
+  if (!scanning || !Array.isArray(scanning.kinds) || scanning.kinds.length === 0) {
+    return null;
+  }
+
+  const knownKindSet = new Set<string>(ScanKindValues);
+  const presentKinds = new Set<string>(scanning.kinds.map((k) => String(k).trim()).filter(Boolean));
+  const orderedKinds: AutomatedScanningDisplayKind[] = [];
+
+  for (const kind of ScanKindValues) {
+    if (presentKinds.has(kind)) {
+      const meta = SCAN_KIND_META[kind as ScanKind];
+      orderedKinds.push({ label: meta.label, description: meta.description });
+    }
+  }
+  for (const raw of presentKinds) {
+    if (!knownKindSet.has(raw)) {
+      orderedKinds.push({ label: raw, description: '' });
+    }
+  }
+
+  if (orderedKinds.length === 0) {
+    return null;
+  }
+
+  let hoursText = 'Any time during the agreed testing dates (no daily hour restriction)';
+  if (scanning.hours) {
+    const knownDaySet = new Set<string>(ScanDayValues);
+    const presentDays = new Set<string>(
+      scanning.hours.days.map((d) => String(d).trim()).filter(Boolean),
+    );
+    const orderedDayLabels: string[] = [];
+    let knownDaysCount = 0;
+    for (const day of ScanDayValues) {
+      if (presentDays.has(day)) {
+        orderedDayLabels.push(SCAN_DAY_LABELS[day as ScanDay]);
+        knownDaysCount += 1;
+      }
+    }
+    for (const raw of presentDays) {
+      if (!knownDaySet.has(raw)) {
+        orderedDayLabels.push(raw);
+      }
+    }
+    const daysText =
+      knownDaysCount === ScanDayValues.length && orderedDayLabels.length === ScanDayValues.length
+        ? 'Every day'
+        : orderedDayLabels.join(', ');
+    const overnight = scanning.hours.to < scanning.hours.from;
+    const rangeText = overnight
+      ? `${scanning.hours.from} to ${scanning.hours.to} next day`
+      : `${scanning.hours.from} to ${scanning.hours.to}`;
+    hoursText = `${daysText}, ${rangeText} (${scanning.hours.timeZone})`;
+  }
+
+  return {
+    kinds: orderedKinds,
+    rateText: formatAutomatedScanningRate(scanning.maxRequestsPerSecond),
+    hoursText,
+  };
 }

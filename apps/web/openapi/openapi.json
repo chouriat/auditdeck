@@ -5556,6 +5556,78 @@
                         "minLength": 1,
                         "maxLength": 20000
                       },
+                      "automatedScanning": {
+                        "type": "object",
+                        "properties": {
+                          "kinds": {
+                            "minItems": 1,
+                            "maxItems": 100,
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "enum": [
+                                "KNOWN_VULNERABILITIES",
+                                "WEBSITE_PASSIVE",
+                                "WEBSITE_ACTIVE",
+                                "OPEN_PORTS",
+                                "SIGNED_IN"
+                              ]
+                            }
+                          },
+                          "maxRequestsPerSecond": {
+                            "default": 10,
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 50
+                          },
+                          "hours": {
+                            "type": "object",
+                            "properties": {
+                              "timeZone": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 100
+                              },
+                              "days": {
+                                "minItems": 1,
+                                "maxItems": 100,
+                                "type": "array",
+                                "items": {
+                                  "type": "string",
+                                  "enum": [
+                                    "MON",
+                                    "TUE",
+                                    "WED",
+                                    "THU",
+                                    "FRI",
+                                    "SAT",
+                                    "SUN"
+                                  ]
+                                }
+                              },
+                              "from": {
+                                "type": "string",
+                                "pattern": "^(?:[01]\\d|2[0-3]):[0-5]\\d$"
+                              },
+                              "to": {
+                                "type": "string",
+                                "pattern": "^(?:[01]\\d|2[0-3]):[0-5]\\d$"
+                              }
+                            },
+                            "required": [
+                              "timeZone",
+                              "days",
+                              "from",
+                              "to"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "required": [
+                          "kinds"
+                        ],
+                        "additionalProperties": false
+                      },
                       "signedBy": {
                         "type": "string",
                         "minLength": 1,

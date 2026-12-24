@@ -19,6 +19,8 @@ import {
   ItemResultValues,
   ReportSectionKeyValues,
   resolveProfile,
+  ScanDayValues,
+  ScanKindValues,
   ScheduledAuditKindValues,
   TargetType,
   type ReportModel,
@@ -937,6 +939,8 @@ describe('packages/report — Task 10.5b report polish (Key Recommendations list
         ...Object.keys(ENGAGEMENT_TYPE_LABELS),
         ...Object.keys(RISK_METHODOLOGY_LABELS),
         ...Object.keys(TEST_APPROACH_LABELS),
+        ...ScanKindValues,
+        ...ScanDayValues,
       ]),
     );
 
@@ -1066,5 +1070,169 @@ describe('packages/report — Task 10.5b report polish (Key Recommendations list
       expect(md).toContain(unknownToken);
       expect(html).toContain(unknownToken);
     }
+  });
+
+  it('renders Automated scanning in toRulesOfEngagementHtml and report engagement_overview, and handles missing or legacy snapshots cleanly (FR-120)', () => {
+    const pt = buildPentestWithSeReportFixture();
+
+    // 1. Without automatedScanning: RoE document and report engagement_overview print "Automated scanning is not permitted."
+    const baseModel = buildReportModelFromFixture(pt);
+    const baseHtml = toHtml(baseModel);
+    const baseMd = toMarkdown(baseModel);
+    expect(baseHtml).toContain(
+      '<li><strong>Automated Scanning:</strong> Automated scanning is not permitted.</li>',
+    );
+    expect(baseMd).toContain('- **Automated Scanning:** Automated scanning is not permitted.');
+
+    const baseRoeDoc = toRulesOfEngagementHtml({
+      organizationName: pt.org.name,
+      clientName: pt.audit.auditee.name,
+      auditTitle: pt.audit.title ?? 'Helios Penetration Test',
+      leadName: 'Alex Lead',
+      leadEmail: 'alex@redteam.example',
+      targets: [],
+      scope: {
+        inScope: ['https://portal.helios.example'],
+        outOfScope: [],
+        windowStart: '2026-12-20',
+        windowEnd: '2026-12-27',
+      },
+      testApproach: 'GREY_BOX',
+      rulesOfEngagement: {
+        allowedTechniques: ['Authenticated OWASP WSTG testing'],
+        forbiddenTechniques: ['Volumetric DoS'],
+        sourceIps: ['198.51.100.24/32'],
+        emergencyStopContact: 'soc@helios.test',
+        dataHandling: 'Purge within 14 days.',
+      },
+    });
+    expect(baseRoeDoc).toContain('<h2>Automated scanning</h2>');
+    expect(baseRoeDoc).toContain('Automated scanning is not permitted.');
+
+    // 2. With automatedScanning: plain wording, WEBSITE_ACTIVE exact client disclosure, rate limit, hours & timezone, zero raw enum codes
+    const pentestBucket = (
+      pt.audit.objectiveDetails as {
+        PENETRATION_SOCIAL_ENGINEERING: {
+          testApproach: string;
+          rulesOfEngagement: Record<string, unknown>;
+        };
+      }
+    ).PENETRATION_SOCIAL_ENGINEERING;
+
+    const auditWithScanning = {
+      ...pt.audit,
+      objectiveDetails: {
+        ...(pt.audit.objectiveDetails ?? {}),
+        PENETRATION_SOCIAL_ENGINEERING: {
+          ...pentestBucket,
+          rulesOfEngagement: {
+            ...pentestBucket.rulesOfEngagement,
+            automatedScanning: {
+              kinds: ['WEBSITE_ACTIVE', 'KNOWN_VULNERABILITIES', 'SIGNED_IN'],
+              maxRequestsPerSecond: 15,
+              hours: {
+                timeZone: 'Europe/Amsterdam',
+                days: ['FRI', 'MON', 'WED'],
+                from: '22:00',
+                to: '06:00',
+              },
+            },
+          },
+        },
+      },
+    };
+
+    const scanModel = buildReportModel(
+      auditWithScanning,
+      pt.profile,
+      pt.items,
+      pt.findings,
+      pt.actions,
+      pt.followUps,
+      pt.moduleData,
+      pt.org,
+    );
+    const scanHtml = toHtml(scanModel);
+    const scanMd = toMarkdown(scanModel);
+
+    const activeWarning =
+      'Sends attack-like requests and submits forms. This can create test records, send emails and slow the site down.';
+
+    expect(scanHtml).toContain('Known vulnerabilities');
+    expect(scanHtml).toContain('Website active scan');
+    expect(scanHtml).toContain('Signed-in pages');
+    expect(scanHtml).toContain(activeWarning);
+    expect(scanHtml).toContain('Up to 15 requests per second');
+    expect(scanHtml).toContain(
+      'Monday, Wednesday, Friday, 22:00 to 06:00 next day (Europe/Amsterdam)',
+    );
+
+    expect(scanMd).toContain('- **Automated Scanning:**');
+    expect(scanMd).toContain('  - **Permitted Scans:** Known vulnerabilities —');
+    expect(scanMd).toContain(`Website active scan — ${activeWarning}`);
+    expect(scanMd).toContain('  - **Maximum Request Rate:** Up to 15 requests per second');
+    expect(scanMd).toContain(
+      '  - **Permitted Hours:** Monday, Wednesday, Friday, 22:00 to 06:00 next day (Europe/Amsterdam)',
+    );
+
+    const scanRoeDoc = toRulesOfEngagementHtml({
+      organizationName: pt.org.name,
+      clientName: pt.audit.auditee.name,
+      auditTitle: pt.audit.title ?? 'Helios Penetration Test',
+      leadName: 'Alex Lead',
+      leadEmail: 'alex@redteam.example',
+      targets: [],
+      scope: {
+        inScope: ['https://portal.helios.example'],
+        outOfScope: [],
+        windowStart: '2026-12-20',
+        windowEnd: '2026-12-27',
+      },
+      testApproach: 'GREY_BOX',
+      rulesOfEngagement: {
+        allowedTechniques: ['Authenticated OWASP WSTG testing'],
+        forbiddenTechniques: ['Volumetric DoS'],
+        sourceIps: ['198.51.100.24/32'],
+        emergencyStopContact: 'soc@helios.test',
+        dataHandling: 'Purge within 14 days.',
+        automatedScanning: {
+          kinds: ['WEBSITE_ACTIVE', 'KNOWN_VULNERABILITIES'],
+          maxRequestsPerSecond: 15,
+          hours: {
+            timeZone: 'Europe/Amsterdam',
+            days: ['MON', 'WED', 'FRI'],
+            from: '22:00',
+            to: '06:00',
+          },
+        },
+      },
+    });
+    expect(scanRoeDoc).toContain('<h2>Automated scanning</h2>');
+    expect(scanRoeDoc).toContain('<h3>Permitted automated scans</h3>');
+    expect(scanRoeDoc).toContain(activeWarning);
+    expect(scanRoeDoc).toContain('Up to 15 requests per second');
+    expect(scanRoeDoc).toContain(
+      'Monday, Wednesday, Friday, 22:00 to 06:00 next day (Europe/Amsterdam)',
+    );
+
+    for (const rawEnum of [...ScanKindValues, ...ScanDayValues]) {
+      const pattern = new RegExp(`\\b${rawEnum}\\b`);
+      expect(scanHtml).not.toMatch(pattern);
+      expect(scanMd).not.toMatch(pattern);
+      expect(scanRoeDoc).not.toMatch(pattern);
+    }
+
+    // 3. Old stored pentest snapshot without automatedScanning on engagement_overview still renders
+    const legacyPentestSnapshot = JSON.parse(JSON.stringify(baseModel)) as Record<string, unknown>;
+    const legacySections = legacyPentestSnapshot['sections'] as Array<Record<string, unknown>>;
+    const engagementSection = legacySections.find((s) => s['key'] === 'engagement_overview')!;
+    delete engagementSection['automatedScanning'];
+
+    expect(toHtml(legacyPentestSnapshot as unknown as ReportModel)).toContain(
+      '<li><strong>Automated Scanning:</strong> Automated scanning is not permitted.</li>',
+    );
+    expect(toMarkdown(legacyPentestSnapshot as unknown as ReportModel)).toContain(
+      '- **Automated Scanning:** Automated scanning is not permitted.',
+    );
   });
 });

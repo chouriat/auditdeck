@@ -244,6 +244,14 @@ Settings. Only finding text is sent to the Claude API, never evidence files. The
 outbound HTTPS to `api.anthropic.com`. Drafts are labelled until a person edits or approves them, and
 a report cannot be published while any draft is unreviewed.
 
+## Built-in scanning (optional)
+
+Built-in automated scanning is off by default. When you operate a dedicated scan server with a fixed
+public IPv4 address (never on the same host as AuditDeck), set `SCAN_SOURCE_IP` on the web tier to
+that IPv4 address so turning on automated scanning in Rules of Engagement offers to add the scan
+server's address to the signed source IPs that clients authorize and allow through their firewalls.
+Leave `SCAN_SOURCE_IP` empty when built-in scanning is not used.
+
 ## Before go-live checklist
 
 - [ ] `.env` / Vercel variables filled, no development values, `.env` mode 600

@@ -191,8 +191,25 @@ describe.skipIf(!canRunIntegration)('PLAN 8.2 scanner import API (FR-81)', () =>
     }
   });
 
-  it('imports all three ZAP alerts when an instance parameter contains a NUL character', async () => {
-    const owner = await createOwnerWithMfa('si-nul-param');
+  it.each([
+    {
+      where: 'parameter',
+      slug: 'si-nul-param',
+      uri: 'https://portal.example.com/two',
+      name: 'Alert 2 - NUL Parameter',
+      savedTitle: 'Alert 2 - NUL Parameter',
+      locations: [{ url: 'https://portal.example.com/two', method: 'GET' }],
+    },
+    {
+      where: 'URL and name',
+      slug: 'si-nul-url',
+      uri: 'https://portal.example.com/two\\u0000x',
+      name: 'Alert 2 - NUL\\u0000URL',
+      savedTitle: 'Alert 2 - NUL\uFFFDURL',
+      locations: [],
+    },
+  ])('imports all three ZAP alerts when an instance $where contains a NUL character', async (c) => {
+    const owner = await createOwnerWithMfa(c.slug);
     const audit = await createWebsiteAudit(owner, { templateKey: 'owasp-wstg-4-2' });
     const threeAlertZapJson = [
       '{',
@@ -215,11 +232,11 @@ describe.skipIf(!canRunIntegration)('PLAN 8.2 scanner import API (FR-81)', () =>
       '        },',
       '        {',
       '          "pluginid": "40002",',
-      '          "name": "Alert 2 - NUL Parameter",',
+      `          "name": "${c.name}",`,
       '          "riskcode": "2",',
       '          "confidence": "2",',
       '          "desc": "<p>Second alert with NUL in param.</p>",',
-      '          "instances": [{ "uri": "https://portal.example.com/two", "method": "GET", "param": "q\\u0000x" }],',
+      `          "instances": [{ "uri": "${c.uri}", "method": "GET", "param": "q\\u0000x" }],`,
       '          "solution": "<p>Fix 2.</p>",',
       '          "reference": "",',
       '          "cweid": "79"',
@@ -252,10 +269,8 @@ describe.skipIf(!canRunIntegration)('PLAN 8.2 scanner import API (FR-81)', () =>
 
     const findings = await getRepositories().findings.listByAudit(owner.orgId, audit.auditId);
     expect(findings).toHaveLength(3);
-    const second = findings.find((f) => f.title === 'Alert 2 - NUL Parameter')!;
-    expect(second.affectedLocations).toEqual([
-      { url: 'https://portal.example.com/two', method: 'GET' },
-    ]);
+    const second = findings.find((f) => f.title === c.savedTitle)!;
+    expect(second.affectedLocations).toEqual(c.locations);
   });
 
   it('returns 401, 403, 404 and 422 per the API contract', async () => {

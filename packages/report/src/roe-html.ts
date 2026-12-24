@@ -1,7 +1,12 @@
 import { type RulesOfEngagement, type TargetType } from '@auditdeck/core';
 
 import { escapeHtml, type ToHtmlOptions } from './html.js';
-import { formatHumanDateOrDateTime, TARGET_TYPE_LABELS } from './labels.js';
+import {
+  AUTOMATED_SCANNING_NOT_PERMITTED_TEXT,
+  describeAutomatedScanning,
+  formatHumanDateOrDateTime,
+  TARGET_TYPE_LABELS,
+} from './labels.js';
 
 export interface RulesOfEngagementHtmlTarget {
   readonly name: string;
@@ -352,6 +357,27 @@ export function toRulesOfEngagementHtml(
     );
   }
 
+  const automatedScanning = describeAutomatedScanning(roe.automatedScanning);
+  const automatedScanningHtml =
+    automatedScanning === null
+      ? `<div class="panel"><p>${escapeHtml(AUTOMATED_SCANNING_NOT_PERMITTED_TEXT)}</p></div>`
+      : [
+          '<div class="panel">',
+          '<h3>Permitted automated scans</h3>',
+          '<ul>',
+          ...automatedScanning.kinds.map((kind) =>
+            kind.description.length > 0
+              ? `<li><strong>${escapeHtml(kind.label)}:</strong> ${escapeHtml(kind.description)}</li>`
+              : `<li><strong>${escapeHtml(kind.label)}</strong></li>`,
+          ),
+          '</ul>',
+          '<dl class="meta-grid" style="margin-top:10px;">',
+          `<div class="meta-field"><dt>Maximum request rate</dt><dd>${escapeHtml(automatedScanning.rateText)}</dd></div>`,
+          `<div class="meta-field"><dt>Permitted hours</dt><dd>${escapeHtml(automatedScanning.hoursText)}</dd></div>`,
+          '</dl>',
+          '</div>',
+        ].join('\n');
+
   const isProposed = doc.proposed === true;
   const proposedBannerHtml = isProposed
     ? '<div class="proposed-banner" role="note">Proposed terms, not in force until signed</div>'
@@ -408,6 +434,10 @@ export function toRulesOfEngagementHtml(
     '<h3>Source IP addresses and CIDR ranges</h3>',
     renderStringList(roe.sourceIps, 'No fixed source IP ranges specified.', true),
     '</div>',
+    '</section>',
+    '<section>',
+    '<h2>Automated scanning</h2>',
+    automatedScanningHtml,
     '</section>',
     '<section>',
     '<h2>Contacts</h2>',
