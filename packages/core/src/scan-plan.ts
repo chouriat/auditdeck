@@ -164,8 +164,27 @@ export const SCAN_END_REASON_META: Readonly<Record<ScanEndReason, ScanEndReasonM
     },
   } satisfies Record<ScanEndReason, ScanEndReasonMeta>);
 
-/** The plain end message. A run that ended before it started never sent anything. */
-export function scanEndMessage(reason: ScanEndReason, started: boolean): string {
+/**
+ * The plain end message. A run that ended before it started never sent anything, and a run that was
+ * cut short does not always have results to keep.
+ */
+export function scanEndMessage(
+  reason: ScanEndReason,
+  started: boolean,
+  hasResults: boolean = true,
+): string {
+  if (started && !hasResults) {
+    switch (reason) {
+      case 'time_limit':
+        return 'The scan reached its time limit before it had results to keep.';
+      case 'window_closed':
+        return 'The agreed testing time ended before the scan had results to keep.';
+      case 'signed_out':
+        return 'The test account was signed out, so the scan stopped. There are no results to keep.';
+      default:
+        break;
+    }
+  }
   if (!started) {
     switch (reason) {
       case 'stopped_by_person':
@@ -725,9 +744,12 @@ export const ScanWorkerEndReasonSchema = ScanEndReasonSchema.exclude([
 
 export const ScanResultInputSchema = z.strictObject({
   reason: ScanWorkerEndReasonSchema,
-  toolVersions: z.record(z.string().max(50), z.string().max(100)).default({}),
+  toolVersions: z
+    .record(z.string().regex(/^[a-z][a-z0-9 -]{0,49}$/i), z.string().regex(/^[\w.+-]{1,50}$/))
+    .refine((value) => Object.keys(value).length <= 10)
+    .default({}),
   resolvedAddresses: z
-    .record(z.string().max(253), z.array(z.ipv4()).max(20))
+    .record(z.string().regex(/^[a-z0-9.-]{1,253}$/), z.array(z.ipv4()).max(20))
     .refine((value) => Object.keys(value).length <= SCAN_LIMITS.maxHostsPerRun)
     .default({}),
   requestCount: requestCount.optional(),

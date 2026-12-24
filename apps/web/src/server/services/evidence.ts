@@ -902,12 +902,9 @@ export async function createEvidenceDownloadUrlForOrg(options: {
   };
 }
 
-/**
- * Stores a JSON document the server generated itself (passive-check results, an imported scanner
- * file) as evidence on an audit, item or finding (PLAN 8.1 / 8.2). The bytes never pass through a
- * client, so there is no staging key; the final key is written once with `If-None-Match: *`.
- */
-export async function storeGeneratedJsonEvidenceForOrg(options: {
+type GeneratedEvidenceSource = 'passive_checks' | 'scanner_import' | 'scan';
+
+interface GeneratedJsonEvidence {
   readonly orgId: string;
   readonly auditId: string;
   readonly auditItemId?: string | null;
@@ -916,9 +913,14 @@ export async function storeGeneratedJsonEvidenceForOrg(options: {
   readonly bytes: Uint8Array;
   readonly internalOnly: boolean;
   readonly uploadedById: string;
-  readonly clientIp: string | null;
-  readonly source: 'passive_checks' | 'scanner_import';
-}): Promise<AuditEvidenceDto> {
+}
+
+/**
+ * Uploads a JSON document the server generated itself and returns the row to create for it. The
+ * bytes never pass through a client, so there is no staging key; the final key is written once with
+ * `If-None-Match: *`. The caller deletes the object again when it cannot create the row.
+ */
+export async function uploadGeneratedJsonEvidence(options: GeneratedJsonEvidence) {
   const verification = verifyEvidenceMagicBytesAndContent({
     bytes: options.bytes,
     fileName: options.fileName,
@@ -944,53 +946,80 @@ export async function storeGeneratedJsonEvidenceForOrg(options: {
   if (put.status === 'already_exists') {
     throw new ApiError({ code: 'CONFLICT', status: 409, message: 'Evidence already exists' });
   }
+  return {
+    auditItemId: options.auditItemId ?? null,
+    findingId: options.findingId ?? null,
+    evidenceRequestId: null,
+    storageKey,
+    fileName: verification.sanitizedFileName,
+    contentType: verification.canonicalContentType,
+    size: verification.size,
+    sha256,
+    internalOnly: options.internalOnly,
+    uploadedById: options.uploadedById,
+  };
+}
 
-  let created;
-  try {
-    created = await getRepositories().evidence.create(
-      options.orgId,
-      options.auditId,
-      {
-        auditItemId: options.auditItemId ?? null,
-        findingId: options.findingId ?? null,
-        evidenceRequestId: null,
-        storageKey,
-        fileName: verification.sanitizedFileName,
-        contentType: verification.canonicalContentType,
-        size: verification.size,
-        sha256,
-        internalOnly: options.internalOnly,
-        uploadedById: options.uploadedById,
-      },
-      { requireEditableAudit: true },
-    );
-  } catch (err) {
-    await deleteStoredObjectBestEffort(storageKey);
-    throw err;
-  }
-
+export async function logGeneratedEvidence(options: {
+  readonly orgId: string;
+  readonly auditId: string;
+  readonly actorId: string;
+  readonly clientIp: string | null;
+  readonly source: GeneratedEvidenceSource;
+  readonly evidence: Parameters<typeof toAuditEvidenceDto>[0];
+}): Promise<void> {
+  const { evidence } = options;
   await recordOrgActivity({
     orgId: options.orgId,
-    actorId: options.uploadedById,
+    actorId: options.actorId,
     action: ActivityAction.EVIDENCE_UPLOADED,
     entityType: ActivityEntityType.EVIDENCE,
-    entityId: created.id,
+    entityId: evidence.id,
     clientIp: options.clientIp,
     meta: {
       auditId: options.auditId,
-      fileName: created.fileName,
-      contentType: created.contentType,
-      size: created.size,
-      internalOnly: created.internalOnly,
+      fileName: evidence.fileName,
+      contentType: evidence.contentType,
+      size: evidence.size,
+      internalOnly: evidence.internalOnly,
       source: options.source,
-      ...(created.auditItem
-        ? { auditItemId: created.auditItem.id, itemKey: created.auditItem.itemKey }
+      ...(evidence.auditItem
+        ? { auditItemId: evidence.auditItem.id, itemKey: evidence.auditItem.itemKey }
         : {}),
-      ...(created.finding
-        ? { findingId: created.finding.id, findingCode: created.finding.code }
+      ...(evidence.finding
+        ? { findingId: evidence.finding.id, findingCode: evidence.finding.code }
         : {}),
     },
   });
+}
 
+/**
+ * Stores a JSON document the server generated itself (passive-check results, an imported scanner
+ * file) as evidence on an audit, item or finding (PLAN 8.1 / 8.2).
+ */
+export async function storeGeneratedJsonEvidenceForOrg(
+  options: GeneratedJsonEvidence & {
+    readonly clientIp: string | null;
+    readonly source: GeneratedEvidenceSource;
+  },
+): Promise<AuditEvidenceDto> {
+  const upload = await uploadGeneratedJsonEvidence(options);
+  let created;
+  try {
+    created = await getRepositories().evidence.create(options.orgId, options.auditId, upload, {
+      requireEditableAudit: true,
+    });
+  } catch (err) {
+    await deleteStoredObjectBestEffort(upload.storageKey);
+    throw err;
+  }
+  await logGeneratedEvidence({
+    orgId: options.orgId,
+    auditId: options.auditId,
+    actorId: options.uploadedById,
+    clientIp: options.clientIp,
+    source: options.source,
+    evidence: created,
+  });
   return toAuditEvidenceDto(created);
 }

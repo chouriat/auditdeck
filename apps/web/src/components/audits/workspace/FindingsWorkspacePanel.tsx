@@ -35,6 +35,7 @@ import {
   riskLevel,
   riskScore,
   RiskLevelValues,
+  SCANNER_LABELS,
   scoreCvss4,
   type DraftFindingPrefill,
   type FindingClassification,
@@ -44,6 +45,7 @@ import {
   type RiskLevel,
   type RiskMatrixCellSelection,
   type Role,
+  type ScannerName,
 } from '@auditdeck/core';
 
 import { SEVERITY_BADGE_META } from '../../templates/template-labels';
@@ -83,6 +85,9 @@ export interface FindingsWorkspacePanelProps {
   } | null;
   readonly focusedFindingId: string | null;
   readonly matrixCellFilter?: RiskMatrixCellSelection | null;
+  /** Only findings that this scanner reported. */
+  readonly scannerFilter?: ScannerName | null;
+  readonly onClearScannerFilter?: () => void;
   readonly onConsumePendingDraft: () => void;
   readonly onConsumeFocusedFinding: () => void;
   readonly onClearMatrixCellFilter?: () => void;
@@ -132,6 +137,8 @@ export function FindingsWorkspacePanel({
   pendingDraft,
   focusedFindingId,
   matrixCellFilter = null,
+  scannerFilter = null,
+  onClearScannerFilter,
   onConsumePendingDraft,
   onConsumeFocusedFinding,
   onClearMatrixCellFilter,
@@ -168,7 +175,9 @@ export function FindingsWorkspacePanel({
       ? null
       : focusedFindingId
         ? (findings.find((f) => f.id === focusedFindingId) ?? findings[0] ?? null)
-        : (findings[0] ?? null);
+        : (findings.find((f) => scannerFilter === null || f.scanner === scannerFilter) ??
+          findings[0] ??
+          null);
 
   const [riskFilter, setRiskFilter] = useState<'ALL' | RiskLevel>('ALL');
   const [editorMode, setEditorMode] = useState<EditorMode>(() =>
@@ -424,8 +433,10 @@ export function FindingsWorkspacePanel({
     () =>
       matrixCellFilter
         ? filterFindingsByMatrixCell(findings, matrixCellFilter, { openOnly: true })
-        : findings,
-    [findings, matrixCellFilter],
+        : scannerFilter
+          ? findings.filter((f) => f.scanner === scannerFilter)
+          : findings,
+    [findings, matrixCellFilter, scannerFilter],
   );
 
   const filteredFindings = useMemo(
@@ -1022,6 +1033,26 @@ export function FindingsWorkspacePanel({
               </button>
             ) : null}
           </div>
+        </div>
+      ) : null}
+
+      {scannerFilter && !matrixCellFilter ? (
+        <div
+          data-testid="findings-scanner-filter-banner"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-brand-soft bg-highlight-soft px-4 py-2.5 text-sm text-slate-900"
+        >
+          <p>
+            Showing findings reported by{' '}
+            <span className="font-semibold">{SCANNER_LABELS[scannerFilter]}</span>. They stay
+            internal until you make them visible.
+          </p>
+          <button
+            type="button"
+            onClick={onClearScannerFilter}
+            className="rounded-lg border border-slate-300 bg-white px-3 py-1 text-xs font-semibold text-slate-900 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+          >
+            Show all findings
+          </button>
         </div>
       ) : null}
 

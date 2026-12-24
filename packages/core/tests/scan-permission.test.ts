@@ -20,8 +20,8 @@ import {
 } from '../src/index.js';
 
 describe('Task 11.1 — Signed permission to scan (FR-120)', () => {
-  it('exports AVAILABLE_SCAN_KINDS starting empty and plain client wording for every scan kind', () => {
-    expect(AVAILABLE_SCAN_KINDS).toEqual([]);
+  it('offers only the kinds a scanner exists for, with plain client wording for every scan kind', () => {
+    expect(AVAILABLE_SCAN_KINDS).toEqual(['KNOWN_VULNERABILITIES']);
     expect(Object.isFrozen(AVAILABLE_SCAN_KINDS)).toBe(true);
 
     expect(SCAN_KIND_META.WEBSITE_ACTIVE.description).toBe(

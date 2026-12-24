@@ -2,7 +2,7 @@
  * Built-in scanning rules and permission terms (FR-120 / SCANNING-SPEC 11.1):
  * - Declarative `AutomatedScanningSchema` on signed Rules of Engagement
  * - Plain-language client wording per `ScanKind`
- * - `AVAILABLE_SCAN_KINDS` (empty until scan engines land in 11.4+)
+ * - `AVAILABLE_SCAN_KINDS`: the kinds a scanner exists for
  * - Pure `evaluateScanHours(hours, now)` using `Intl.DateTimeFormat` with fail-closed behaviour
  */
 import { z } from 'zod';
@@ -23,9 +23,11 @@ export const MAX_SCAN_ENUM_LIST_ITEMS = 100;
 
 /**
  * Scan kinds already built and available to offer in the UI (`FR-120`, `SCANNING-SPEC 11.1`).
- * Starts empty so the UI group stays hidden until later tasks add each built scanner.
+ * Each scanner adds its own kinds.
  */
-export const AVAILABLE_SCAN_KINDS: readonly ScanKind[] = Object.freeze([]);
+export const AVAILABLE_SCAN_KINDS: readonly ScanKind[] = Object.freeze<ScanKind[]>([
+  'KNOWN_VULNERABILITIES',
+]);
 
 export interface ScanKindMeta {
   readonly label: string;

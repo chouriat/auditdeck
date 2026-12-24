@@ -27,6 +27,7 @@ export * from './risk-register.js';
 export * from './event-driven.js';
 export * from './passive-checks.js';
 export * from './scan-plan.js';
+export * from './scan-results.js';
 export * from './scan.js';
 export * from './scanner-import.js';
 export * from './ai-assist.js';

@@ -12,6 +12,7 @@ import {
   isValidCvss4Vector,
   parseCvss4Vector,
   resolveProfile,
+  scannerFromFingerprint,
   scoreCvss4,
   summarizeFindingsRiskMatrix,
   TemplateContentSchema,
@@ -27,6 +28,7 @@ import {
   type RiskLevel,
   type RiskMatrix,
   type Role,
+  type ScannerName,
   type UpdateFindingInput,
   type VerifyFindingInput,
 } from '@auditdeck/core';
@@ -88,6 +90,8 @@ export interface AuditFindingDto {
     readonly name: string;
   } | null;
   readonly internalOnly: boolean;
+  /** The scanner that reported it, for a finding from an import or a scan. */
+  readonly scanner: ScannerName | null;
   readonly evidenceCount: number;
   readonly commentCount: number;
   readonly latestRetest: FindingLatestRetestDto | null;
@@ -176,6 +180,7 @@ function toAuditFindingDto(
         }
       : null,
     internalOnly: row.internalOnly,
+    scanner: scannerFromFingerprint(row.scannerFingerprint),
     evidenceCount: row.evidenceCount,
     commentCount: row.commentCount,
     latestRetest,

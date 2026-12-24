@@ -131,6 +131,11 @@ function asString(value: unknown): string {
   return '';
 }
 
+/** Anything that is not an object reads as an empty one, so a stray `null` never stops an import. */
+function asRecord(value: unknown): Record<string, unknown> {
+  return typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : {};
+}
+
 function asArray(value: unknown): unknown[] {
   if (Array.isArray(value)) {
     return value;
@@ -268,9 +273,9 @@ export function parseZapJson(content: string): ScannerIssue[] {
   }
   const issues: ScannerIssue[] = [];
   for (const site of sites) {
-    const s = site as { '@name'?: unknown; alerts?: unknown };
-    for (const raw of asArray(s.alerts)) {
-      const a = raw as Record<string, unknown>;
+    const s = asRecord(site);
+    for (const raw of asArray(s['alerts'])) {
+      const a = asRecord(raw);
       const issue = zapAlertToIssue({
         pluginid: asString(a['pluginid']),
         alertRef: asString(a['alertRef']),
@@ -388,14 +393,14 @@ export function parseNucleiJsonl(content: string): ScannerIssue[] {
     });
   }
   for (const raw of records) {
-    const r = raw as Record<string, unknown>;
-    const info = (r['info'] ?? {}) as Record<string, unknown>;
+    const r = asRecord(raw);
+    const info = asRecord(r['info']);
     const templateId = asString(r['template-id']) || asString(r['templateID']);
     const name = asString(info['name']);
     if (!templateId || !name) {
       continue;
     }
-    const classification = (info['classification'] ?? {}) as Record<string, unknown>;
+    const classification = asRecord(info['classification']);
     const references = asArray(info['reference']).flatMap((ref) => extractUrls(asString(ref)));
     issues.push({
       fingerprint: `nuclei:${templateId}`,
@@ -432,9 +437,9 @@ export function parseTrivyJson(content: string): ScannerIssue[] {
   }
   const issues: ScannerIssue[] = [];
   for (const result of results) {
-    const res = result as { Target?: unknown; Vulnerabilities?: unknown };
-    for (const raw of asArray(res.Vulnerabilities)) {
-      const v = raw as Record<string, unknown>;
+    const res = asRecord(result);
+    for (const raw of asArray(res['Vulnerabilities'])) {
+      const v = asRecord(raw);
       const vulnId = asString(v['VulnerabilityID']);
       const pkg = asString(v['PkgName']);
       if (!vulnId || !pkg) {
@@ -457,7 +462,7 @@ export function parseTrivyJson(content: string): ScannerIssue[] {
           asString(v['PrimaryURL']),
           ...asArray(v['References']).map(asString),
         ]).filter((u) => /^https?:\/\//.test(u)),
-        instances: unique([`${pkg}@${installed || '?'} (${asString(res.Target) || 'target'})`]),
+        instances: unique([`${pkg}@${installed || '?'} (${asString(res['Target']) || 'target'})`]),
         cwe: unique(asArray(v['CweIDs']).map(asString)),
         cve: vulnId.startsWith('CVE-') ? [vulnId] : [],
       });

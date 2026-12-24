@@ -3,6 +3,7 @@
  * scan live in this one file: `claim` works across every organization in the shared database.
  */
 import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 
 import pg from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -15,7 +16,9 @@ import {
 } from '@auditdeck/core';
 import { disconnectDatabase, getRepositories } from '@auditdeck/db';
 
+import { GET as reportPreviewRoute } from '../src/app/api/v1/audits/[id]/report/preview/route';
 import { PATCH as updateAuditRoute } from '../src/app/api/v1/audits/[id]/route';
+import { POST as scannerImportRoute } from '../src/app/api/v1/audits/[id]/scanner-imports/route';
 import {
   GET as listScansRoute,
   POST as startScanRoute,
@@ -383,7 +386,19 @@ describe.skipIf(!canRunIntegration)('Built-in scanning (FR-121 to FR-126)', () =
       );
       await expectStop(job, 'time_limit');
       expect((await send(job, { reason: 'time_limit', output: '' })).status).toBe(200);
-      expect(await latest(audit)).toMatchObject({ status: 'COMPLETED', partial: true });
+      const run = await latest(audit);
+      expect(run).toMatchObject({ status: 'COMPLETED', partial: true });
+      expect(run.endMessage).toContain('The results cover only part of the site.');
+      expect(run.evidenceId).not.toBeNull();
+
+      // Cut off before the scanner wrote anything: nothing to label as partial.
+      await queue(audit);
+      expect((await send((await claim())!, { reason: 'time_limit' })).status).toBe(200);
+      const empty = await latest(audit);
+      expect(empty).toMatchObject({ status: 'COMPLETED', partial: false, evidenceId: null });
+      expect(empty.endMessage).toBe(
+        'The scan reached its time limit before it had results to keep.',
+      );
     });
 
     it('does not start a queued run whose terms changed while it waited', async () => {
@@ -419,6 +434,205 @@ describe.skipIf(!canRunIntegration)('Built-in scanning (FR-121 to FR-126)', () =
         status: 'FAILED',
         endReason: 'not_started_in_time',
       });
+    });
+  });
+
+  describe('Task 11.4: results', () => {
+    const nuclei = readFileSync(
+      new URL('../../../packages/core/tests/fixtures/scanners/nuclei.jsonl', import.meta.url),
+      'utf8',
+    );
+    const versions = { nuclei: '3.11.1', 'nuclei-templates': '10.5.4' };
+    async function runScan(audit: SignedPenTest, output: string | null) {
+      await queue(audit);
+      const job = (await claim())!;
+      const res = await send(job, { reason: 'finished', output, toolVersions: versions });
+      expect(res.status, await res.clone().text()).toBe(200);
+      return latest(audit);
+    }
+    async function drafts(audit: SignedPenTest) {
+      const rows = await getRepositories().findings.listByAudit(owner.orgId, audit.auditId);
+      return rows
+        .map((row) => ({
+          title: row.title,
+          description: row.description,
+          areaKey: row.areaKey,
+          likelihood: row.likelihood,
+          impact: row.impact,
+          cweId: row.cweId,
+          affectedLocations: row.affectedLocations,
+          remediation: row.remediation,
+          references: row.references,
+          internalOnly: row.internalOnly,
+          sharedWithAuditee: row.sharedWithAuditee,
+          manuallyVerified: row.manuallyVerified,
+          proofRequest: row.proofRequest,
+          proofResponse: row.proofResponse,
+        }))
+        .sort((a, b) => a.title.localeCompare(b.title));
+    }
+
+    it('creates the same internal drafts as the file import, and nothing new the second time', async () => {
+      const scanned = await createSignedPenTest(owner);
+      const imported = await createSignedPenTest(owner);
+      const res = await scannerImportRoute(
+        buildRequest(`/api/v1/audits/${imported.auditId}/scanner-imports`, {
+          method: 'POST',
+          jar: owner.jar,
+          body: { fileName: 'nuclei.jsonl', content: nuclei },
+        }),
+        params({ id: imported.auditId }),
+      );
+      expect(res.status).toBe(200);
+
+      const run = await runScan(scanned, nuclei);
+      const created = await drafts(scanned);
+      expect(created.length).toBeGreaterThan(0);
+      expect(created).toEqual(await drafts(imported));
+      for (const draft of created) {
+        expect(draft).toMatchObject({
+          internalOnly: true,
+          sharedWithAuditee: false,
+          manuallyVerified: false,
+          proofRequest: null,
+          proofResponse: null,
+        });
+      }
+      expect(run).toMatchObject({
+        status: 'COMPLETED',
+        scanner: 'nuclei',
+        counts: { created: created.length, alreadyRecorded: 0, found: created.length },
+      });
+
+      const again = await runScan(scanned, nuclei);
+      expect(again.countsMessage).toContain(
+        `${created.length} found, 0 new, ${created.length} already recorded.`,
+      );
+      expect(await drafts(scanned)).toEqual(created);
+
+      const audit = await getRepositories().audits.getById(owner.orgId, scanned.auditId);
+      expect(audit.toolsUsed.filter((tool) => tool === 'nuclei 3.11.1')).toHaveLength(1);
+      const log = await getRepositories().activity.list(owner.orgId, { limit: 200 });
+      const fromScan = log.filter(
+        (e) => e.action === 'finding.created' && (e.meta as { scanRunId?: string }).scanRunId,
+      );
+      expect(fromScan).toHaveLength(created.length);
+      expect(fromScan[0]).toMatchObject({
+        actorId: owner.userId,
+        meta: { source: 'scan', scanRunId: run.id, scanner: 'nuclei' },
+      });
+    });
+
+    it('stores internal evidence for an empty result, and creates no findings', async () => {
+      const audit = await createSignedPenTest(owner);
+      const run = await runScan(audit, '');
+      expect(run).toMatchObject({
+        status: 'COMPLETED',
+        countsMessage: 'No findings.',
+        counts: { found: 0, created: 0 },
+      });
+      expect(await drafts(audit)).toEqual([]);
+      const evidence = await getRepositories().evidence.getById(owner.orgId, run.evidenceId!);
+      expect(evidence).toMatchObject({
+        internalOnly: true,
+        contentType: 'application/json',
+        uploadedBy: { id: owner.userId },
+      });
+    });
+
+    it('creates each finding once when the same result arrives twice at the same moment', async () => {
+      const audit = await createSignedPenTest(owner);
+      await queue(audit);
+      const job = (await claim())!;
+      const body = { reason: 'finished' as const, output: nuclei, toolVersions: versions };
+      const statuses = (await Promise.all([send(job, body), send(job, body)])).map((r) => r.status);
+      expect(statuses.sort()).toEqual([200, 404]);
+      const created = await drafts(audit);
+      expect(new Set(created.map((d) => d.title)).size).toBe(created.length);
+    });
+
+    it('fails cleanly on output that is missing, broken or too large', async () => {
+      const audit = await createSignedPenTest(owner);
+      expect(await runScan(audit, null)).toMatchObject({ endReason: 'scanner_error' });
+      expect(await runScan(audit, '{"template-id":')).toMatchObject({
+        status: 'FAILED',
+        endReason: 'scanner_error',
+      });
+      expect(await runScan(audit, 'x'.repeat(5_000_001))).toMatchObject({
+        status: 'FAILED',
+        endReason: 'result_too_large',
+        evidenceId: null,
+      });
+      await queue(audit);
+      const job = (await claim())!;
+      const res = await send(job, { reason: 'finished', output: 'x'.repeat(9_500_000) });
+      expect(await res.json()).toEqual({ status: 'FAILED', endReason: 'result_too_large' });
+      expect(await drafts(audit)).toEqual([]);
+    });
+
+    it('creates nothing for an audit that has left the testing phase, or after a stop', async () => {
+      const audit = await createSignedPenTest(owner);
+      const run = await queue(audit);
+      const job = (await claim())!;
+      expect((await stop(run.id, owner.jar)).status).toBe(200);
+      await send(job, { reason: 'finished', output: nuclei });
+      expect(await latest(audit)).toMatchObject({ status: 'STOPPED', evidenceId: null });
+
+      await queue(audit);
+      const second = (await claim())!;
+      await db.query(`UPDATE "Audit" SET status='IN_REVIEW' WHERE id=$1`, [audit.auditId]);
+      await send(second, { reason: 'finished', output: nuclei });
+      expect(await latest(audit)).toMatchObject({
+        status: 'STOPPED',
+        endReason: 'terms_changed',
+        evidenceId: null,
+      });
+      expect(await drafts(audit)).toEqual([]);
+    });
+
+    it('keeps hostile text as text, and out of the report', async () => {
+      const audit = await createSignedPenTest(owner);
+      const script = '<script>alert(1)</script>';
+      const run = await runScan(
+        audit,
+        [
+          'null',
+          JSON.stringify({
+            'template-id': `x${script}`,
+            info: {
+              name: `Planted ${script}\u0000`,
+              severity: 'critical',
+              description: `See ${script}`,
+              reference: [`https://ref.example/${script}`],
+              classification: { 'cwe-id': ['cwe-79'] },
+            },
+            'matched-at': `https://${audit.host}/?q=${script}`,
+          }),
+        ].join('\n'),
+      );
+      expect(run.counts).toMatchObject({ found: 1, created: 1 });
+      const [draft] = await drafts(audit);
+      expect(draft).toMatchObject({ internalOnly: true, cweId: 'CWE-79' });
+      expect(draft!.title).toContain(script);
+
+      const report = await reportPreviewRoute(
+        buildRequest(`/api/v1/audits/${audit.auditId}/report/preview`, { jar: owner.jar }),
+        params({ id: audit.auditId }),
+      );
+      const text = await report.text();
+      expect(text).not.toContain('Planted');
+    });
+
+    it('names the audit lead as the author when the person who started has left', async () => {
+      const audit = await createSignedPenTest(owner);
+      await queue(audit);
+      const job = (await claim())!;
+      await db.query(`UPDATE "ScanRun" SET "startedById"=NULL WHERE id=$1`, [job.runId]);
+      await send(job, { reason: 'finished', output: nuclei, toolVersions: versions });
+      const run = await latest(audit);
+      const evidence = await getRepositories().evidence.getById(owner.orgId, run.evidenceId!);
+      const row = await getRepositories().audits.getById(owner.orgId, audit.auditId);
+      expect(evidence.uploadedBy.id).toBe(row.leadId);
     });
   });
 

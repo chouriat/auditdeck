@@ -120,12 +120,21 @@ import {
   type PassiveCheckResult,
   type PassiveHostRefusal,
   type RunPassiveChecksInput,
+  type ScanBlockerCode,
+  type ScanEndReason,
+  type ScanHostRefusal,
   type ScannerFormat,
   type ScannerImportRequestInput,
   type AiDraftGenerateInput,
   type AiDraftReviewInput,
   type ScannerImportSkipReason,
+  type ScannerName,
   type ScannerSeverity,
+  type ScanPlanHost,
+  type ScanResultCounts,
+  type ScanRunKind,
+  type ScanRunStatus,
+  type StartScanInput,
 } from '@auditdeck/core';
 
 export const API_BASE_PATH = '/api/v1';
@@ -634,6 +643,8 @@ export interface AuditFindingResponse {
     readonly name: string;
   } | null;
   readonly internalOnly: boolean;
+  /** The scanner that reported it (absent from servers before 11.4). */
+  readonly scanner?: ScannerName | null;
   readonly evidenceCount: number;
   readonly commentCount: number;
   readonly latestRetest?: FindingLatestRetestResponse | null;
@@ -1404,7 +1415,7 @@ export interface MeResponse {
 
 export interface ScannerImportEntryResponse {
   readonly fingerprint: string;
-  readonly scanner: 'zap' | 'nuclei' | 'trivy';
+  readonly scanner: ScannerName;
   readonly ruleId: string;
   readonly title: string;
   readonly severity: ScannerSeverity;
@@ -1462,6 +1473,68 @@ export interface PassiveCheckRunResponse {
     readonly counts: Readonly<Record<PassiveCheckOutcome, number>>;
   }>;
   readonly unmatchedItemKeys: readonly string[];
+}
+
+export interface ScanOptionResponse {
+  readonly kind: ScanRunKind;
+  readonly ready: boolean;
+  readonly blocker: ScanBlockerCode | null;
+  readonly message: string | null;
+  readonly hosts: readonly ScanPlanHost[];
+  readonly refusedHosts: readonly ScanHostRefusal[];
+  readonly requestsPerSecond: number | null;
+  readonly deadline: string | null;
+}
+
+export interface ScanRunResponse {
+  readonly id: string;
+  readonly kind: ScanRunKind;
+  readonly status: ScanRunStatus;
+  readonly endReason: ScanEndReason | null;
+  readonly endMessage: string | null;
+  readonly partial: boolean;
+  readonly target: { readonly id: string; readonly name: string; readonly environment: string };
+  readonly startedBy: { readonly id: string; readonly name: string } | null;
+  readonly stopRequestedBy: { readonly id: string; readonly name: string } | null;
+  readonly hosts: readonly ScanPlanHost[];
+  readonly requestsPerSecond: number;
+  readonly deadline: string;
+  readonly requestCount: number | null;
+  readonly toolVersions: Readonly<Record<string, string>>;
+  readonly resolvedAddresses: Readonly<Record<string, readonly string[]>>;
+  readonly evidenceId: string | null;
+  readonly scanner: ScannerName | null;
+  readonly counts: ScanResultCounts | null;
+  readonly countsMessage: string | null;
+  readonly queuedAt: string;
+  readonly startedAt: string | null;
+  readonly endedAt: string | null;
+}
+
+/** Built-in scanning on one audit: what can be started, and every run so far. */
+export interface AuditScansResponse {
+  readonly auditId: string;
+  readonly enabled: boolean;
+  readonly canStart: boolean;
+  readonly canStop: boolean;
+  readonly blocker: { readonly code: ScanBlockerCode; readonly message: string } | null;
+  readonly terms: {
+    readonly forbiddenTechniques: readonly string[];
+    readonly testingWindows: string | null;
+    readonly stopConditions: string | null;
+    readonly thirdPartyPermission: string | null;
+    readonly unreadableScopeLines: readonly string[];
+    readonly signedBy: string | null;
+    readonly signedDate: string | null;
+    readonly documentEvidenceId: string | null;
+  } | null;
+  readonly targets: ReadonlyArray<{
+    readonly id: string;
+    readonly name: string;
+    readonly environment: string;
+    readonly options: readonly ScanOptionResponse[];
+  }>;
+  readonly runs: readonly ScanRunResponse[];
 }
 
 export function createApiClient(options?: ApiClientOptions) {
@@ -2755,6 +2828,23 @@ export function createApiClient(options?: ApiClientOptions) {
         return request<{ readonly run: PassiveCheckRunResponse }>(
           `/audits/${encodeURIComponent(auditId)}/passive-checks`,
           { method: 'POST', body: input ?? {} },
+        );
+      },
+    },
+    scans: {
+      list(auditId: string): Promise<AuditScansResponse> {
+        return request<AuditScansResponse>(`/audits/${encodeURIComponent(auditId)}/scans`);
+      },
+      start(auditId: string, input: StartScanInput): Promise<{ readonly scan: ScanRunResponse }> {
+        return request<{ readonly scan: ScanRunResponse }>(
+          `/audits/${encodeURIComponent(auditId)}/scans`,
+          { method: 'POST', body: input },
+        );
+      },
+      stop(scanRunId: string): Promise<{ readonly scan: ScanRunResponse }> {
+        return request<{ readonly scan: ScanRunResponse }>(
+          `/scans/${encodeURIComponent(scanRunId)}/stop`,
+          { method: 'POST' },
         );
       },
     },

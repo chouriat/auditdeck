@@ -8,16 +8,24 @@ import {
   AVAILABLE_SCAN_KINDS,
   can,
   changedEngagementTerms,
+  countScanResults,
+  describeScanCounts,
   extractRulesOfEngagementFromDetails,
   isAddressInSourceIps,
   isReadableScopeLine,
   isRulesOfEngagementSigned,
+  parseScannerOutput,
   planScan,
+  planScannerImport,
   resolveProfile,
   SCAN_END_REASON_META,
+  SCAN_KIND_FORMATS,
+  SCAN_LIMITS,
   SCAN_TIME_BLOCKERS,
   scanEndMessage,
   ScanEndReasonSchema,
+  SCANNER_LABELS,
+  ScannerParseError,
   ScanPlanHostSchema,
   ScanRunKindSchema,
   ScopeInputSchema,
@@ -33,9 +41,12 @@ import {
   type ScanJob,
   type ScanPlan,
   type ScanPlanHost,
+  type ScanResultCounts,
   type ScanResultInput,
   type ScanRunKind,
   type ScanRunStatus,
+  type ScannerIssue,
+  type ScannerName,
   type ScopeInput,
   type StartScanInput,
   type TargetType,
@@ -54,6 +65,9 @@ import {
 import { env } from '../../env';
 import { recordOrgActivity } from '../activity-log';
 import { ApiError, ForbiddenError } from '../errors';
+import { deleteStoredObjectBestEffort } from '../storage/s3';
+import { logGeneratedEvidence, uploadGeneratedJsonEvidence } from './evidence';
+import { auditAreaKeys, FORMAT_SCANNER, logDraftFinding, toDraftFinding } from './scanner-drafts';
 
 type AuditRow = Awaited<ReturnType<ReturnType<typeof getRepositories>['audits']['getById']>>;
 
@@ -118,7 +132,12 @@ export interface ScanRunDto {
   readonly requestCount: number | null;
   readonly toolVersions: Readonly<Record<string, string>>;
   readonly resolvedAddresses: Readonly<Record<string, readonly string[]>>;
+  /** The raw scanner output, stored as internal evidence. */
   readonly evidenceId: string | null;
+  /** Which findings to look at after this run. */
+  readonly scanner: ScannerName | null;
+  readonly counts: ScanResultCounts | null;
+  readonly countsMessage: string | null;
   readonly queuedAt: string;
   readonly startedAt: string | null;
   readonly endedAt: string | null;
@@ -356,6 +375,7 @@ async function logScan(
   });
 }
 
+/** Ends a run without results. `storeScanResults` ends a run that has them. */
 async function endRun(
   run: ScanRunRecord,
   reason: ScanEndReason,
@@ -370,7 +390,7 @@ async function endRun(
   const ended = await getRepositories().scans.end(run.orgId, run.id, {
     // A run that never started has no partial results to complete with.
     status: extra.neverStarted && meta.status === 'COMPLETED' ? 'STOPPED' : meta.status,
-    partial: extra.neverStarted ? false : meta.partial,
+    partial: false,
     endReason: reason,
     now,
     ...(extra.neverStarted ? { neverStarted: true } : {}),
@@ -423,12 +443,17 @@ async function loadRunOrNull(scope: ScanRunScope): Promise<ScanRunRecord | null>
 function toScanRunDto(run: ScanRunRecord): ScanRunDto {
   const plan = storedPlan(run);
   const endReason = ScanEndReasonSchema.nullable().catch(null).parse(run.endReason);
+  const kind = ScanRunKindSchema.parse(run.kind);
+  const format = SCAN_KIND_FORMATS[kind];
+  const counts = run.resultCounts as unknown as ScanResultCounts | null;
   return {
     id: run.id,
-    kind: ScanRunKindSchema.parse(run.kind),
+    kind,
     status: run.status,
     endReason,
-    endMessage: endReason ? scanEndMessage(endReason, run.startedAt !== null) : null,
+    endMessage: endReason
+      ? scanEndMessage(endReason, run.startedAt !== null, counts !== null)
+      : null,
     partial: run.partial,
     target: { id: run.target.id, name: run.target.name, environment: run.target.environment },
     startedBy: run.startedBy,
@@ -440,6 +465,9 @@ function toScanRunDto(run: ScanRunRecord): ScanRunDto {
     toolVersions: (run.toolVersions ?? {}) as Record<string, string>,
     resolvedAddresses: (run.resolvedAddresses ?? {}) as Record<string, string[]>,
     evidenceId: run.evidenceId,
+    scanner: format ? FORMAT_SCANNER[format] : null,
+    counts,
+    countsMessage: counts ? describeScanCounts(counts) : null,
     queuedAt: run.queuedAt.toISOString(),
     startedAt: run.startedAt?.toISOString() ?? null,
     endedAt: run.endedAt?.toISOString() ?? null,
@@ -763,7 +791,20 @@ export async function recordScanResult(
     });
     return { status: 'STOPPED', endReason: 'terms_changed' };
   }
-  const reason = override ?? (input === null ? 'result_too_large' : input.reason);
+  let reason = override ?? (input === null ? 'result_too_large' : input.reason);
+  if (input && SCAN_END_REASON_META[reason].keepsResults) {
+    const stored = await storeScanResults(leased, run, input, reason, now);
+    if (stored === 'ended') {
+      return { status: SCAN_END_REASON_META[reason].status, endReason: reason };
+    }
+    if (stored === 'refused') {
+      // A stop or a change arrived while the results were being stored: look again.
+      const again = await verdictForLeasedRun(leased, 'start');
+      reason = again.reason ?? 'terms_changed';
+    } else if (stored) {
+      reason = stored;
+    }
+  }
   const ended = await endRun(run, reason, now, {
     leaseHash: leased.leaseHash,
     ...(input ? { result: input } : {}),
@@ -772,4 +813,155 @@ export async function recordScanResult(
     throw new NotFoundError('Scan not found');
   }
   return { status: SCAN_END_REASON_META[reason].status, endReason: reason };
+}
+
+/** The person who started the scan is the author; the audit's lead when that person has left. */
+async function resultAuthor(run: ScanRunRecord, audit: AuditRow): Promise<string> {
+  if (run.startedById === null) {
+    return audit.leadId;
+  }
+  try {
+    await getRepositories().members.getByUserId(run.orgId, run.startedById);
+    return run.startedById;
+  } catch (err) {
+    if (err instanceof NotFoundError) {
+      return audit.leadId;
+    }
+    throw err;
+  }
+}
+
+/**
+ * Stores the raw output as internal evidence and the new issues as draft findings, and ends the
+ * run, all in one transaction. The output comes from the scanned site, so it is only ever parsed.
+ *
+ * Returns `ended` when that worked, `refused` when the run may no longer have results, another end
+ * reason when the output cannot be used, and null when there is none.
+ */
+async function storeScanResults(
+  leased: LeasedRun,
+  run: ScanRunRecord,
+  input: ScanResultInput,
+  reason: ScanEndReason,
+  now: Date,
+): Promise<'ended' | 'refused' | 'scanner_error' | 'result_too_large' | null> {
+  const kind = ScanRunKindSchema.parse(run.kind);
+  const format = SCAN_KIND_FORMATS[kind];
+  if (input.output === null || !format) {
+    return reason === 'finished' ? 'scanner_error' : null;
+  }
+  if (input.output.length > SCAN_LIMITS.maxOutputLength) {
+    return 'result_too_large';
+  }
+  let issues: readonly ScannerIssue[];
+  try {
+    issues = parseScannerOutput(format, input.output);
+  } catch (err) {
+    if (err instanceof ScannerParseError) {
+      return 'scanner_error';
+    }
+    throw err;
+  }
+
+  const audit = await getRepositories().audits.getById(run.orgId, run.auditId);
+  const authorId = await resultAuthor(run, audit);
+  const areaKeys = auditAreaKeys(audit);
+  const scanner = FORMAT_SCANNER[format];
+  const plan = storedPlan(run);
+  const meta = SCAN_END_REASON_META[reason];
+  const upload = await uploadGeneratedJsonEvidence({
+    orgId: run.orgId,
+    auditId: run.auditId,
+    fileName: `scan-${scanner}-${now.toISOString().slice(0, 10)}-${run.id.slice(-6)}.json`,
+    bytes: new TextEncoder().encode(
+      JSON.stringify({
+        kind: 'auditdeck.scan-result',
+        scanRunId: run.id,
+        scan: kind,
+        endReason: reason,
+        partial: meta.partial,
+        startedAt: run.startedAt?.toISOString() ?? null,
+        endedAt: now.toISOString(),
+        toolVersions: input.toolVersions,
+        resolvedAddresses: input.resolvedAddresses,
+        hosts: plan.hosts,
+        requestsPerSecond: plan.requestsPerSecond,
+        format,
+        output: input.output,
+      }),
+    ),
+    internalOnly: true,
+    uploadedById: authorId,
+  });
+
+  let stored;
+  try {
+    stored = await getRepositories().scans.endWithResults(
+      run.orgId,
+      run.id,
+      {
+        status: meta.status,
+        partial: meta.partial,
+        endReason: reason,
+        now,
+        leaseHash: leased.leaseHash,
+        requestCount: input.requestCount,
+        toolVersions: input.toolVersions,
+        resolvedAddresses: input.resolvedAddresses,
+      },
+      {
+        evidence: upload,
+        toolsUsed: [
+          [SCANNER_LABELS[scanner], input.toolVersions[scanner]].filter(Boolean).join(' '),
+        ],
+        planFindings: (existingFindings) => {
+          const entries = planScannerImport({
+            issues,
+            existingFindings,
+            availableAreaKeys: areaKeys,
+          });
+          return {
+            plan: entries,
+            findings: entries.flatMap(({ draft }) => (draft ? [toDraftFinding(draft)] : [])),
+          };
+        },
+        resultCounts: countScanResults,
+      },
+    );
+  } catch (err) {
+    await deleteStoredObjectBestEffort(upload.storageKey);
+    throw err;
+  }
+  if (!stored) {
+    await deleteStoredObjectBestEffort(upload.storageKey);
+    return 'refused';
+  }
+
+  await logGeneratedEvidence({
+    orgId: run.orgId,
+    auditId: run.auditId,
+    actorId: authorId,
+    clientIp: null,
+    source: 'scan',
+    evidence: stored.evidence,
+  });
+  for (const finding of stored.created) {
+    await logDraftFinding({
+      orgId: run.orgId,
+      auditId: run.auditId,
+      actorId: authorId,
+      clientIp: null,
+      finding,
+      source: { source: 'scan', scanner, scanRunId: run.id },
+    });
+  }
+  await logScan(ActivityAction.SCAN_ENDED, run, {
+    actorId: null,
+    meta: {
+      endReason: reason,
+      evidenceId: stored.evidence.id,
+      ...countScanResults(stored.plan, stored.created.length),
+    },
+  });
+  return 'ended';
 }
