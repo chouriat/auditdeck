@@ -81,6 +81,8 @@ export {
   type RiskEntryFindingSummaryRecord,
   type RiskEntryRecord,
   type RisksRepository,
+  type ScanRunRecord,
+  type ScansRepository,
   type ScheduledAuditPrefillRecord,
   type ScheduledAuditSummaryRecord,
   type SeCampaignApprovalEvidenceRecord,

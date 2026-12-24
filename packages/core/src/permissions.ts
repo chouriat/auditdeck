@@ -109,6 +109,10 @@ export const PermissionActionValues = [
   'risk.accept',
   'timeline.manage',
   'retest.manage',
+  // Built-in scanning (Milestone 11)
+  'scan.view',
+  'scan.start',
+  'scan.stop',
 ] as const;
 
 export const PermissionActionSchema = z.enum(PermissionActionValues);
@@ -379,6 +383,11 @@ export const PERMISSION_TABLE: Readonly<Record<PermissionAction, RolePermissionR
     'risk.accept': LEAD_ONLY_ROW,
     'timeline.manage': ASSIGNED_AUDITOR_ROW,
     'retest.manage': ASSIGNED_AUDITOR_ROW,
+
+    // Built-in scanning (Milestone 11)
+    'scan.view': ASSIGNED_AUDITOR_ROW,
+    'scan.start': LEAD_ONLY_ROW,
+    'scan.stop': ASSIGNED_AUDITOR_ROW,
   });
 
 const EMPTY_CONTEXT: PermissionContext = Object.freeze({});

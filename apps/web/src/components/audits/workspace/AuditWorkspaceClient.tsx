@@ -86,6 +86,7 @@ import {
   type RiskLevel,
   type RiskMatrixCellSelection,
   type Role,
+  type ScannerName,
   type SlaDays,
   type WorkspaceItemFilter,
 } from '@auditdeck/core';
@@ -137,6 +138,9 @@ export interface AuditWorkspaceClientProps {
   readonly audit: AuditDetailResponse;
   readonly profile: ResolvedProfile;
   readonly initialGateSnapshot: AuditGateSnapshotResponse;
+  /** The part of the workspace that the link to this page asked for. */
+  readonly linkedView?: 'findings' | 'rules' | 'scope' | undefined;
+  readonly linkedScanner?: ScannerName | null | undefined;
   readonly initialItems: readonly AuditItemResponse[];
   readonly initialFindings: readonly AuditFindingResponse[];
   readonly initialActions: readonly AuditActionResponse[];
@@ -289,6 +293,8 @@ export function AuditWorkspaceClient({
   audit,
   profile,
   initialGateSnapshot,
+  linkedView,
+  linkedScanner = null,
   initialItems,
   initialFindings,
   initialActions,
@@ -407,9 +413,14 @@ export function AuditWorkspaceClient({
   const [respondersPanelOpen, setRespondersPanelOpen] = useState(false);
 
   const [activeTopView, setActiveTopView] = useState<WorkspaceTopView>(() =>
-    initialRetestItems.length > 0 ? 'retest' : 'checklist',
+    linkedView === 'findings' ? 'findings' : initialRetestItems.length > 0 ? 'retest' : 'checklist',
   );
-  const [activeModuleKey, setActiveModuleKey] = useState<ModuleKey | null>(null);
+  const [activeModuleKey, setActiveModuleKey] = useState<ModuleKey | null>(() =>
+    linkedView === 'rules' && profile.modules.includes('rules_of_engagement')
+      ? 'rules_of_engagement'
+      : null,
+  );
+  const [scannerFilter, setScannerFilter] = useState<ScannerName | null>(linkedScanner);
   const [activeFilter, setActiveFilter] = useState<WorkspaceItemFilter>('ALL');
   const [mobilePane, setMobilePane] = useState<MobilePaneKey>('areas');
   const [findingPromptDismissedForItem, setFindingPromptDismissedForItem] = useState<string | null>(
@@ -440,7 +451,7 @@ export function AuditWorkspaceClient({
   const [authorizationError, setAuthorizationError] = useState<string | null>(null);
 
   // Engagement scope & testing dates inline editor state (FR-111 / PENTEST-SPEC 10.2)
-  const [scopePanelOpen, setScopePanelOpen] = useState(false);
+  const [scopePanelOpen, setScopePanelOpen] = useState(linkedView === 'scope');
   const [scopeInScopeText, setScopeInScopeText] = useState(() => audit.scope.inScope.join('\n'));
   const [scopeOutOfScopeText, setScopeOutOfScopeText] = useState(() =>
     audit.scope.outOfScope.join('\n'),
@@ -1038,6 +1049,7 @@ export function AuditWorkspaceClient({
   }
 
   function handleOpenFindingDetail(findingId: string) {
+    setScannerFilter(null);
     setPendingFindingDraft(null);
     setFocusedFindingId(findingId);
     setMatrixCellFilter(null);
@@ -3889,6 +3901,8 @@ export function AuditWorkspaceClient({
             pendingDraft={pendingFindingDraft}
             focusedFindingId={focusedFindingId}
             matrixCellFilter={matrixCellFilter}
+            scannerFilter={scannerFilter}
+            onClearScannerFilter={() => setScannerFilter(null)}
             onConsumePendingDraft={handleConsumePendingDraft}
             onConsumeFocusedFinding={handleConsumeFocusedFinding}
             onClearMatrixCellFilter={() => setMatrixCellFilter(null)}

@@ -155,6 +155,22 @@ enum FrameworkKind {
   CUSTOM
 }
 
+enum ScanKind {
+  KNOWN_VULNERABILITIES
+  WEBSITE_PASSIVE
+  WEBSITE_ACTIVE
+  OPEN_PORTS
+  SIGNED_IN
+}
+
+enum ScanRunStatus {
+  QUEUED
+  RUNNING
+  COMPLETED
+  STOPPED
+  FAILED
+}
+
 // ---- Core multi-tenant & identity models ----
 
 model Organization {
@@ -190,6 +206,7 @@ model Organization {
   timelineEntries            TimelineEntry[]
   comments                   Comment[]
   activityLogs               ActivityLog[]
+  scanRuns                   ScanRun[]
 }
 
 model User {
@@ -223,6 +240,8 @@ model User {
   acceptedRisks      RiskEntry[]            @relation("RiskAcceptedBy")
   authoredComments   Comment[]              @relation("CommentAuthor")
   activityLogs       ActivityLog[]          @relation("ActivityActor")
+  startedScanRuns    ScanRun[]              @relation("ScanStartedBy")
+  stoppedScanRuns    ScanRun[]              @relation("ScanStopRequestedBy")
 }
 
 model Membership {
@@ -274,6 +293,7 @@ model Target {
   auditee         Auditee          @relation(fields: [auditeeId], references: [id], onDelete: Restrict)
   auditTargets    AuditTarget[]
   scheduledAudits ScheduledAudit[]
+  scanRuns        ScanRun[]
 
   @@index([orgId])
   @@index([auditeeId])
@@ -363,6 +383,7 @@ model Audit {
   riskEntries                RiskEntry[]
   timelineEntries            TimelineEntry[]
   comments                   Comment[]
+  scanRuns                   ScanRun[]
 
   @@index([orgId])
   @@index([orgId, status])
@@ -531,6 +552,7 @@ model Evidence {
   finding                 Finding?                  @relation(fields: [findingId], references: [id], onDelete: SetNull)
   uploadedBy              User                      @relation("EvidenceUploadedBy", fields: [uploadedById], references: [id], onDelete: Restrict)
   evidenceRequestEvidence EvidenceRequestEvidence[]
+  scanRuns                ScanRun[]
 
   @@index([orgId])
   @@index([auditId])
@@ -828,6 +850,52 @@ model RetestItem {
   @@index([orgId])
   @@index([sourceFindingId])
   @@index([testedById])
+}
+
+// ---- Built-in scanning (FR-121) ----
+
+model ScanRun {
+  id                String        @id @default(cuid())
+  orgId             String
+  auditId           String
+  targetId          String
+  kind              ScanKind
+  status            ScanRunStatus @default(QUEUED)
+  endReason         String?
+  startedById       String?
+  stopRequestedById String?
+  /// Hosts, ports, speed, deadline, and the signed terms the person confirmed.
+  plan              Json
+  resolvedAddresses Json?
+  toolVersions      Json?
+  requestCount      Int?
+  partial           Boolean       @default(false)
+  evidenceId        String?
+  resultCounts      Json?
+  /// SHA-256 of the one-time lease. Null before a claim and after the end.
+  leaseHash         String?
+  /// Header of a test account, encrypted for the scan server. Removed when the scan server takes
+  /// the run, and at the latest when the run ends (a CHECK constraint enforces it).
+  sealedHeader      Json?
+  heartbeatAt       DateTime?
+  queuedAt          DateTime      @default(now())
+  startedAt         DateTime?
+  endedAt           DateTime?
+
+  org             Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  audit           Audit        @relation(fields: [auditId], references: [id], onDelete: Cascade)
+  target          Target       @relation(fields: [targetId], references: [id], onDelete: Restrict)
+  startedBy       User?        @relation("ScanStartedBy", fields: [startedById], references: [id], onDelete: SetNull)
+  stopRequestedBy User?        @relation("ScanStopRequestedBy", fields: [stopRequestedById], references: [id], onDelete: SetNull)
+  evidence        Evidence?    @relation(fields: [evidenceId], references: [id], onDelete: SetNull)
+
+  @@index([orgId])
+  @@index([auditId, queuedAt])
+  @@index([targetId])
+  @@index([status, queuedAt])
+  @@index([startedById])
+  @@index([stopRequestedById])
+  @@index([evidenceId])
 }
 
 // ---- Risk assessment module (FR-100) ----

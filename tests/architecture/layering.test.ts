@@ -119,6 +119,33 @@ describe('SPEC §7.2 layering rules (no-restricted-imports)', () => {
     expect(validServerMessages).toEqual([]);
   });
 
+  it('keeps the database and the web app out of the scan server (SCANNING-SPEC 11.3)', async () => {
+    for (const source of [
+      '@auditdeck/db',
+      '@auditdeck/api-client',
+      '@prisma/client',
+      'pg',
+      'better-auth',
+      '../../web/src/server/env.js',
+      '../../../packages/db/src/index.js',
+    ]) {
+      const messages = await lintSnippet(
+        'apps/scan-worker/src/check.ts',
+        `import { something } from '${source}';\n\nexport { something };\n`,
+      );
+      expect(
+        messages.some((msg) => msg.ruleId === 'no-restricted-imports'),
+        `Expected ${source} to be blocked in the scan server`,
+      ).toBe(true);
+    }
+
+    const coreMessages = await lintSnippet(
+      'apps/scan-worker/src/check.ts',
+      "import { APP_NAME } from '@auditdeck/core';\n\nexport { APP_NAME };\n",
+    );
+    expect(coreMessages).toEqual([]);
+  });
+
   it('forbids relative imports that reach into another workspace package', async () => {
     const messages = await lintSnippet(
       'packages/core/src/check.ts',

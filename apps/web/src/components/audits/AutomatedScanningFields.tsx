@@ -302,12 +302,12 @@ export function AutomatedScanningFields({
   sourceIpsText,
   onAddSourceIp,
   scanSourceIp,
-  availableScanKinds = AVAILABLE_SCAN_KINDS,
+  // Without a scan server there is nothing to allow.
+  availableScanKinds = scanSourceIp?.trim() ? AVAILABLE_SCAN_KINDS : [],
   disabled = false,
 }: AutomatedScanningFieldsProps) {
   const visibleKinds = orderScanKinds([...availableScanKinds, ...draft.kinds]);
 
-  // While AVAILABLE_SCAN_KINDS is empty (and no scan terms are already stored), keep the group hidden.
   if (visibleKinds.length === 0 && !draft.enabled) {
     return null;
   }

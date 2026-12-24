@@ -1,0 +1,53 @@
+# AuditDeck's scan server (README.md in this folder). It runs on a server of its own, never next to
+# AuditDeck itself.
+#   cp scan-server.env.example .env          # then fill in every value
+#   docker compose --profile tools build     # the scanners; the worker starts them itself
+#   docker compose up -d --build
+name: auditdeck-scan
+
+services:
+  worker:
+    build:
+      context: ../..
+      dockerfile: deploy/scan-server/worker.Dockerfile
+    image: auditdeck/scan-worker:local
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+    # The Docker socket is the same as root on this server. That is acceptable only because the
+    # server does nothing else.
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    environment:
+      AUDITDECK_URL: ${AUDITDECK_URL:?set AUDITDECK_URL}
+      SCAN_WORKER_TOKEN: ${SCAN_WORKER_TOKEN:?set SCAN_WORKER_TOKEN}
+      SCAN_SOURCE_IP: ${SCAN_SOURCE_IP:?set SCAN_SOURCE_IP}
+      SCAN_WORKER_PRIVATE_KEY: ${SCAN_WORKER_PRIVATE_KEY:-}
+    # Time to end a running scan and remove its containers.
+    stop_grace_period: 60s
+    logging:
+      driver: json-file
+      options: { max-size: 10m, max-file: '3' }
+
+  # Built once and started per scan by the worker. `docker compose up` never starts them.
+  gate:
+    profiles: [tools]
+    build: images/gate
+    image: auditdeck/scan-gate:local
+    command: ['true']
+  nuclei:
+    profiles: [tools]
+    build: images/nuclei
+    image: auditdeck/scan-nuclei:local
+    command: ['-version']
+  zap:
+    profiles: [tools]
+    build: images/zap
+    image: auditdeck/scan-zap:local
+    command: ['true']
+  naabu:
+    profiles: [tools]
+    build: images/naabu
+    image: auditdeck/scan-naabu:local
+    command: ['-version']

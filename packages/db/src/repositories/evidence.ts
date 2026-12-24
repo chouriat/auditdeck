@@ -76,6 +76,133 @@ const EVIDENCE_INCLUDE = {
   },
 } as const;
 
+/** Records one stored evidence file inside the caller's transaction. */
+export async function createEvidenceTx(
+  tx: Prisma.TransactionClient,
+  orgId: string,
+  auditId: string,
+  input: CreateEvidenceRepoInput,
+  options?: { readonly requireEditableAudit?: boolean },
+) {
+  const cleanOrgId = requireOrgId(orgId);
+  const cleanAuditId = requireId(auditId, 'auditId');
+  const storageKey = input.storageKey.trim();
+  const fileName = input.fileName.trim();
+  const contentType = input.contentType.trim();
+  const sha256 = input.sha256.trim().toLowerCase();
+
+  if (storageKey.length === 0 || fileName.length === 0 || contentType.length === 0) {
+    throw new RepositoryValidationError(
+      'Evidence storageKey, fileName, and contentType must not be empty',
+    );
+  }
+  if (!Number.isInteger(input.size) || input.size <= 0 || input.size > MAX_EVIDENCE_SIZE_BYTES) {
+    throw new RepositoryValidationError(
+      `Evidence size must be between 1 and ${MAX_EVIDENCE_SIZE_BYTES} bytes`,
+    );
+  }
+  if (!SHA256_HEX_REGEX.test(sha256)) {
+    throw new RepositoryValidationError('Evidence sha256 must be a 64-character hex string');
+  }
+
+  // 1. Cross-tenant guard + row lock on parent Audit to serialize concurrent upload confirms
+  // and verify editable status atomically inside the transaction.
+  const lockedAudits = await tx.$queryRaw<
+    Array<{
+      id: string;
+      status: AuditStatus;
+    }>
+  >(Prisma.sql`
+    SELECT "id", "status"
+    FROM "Audit"
+    WHERE "id" = ${cleanAuditId}
+      AND "orgId" = ${cleanOrgId}
+      AND "deletedAt" IS NULL
+    FOR UPDATE
+  `);
+  const lockedAudit = lockedAudits[0];
+  if (!lockedAudit) {
+    throw new NotFoundError('Audit not found');
+  }
+  if (options?.requireEditableAudit && !isAuditChecklistEditable(lockedAudit.status)) {
+    throw new ConflictError(`Cannot upload evidence while audit is ${lockedAudit.status}`);
+  }
+
+  // 2. Replay guard: reject duplicate confirmation of the same storageKey
+  const existingStorageKey = await tx.evidence.findFirst({
+    where: { storageKey },
+    select: { id: true },
+  });
+  if (existingStorageKey) {
+    throw new ConflictError('Evidence upload has already been confirmed');
+  }
+
+  // 3. Cross-tenant guard: uploadedById MUST be a member of cleanOrgId
+  const uploader = await requireMemberUserInOrg(tx, cleanOrgId, input.uploadedById, 'uploadedById');
+
+  // 4. Cross-audit/cross-tenant guard: auditItemId (if set) MUST belong to this audit
+  let auditItemId: string | null = null;
+  if (input.auditItemId !== undefined && input.auditItemId !== null) {
+    const [validItemId] = await requireItemsInAudit(tx, cleanOrgId, lockedAudit.id, [
+      input.auditItemId,
+    ]);
+    auditItemId = validItemId!;
+  }
+
+  // 5. Cross-audit/cross-tenant guard: findingId (if set) MUST belong to (cleanOrgId, audit.id)
+  let findingId: string | null = null;
+  if (input.findingId !== undefined && input.findingId !== null) {
+    const [validFindingId] = await requireFindingsInAudit(tx, cleanOrgId, lockedAudit.id, [
+      input.findingId,
+    ]);
+    findingId = validFindingId!;
+  }
+
+  // 6. Cross-audit/cross-tenant guard: evidenceRequestId (if set) MUST belong to (cleanOrgId, audit.id)
+  let evidenceRequestId: string | null = null;
+  if (input.evidenceRequestId !== undefined && input.evidenceRequestId !== null) {
+    const cleanReqId = requireId(input.evidenceRequestId, 'evidenceRequestId');
+    const reqRow = await tx.evidenceRequest.findFirst({
+      where: {
+        id: cleanReqId,
+        orgId: cleanOrgId,
+        auditId: lockedAudit.id,
+      },
+      select: { id: true },
+    });
+    if (!reqRow) {
+      throw new NotFoundError('Evidence request not found');
+    }
+    evidenceRequestId = reqRow.id;
+  }
+
+  return tx.evidence.create({
+    data: {
+      orgId: cleanOrgId,
+      auditId: lockedAudit.id,
+      auditItemId,
+      findingId,
+      storageKey,
+      fileName,
+      contentType,
+      size: input.size,
+      sha256,
+      internalOnly: input.internalOnly === true,
+      uploadedById: uploader.userId,
+      ...(evidenceRequestId !== null
+        ? {
+            evidenceRequestEvidence: {
+              create: {
+                evidenceRequestId,
+              },
+            },
+          }
+        : {}),
+    },
+    include: EVIDENCE_INCLUDE,
+  });
+}
+
 export function createEvidenceRepository(db: PrismaClient) {
   return {
     async listByAudit(orgId: string, auditId: string, options?: ListAuditEvidenceOptions) {
@@ -151,134 +278,7 @@ export function createEvidenceRepository(db: PrismaClient) {
       input: CreateEvidenceRepoInput,
       options?: { readonly requireEditableAudit?: boolean },
     ) {
-      const cleanOrgId = requireOrgId(orgId);
-      const cleanAuditId = requireId(auditId, 'auditId');
-      const storageKey = input.storageKey.trim();
-      const fileName = input.fileName.trim();
-      const contentType = input.contentType.trim();
-      const sha256 = input.sha256.trim().toLowerCase();
-
-      if (storageKey.length === 0 || fileName.length === 0 || contentType.length === 0) {
-        throw new RepositoryValidationError(
-          'Evidence storageKey, fileName, and contentType must not be empty',
-        );
-      }
-      if (
-        !Number.isInteger(input.size) ||
-        input.size <= 0 ||
-        input.size > MAX_EVIDENCE_SIZE_BYTES
-      ) {
-        throw new RepositoryValidationError(
-          `Evidence size must be between 1 and ${MAX_EVIDENCE_SIZE_BYTES} bytes`,
-        );
-      }
-      if (!SHA256_HEX_REGEX.test(sha256)) {
-        throw new RepositoryValidationError('Evidence sha256 must be a 64-character hex string');
-      }
-
-      return db.$transaction(async (tx) => {
-        // 1. Cross-tenant guard + row lock on parent Audit to serialize concurrent upload confirms
-        // and verify editable status atomically inside the transaction.
-        const lockedAudits = await tx.$queryRaw<
-          Array<{
-            id: string;
-            status: AuditStatus;
-          }>
-        >(Prisma.sql`
-          SELECT "id", "status"
-          FROM "Audit"
-          WHERE "id" = ${cleanAuditId}
-            AND "orgId" = ${cleanOrgId}
-            AND "deletedAt" IS NULL
-          FOR UPDATE
-        `);
-        const lockedAudit = lockedAudits[0];
-        if (!lockedAudit) {
-          throw new NotFoundError('Audit not found');
-        }
-        if (options?.requireEditableAudit && !isAuditChecklistEditable(lockedAudit.status)) {
-          throw new ConflictError(`Cannot upload evidence while audit is ${lockedAudit.status}`);
-        }
-
-        // 2. Replay guard: reject duplicate confirmation of the same storageKey
-        const existingStorageKey = await tx.evidence.findFirst({
-          where: { storageKey },
-          select: { id: true },
-        });
-        if (existingStorageKey) {
-          throw new ConflictError('Evidence upload has already been confirmed');
-        }
-
-        // 3. Cross-tenant guard: uploadedById MUST be a member of cleanOrgId
-        const uploader = await requireMemberUserInOrg(
-          tx,
-          cleanOrgId,
-          input.uploadedById,
-          'uploadedById',
-        );
-
-        // 4. Cross-audit/cross-tenant guard: auditItemId (if set) MUST belong to this audit
-        let auditItemId: string | null = null;
-        if (input.auditItemId !== undefined && input.auditItemId !== null) {
-          const [validItemId] = await requireItemsInAudit(tx, cleanOrgId, lockedAudit.id, [
-            input.auditItemId,
-          ]);
-          auditItemId = validItemId!;
-        }
-
-        // 5. Cross-audit/cross-tenant guard: findingId (if set) MUST belong to (cleanOrgId, audit.id)
-        let findingId: string | null = null;
-        if (input.findingId !== undefined && input.findingId !== null) {
-          const [validFindingId] = await requireFindingsInAudit(tx, cleanOrgId, lockedAudit.id, [
-            input.findingId,
-          ]);
-          findingId = validFindingId!;
-        }
-
-        // 6. Cross-audit/cross-tenant guard: evidenceRequestId (if set) MUST belong to (cleanOrgId, audit.id)
-        let evidenceRequestId: string | null = null;
-        if (input.evidenceRequestId !== undefined && input.evidenceRequestId !== null) {
-          const cleanReqId = requireId(input.evidenceRequestId, 'evidenceRequestId');
-          const reqRow = await tx.evidenceRequest.findFirst({
-            where: {
-              id: cleanReqId,
-              orgId: cleanOrgId,
-              auditId: lockedAudit.id,
-            },
-            select: { id: true },
-          });
-          if (!reqRow) {
-            throw new NotFoundError('Evidence request not found');
-          }
-          evidenceRequestId = reqRow.id;
-        }
-
-        return tx.evidence.create({
-          data: {
-            orgId: cleanOrgId,
-            auditId: lockedAudit.id,
-            auditItemId,
-            findingId,
-            storageKey,
-            fileName,
-            contentType,
-            size: input.size,
-            sha256,
-            internalOnly: input.internalOnly === true,
-            uploadedById: uploader.userId,
-            ...(evidenceRequestId !== null
-              ? {
-                  evidenceRequestEvidence: {
-                    create: {
-                      evidenceRequestId,
-                    },
-                  },
-                }
-              : {}),
-          },
-          include: EVIDENCE_INCLUDE,
-        });
-      });
+      return db.$transaction((tx) => createEvidenceTx(tx, orgId, auditId, input, options));
     },
 
     async update(

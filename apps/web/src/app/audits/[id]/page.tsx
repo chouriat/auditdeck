@@ -10,6 +10,7 @@ import {
   doesProfileIncludeSeCampaigns,
   doesProfileIncludeTimeline,
   doesProfileSupportAuditResponders,
+  isScannerName,
 } from '@auditdeck/core';
 
 import { AuditWorkspaceClient } from '../../../components/audits/workspace/AuditWorkspaceClient';
@@ -47,11 +48,20 @@ import { requirePageSession } from '../../../server/session';
 
 export interface AuditDetailPageProps {
   readonly params: Promise<{ readonly id: string }>;
+  readonly searchParams: Promise<Readonly<Record<string, string | string[] | undefined>>>;
 }
 
-export default async function AuditDetailPage({ params }: AuditDetailPageProps) {
+/** `?view=` opens one part of the workspace, for links from the Automation page. */
+const LINKED_VIEWS = ['findings', 'rules', 'scope'] as const;
+
+export default async function AuditDetailPage({ params, searchParams }: AuditDetailPageProps) {
   const actor = await requirePageSession();
-  const { id } = await params;
+  const [{ id }, query] = await Promise.all([params, searchParams]);
+  const linkedView = LINKED_VIEWS.find((view) => view === query['view']);
+  const linkedScanner =
+    typeof query['scanner'] === 'string' && isScannerName(query['scanner'])
+      ? query['scanner']
+      : null;
 
   if (actor.membership.role === 'VIEWER') {
     const sharedDetail = await getViewerPortalAuditDetailOrNullForOrg({
@@ -310,6 +320,8 @@ export default async function AuditDetailPage({ params }: AuditDetailPageProps) 
           audit={detail.audit}
           profile={detail.profile}
           initialGateSnapshot={detail.gateSnapshot}
+          linkedView={linkedView}
+          linkedScanner={linkedScanner}
           initialItems={items}
           initialFindings={findings}
           initialActions={actions}

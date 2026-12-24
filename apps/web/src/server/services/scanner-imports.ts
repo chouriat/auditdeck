@@ -10,7 +10,6 @@ import {
   planScannerImport,
   SCANNER_LABELS,
   ScannerParseError,
-  TemplateContentSchema,
   type RiskLevel,
   type Role,
   type ScannerFormat,
@@ -24,6 +23,7 @@ import { getRepositories } from '@auditdeck/db';
 import { recordOrgActivity } from '../activity-log';
 import { ApiError, ForbiddenError } from '../errors';
 import { storeGeneratedJsonEvidenceForOrg } from './evidence';
+import { auditAreaKeys, FORMAT_SCANNER, logDraftFinding, toDraftFinding } from './scanner-drafts';
 
 export interface ScannerImportEntryDto {
   readonly fingerprint: string;
@@ -59,13 +59,6 @@ function validation(field: string, message: string): ApiError {
     fields: { [field]: message },
   });
 }
-
-const FORMAT_SCANNER: Readonly<Record<ScannerFormat, ScannerName>> = {
-  zap_json: 'zap',
-  zap_xml: 'zap',
-  nuclei_jsonl: 'nuclei',
-  trivy_json: 'trivy',
-};
 
 /**
  * FR-81 / PLAN 8.2: imports ZAP, nuclei or Trivy output as draft findings. Drafts are
@@ -113,17 +106,10 @@ export async function importScannerOutputForOrg(options: {
     throw err;
   }
 
-  const areaKeys = [
-    ...new Set(
-      audit.templates.flatMap((entry) =>
-        TemplateContentSchema.parse(entry.templateVersion.content).areas.map((a) => a.key),
-      ),
-    ),
-  ];
   const plan = planScannerImport({
     issues,
     existingFindings: await repos.findings.listDedupKeysByAudit(options.orgId, audit.id),
-    availableAreaKeys: areaKeys,
+    availableAreaKeys: auditAreaKeys(audit),
     includeInformational: options.input.includeInformational,
   });
   const selected = options.input.fingerprints ? new Set(options.input.fingerprints) : null;
@@ -138,41 +124,18 @@ export async function importScannerOutputForOrg(options: {
       const created = await repos.findings.create(
         options.orgId,
         audit.id,
-        {
-          title: entry.draft.title,
-          description: entry.draft.description,
-          affectedAsset: entry.draft.affectedAsset,
-          areaKey: entry.draft.areaKey,
-          likelihood: entry.draft.likelihood,
-          impact: entry.draft.impact,
-          ...(entry.draft.cweId !== undefined ? { cweId: entry.draft.cweId } : {}),
-          affectedLocations: entry.draft.affectedLocations,
-          remediation: entry.draft.remediation,
-          references: entry.draft.references,
-          internalOnly: true,
-          sharedWithAuditee: false,
-          scannerFingerprint: entry.draft.fingerprint,
-        },
+        toDraftFinding(entry.draft),
         { requireEditableAudit: true },
       );
       createdFindingCode = created.code;
       createdCount += 1;
-      await recordOrgActivity({
+      await logDraftFinding({
         orgId: options.orgId,
+        auditId: audit.id,
         actorId: options.actorUserId,
-        action: ActivityAction.FINDING_CREATED,
-        entityType: ActivityEntityType.FINDING,
-        entityId: created.id,
         clientIp: options.clientIp,
-        meta: {
-          auditId: audit.id,
-          code: created.code,
-          riskLevel: created.riskLevel,
-          riskScore: created.riskScore,
-          areaKey: created.areaKey,
-          source: 'scanner_import',
-          scanner: entry.issue.scanner,
-        },
+        finding: created,
+        source: { source: 'scanner_import', scanner: entry.issue.scanner },
       });
     }
     entries.push({

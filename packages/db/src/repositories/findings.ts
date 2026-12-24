@@ -328,6 +328,136 @@ function computeNextFindingCode(existingCodes: readonly string[]): string {
   return `F-${String(maxNum + 1).padStart(3, '0')}`;
 }
 
+/**
+ * Creates one finding inside the caller's transaction. Locks the audit row first, so finding codes
+ * and status changes stay in order.
+ */
+export async function createFindingTx(
+  tx: Prisma.TransactionClient,
+  orgId: string,
+  auditId: string,
+  input: CreateFindingRepoInput,
+  options?: { readonly requireEditableAudit?: boolean },
+) {
+  const cleanOrgId = requireOrgId(orgId);
+  const cleanAuditId = requireId(auditId, 'auditId');
+
+  const parsed = FindingInputSchema.safeParse({
+    title: input.title,
+    description: input.description,
+    ...(input.affectedAsset != null ? { affectedAsset: input.affectedAsset } : {}),
+    areaKey: input.areaKey,
+    linkedItemIds: input.linkedItemIds ? [...input.linkedItemIds] : [],
+    likelihood: input.likelihood,
+    impact: input.impact,
+    ...(input.cvssVector != null && input.cvssVector.trim().length > 0
+      ? { cvssVector: input.cvssVector }
+      : {}),
+    ...(input.cweId != null && input.cweId.trim().length > 0 ? { cweId: input.cweId } : {}),
+    affectedLocations: input.affectedLocations ? [...input.affectedLocations] : [],
+    ...(input.proofRequest != null ? { proofRequest: input.proofRequest } : {}),
+    ...(input.proofResponse != null ? { proofResponse: input.proofResponse } : {}),
+    ...(input.classification != null ? { classification: input.classification } : {}),
+    sharedWithAuditee: input.sharedWithAuditee ?? false,
+    ...(input.stepsToReproduce != null ? { stepsToReproduce: input.stepsToReproduce } : {}),
+    ...(input.remediation != null ? { remediation: input.remediation } : {}),
+    references: input.references ? [...input.references] : [],
+    internalOnly: input.internalOnly ?? false,
+  });
+  if (!parsed.success) {
+    throw new RepositoryValidationError(parsed.error.issues[0]?.message ?? 'Invalid finding input');
+  }
+
+  // Always derive riskScore, riskLevel, and cvssScore from @auditdeck/core — never trust caller values
+  const computedScore = riskScore(parsed.data.likelihood, parsed.data.impact);
+  const computedLevel = riskLevel(computedScore);
+  const cleanCvssVector = parsed.data.cvssVector ?? null;
+  const computedCvssScore = cleanCvssVector !== null ? scoreCvss4(cleanCvssVector) : null;
+  const cleanProofRequest = normalizeProofField(parsed.data.proofRequest, 'proofRequest');
+  const cleanProofResponse = normalizeProofField(parsed.data.proofResponse, 'proofResponse');
+
+  // 1. Cross-tenant guard + `FOR UPDATE` row lock on parent Audit so sequential `F-001`
+  // allocation and `audits.transitionStatus` strictly serialize.
+  const lockedAudits = await tx.$queryRaw<
+    Array<{
+      id: string;
+      status: AuditStatus;
+    }>
+  >(Prisma.sql`
+    SELECT "id", "status"
+    FROM "Audit"
+    WHERE "id" = ${cleanAuditId}
+      AND "orgId" = ${cleanOrgId}
+      AND "deletedAt" IS NULL
+    FOR UPDATE
+  `);
+  const audit = lockedAudits[0];
+  if (!audit) {
+    throw new NotFoundError('Audit not found');
+  }
+  if (options?.requireEditableAudit && !isAuditChecklistEditable(audit.status)) {
+    throw new ConflictError(`Cannot create findings while audit is ${audit.status}`);
+  }
+
+  // 2. Cross-audit/cross-tenant guard: all linkedItemIds MUST belong to this audit
+  const validItemIds = await requireItemsInAudit(
+    tx,
+    cleanOrgId,
+    audit.id,
+    parsed.data.linkedItemIds,
+  );
+
+  let code = input.code?.trim();
+  if (!code) {
+    const existingCodes = await tx.finding.findMany({
+      where: { orgId: cleanOrgId, auditId: audit.id },
+      select: { code: true },
+    });
+    code = computeNextFindingCode(existingCodes.map((r) => r.code));
+  }
+
+  const created = await tx.finding.create({
+    data: {
+      orgId: cleanOrgId,
+      auditId: audit.id,
+      code,
+      title: parsed.data.title,
+      description: parsed.data.description,
+      affectedAsset: parsed.data.affectedAsset ?? null,
+      areaKey: parsed.data.areaKey,
+      likelihood: parsed.data.likelihood,
+      impact: parsed.data.impact,
+      riskScore: computedScore,
+      riskLevel: computedLevel,
+      cvssVector: cleanCvssVector,
+      cvssScore: computedCvssScore,
+      cweId: parsed.data.cweId ?? null,
+      affectedLocations: toInputJson(parsed.data.affectedLocations),
+      proofRequest: cleanProofRequest,
+      proofResponse: cleanProofResponse,
+      classification: parsed.data.classification ?? null,
+      sharedWithAuditee: parsed.data.sharedWithAuditee,
+      stepsToReproduce: parsed.data.stepsToReproduce ?? null,
+      remediation: parsed.data.remediation ?? null,
+      references: parsed.data.references,
+      status: 'OPEN',
+      manuallyVerified: false,
+      internalOnly: parsed.data.internalOnly,
+      scannerFingerprint: input.scannerFingerprint?.trim().slice(0, 200) || null,
+      ...(validItemIds.length > 0
+        ? {
+            findingItems: {
+              create: validItemIds.map((auditItemId) => ({ auditItemId })),
+            },
+          }
+        : {}),
+    },
+    include: FINDING_INCLUDE,
+  });
+
+  return mapFindingRecord(created as unknown as FindingWithRelations);
+}
+
 export function createFindingsRepository(db: PrismaClient) {
   return {
     /** Codes, titles and scanner fingerprints of an audit's findings, for import de-duplication. */
@@ -441,128 +571,8 @@ export function createFindingsRepository(db: PrismaClient) {
       input: CreateFindingRepoInput,
       options?: { readonly requireEditableAudit?: boolean },
     ) {
-      const cleanOrgId = requireOrgId(orgId);
-      const cleanAuditId = requireId(auditId, 'auditId');
-
-      const parsed = FindingInputSchema.safeParse({
-        title: input.title,
-        description: input.description,
-        ...(input.affectedAsset != null ? { affectedAsset: input.affectedAsset } : {}),
-        areaKey: input.areaKey,
-        linkedItemIds: input.linkedItemIds ? [...input.linkedItemIds] : [],
-        likelihood: input.likelihood,
-        impact: input.impact,
-        ...(input.cvssVector != null && input.cvssVector.trim().length > 0
-          ? { cvssVector: input.cvssVector }
-          : {}),
-        ...(input.cweId != null && input.cweId.trim().length > 0 ? { cweId: input.cweId } : {}),
-        affectedLocations: input.affectedLocations ? [...input.affectedLocations] : [],
-        ...(input.proofRequest != null ? { proofRequest: input.proofRequest } : {}),
-        ...(input.proofResponse != null ? { proofResponse: input.proofResponse } : {}),
-        ...(input.classification != null ? { classification: input.classification } : {}),
-        sharedWithAuditee: input.sharedWithAuditee ?? false,
-        ...(input.stepsToReproduce != null ? { stepsToReproduce: input.stepsToReproduce } : {}),
-        ...(input.remediation != null ? { remediation: input.remediation } : {}),
-        references: input.references ? [...input.references] : [],
-        internalOnly: input.internalOnly ?? false,
-      });
-      if (!parsed.success) {
-        throw new RepositoryValidationError(
-          parsed.error.issues[0]?.message ?? 'Invalid finding input',
-        );
-      }
-
-      // Always derive riskScore, riskLevel, and cvssScore from @auditdeck/core — never trust caller values
-      const computedScore = riskScore(parsed.data.likelihood, parsed.data.impact);
-      const computedLevel = riskLevel(computedScore);
-      const cleanCvssVector = parsed.data.cvssVector ?? null;
-      const computedCvssScore = cleanCvssVector !== null ? scoreCvss4(cleanCvssVector) : null;
-      const cleanProofRequest = normalizeProofField(parsed.data.proofRequest, 'proofRequest');
-      const cleanProofResponse = normalizeProofField(parsed.data.proofResponse, 'proofResponse');
-
       try {
-        return await db.$transaction(async (tx) => {
-          // 1. Cross-tenant guard + `FOR UPDATE` row lock on parent Audit so sequential `F-001`
-          // allocation and `audits.transitionStatus` strictly serialize.
-          const lockedAudits = await tx.$queryRaw<
-            Array<{
-              id: string;
-              status: AuditStatus;
-            }>
-          >(Prisma.sql`
-            SELECT "id", "status"
-            FROM "Audit"
-            WHERE "id" = ${cleanAuditId}
-              AND "orgId" = ${cleanOrgId}
-              AND "deletedAt" IS NULL
-            FOR UPDATE
-          `);
-          const audit = lockedAudits[0];
-          if (!audit) {
-            throw new NotFoundError('Audit not found');
-          }
-          if (options?.requireEditableAudit && !isAuditChecklistEditable(audit.status)) {
-            throw new ConflictError(`Cannot create findings while audit is ${audit.status}`);
-          }
-
-          // 2. Cross-audit/cross-tenant guard: all linkedItemIds MUST belong to this audit
-          const validItemIds = await requireItemsInAudit(
-            tx,
-            cleanOrgId,
-            audit.id,
-            parsed.data.linkedItemIds,
-          );
-
-          let code = input.code?.trim();
-          if (!code) {
-            const existingCodes = await tx.finding.findMany({
-              where: { orgId: cleanOrgId, auditId: audit.id },
-              select: { code: true },
-            });
-            code = computeNextFindingCode(existingCodes.map((r) => r.code));
-          }
-
-          const created = await tx.finding.create({
-            data: {
-              orgId: cleanOrgId,
-              auditId: audit.id,
-              code,
-              title: parsed.data.title,
-              description: parsed.data.description,
-              affectedAsset: parsed.data.affectedAsset ?? null,
-              areaKey: parsed.data.areaKey,
-              likelihood: parsed.data.likelihood,
-              impact: parsed.data.impact,
-              riskScore: computedScore,
-              riskLevel: computedLevel,
-              cvssVector: cleanCvssVector,
-              cvssScore: computedCvssScore,
-              cweId: parsed.data.cweId ?? null,
-              affectedLocations: toInputJson(parsed.data.affectedLocations),
-              proofRequest: cleanProofRequest,
-              proofResponse: cleanProofResponse,
-              classification: parsed.data.classification ?? null,
-              sharedWithAuditee: parsed.data.sharedWithAuditee,
-              stepsToReproduce: parsed.data.stepsToReproduce ?? null,
-              remediation: parsed.data.remediation ?? null,
-              references: parsed.data.references,
-              status: 'OPEN',
-              manuallyVerified: false,
-              internalOnly: parsed.data.internalOnly,
-              scannerFingerprint: input.scannerFingerprint?.trim().slice(0, 200) || null,
-              ...(validItemIds.length > 0
-                ? {
-                    findingItems: {
-                      create: validItemIds.map((auditItemId) => ({ auditItemId })),
-                    },
-                  }
-                : {}),
-            },
-            include: FINDING_INCLUDE,
-          });
-
-          return mapFindingRecord(created as unknown as FindingWithRelations);
-        });
+        return await db.$transaction((tx) => createFindingTx(tx, orgId, auditId, input, options));
       } catch (err) {
         if (isPrismaErrorWithCode(err, 'P2002')) {
           throw new ConflictError('Finding code already exists in this audit');

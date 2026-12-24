@@ -1,11 +1,12 @@
 /**
  * Scanner import (FR-81, PLAN 8.2): parses OWASP ZAP (JSON and XML reports), nuclei (JSONL) and
- * Trivy (JSON) output into normalised issues, merges repeats, and turns them into draft findings.
+ * Trivy (JSON) output, and naabu's open ports (JSONL), into normalised issues, merges repeats, and turns them into draft findings.
  * Pure functions only; the web server stores the file and creates the findings.
  */
 import { z } from 'zod';
 
 import { HttpMethodSchema, type RiskLevel } from './enums.js';
+import { NOTABLE_PORTS, readOpenPort } from './port-scan.js';
 import { severityToLikelihoodImpact } from './risk.js';
 import {
   CweIdSchema,
@@ -26,7 +27,13 @@ export const SCANNER_IMPORT_LIMITS = Object.freeze({
   maxInstancesListed: 25,
 });
 
-export const ScannerFormatSchema = z.enum(['zap_json', 'zap_xml', 'nuclei_jsonl', 'trivy_json']);
+export const ScannerFormatSchema = z.enum([
+  'zap_json',
+  'zap_xml',
+  'nuclei_jsonl',
+  'trivy_json',
+  'naabu_jsonl',
+]);
 export type ScannerFormat = z.infer<typeof ScannerFormatSchema>;
 
 export const ScannerSeveritySchema = z.enum(['info', 'low', 'medium', 'high', 'critical']);
@@ -40,12 +47,13 @@ const SEVERITY_RANK: Readonly<Record<ScannerSeverity, number>> = {
   critical: 4,
 };
 
-export type ScannerName = 'zap' | 'nuclei' | 'trivy';
+export type ScannerName = 'zap' | 'nuclei' | 'trivy' | 'naabu';
 
 export const SCANNER_LABELS: Readonly<Record<ScannerName, string>> = {
   zap: 'OWASP ZAP',
   nuclei: 'nuclei',
   trivy: 'Trivy',
+  naabu: 'naabu',
 };
 
 export interface ScannerInstance {
@@ -131,6 +139,11 @@ function asString(value: unknown): string {
   return '';
 }
 
+/** Anything that is not an object reads as an empty one, so a stray `null` never stops an import. */
+function asRecord(value: unknown): Record<string, unknown> {
+  return typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : {};
+}
+
 function asArray(value: unknown): unknown[] {
   if (Array.isArray(value)) {
     return value;
@@ -163,6 +176,10 @@ export function detectScannerFormat(fileName: string, content: string): ScannerF
   const lower = fileName.toLowerCase();
   if (head.startsWith('<')) {
     return /OWASPZAPReport/i.test(head) ? 'zap_xml' : null;
+  }
+  const firstLine = head.split('\n', 1)[0]!;
+  if (/^\{.*"port"\s*:\s*\d+/.test(firstLine) && !firstLine.includes('"template-id"')) {
+    return 'naabu_jsonl';
   }
   if (lower.endsWith('.jsonl') || /^\{[^\n]*"template-id"/.test(head)) {
     return 'nuclei_jsonl';
@@ -268,9 +285,9 @@ export function parseZapJson(content: string): ScannerIssue[] {
   }
   const issues: ScannerIssue[] = [];
   for (const site of sites) {
-    const s = site as { '@name'?: unknown; alerts?: unknown };
-    for (const raw of asArray(s.alerts)) {
-      const a = raw as Record<string, unknown>;
+    const s = asRecord(site);
+    for (const raw of asArray(s['alerts'])) {
+      const a = asRecord(raw);
       const issue = zapAlertToIssue({
         pluginid: asString(a['pluginid']),
         alertRef: asString(a['alertRef']),
@@ -357,6 +374,54 @@ export function parseZapXml(content: string): ScannerIssue[] {
   return issues;
 }
 
+// ---------------------------------------------------------------- naabu
+
+/** One issue per server and port. Ports that are normal for a website are informational. */
+export function parseNaabuJsonl(content: string): ScannerIssue[] {
+  const lines = content.split(/\r?\n/).filter((l) => l.trim().length > 0);
+  const issues = lines.flatMap((line, index): ScannerIssue[] => {
+    let record: unknown;
+    try {
+      record = JSON.parse(line);
+    } catch {
+      throw new ScannerParseError(`Line ${index + 1} of the naabu file is not valid JSON.`);
+    }
+    const open = readOpenPort(asRecord(record));
+    if (!open) {
+      return [];
+    }
+    const host = open.hosts[0]!;
+    const notable = NOTABLE_PORTS.get(open.port);
+    return [
+      {
+        fingerprint: `naabu:${host}:${open.port}`,
+        scanner: 'naabu',
+        ruleId: `port ${open.port}`,
+        title: `Port ${open.port}${notable ? ` (${notable.service})` : ''} is open to the internet on ${host}`,
+        severity: notable?.severity ?? 'info',
+        description: [
+          `The server accepts connections on TCP port ${open.port}.`,
+          notable ? `This port is normally used for ${notable.use}.` : '',
+          'The scan only connected to the port. It did not confirm which service answers.',
+        ]
+          .filter(Boolean)
+          .join(' '),
+        remediation: notable
+          ? 'Close the port in the firewall, or allow only the addresses that need it. If the service must be reachable from the internet, require strong authentication and encryption.'
+          : null,
+        references: [],
+        instances: open.hosts.map((name) => `${name}:${open.port}`),
+        cwe: [],
+        cve: [],
+      },
+    ];
+  });
+  if (lines.length > 0 && issues.length === 0) {
+    throw new ScannerParseError('No open ports were found in the naabu file.');
+  }
+  return issues;
+}
+
 // ---------------------------------------------------------------- nuclei
 
 function normalizeSeverity(value: string): ScannerSeverity {
@@ -388,14 +453,14 @@ export function parseNucleiJsonl(content: string): ScannerIssue[] {
     });
   }
   for (const raw of records) {
-    const r = raw as Record<string, unknown>;
-    const info = (r['info'] ?? {}) as Record<string, unknown>;
+    const r = asRecord(raw);
+    const info = asRecord(r['info']);
     const templateId = asString(r['template-id']) || asString(r['templateID']);
     const name = asString(info['name']);
     if (!templateId || !name) {
       continue;
     }
-    const classification = (info['classification'] ?? {}) as Record<string, unknown>;
+    const classification = asRecord(info['classification']);
     const references = asArray(info['reference']).flatMap((ref) => extractUrls(asString(ref)));
     issues.push({
       fingerprint: `nuclei:${templateId}`,
@@ -432,9 +497,9 @@ export function parseTrivyJson(content: string): ScannerIssue[] {
   }
   const issues: ScannerIssue[] = [];
   for (const result of results) {
-    const res = result as { Target?: unknown; Vulnerabilities?: unknown };
-    for (const raw of asArray(res.Vulnerabilities)) {
-      const v = raw as Record<string, unknown>;
+    const res = asRecord(result);
+    for (const raw of asArray(res['Vulnerabilities'])) {
+      const v = asRecord(raw);
       const vulnId = asString(v['VulnerabilityID']);
       const pkg = asString(v['PkgName']);
       if (!vulnId || !pkg) {
@@ -457,7 +522,7 @@ export function parseTrivyJson(content: string): ScannerIssue[] {
           asString(v['PrimaryURL']),
           ...asArray(v['References']).map(asString),
         ]).filter((u) => /^https?:\/\//.test(u)),
-        instances: unique([`${pkg}@${installed || '?'} (${asString(res.Target) || 'target'})`]),
+        instances: unique([`${pkg}@${installed || '?'} (${asString(res['Target']) || 'target'})`]),
         cwe: unique(asArray(v['CweIDs']).map(asString)),
         cve: vulnId.startsWith('CVE-') ? [vulnId] : [],
       });
@@ -538,6 +603,8 @@ export function parseScannerOutput(format: ScannerFormat, content: string): Scan
       return mergeScannerIssues(parseNucleiJsonl(content).map(toStorableIssue));
     case 'trivy_json':
       return mergeScannerIssues(parseTrivyJson(content).map(toStorableIssue));
+    case 'naabu_jsonl':
+      return mergeScannerIssues(parseNaabuJsonl(content).map(toStorableIssue));
     default: {
       const exhaustive: never = format;
       throw new ScannerParseError(`Unknown scanner format ${String(exhaustive)}`);

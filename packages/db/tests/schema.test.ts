@@ -21,6 +21,8 @@ import {
   RiskStatusValues,
   RiskTreatmentValues,
   RoleValues,
+  ScanKindValues,
+  ScanRunStatusValues,
   ScheduledAuditKindValues,
   SeCampaignTypeValues,
   TargetTypeValues,
@@ -131,7 +133,7 @@ describe('Prisma schema parity and SPEC §8 invariants (Task 2.1)', () => {
   const prismaEnums = parsePrismaEnums(schemaText);
   const prismaModels = parsePrismaModels(schemaText);
 
-  it('keeps all 19 domain enums in exact 1-to-1 sync with @auditdeck/core', () => {
+  it('keeps all 21 domain enums in exact 1-to-1 sync with @auditdeck/core', () => {
     const expectedEnums: Readonly<Record<string, readonly string[]>> = {
       Role: RoleValues,
       TargetType: TargetTypeValues,
@@ -152,6 +154,8 @@ describe('Prisma schema parity and SPEC §8 invariants (Task 2.1)', () => {
       ScheduledAuditKind: ScheduledAuditKindValues,
       RetestOutcome: RetestOutcomeValues,
       FrameworkKind: FrameworkKindValues,
+      ScanKind: ScanKindValues,
+      ScanRunStatus: ScanRunStatusValues,
     };
 
     expect([...prismaEnums.keys()].sort()).toEqual(Object.keys(expectedEnums).sort());
@@ -160,7 +164,7 @@ describe('Prisma schema parity and SPEC §8 invariants (Task 2.1)', () => {
     }
   });
 
-  it('defines all 36 SPEC §8 domain models and 5 Better Auth persistence models (Task 2.1 + 2.3 + 10.4)', () => {
+  it('defines all 37 SPEC §8 domain models and 5 Better Auth persistence models (Task 2.1 + 2.3 + 10.4 + 11.2)', () => {
     const expectedModels = [
       'Organization',
       'User',
@@ -203,6 +207,7 @@ describe('Prisma schema parity and SPEC §8 invariants (Task 2.1)', () => {
       'TimelineEntry',
       'Comment',
       'ActivityLog',
+      'ScanRun',
     ];
 
     expect([...prismaModels.keys()].sort()).toEqual([...expectedModels].sort());
@@ -248,6 +253,7 @@ describe('Prisma schema parity and SPEC §8 invariants (Task 2.1)', () => {
       'RiskEntry',
       'TimelineEntry',
       'Comment',
+      'ScanRun',
     ];
 
     for (const modelName of auditCascadeChildren) {

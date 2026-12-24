@@ -32,6 +32,9 @@ x-app: &app
     SMTP_PASSWORD: ${SMTP_PASSWORD:-}
     EMAIL_FROM: ${EMAIL_FROM:?set EMAIL_FROM}
     SCAN_SOURCE_IP: ${SCAN_SOURCE_IP:-}
+    SCAN_WORKER_TOKEN: ${SCAN_WORKER_TOKEN:-}
+    SCAN_WORKER_PUBLIC_KEY: ${SCAN_WORKER_PUBLIC_KEY:-}
+    SCAN_ORG_IDS: ${SCAN_ORG_IDS:-}
   depends_on: &app-depends
     postgres:
       condition: service_healthy

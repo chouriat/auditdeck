@@ -98,12 +98,12 @@ See docs/PLAN.md for tasks. Mark each task done here when its PR merges.
 ## Milestone 11 — Built-in scanning (docs/SCANNING-SPEC.md)
 
 - [x] 11.1 Signed permission to scan
-- [ ] 11.2 Scan jobs
-- [ ] 11.3 Scan server and nuclei
-- [ ] 11.4 Results and scan screen
-- [ ] 11.5 Website scan with ZAP
-- [ ] 11.6 Port scan
-- [ ] 11.7 Website scan behind a login
+- [x] 11.2 Scan jobs
+- [x] 11.3 Scan server and nuclei
+- [x] 11.4 Results and scan screen
+- [x] 11.5 Website scan with ZAP
+- [x] 11.6 Port scan
+- [x] 11.7 Website scan behind a login
 
 ## MVP acceptance walkthrough (Task 7.3, 2026-12-18)
 

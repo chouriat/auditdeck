@@ -35,6 +35,10 @@ const CLIENT_HEADER = `/**
 async function collectRoutes(): Promise<OpenApiRouteInput[]> {
   const routes: OpenApiRouteInput[] = [];
   for (const route of discoverApiV1Routes()) {
+    // Only the scan server calls these (SCANNING-SPEC 11.2); they are not part of the public API.
+    if (route.startsWith('/scan-worker/')) {
+      continue;
+    }
     const mod = (await import(pathToFileURL(routeFilePath(route)).href)) as Record<string, unknown>;
     const methods: OpenApiRouteInput['methods'] = {};
     for (const method of OPENAPI_HTTP_METHODS) {

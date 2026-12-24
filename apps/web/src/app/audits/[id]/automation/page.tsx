@@ -6,6 +6,7 @@ import { can, isAuditChecklistEditable } from '@auditdeck/core';
 import { AiDraftsPanel } from '../../../../components/audits/automation/AiDraftsPanel';
 import { PassiveChecksPanel } from '../../../../components/audits/automation/PassiveChecksPanel';
 import { ScannerImportPanel } from '../../../../components/audits/automation/ScannerImportPanel';
+import { ScansPanel } from '../../../../components/audits/automation/ScansPanel';
 import { WorkspaceHeader } from '../../../../components/workspace/WorkspaceHeader';
 import { env } from '../../../../env';
 import { getAiDraftStateForOrg } from '../../../../server/services/ai-drafts';
@@ -14,13 +15,14 @@ import {
   listAuditItemsForOrg,
 } from '../../../../server/services/audits';
 import { getPassiveCheckReadinessForOrg } from '../../../../server/services/passive-checks';
+import { getAuditScansForOrg } from '../../../../server/services/scans';
 import { requirePageSession } from '../../../../server/session';
 
 export interface AuditAutomationPageProps {
   readonly params: Promise<{ readonly id: string }>;
 }
 
-/** Phase 2 automation for one audit (PLAN 8.1–8.3): passive checks, scanner import, AI drafts. */
+/** Phase 2 automation for one audit (PLAN 8.1–8.3, SCANNING-SPEC 11.4). */
 export default async function AuditAutomationPage({ params }: AuditAutomationPageProps) {
   const actor = await requirePageSession();
   const { id } = await params;
@@ -35,7 +37,7 @@ export default async function AuditAutomationPage({ params }: AuditAutomationPag
   if (!detail) {
     notFound();
   }
-  const [{ items }, passiveReadiness, aiDrafts] = await Promise.all([
+  const [{ items }, passiveReadiness, aiDrafts, scans] = await Promise.all([
     listAuditItemsForOrg(session),
     getPassiveCheckReadinessForOrg(session),
     // Hidden from people who can't see the checklist (Viewers on a shared report).
@@ -43,6 +45,11 @@ export default async function AuditAutomationPage({ params }: AuditAutomationPag
       (result) => result.aiDrafts,
       () => null,
     ),
+    can(actor.membership.role, 'scan.view', {
+      isAssignedToAudit: detail.audit.assignees.some((a) => a.id === actor.user.id),
+    })
+      ? getAuditScansForOrg(session)
+      : null,
   ]);
   const itemTitles = Object.fromEntries(items.map((item) => [item.itemKey, item.title]));
   const isAssignedToAudit = detail.audit.assignees.some((a) => a.id === actor.user.id);
@@ -85,6 +92,8 @@ export default async function AuditAutomationPage({ params }: AuditAutomationPag
           readiness={passiveReadiness}
           itemTitles={itemTitles}
         />
+
+        {scans?.enabled ? <ScansPanel initialScans={scans} /> : null}
 
         <ScannerImportPanel
           auditId={detail.audit.id}

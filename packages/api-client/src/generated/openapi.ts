@@ -612,6 +612,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/audits/{id}/scans": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getAuditsByIdScans"];
+        put?: never;
+        post: operations["postAuditsByIdScans"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/audits/{id}/se-campaigns": {
         parameters: {
             query?: never;
@@ -1170,6 +1186,22 @@ export interface paths {
         options?: never;
         head?: never;
         patch: operations["patchRisksById"];
+        trace?: never;
+    };
+    "/scans/{id}/stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["postScansByIdStop"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/se-campaigns/{id}": {
@@ -3798,12 +3830,99 @@ export interface operations {
                     fileName: string;
                     content: string;
                     /** @enum {string} */
-                    format?: "zap_json" | "zap_xml" | "nuclei_jsonl" | "trivy_json";
+                    format?: "zap_json" | "zap_xml" | "nuclei_jsonl" | "trivy_json" | "naabu_jsonl";
                     /** @default false */
                     dryRun?: boolean;
                     /** @default false */
                     includeInformational?: boolean;
                     fingerprints?: string[];
+                };
+            };
+        };
+        responses: {
+            /** @description Success. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+            /** @description Not signed in (`UNAUTHORIZED`). */
+            401: components["responses"]["Error401"];
+            /** @description Signed in without permission, or MFA is required (`FORBIDDEN`, `MFA_REQUIRED`). */
+            403: components["responses"]["Error403"];
+            /** @description Not found in your organization (`NOT_FOUND`). */
+            404: components["responses"]["Error404"];
+            /** @description Conflicts with the current state, e.g. a locked audit (`CONFLICT`). */
+            409: components["responses"]["Error409"];
+            /** @description Input failed validation (`VALIDATION_ERROR`, with `fields`). */
+            422: components["responses"]["Error422"];
+            /** @description Rate limited (`RATE_LIMITED`, with `Retry-After`). */
+            429: components["responses"]["Error429"];
+        };
+    };
+    getAuditsByIdScans: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+            /** @description Not signed in (`UNAUTHORIZED`). */
+            401: components["responses"]["Error401"];
+            /** @description Signed in without permission, or MFA is required (`FORBIDDEN`, `MFA_REQUIRED`). */
+            403: components["responses"]["Error403"];
+            /** @description Not found in your organization (`NOT_FOUND`). */
+            404: components["responses"]["Error404"];
+            /** @description Conflicts with the current state, e.g. a locked audit (`CONFLICT`). */
+            409: components["responses"]["Error409"];
+            /** @description Rate limited (`RATE_LIMITED`, with `Retry-After`). */
+            429: components["responses"]["Error429"];
+        };
+    };
+    postAuditsByIdScans: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    targetId: string;
+                    /** @enum {string} */
+                    kind: "KNOWN_VULNERABILITIES" | "WEBSITE_PASSIVE" | "WEBSITE_ACTIVE" | "OPEN_PORTS";
+                    /** @constant */
+                    confirmedTerms: true;
+                    /** @constant */
+                    confirmedFormSubmission?: true;
+                    signedIn?: {
+                        headerName: string;
+                        headerValue: string;
+                        /** Format: uri */
+                        checkUrl: string;
+                        checkText: string;
+                    };
+                    /** @constant */
+                    confirmedTestAccount?: true;
                 };
             };
         };
@@ -5642,6 +5761,38 @@ export interface operations {
             409: components["responses"]["Error409"];
             /** @description Input failed validation (`VALIDATION_ERROR`, with `fields`). */
             422: components["responses"]["Error422"];
+            /** @description Rate limited (`RATE_LIMITED`, with `Retry-After`). */
+            429: components["responses"]["Error429"];
+        };
+    };
+    postScansByIdStop: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+            /** @description Not signed in (`UNAUTHORIZED`). */
+            401: components["responses"]["Error401"];
+            /** @description Signed in without permission, or MFA is required (`FORBIDDEN`, `MFA_REQUIRED`). */
+            403: components["responses"]["Error403"];
+            /** @description Not found in your organization (`NOT_FOUND`). */
+            404: components["responses"]["Error404"];
+            /** @description Conflicts with the current state, e.g. a locked audit (`CONFLICT`). */
+            409: components["responses"]["Error409"];
             /** @description Rate limited (`RATE_LIMITED`, with `Retry-After`). */
             429: components["responses"]["Error429"];
         };
