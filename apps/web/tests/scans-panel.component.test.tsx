@@ -77,6 +77,30 @@ describe('ScansPanel (FR-123)', () => {
     expect(html).not.toContain('<script>');
   });
 
+  it('lists every open port of a port scan, and names the unusual ones', () => {
+    const html = render({
+      runs: [
+        {
+          ...run,
+          kind: 'OPEN_PORTS',
+          scanner: 'naabu',
+          counts: {
+            found: 1,
+            created: 1,
+            alreadyRecorded: 0,
+            informational: 2,
+            overLimit: 0,
+            openPorts: [{ hosts: ['app.example.com'], ports: [80, 443, 6379] }],
+          },
+          countsMessage: '3 open ports.',
+        },
+      ],
+    });
+    expect(html).toContain('6379 (Redis)');
+    expect(html).toContain('about 1,000 common TCP ports');
+    expect(html).toContain('scanner=naabu');
+  });
+
   it('offers no findings link when the scan added nothing', () => {
     const html = render({
       runs: [

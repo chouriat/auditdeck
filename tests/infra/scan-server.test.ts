@@ -43,7 +43,7 @@ describe('scan server assets (SCANNING-SPEC 11.3)', () => {
   it('pins every image by digest and never copies its settings into an image', () => {
     const files = [
       'worker.Dockerfile',
-      ...['gate', 'nuclei', 'zap'].map((name) => `images/${name}/Dockerfile`),
+      ...['gate', 'nuclei', 'zap', 'naabu'].map((name) => `images/${name}/Dockerfile`),
     ];
     for (const file of files) {
       const bases = read(`deploy/scan-server/${file}`).match(/^FROM .+$/gm) ?? [];

@@ -3830,7 +3830,7 @@ export interface operations {
                     fileName: string;
                     content: string;
                     /** @enum {string} */
-                    format?: "zap_json" | "zap_xml" | "nuclei_jsonl" | "trivy_json";
+                    format?: "zap_json" | "zap_xml" | "nuclei_jsonl" | "trivy_json" | "naabu_jsonl";
                     /** @default false */
                     dryRun?: boolean;
                     /** @default false */

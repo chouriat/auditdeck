@@ -27,6 +27,7 @@ const FORMAT_OPTIONS: readonly { value: ScannerFormat | ''; label: string }[] = 
   { value: 'zap_xml', label: 'OWASP ZAP, XML report' },
   { value: 'nuclei_jsonl', label: 'nuclei, JSON lines' },
   { value: 'trivy_json', label: 'Trivy, JSON report' },
+  { value: 'naabu_jsonl', label: 'naabu, JSON lines' },
 ];
 
 const SEVERITY_META: Readonly<Record<ScannerSeverity, { label: string; className: string }>> = {
@@ -152,7 +153,7 @@ export function ScannerImportPanel({ auditId, canImport, editable }: ScannerImpo
     <AutomationCard
       testId="scanner-import-panel"
       title="Scanner import"
-      description="Turn OWASP ZAP, nuclei or Trivy output into draft findings. Drafts are internal only and unverified until an auditor reviews them. Issues already on this audit are skipped."
+      description="Turn OWASP ZAP, nuclei, Trivy or naabu output into draft findings. Drafts are internal only and unverified until an auditor reviews them. Issues already on this audit are skipped."
     >
       <div className="grid gap-4 sm:grid-cols-[1fr_16rem]">
         <div className="space-y-1.5">

@@ -555,6 +555,26 @@ describe.skipIf(!canRunIntegration)('Built-in scanning (FR-121 to FR-126)', () =
       });
     });
 
+    it('keeps the list of open ports on the run, and drafts only the unusual ones', async () => {
+      const audit = await createSignedPenTest(owner, { kinds: ['OPEN_PORTS'] });
+      await queue(audit, { kind: 'OPEN_PORTS' });
+      const job = (await claim())!;
+      const host = job.plan.hosts[0]!.host;
+      const output = [443, 6379, 80]
+        .map((port) => JSON.stringify({ hosts: [host], ip: '198.51.100.20', port }))
+        .join('\n');
+      expect((await send(job, { reason: 'finished', output })).status).toBe(200);
+      expect(await latest(audit)).toMatchObject({
+        scanner: 'naabu',
+        counts: { created: 1, openPorts: [{ hosts: [host], ports: [80, 443, 6379] }] },
+        countsMessage:
+          '3 open ports. 1 should not be open to the internet: 1 new, 0 already recorded.',
+      });
+      expect((await drafts(audit)).map((draft) => draft.title)).toEqual([
+        `Port 6379 (Redis) is open to the internet on ${host}`,
+      ]);
+    });
+
     it('stores internal evidence for an empty result, and creates no findings', async () => {
       const audit = await createSignedPenTest(owner);
       const run = await runScan(audit, '');

@@ -19,6 +19,7 @@ export const FORMAT_SCANNER: Readonly<Record<ScannerFormat, ScannerName>> = {
   zap_xml: 'zap',
   nuclei_jsonl: 'nuclei',
   trivy_json: 'trivy',
+  naabu_jsonl: 'naabu',
 };
 
 export function auditAreaKeys(audit: {

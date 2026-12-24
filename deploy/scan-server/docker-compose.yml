@@ -45,3 +45,8 @@ services:
     build: images/zap
     image: auditdeck/scan-zap:local
     command: ['true']
+  naabu:
+    profiles: [tools]
+    build: images/naabu
+    image: auditdeck/scan-naabu:local
+    command: ['-version']

@@ -14,6 +14,7 @@ import {
   isAddressInSourceIps,
   isReadableScopeLine,
   isRulesOfEngagementSigned,
+  listOpenPorts,
   parseScannerOutput,
   planScan,
   planScannerImport,
@@ -136,7 +137,7 @@ export interface ScanRunDto {
   /** The raw scanner output, stored as internal evidence. */
   readonly evidenceId: string | null;
   /** Which findings to look at after this run. */
-  readonly scanner: ScannerName | null;
+  readonly scanner: ScannerName;
   readonly counts: ScanResultCounts | null;
   readonly countsMessage: string | null;
   readonly queuedAt: string;
@@ -466,7 +467,7 @@ function toScanRunDto(run: ScanRunRecord): ScanRunDto {
     toolVersions: (run.toolVersions ?? {}) as Record<string, string>,
     resolvedAddresses: (run.resolvedAddresses ?? {}) as Record<string, string[]>,
     evidenceId: run.evidenceId,
-    scanner: format ? FORMAT_SCANNER[format] : null,
+    scanner: FORMAT_SCANNER[format],
     counts,
     countsMessage: counts ? describeScanCounts(counts) : null,
     queuedAt: run.queuedAt.toISOString(),
@@ -849,12 +850,17 @@ async function storeScanResults(
 ): Promise<'ended' | 'refused' | 'scanner_error' | 'result_too_large' | null> {
   const kind = ScanRunKindSchema.parse(run.kind);
   const format = SCAN_KIND_FORMATS[kind];
-  if (input.output === null || !format) {
+  if (input.output === null) {
     return reason === 'finished' ? 'scanner_error' : null;
   }
   if (input.output.length > SCAN_LIMITS.maxOutputLength) {
     return 'result_too_large';
   }
+  const { output } = input;
+  const countResults: typeof countScanResults = (entries, created) => ({
+    ...countScanResults(entries, created),
+    ...(kind === 'OPEN_PORTS' ? { openPorts: listOpenPorts(output) } : {}),
+  });
   let issues: readonly ScannerIssue[];
   try {
     issues = parseScannerOutput(format, input.output);
@@ -928,7 +934,7 @@ async function storeScanResults(
             findings: entries.flatMap(({ draft }) => (draft ? [toDraftFinding(draft)] : [])),
           };
         },
-        resultCounts: countScanResults,
+        resultCounts: countResults,
       },
     );
   } catch (err) {

@@ -571,13 +571,20 @@ export function planScan(input: ScanPlanInput, now: Date): ScanPlan {
   // A port scan covers ports nobody named, so a line that names a port does not allow it.
   const hosts =
     input.kind === 'OPEN_PORTS' ? resolved.hosts.filter((h) => h.allPortsInScope) : resolved.hosts;
+  const refused = [
+    ...resolved.hosts
+      .filter((host) => !hosts.includes(host))
+      .map((host): ScanHostRefusal => ({
+        host: host.host,
+        reason: 'port_not_in_scope',
+        message: `The scope names single ports on ${host.host}, so it does not allow a port scan.`,
+      })),
+    ...resolved.refused,
+  ];
   if (hosts.length === 0) {
     const message =
-      resolved.hosts.length > 0
-        ? 'The scope names single ports on this host, so it does not allow a port scan.'
-        : (resolved.refused[0]?.message ??
-          'This target has no address with a host name that can be scanned.');
-    return blocked('target_not_in_scope', message, resolved.refused);
+      refused[0]?.message ?? 'This target has no address with a host name that can be scanned.';
+    return blocked('target_not_in_scope', message, refused);
   }
 
   const startedMs = input.startedAt?.getTime() ?? nowMs;
@@ -590,7 +597,7 @@ export function planScan(input: ScanPlanInput, now: Date): ScanPlan {
   return {
     ready: true,
     hosts,
-    refused: resolved.refused,
+    refused,
     unreadableLines: resolved.unreadableLines,
     requestsPerSecond: scanning.data.maxRequestsPerSecond,
     deadline: new Date(deadlineMs),

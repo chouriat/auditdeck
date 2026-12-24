@@ -1503,7 +1503,7 @@ export interface ScanRunResponse {
   readonly toolVersions: Readonly<Record<string, string>>;
   readonly resolvedAddresses: Readonly<Record<string, readonly string[]>>;
   readonly evidenceId: string | null;
-  readonly scanner: ScannerName | null;
+  readonly scanner: ScannerName;
   readonly counts: ScanResultCounts | null;
   readonly countsMessage: string | null;
   readonly queuedAt: string;

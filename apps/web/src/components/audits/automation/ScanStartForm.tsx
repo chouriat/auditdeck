@@ -111,7 +111,11 @@ export function ScanStartForm({ scans, onStarted, onOpenEvidence }: ScanStartFor
           <Fact label="Hosts and ports">
             <ul className="space-y-0.5">
               {option.hosts.map((host) => (
-                <li key={host.host}>{hostLabel(host)}</li>
+                <li key={host.host}>
+                  {option.kind === 'OPEN_PORTS'
+                    ? `${host.host}, about 1,000 common TCP ports`
+                    : hostLabel(host)}
+                </li>
               ))}
             </ul>
           </Fact>
@@ -166,6 +170,13 @@ export function ScanStartForm({ scans, onStarted, onOpenEvidence }: ScanStartFor
             ) : null}
           </dl>
         </div>
+
+        {option.kind === 'OPEN_PORTS' && !terms.thirdPartyPermission?.trim() ? (
+          <Notice tone="warning">
+            No permission from the hosting provider is recorded. If the server is rented, the client
+            may need it.
+          </Notice>
+        ) : null}
 
         <Tick id={`${ids}-terms`} checked={confirmed} onChange={setConfirmed}>
           I have read these terms and they allow this scan

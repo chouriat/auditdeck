@@ -5754,7 +5754,8 @@
                       "zap_json",
                       "zap_xml",
                       "nuclei_jsonl",
-                      "trivy_json"
+                      "trivy_json",
+                      "naabu_jsonl"
                     ]
                   },
                   "dryRun": {

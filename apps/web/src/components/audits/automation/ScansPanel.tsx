@@ -11,6 +11,8 @@ import {
 } from '@auditdeck/api-client';
 import {
   isScanRunActive,
+  NOTABLE_PORTS,
+  portLabel,
   SCAN_KIND_META,
   SCAN_KIND_RESULT_NOTES,
   type ScanBlockerCode,
@@ -336,6 +338,7 @@ function EndedRun({ run, auditHref, onDownload }: EndedRunProps) {
       {run.counts ? (
         <>
           <p className="text-sm font-semibold text-slate-900">{run.countsMessage}</p>
+          <OpenPorts run={run} />
           {SCAN_KIND_RESULT_NOTES[run.kind] ? (
             <p className="text-sm text-slate-700">{SCAN_KIND_RESULT_NOTES[run.kind]}</p>
           ) : null}
@@ -346,12 +349,54 @@ function EndedRun({ run, auditHref, onDownload }: EndedRunProps) {
   );
 }
 
+const PORTS_SHOWN = 60;
+
+/** Every open port of a port scan, also the ones that are no finding. */
+function OpenPorts({ run }: { readonly run: ScanRunResponse }) {
+  const servers = run.counts?.openPorts ?? [];
+  if (servers.length === 0) {
+    return null;
+  }
+  return (
+    <dl className="space-y-2" data-testid="open-ports">
+      {servers.map((server) => (
+        <div key={server.hosts.join(' ')} className="space-y-1.5">
+          <dt className="break-words text-sm text-slate-700">
+            Open on <span className="font-medium text-slate-900">{server.hosts.join(', ')}</span>
+          </dt>
+          <dd>
+            <ul className="flex flex-wrap gap-1.5">
+              {server.ports.slice(0, PORTS_SHOWN).map((port) => (
+                <li
+                  key={port}
+                  className={`rounded-md border px-2 py-0.5 text-xs font-medium tabular-nums ${
+                    NOTABLE_PORTS.has(port)
+                      ? 'border-amber-300 bg-amber-50 text-amber-950'
+                      : 'border-slate-300 bg-white text-slate-800'
+                  }`}
+                >
+                  {portLabel(port)}
+                </li>
+              ))}
+              {server.ports.length > PORTS_SHOWN ? (
+                <li className="px-1 py-0.5 text-xs text-slate-700">
+                  and {server.ports.length - PORTS_SHOWN} more in the raw file
+                </li>
+              ) : null}
+            </ul>
+          </dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
 function RunLinks({ run, auditHref, onDownload }: EndedRunProps) {
   const { evidenceId } = run;
   if (!evidenceId) {
     return null;
   }
-  const hasFindings = run.scanner !== null && (run.counts?.created ?? 0) > 0;
+  const hasFindings = (run.counts?.created ?? 0) > 0;
   return (
     <div className="flex flex-wrap gap-x-5 gap-y-1.5">
       {hasFindings ? (

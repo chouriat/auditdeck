@@ -12,6 +12,7 @@ import { type Docker } from '../src/docker.js';
 import { buildGateArgs, buildGateRules, buildToolArgs, GateError } from '../src/gate.js';
 import { reasonToStop, runJob, type RunDependencies } from '../src/run.js';
 import { readSettings } from '../src/settings.js';
+import { buildNaabuArgs, cleanNaabuOutput, naabuRateLimit, naabuTool } from '../src/tools/naabu.js';
 import {
   buildNucleiArgs,
   cleanNucleiOutput,
@@ -344,6 +345,63 @@ describe('zap', () => {
       expect(container).toMatchObject({ memoryMb: 2048, diskDir: '/session' });
       expect(tool.successExitCodes).toEqual([0, 2]);
     }
+  });
+});
+
+describe('naabu', () => {
+  const twoHosts = makeJob({
+    runId: 'run-2',
+    kind: 'OPEN_PORTS',
+    urls: ['https://app.example.com/', 'https://www.example.com/'],
+    inScope: ['app.example.com', 'www.example.com'],
+  });
+  const context = contextFor(twoHosts);
+
+  it('scans one address once, with ordinary connections and no third party', () => {
+    const args = buildNaabuArgs(context);
+    expect(args.slice(0, 2)).toEqual(['-host', '198.51.100.20']);
+    expect(args.join(' ')).toContain('-s c -Pn -tp 1000 -p 23,445,2375,6379,');
+    expect(args).toEqual(expect.arrayContaining(['-ec', '-duc', '-json']));
+    for (const forbidden of [
+      '-nmap',
+      '-nmap-cli',
+      '-passive',
+      '-dashboard',
+      '-pd',
+      '-sV',
+      '-auth',
+    ]) {
+      expect(args).not.toContain(forbidden);
+    }
+    expect(args.join(' ')).toContain('-rate 9 -mrt');
+    expect([1, 2, 10, 50].map(naabuRateLimit)).toEqual([1, 1, 9, 45]);
+  });
+
+  it('opens every port of the approved addresses, for this kind only', () => {
+    expect(naabuTool.routes(context).map((route) => route.ports)).toEqual(['all', 'all']);
+    expect(nucleiTool.routes(contextFor(job)).every((route) => route.ports !== 'all')).toBe(true);
+  });
+
+  it('puts the host names back and drops every address that was not approved', () => {
+    const raw = [
+      '{"ip":"198.51.100.20","port":443,"mac_address":"1a:1c:5a:12:8d:92"}',
+      '{"ip":"198.51.100.20","port":443}',
+      '{"ip":"203.0.113.9","port":22}',
+      'null',
+      '{"ip":"198.51.100.20","po',
+    ].join('\n');
+    expect(
+      cleanNaabuOutput(raw, context)
+        .split('\n')
+        .map((line) => JSON.parse(line)),
+    ).toEqual([
+      {
+        hosts: ['app.example.com', 'www.example.com'],
+        ip: '198.51.100.20',
+        port: 443,
+        protocol: 'tcp',
+      },
+    ]);
   });
 });
 
