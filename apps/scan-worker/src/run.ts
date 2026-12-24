@@ -195,6 +195,7 @@ export async function runJob(job: ScanJob, deps: RunDependencies): Promise<void>
   let reason: StopReason;
   let output: string | null = null;
   let context: ToolContext | null = null;
+  let toolEnded = false;
   const tool = deps.tools[job.kind];
   try {
     const early = reasonToStop(job, deps.sourceIp, new Date());
@@ -213,12 +214,13 @@ export async function runJob(job: ScanJob, deps: RunDependencies): Promise<void>
       deps.resolver.resolve(job.plan.hosts.map((host) => host.host)),
     );
     resolvedAddresses = Object.fromEntries([...addresses].map(([host, ip]) => [host, [ip]]));
-    context = {
+    const toolContext: ToolContext = {
       job,
       addresses,
       now: new Date(),
       deadline: new Date(job.plan.deadline),
     };
+    context = toolContext;
 
     const sites = siteChecks(context);
     for (const site of sites) {
@@ -236,16 +238,20 @@ export async function runJob(job: ScanJob, deps: RunDependencies): Promise<void>
       await gate.writeFile(name, content);
     }
     stop.check();
+    let reachedLimit = false;
     const container = await gate.startTool(tool.container(context), (line) => {
       const count = tool.readRequestCount?.(line) ?? null;
       requestCount = count === null ? requestCount : Math.max(requestCount ?? 0, count);
+      reachedLimit ||= tool.reachedLimit?.(line, toolContext) ?? false;
     });
     log('scan_started', { kind: job.kind, hosts: job.plan.hosts.length });
     void watchSites(sites, timing, stop);
 
     const exitCode = await stop.race(container.exitCode);
     log('tool_ended', { exitCode });
-    reason = tool.successExitCodes.includes(exitCode) ? 'finished' : 'scanner_error';
+    toolEnded = true;
+    const succeeded = tool.successExitCodes.includes(exitCode);
+    reason = succeeded ? (reachedLimit ? 'time_limit' : 'finished') : 'scanner_error';
   } catch (err) {
     if (err instanceof Stopped) {
       reason = err.reason;
@@ -265,7 +271,7 @@ export async function runJob(job: ScanJob, deps: RunDependencies): Promise<void>
     stop.stop('scanner_error'); // ends the site checks
 
     if (reason !== 'lost' && gate && tool && context && SCAN_END_REASON_META[reason].keepsResults) {
-      ({ output, reason } = await collectOutput(gate, tool, context, reason, log));
+      ({ output, reason } = await collectOutput(gate, tool, context, reason, log, toolEnded));
     }
   } finally {
     await removeScanLeftovers(deps.docker).catch((err: unknown) => {
@@ -335,19 +341,20 @@ async function collectOutput(
   context: ToolContext,
   reason: EndReason,
   log: Log,
+  ended: boolean,
 ): Promise<{ readonly output: string | null; readonly reason: EndReason }> {
   let raw: string | null;
   try {
     raw = await gate.readFile(tool.outputFile, SCAN_LIMITS.maxResultBytes);
   } catch (err) {
     log('output_unreadable', { error: errorName(err) });
-    return { output: null, reason: reason === 'finished' ? 'scanner_error' : reason };
+    return { output: null, reason: ended ? 'scanner_error' : reason };
   }
   if (raw === null) {
     if (tool.outputOptional) {
       return { output: '', reason };
     }
-    return { output: null, reason: reason === 'finished' ? 'scanner_error' : reason };
+    return { output: null, reason: ended ? 'scanner_error' : reason };
   }
   if (Buffer.byteLength(raw) >= SCAN_LIMITS.maxResultBytes) {
     return { output: null, reason: 'result_too_large' };

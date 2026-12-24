@@ -53,6 +53,22 @@ describe('scanner format detection', () => {
 });
 
 describe('ZAP parsing', () => {
+  it('reads a report that ZAP 2.17.1 wrote about the private test site', () => {
+    const issues = parseScannerOutput('zap_json', fixture('zap-2.17.1.json'));
+    expect(issues.map((i) => [i.fingerprint, i.severity])).toEqual([
+      ['zap:40012', 'high'],
+      ['zap:10038', 'medium'],
+      ['zap:40035', 'medium'],
+      ['zap:10106', 'medium'],
+      ['zap:10020', 'medium'],
+      ['zap:2', 'low'],
+      ['zap:10021', 'low'],
+      ['zap:10058', 'info'],
+    ]);
+    expect(issues[0]!.cwe).toEqual(['CWE-79']);
+    expect(issues[0]!.instances).toHaveLength(1);
+  });
+
   it('reads the JSON report, merges repeated alerts and drops false positives', () => {
     const issues = parseScannerOutput('zap_json', fixture('zap.json'));
     expect(issues.map((i) => [i.fingerprint, i.severity])).toEqual([

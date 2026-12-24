@@ -7,23 +7,14 @@ import { type AddressInfo } from 'node:net';
 
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 
-import {
-  type ScanHeartbeatResponse,
-  type ScanJob,
-  type ScanResultRequestInput,
-} from '@auditdeck/core';
-
-import { AddressResolver } from '../src/addresses.js';
 import { Docker } from '../src/docker.js';
-import { Gate, removeScanLeftovers, SCAN_LABEL } from '../src/gate.js';
-import { runJob, type RunTiming } from '../src/run.js';
+import { Gate, removeScanLeftovers } from '../src/gate.js';
 import { nucleiTool } from '../src/tools/nuclei.js';
 import { type ScanTool } from '../src/tools/tool.js';
-import { makeJob, SOURCE_IP } from './job.js';
+import { makeJob } from './job.js';
+import { expectNothingLeft, HOST, OTHER, scanTestSite } from './scan-test-site.js';
 import { busiestTenSeconds, TestNetwork, type TestSite } from './test-network.js';
 
-const HOST = 'app.scan.example';
-const OTHER = 'other.scan.example';
 const PROBE_IMAGE = 'alpine:3.22';
 const docker = new Docker();
 
@@ -72,55 +63,14 @@ describe('scan isolation', () => {
     site = await network.startSite({ ports: [80, 9000], other, otherName: OTHER });
   }
 
-  interface Outcome {
-    readonly results: ScanResultRequestInput[];
-    readonly heartbeats: number[];
-  }
-
-  async function scan(options: {
-    readonly job: ScanJob;
-    readonly tool?: ScanTool;
-    readonly onHeartbeat?: (count: number) => ScanHeartbeatResponse | Promise<never>;
-    readonly timing?: Partial<RunTiming>;
-  }): Promise<Outcome> {
-    const outcome: Outcome = { results: [], heartbeats: [] };
-    await runJob(options.job, {
-      api: {
-        heartbeat: async () => {
-          outcome.heartbeats.push(Date.now());
-          return options.onHeartbeat?.(outcome.heartbeats.length) ?? { action: 'continue' };
-        },
-        result: async (_lease, input) => {
-          outcome.results.push(input);
-        },
-      },
-      docker,
-      resolver: new AddressResolver({
-        sourceIp: SOURCE_IP,
-        lookup: async () => [site.address],
-        allowPrivateAddresses: true,
-      }),
-      tools: { [options.job.kind]: options.tool ?? quickNuclei },
-      sourceIp: SOURCE_IP,
-      network: network.name,
-      log: () => undefined,
-      ...(options.timing ? { timing: options.timing } : {}),
-    });
-    return outcome;
-  }
+  const scan = (
+    options: Pick<Parameters<typeof scanTestSite>[0], 'job' | 'onHeartbeat' | 'timing'> & {
+      readonly tool?: ScanTool;
+    },
+  ) => scanTestSite({ docker, network, site, tool: quickNuclei, ...options });
 
   const jobFor = (requestsPerSecond = 50) =>
     makeJob({ urls: [`http://${HOST}/`], inScope: [HOST], requestsPerSecond });
-
-  async function expectNothingLeft(): Promise<void> {
-    for (const list of [
-      ['ps', '--all'],
-      ['volume', 'ls'],
-    ]) {
-      const left = await docker.run([...list, '--quiet', '--filter', `label=${SCAN_LABEL}`]);
-      expect(left).toBe('');
-    }
-  }
 
   it('nuclei finds a planted problem and never touches the second site', async () => {
     await freshSites();
@@ -141,7 +91,7 @@ describe('scan isolation', () => {
     // Only the port in the plan, although 9000 is open too.
     expect((await site.log()).some((e) => e.kind === 'connection' && e.port === 9000)).toBe(false);
     expect((await other.log()).filter((entry) => entry.kind !== 'listening')).toEqual([]);
-    await expectNothingLeft();
+    await expectNothingLeft(docker);
   });
 
   // ---- what a taken-over scanner could try, with and without the firewall
@@ -249,7 +199,7 @@ describe('scan isolation', () => {
     const lastRequest = Math.max(...requests.map((entry) => entry.at));
     expect(lastRequest - askedToStopAt).toBeLessThan(5000);
     expect(results).toMatchObject([{ reason: 'stopped_by_person', output: null }]);
-    await expectNothingLeft();
+    await expectNothingLeft(docker);
   });
 
   it('stops by itself when AuditDeck cannot be reached, and reports nothing', async () => {
@@ -271,7 +221,7 @@ describe('scan isolation', () => {
     const lastRequest = Math.max(...(await site.requests()).map((entry) => entry.at));
     expect(lastRequest).toBeGreaterThan(lastGood);
     expect(lastRequest - lastGood).toBeLessThan(6000 + 3000);
-    await expectNothingLeft();
+    await expectNothingLeft(docker);
   });
 
   it('stops when the site fails three checks in a row, and does not start on a broken site', async () => {
@@ -321,6 +271,6 @@ describe('scan isolation', () => {
     expect((await site.requests()).length).toBe(after);
 
     expect(await removeScanLeftovers(docker)).toBe(2);
-    await expectNothingLeft();
+    await expectNothingLeft(docker);
   });
 });

@@ -3,6 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { describe, expect, it, vi } from 'vitest';
+import { parse } from 'yaml';
 
 import { type ScanJob } from '@auditdeck/core';
 
@@ -21,6 +22,17 @@ import {
   readNucleiRequestCount,
 } from '../src/tools/nuclei.js';
 import { type ToolContext } from '../src/tools/tool.js';
+import {
+  AVOIDED_PATTERN,
+  buildZapPlan,
+  escapeRegex,
+  originPattern,
+  zapActiveTool,
+  zapMinutes,
+  zapPassiveTool,
+  zapRateLimit,
+  zapReachedLimit,
+} from '../src/tools/zap.js';
 import { makeJob, SOURCE_IP } from './job.js';
 
 const images = path.resolve(
@@ -212,6 +224,126 @@ describe('nuclei', () => {
     expect(dockerfile).toContain(`projectdiscovery/nuclei:v${NUCLEI_VERSION}@sha256:`);
     expect(dockerfile).toContain(`refs/tags/v${NUCLEI_TEMPLATES_VERSION} `);
     expect(dockerfile).toMatch(/ADD --checksum=sha256:[0-9a-f]{64}/);
+  });
+});
+
+describe('zap', () => {
+  interface PlanJob {
+    readonly type: string;
+    readonly parameters: Record<string, unknown>;
+  }
+  const planOf = (active: boolean) =>
+    parse(buildZapPlan(contextFor(job), active)) as {
+      env: {
+        contexts: { urls: string[]; includePaths: string[]; excludePaths: string[] }[];
+        configs: Record<string, unknown>;
+      };
+      jobs: PlanJob[];
+    };
+
+  it('crawls without forms and sends no attack in a passive scan', () => {
+    const plan = planOf(false);
+    expect(plan.jobs.map((step) => step.type)).toEqual([
+      'passiveScan-config',
+      'replacer',
+      'spider',
+      'passiveScan-wait',
+      'report',
+    ]);
+    expect(plan.jobs[2]!.parameters).toMatchObject({ postForm: false, processForm: false });
+    expect(plan.env.contexts[0]!.urls).toEqual(job.plan.hosts[0]!.urls);
+  });
+
+  it('submits forms and attacks only in an active scan, with two threads and a time limit', () => {
+    const steps = planOf(true).jobs;
+    const attack = steps.find((step) => step.type === 'activeScan')!;
+    expect(attack.parameters).toMatchObject({ threadPerHost: 2, maxRuleDurationInMins: 10 });
+    expect(
+      steps.filter((step) => step.type === 'spider').map((s) => s.parameters['postForm']),
+    ).toEqual([false, true]);
+    expect(steps.at(-1)!.parameters).toMatchObject({ template: 'traditional-json' });
+  });
+
+  it('writes no YAML alias, which ZAP cannot read', () => {
+    expect(buildZapPlan(contextFor(job), true)).not.toMatch(/[&*]a\d/);
+  });
+
+  it('sets the speed limit under the keys that ZAP reads', () => {
+    const { configs } = planOf(false).env;
+    expect(configs['network.ratelimit.rules.rule.reqsPerSec']).toBe(9);
+    expect(configs['network.ratelimit.rules.rule.enabled']).toBe(true);
+    expect([1, 2, 50].map(zapRateLimit)).toEqual([1, 1, 49]);
+  });
+
+  it('limits the crawl to the exact scheme, host and port', () => {
+    const secure = new RegExp(originPattern('https://app.example.com'));
+    const other = new RegExp(originPattern('http://app.example.com:8080'));
+    for (const url of ['https://app.example.com/', 'https://app.example.com:443/a?b=1']) {
+      expect(secure.test(url), url).toBe(true);
+    }
+    for (const url of [
+      'http://app.example.com/',
+      'https://appXexample.com/',
+      'https://app.example.com.evil.example/',
+      'https://app.example.com:8443/',
+      'https://app.example.com@evil.example/',
+      'https://evil.example/https://app.example.com/',
+    ]) {
+      expect(secure.test(url), url).toBe(false);
+    }
+    expect(other.test('http://app.example.com:8080/x')).toBe(true);
+    expect(other.test('http://app.example.com/x')).toBe(false);
+  });
+
+  it('escapes every regex character', () => {
+    const text = 'a.b*c+d?e^f$g{h}i(j)k|l[m]n\\o/p-q';
+    expect(new RegExp(`^${escapeRegex(text)}$`).test(text)).toBe(true);
+    expect(new RegExp(`^${escapeRegex('a.b')}$`).test('axb')).toBe(false);
+  });
+
+  it('never opens an address that signs out, deletes or unsubscribes', () => {
+    const avoided = new RegExp(AVOIDED_PATTERN.replace('(?i)', ''), 'i');
+    for (const path of ['logout', 'user/Sign-Out', 'item/3/delete', 'news?action=unsubscribe']) {
+      expect(avoided.test(`https://app.example.com/${path}`), path).toBe(true);
+    }
+    for (const path of ['', 'products', 'blog/login-tips']) {
+      expect(avoided.test(`https://app.example.com/${path}`), path).toBe(false);
+    }
+    // A host name with such a word is still a site to scan.
+    expect(avoided.test('https://delete.example.com/')).toBe(false);
+  });
+
+  it('ends every step before the deadline', () => {
+    const now = new Date('2026-06-10T10:00:00Z');
+    for (const minutes of [30, 60, 240]) {
+      const deadline = new Date(now.getTime() + minutes * 60_000);
+      const active = zapMinutes({ now, deadline }, true);
+      const total = active.crawl + active.formCrawl + active.attack + 3 * active.wait;
+      expect(total).toBeLessThanOrEqual(minutes - 5);
+      const passive = zapMinutes({ now, deadline }, false);
+      expect(passive.crawl + passive.wait).toBeLessThanOrEqual(minutes - 5);
+    }
+  });
+
+  it('notices that a step was cut off by its time limit', () => {
+    const minutes = { total: 100, crawl: 10, formCrawl: 10, attack: 70, wait: 3 };
+    const ended = (text: string) => zapReachedLimit(text, minutes);
+    expect(ended('Job activeScan finished, time taken: 01:10:00')).toBe(true);
+    expect(ended('Job activeScan finished, time taken: 01:09:59')).toBe(false);
+    expect(ended('Job spider finished, time taken: 00:10:02')).toBe(true);
+    expect(
+      ended('Job spider requesting URL http://x/ Job spider finished, time taken: 09:00:00'),
+    ).toBe(false);
+  });
+
+  it('starts ZAP without an API, updates or telemetry, and keeps the crawl off this server', () => {
+    for (const tool of [zapPassiveTool, zapActiveTool]) {
+      const container = tool.container(contextFor(job));
+      expect(container.args).toEqual(expect.arrayContaining(['-cmd', '-silent', '-autorun']));
+      expect(container.args.join(' ')).not.toMatch(/-daemon|-port|api\./);
+      expect(container).toMatchObject({ memoryMb: 2048, diskDir: '/session' });
+      expect(tool.successExitCodes).toEqual([0, 2]);
+    }
   });
 });
 

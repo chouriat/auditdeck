@@ -20,6 +20,7 @@ import {
   resolveProfile,
   SCAN_END_REASON_META,
   SCAN_KIND_FORMATS,
+  SCAN_KIND_RESULT_NOTES,
   SCAN_LIMITS,
   SCAN_TIME_BLOCKERS,
   scanEndMessage,
@@ -593,6 +594,7 @@ export async function startScanForOrg(options: {
   await logScan(ActivityAction.SCAN_QUEUED, run, {
     actorId: options.actorUserId,
     clientIp: options.clientIp,
+    meta: options.input.confirmedFormSubmission ? { confirmedFormSubmission: true } : {},
   });
   return { scan: toScanRunDto(run) };
 }
@@ -880,6 +882,7 @@ async function storeScanResults(
         scan: kind,
         endReason: reason,
         partial: meta.partial,
+        note: SCAN_KIND_RESULT_NOTES[kind] ?? null,
         startedAt: run.startedAt?.toISOString() ?? null,
         endedAt: now.toISOString(),
         toolVersions: input.toolVersions,

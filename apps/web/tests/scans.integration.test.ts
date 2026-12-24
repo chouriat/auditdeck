@@ -523,6 +523,38 @@ describe.skipIf(!canRunIntegration)('Built-in scanning (FR-121 to FR-126)', () =
       });
     });
 
+    it('starts an active website scan only with the second confirmation, and reads its report', async () => {
+      const audit = await createSignedPenTest(owner, { kinds: ['WEBSITE_ACTIVE'] });
+      expect((await start(audit, owner.jar, { kind: 'WEBSITE_ACTIVE' })).status).toBe(422);
+      await queue(audit, { kind: 'WEBSITE_ACTIVE', confirmedFormSubmission: true });
+      const job = (await claim())!;
+      expect(job.kind).toBe('WEBSITE_ACTIVE');
+      const report = readFileSync(
+        new URL('../../../packages/core/tests/fixtures/scanners/zap-2.17.1.json', import.meta.url),
+        'utf8',
+      );
+      const res = await send(job, {
+        reason: 'time_limit',
+        output: report,
+        toolVersions: { zap: '2.17.1' },
+      });
+      expect(res.status).toBe(200);
+      const run = await latest(audit);
+      expect(run).toMatchObject({
+        status: 'COMPLETED',
+        partial: true,
+        scanner: 'zap',
+        endMessage: 'The scan reached its time limit. The results cover only part of the site.',
+        counts: { found: 7, created: 7, informational: 1 },
+      });
+      const titles = (await drafts(audit)).map((draft) => draft.title);
+      expect(titles).toContain('Cross Site Scripting (Reflected)');
+      const log = await getRepositories().activity.list(owner.orgId, { limit: 50 });
+      expect(log.find((e) => e.action === 'scan.queued')?.meta).toMatchObject({
+        confirmedFormSubmission: true,
+      });
+    });
+
     it('stores internal evidence for an empty result, and creates no findings', async () => {
       const audit = await createSignedPenTest(owner);
       const run = await runScan(audit, '');

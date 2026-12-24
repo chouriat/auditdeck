@@ -18,6 +18,14 @@ export const SCAN_KIND_FORMATS: Readonly<Record<ScanRunKind, ScannerFormat | nul
   },
 );
 
+/** What a scan of this kind cannot see. Shown with its results. */
+export const SCAN_KIND_RESULT_NOTES: Partial<Readonly<Record<ScanRunKind, string>>> = Object.freeze(
+  {
+    WEBSITE_PASSIVE: 'Pages built by JavaScript in the browser may have been missed.',
+    WEBSITE_ACTIVE: 'Pages built by JavaScript in the browser may have been missed.',
+  },
+);
+
 export interface ScanResultCounts {
   /** Issues that could become findings. Informational results are counted apart. */
   readonly found: number;

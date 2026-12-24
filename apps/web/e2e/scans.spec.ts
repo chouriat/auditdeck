@@ -69,7 +69,7 @@ test.describe('Built-in scans (SCANNING-SPEC 11.4), with a fake scan server', ()
     server = await startScanningServer(orgId);
     const auditId = await createSignedPenTest(page, server.url, {
       host: `portal-${randomUUID().slice(0, 8)}.halden.example`,
-      kinds: ['KNOWN_VULNERABILITIES'],
+      kinds: ['KNOWN_VULNERABILITIES', 'WEBSITE_ACTIVE'],
     });
     auditUrl = `${server.url}/audits/${auditId}`;
   });
@@ -117,6 +117,29 @@ test.describe('Built-in scans (SCANNING-SPEC 11.4), with a fake scan server', ()
       timeout: 10_000,
     });
     await expect(page.getByTestId('scan-announcement')).toContainText('A person stopped the scan.');
+  });
+
+  test('asks a second question before a scan that submits forms', async ({ page }) => {
+    await page.goto(`${auditUrl}/automation`);
+    const panel = page.getByTestId('scans-panel');
+    await panel.getByLabel('Website active scan').check();
+    await panel.getByRole('button', { name: 'Review and start' }).click();
+    const review = page.getByTestId('scan-review');
+    const startButton = review.getByRole('button', { name: 'Start scan' });
+    await review.getByLabel('I have read these terms and they allow this scan').check();
+    await expect(startButton).toBeDisabled();
+    await review.getByLabel(/^The client knows this scan submits forms/).check();
+    await assertZeroAxeViolations(page);
+    await startButton.click();
+    await expect(page.getByTestId('active-scan')).toContainText('Website active scan');
+    const job = await server.claim();
+    await server.result(job, { reason: 'scanner_error' });
+    await expect(page.getByTestId('latest-scan')).toContainText(
+      'The scanner stopped with an error',
+      {
+        timeout: 10_000,
+      },
+    );
   });
 
   test('turns a finished scan into a finding that reaches the report only after a person checks it', async ({

@@ -2,8 +2,16 @@
 
 import { useEffect, useState, useSyncExternalStore } from 'react';
 
+import { SCAN_KIND_META, type ScanRunKind } from '@auditdeck/core';
+
 import type { ScanRunResponse } from '@auditdeck/api-client';
 import type { ReactNode } from 'react';
+
+/** "Known vulnerabilities scan", and no second "scan" when the label already ends with it. */
+export function scanTitle(kind: ScanRunKind): string {
+  const { label } = SCAN_KIND_META[kind];
+  return label.endsWith('scan') ? label : `${label} scan`;
+}
 
 const noSubscription = () => () => undefined;
 

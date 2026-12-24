@@ -23,6 +23,8 @@ export interface ScanTool {
   readonly outputOptional: boolean;
   /** Turns the raw file into what is uploaded. */
   cleanOutput?(raw: string, context: ToolContext): string;
+  /** True when a line of output says that the scanner stopped early at a time limit of its own. */
+  reachedLimit?(line: string, context: ToolContext): boolean;
   /** Requests sent so far, when a line of output says so. */
   readRequestCount?(line: string): number | null;
 }

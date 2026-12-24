@@ -63,6 +63,10 @@ Each scan gets two containers. The first one, the gate, holds a firewall that dr
 the approved addresses and ports. The scanner runs in the second one, behind that firewall, and has no
 right to change it. A name that is not approved cannot even be looked up.
 
+Website scans (ZAP) keep the pages they visit in a temporary folder on this server's disk, because a
+site can be larger than memory. The folder is deleted when the scan ends. Turn on disk encryption if
+your provider offers it. The other scanners write to memory only.
+
 If the scan program dies or loses contact with AuditDeck, the scan ends within 75 seconds. When the
 program starts, it removes whatever an earlier scan left behind.
 

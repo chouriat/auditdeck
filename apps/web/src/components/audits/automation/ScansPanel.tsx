@@ -9,10 +9,24 @@ import {
   type AuditScansResponse,
   type ScanRunResponse,
 } from '@auditdeck/api-client';
-import { isScanRunActive, SCAN_KIND_META, type ScanBlockerCode } from '@auditdeck/core';
+import {
+  isScanRunActive,
+  SCAN_KIND_META,
+  SCAN_KIND_RESULT_NOTES,
+  type ScanBlockerCode,
+} from '@auditdeck/core';
 
 import { AutomationCard } from './automation-ui';
-import { describeRun, durationLabel, Elapsed, Fact, LocalTime, Notice, RunBadge } from './scan-ui';
+import {
+  describeRun,
+  durationLabel,
+  Elapsed,
+  Fact,
+  LocalTime,
+  Notice,
+  RunBadge,
+  scanTitle,
+} from './scan-ui';
 import { ScanStartForm } from './ScanStartForm';
 
 const REFRESH_MS = 5000;
@@ -34,7 +48,7 @@ const FIX: Partial<Readonly<Record<ScanBlockerCode, { label: string; query: stri
 };
 
 function announcement(run: ScanRunResponse): string {
-  const name = `${SCAN_KIND_META[run.kind].label} scan of ${run.target.name}`;
+  const name = `${scanTitle(run.kind)} of ${run.target.name}`;
   return isScanRunActive(run.status)
     ? `${name}: ${describeRun(run).label.toLowerCase()}.`
     : [`${name}:`, run.endMessage, run.countsMessage].filter(Boolean).join(' ');
@@ -203,6 +217,17 @@ export function ScansPanel({ initialScans }: ScansPanelProps) {
   );
 }
 
+function requestsLabel(run: ScanRunResponse): string {
+  if (run.requestCount !== null) {
+    return `About ${run.requestCount.toLocaleString('en-US')}`;
+  }
+  if (!run.startedAt) {
+    return 'None yet';
+  }
+  // Only nuclei says how far it is.
+  return run.kind === 'KNOWN_VULNERABILITIES' ? 'Counting' : 'Not counted';
+}
+
 function ActiveRun({
   run,
   canStop,
@@ -270,13 +295,7 @@ function ActiveRun({
         <Fact label="Ends at the latest">
           <LocalTime iso={run.deadline} />
         </Fact>
-        <Fact label="Requests sent">
-          {run.requestCount === null
-            ? run.startedAt
-              ? 'Counting'
-              : 'None yet'
-            : `About ${run.requestCount.toLocaleString('en-US')}`}
-        </Fact>
+        <Fact label="Requests sent">{requestsLabel(run)}</Fact>
         <Fact label="Speed limit">{run.requestsPerSecond} per second</Fact>
       </dl>
 
@@ -309,13 +328,18 @@ function EndedRun({ run, auditHref, onDownload }: EndedRunProps) {
     >
       <div className="flex flex-wrap items-center gap-2">
         <h3 className="text-base font-semibold text-slate-900">
-          {SCAN_KIND_META[run.kind].label} scan of {run.target.name}
+          {scanTitle(run.kind)} of {run.target.name}
         </h3>
         <RunBadge run={run} />
       </div>
       <p className="text-sm text-slate-800">{run.endMessage}</p>
       {run.counts ? (
-        <p className="text-sm font-semibold text-slate-900">{run.countsMessage}</p>
+        <>
+          <p className="text-sm font-semibold text-slate-900">{run.countsMessage}</p>
+          {SCAN_KIND_RESULT_NOTES[run.kind] ? (
+            <p className="text-sm text-slate-700">{SCAN_KIND_RESULT_NOTES[run.kind]}</p>
+          ) : null}
+        </>
       ) : null}
       <RunLinks run={run} auditHref={auditHref} onDownload={onDownload} />
     </section>

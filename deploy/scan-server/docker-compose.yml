@@ -40,3 +40,8 @@ services:
     build: images/nuclei
     image: auditdeck/scan-nuclei:local
     command: ['-version']
+  zap:
+    profiles: [tools]
+    build: images/zap
+    image: auditdeck/scan-zap:local
+    command: ['true']

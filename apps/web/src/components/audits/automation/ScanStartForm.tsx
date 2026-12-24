@@ -11,7 +11,7 @@ import {
 import { isScanRunActive, SCAN_KIND_META, type ScanRunKind } from '@auditdeck/core';
 
 import { buttonPrimary, buttonSecondary } from './automation-ui';
-import { Fact, hostLabel, LocalTime, Notice } from './scan-ui';
+import { Fact, hostLabel, LocalTime, Notice, scanTitle } from './scan-ui';
 
 export interface ScanStartFormProps {
   readonly scans: AuditScansResponse;
@@ -35,6 +35,7 @@ export function ScanStartForm({ scans, onStarted, onOpenEvidence }: ScanStartFor
   const [kind, setKind] = useState<ScanRunKind | null>(null);
   const [reviewing, setReviewing] = useState(false);
   const [confirmed, setConfirmed] = useState(false);
+  const [formsConfirmed, setFormsConfirmed] = useState(false);
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const reviewHeading = useRef<HTMLHeadingElement>(null);
@@ -53,8 +54,17 @@ export function ScanStartForm({ scans, onStarted, onOpenEvidence }: ScanStartFor
   const option =
     target.options.find((o) => o.kind === kind && o.ready) ?? target.options.find((o) => o.ready);
 
+  const submitsForms = option?.kind === 'WEBSITE_ACTIVE';
+  const allConfirmed = confirmed && (!submitsForms || formsConfirmed);
+
+  function closeReview() {
+    setReviewing(false);
+    setConfirmed(false);
+    setFormsConfirmed(false);
+  }
+
   async function onStart() {
-    if (!target || !option || !confirmed) {
+    if (!target || !option || !allConfirmed) {
       return;
     }
     setStarting(true);
@@ -64,9 +74,9 @@ export function ScanStartForm({ scans, onStarted, onOpenEvidence }: ScanStartFor
         targetId: target.id,
         kind: option.kind,
         confirmedTerms: true,
+        ...(submitsForms ? { confirmedFormSubmission: true } : {}),
       });
-      setReviewing(false);
-      setConfirmed(false);
+      closeReview();
       onStarted(scan);
     } catch (err) {
       setError(err instanceof ApiClientError ? err.message : 'The scan could not be started.');
@@ -93,7 +103,7 @@ export function ScanStartForm({ scans, onStarted, onOpenEvidence }: ScanStartFor
             Check the signed terms before you start
           </h3>
           <p className="text-sm text-slate-700">
-            {SCAN_KIND_META[option.kind].label} scan of {target.name} ({target.environment}).
+            {scanTitle(option.kind)} of {target.name}.
           </p>
         </div>
 
@@ -118,6 +128,7 @@ export function ScanStartForm({ scans, onStarted, onOpenEvidence }: ScanStartFor
               </button>
             ) : null}
           </Fact>
+          <Fact label="Environment">{target.environment}</Fact>
           <Fact label="Speed">
             At most {option.requestsPerSecond}{' '}
             {option.requestsPerSecond === 1 ? 'request' : 'requests'} per second
@@ -159,6 +170,11 @@ export function ScanStartForm({ scans, onStarted, onOpenEvidence }: ScanStartFor
         <Tick id={`${ids}-terms`} checked={confirmed} onChange={setConfirmed}>
           I have read these terms and they allow this scan
         </Tick>
+        {submitsForms ? (
+          <Tick id={`${ids}-forms`} checked={formsConfirmed} onChange={setFormsConfirmed}>
+            The client knows this scan submits forms and can create records or send emails
+          </Tick>
+        ) : null}
 
         {error ? (
           <Notice tone="error" role="alert">
@@ -170,7 +186,7 @@ export function ScanStartForm({ scans, onStarted, onOpenEvidence }: ScanStartFor
           <button
             type="button"
             className={buttonPrimary}
-            disabled={!confirmed || starting}
+            disabled={!allConfirmed || starting}
             onClick={() => void onStart()}
           >
             {starting ? 'Starting' : 'Start scan'}
@@ -180,8 +196,7 @@ export function ScanStartForm({ scans, onStarted, onOpenEvidence }: ScanStartFor
             className={buttonSecondary}
             disabled={starting}
             onClick={() => {
-              setReviewing(false);
-              setConfirmed(false);
+              closeReview();
               setError(null);
             }}
           >
