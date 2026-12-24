@@ -2,7 +2,13 @@
  * Built-in scanning, with a fake scan server (SCANNING-SPEC 11.2 and later). All tests that queue a
  * scan live in this one file: `claim` works across every organization in the shared database.
  */
-import { generateKeyPairSync, randomUUID } from 'node:crypto';
+import {
+  constants,
+  createDecipheriv,
+  generateKeyPairSync,
+  privateDecrypt,
+  randomUUID,
+} from 'node:crypto';
 import { readFileSync } from 'node:fs';
 
 import pg from 'pg';
@@ -11,6 +17,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import {
   SCAN_LEASE_HEADER,
   ScanClaimResponseSchema,
+  sealedScanHeaderContext,
   type ScanJob,
   type ScanResultRequestInput,
 } from '@auditdeck/core';
@@ -29,7 +36,6 @@ import { POST as heartbeatRoute } from '../src/app/api/v1/scan-worker/runs/[id]/
 import { POST as resultRoute } from '../src/app/api/v1/scan-worker/runs/[id]/result/route';
 import { POST as stopScanRoute } from '../src/app/api/v1/scans/[id]/stop/route';
 import { resetEnvCacheForTesting } from '../src/env';
-import { openSignedInHeader } from '../../scan-worker/src/signed-in';
 import {
   buildRequest,
   canRunIntegration,
@@ -705,6 +711,21 @@ describe.skipIf(!canRunIntegration)('Built-in scanning (FR-121 to FR-126)', () =
         ...change,
       },
     });
+    /** What the scan server does (apps/scan-worker/src/signed-in.ts). */
+    const open = (job: ScanJob): string => {
+      const { headerName, sealedHeader } = job.signedIn!;
+      const bytes = (text: string) => Buffer.from(text, 'base64');
+      const key = privateDecrypt(
+        { key: privateKey, padding: constants.RSA_PKCS1_OAEP_PADDING, oaepHash: 'sha256' },
+        bytes(sealedHeader.wrappedKey),
+      );
+      const decipher = createDecipheriv('aes-256-gcm', key, bytes(sealedHeader.iv));
+      const context = { runId: job.runId, headerName, hosts: job.plan.hosts };
+      decipher.setAAD(Buffer.from(sealedScanHeaderContext(context), 'utf8'));
+      decipher.setAuthTag(bytes(sealedHeader.tag));
+      const value = decipher.update(bytes(sealedHeader.ciphertext));
+      return Buffer.concat([value, decipher.final()]).toString('utf8');
+    };
     const sealed = async (runId: string): Promise<unknown> =>
       (
         await db.query<{ sealedHeader: unknown }>(
@@ -737,11 +758,13 @@ describe.skipIf(!canRunIntegration)('Built-in scanning (FR-121 to FR-126)', () =
         const claimed = await claimRoute(workerRequest('/claim', {}));
         const claimedText = await claimed.text();
         const job = ScanClaimResponseSchema.parse(JSON.parse(claimedText)).job!;
-        expect(openSignedInHeader(job, privateKey)).toEqual({
-          name: 'Cookie',
-          value: secret,
-          origin: `https://${audit.host}`,
+        expect(job.signedIn).toMatchObject({
+          headerName: 'Cookie',
+          checkUrl: `https://${audit.host}/account`,
+          checkText: 'Sign out',
         });
+        expect(open(job)).toBe(secret);
+        expect(() => open({ ...job, runId: 'another-run' })).toThrow();
         // Handed out once, and gone from the database at that moment.
         expect(await sealed(scan.id)).toBeNull();
         expect(await (await heartbeat(job)).json()).toEqual({ action: 'continue' });
