@@ -41,7 +41,7 @@ export function SignedInFields({
   return (
     <fieldset
       data-testid="signed-in-fields"
-      className="space-y-4 rounded-lg border border-slate-300 p-4"
+      className="rounded-lg border border-slate-300 px-4 pb-4 pt-2"
     >
       <legend className="px-1 text-sm font-semibold text-slate-900">Pages behind a login</legend>
       <label
@@ -67,7 +67,7 @@ export function SignedInFields({
       </label>
 
       {enabled ? (
-        <div className="grid gap-4 sm:grid-cols-[12rem_1fr]">
+        <div className="mt-4 grid gap-4 sm:grid-cols-[12rem_1fr]">
           <Field id={`${ids}-name`} label="Header name">
             <input
               id={`${ids}-name`}
