@@ -206,6 +206,24 @@ describe('apps/web/src/env.ts and .env.example', () => {
     }
   });
 
+  it('keeps the scan server settings off by default and refuses a short token (FR-121)', () => {
+    const off = parseEnv({ ...exampleEnv, SCAN_WORKER_TOKEN: '', SCAN_ORG_IDS: '' });
+    expect(off.SCAN_WORKER_TOKEN).toBeUndefined();
+    expect(off.SCAN_ORG_IDS).toEqual([]);
+
+    const on = parseEnv({
+      ...exampleEnv,
+      SCAN_WORKER_TOKEN: 'a1'.repeat(32),
+      SCAN_ORG_IDS: ' org-1, org-2 ,,',
+    });
+    expect(on.SCAN_WORKER_TOKEN).toBe('a1'.repeat(32));
+    expect(on.SCAN_ORG_IDS).toEqual(['org-1', 'org-2']);
+
+    expect(() => parseEnv({ ...exampleEnv, SCAN_WORKER_TOKEN: 'too-short' })).toThrow(
+      EnvValidationError,
+    );
+  });
+
   it('treats SCAN_SOURCE_IP as optional and validates IPv4 syntax when set (FR-120)', () => {
     expect(parseEnv({ ...exampleEnv, SCAN_SOURCE_IP: undefined }).SCAN_SOURCE_IP).toBeUndefined();
     expect(parseEnv({ ...exampleEnv, SCAN_SOURCE_IP: '   ' }).SCAN_SOURCE_IP).toBeUndefined();

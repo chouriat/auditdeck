@@ -137,6 +137,7 @@ async function seedOrg(
     retestItem: id(),
     asset: id(),
     risk: id(),
+    scanRun: id(),
     report: id(),
     shareLink: id(),
     framework: id(),
@@ -242,6 +243,18 @@ async function seedOrg(
     `INSERT INTO "RiskEntry" (id,"orgId","auditId",code,title,threat,vulnerability,"inherentLikelihood","inherentImpact","residualLikelihood","residualImpact")
      VALUES ($1,$2,$3,'R-001',$4,$4,$4,3,3,2,2)`,
     [f.risk, orgId, f.audit, label('risk')],
+  );
+  await q(
+    `INSERT INTO "ScanRun" (id,"orgId","auditId","targetId",kind,status,"endReason","startedById",plan,"queuedAt","endedAt")
+     VALUES ($1,$2,$3,$4,'KNOWN_VULNERABILITIES','COMPLETED','finished',$5,$6,now(),now())`,
+    [
+      f.scanRun,
+      orgId,
+      f.audit,
+      f.target,
+      ownerId,
+      JSON.stringify({ hosts: [{ host: `${canary}.test`, ports: [443], urls: [] }] }),
+    ],
   );
   await q(
     `INSERT INTO "TimelineEntry" (id,"orgId","auditId",at,description) VALUES ($1,$2,$3,now(),$4)`,

@@ -5839,6 +5839,201 @@
         }
       }
     },
+    "/audits/{id}/scans": {
+      "get": {
+        "operationId": "getAuditsByIdScans",
+        "tags": [
+          "audits"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-permission": "scan.view",
+        "x-mfa": "required for Owner and Lead Auditor accounts",
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401",
+            "description": "Not signed in (`UNAUTHORIZED`)."
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403",
+            "description": "Signed in without permission, or MFA is required (`FORBIDDEN`, `MFA_REQUIRED`)."
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404",
+            "description": "Not found in your organization (`NOT_FOUND`)."
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409",
+            "description": "Conflicts with the current state, e.g. a locked audit (`CONFLICT`)."
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429",
+            "description": "Rate limited (`RATE_LIMITED`, with `Retry-After`)."
+          }
+        }
+      },
+      "post": {
+        "operationId": "postAuditsByIdScans",
+        "tags": [
+          "audits"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "targetId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  },
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "KNOWN_VULNERABILITIES",
+                      "WEBSITE_PASSIVE",
+                      "WEBSITE_ACTIVE",
+                      "OPEN_PORTS"
+                    ]
+                  },
+                  "confirmedTerms": {
+                    "type": "boolean",
+                    "const": true
+                  },
+                  "confirmedFormSubmission": {
+                    "type": "boolean",
+                    "const": true
+                  },
+                  "signedIn": {
+                    "type": "object",
+                    "properties": {
+                      "headerName": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 100,
+                        "pattern": "^[A-Za-z0-9!#$%&'*+.^_`|~-]+$"
+                      },
+                      "headerValue": {
+                        "type": "string",
+                        "minLength": 8,
+                        "maxLength": 8000,
+                        "pattern": "^[\\x20-\\x7e]+$"
+                      },
+                      "checkUrl": {
+                        "type": "string",
+                        "maxLength": 2048,
+                        "format": "uri"
+                      },
+                      "checkText": {
+                        "type": "string",
+                        "minLength": 3,
+                        "maxLength": 200,
+                        "pattern": "^[^\\r\\n]+$"
+                      }
+                    },
+                    "required": [
+                      "headerName",
+                      "headerValue",
+                      "checkUrl",
+                      "checkText"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "confirmedTestAccount": {
+                    "type": "boolean",
+                    "const": true
+                  }
+                },
+                "required": [
+                  "targetId",
+                  "kind",
+                  "confirmedTerms"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-permission": "scan.start",
+        "x-mfa": "required for Owner and Lead Auditor accounts",
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401",
+            "description": "Not signed in (`UNAUTHORIZED`)."
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403",
+            "description": "Signed in without permission, or MFA is required (`FORBIDDEN`, `MFA_REQUIRED`)."
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404",
+            "description": "Not found in your organization (`NOT_FOUND`)."
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409",
+            "description": "Conflicts with the current state, e.g. a locked audit (`CONFLICT`)."
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422",
+            "description": "Input failed validation (`VALIDATION_ERROR`, with `fields`)."
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429",
+            "description": "Rate limited (`RATE_LIMITED`, with `Retry-After`)."
+          }
+        }
+      }
+    },
     "/audits/{id}/se-campaigns": {
       "get": {
         "operationId": "getAuditsByIdSeCampaigns",
@@ -9888,6 +10083,63 @@
           }
         ],
         "x-permission": "risk.manage",
+        "x-mfa": "required for Owner and Lead Auditor accounts",
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401",
+            "description": "Not signed in (`UNAUTHORIZED`)."
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403",
+            "description": "Signed in without permission, or MFA is required (`FORBIDDEN`, `MFA_REQUIRED`)."
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404",
+            "description": "Not found in your organization (`NOT_FOUND`)."
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409",
+            "description": "Conflicts with the current state, e.g. a locked audit (`CONFLICT`)."
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429",
+            "description": "Rate limited (`RATE_LIMITED`, with `Retry-After`)."
+          }
+        }
+      }
+    },
+    "/scans/{id}/stop": {
+      "post": {
+        "operationId": "postScansByIdStop",
+        "tags": [
+          "scans"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-permission": "scan.stop",
         "x-mfa": "required for Owner and Lead Auditor accounts",
         "responses": {
           "200": {

@@ -102,6 +102,12 @@ export const ActivityAction = Object.freeze({
   PASSIVE_CHECKS_RUN: 'passive_checks.run',
   SCANNER_IMPORTED: 'scanner.imported',
   AI_DRAFT_GENERATED: 'ai_draft.generated',
+
+  // Built-in scanning (Milestone 11)
+  SCAN_QUEUED: 'scan.queued',
+  SCAN_STARTED: 'scan.started',
+  SCAN_STOP_REQUESTED: 'scan.stop_requested',
+  SCAN_ENDED: 'scan.ended',
 } as const);
 
 export const ActivityActionValues = Object.values(ActivityAction) as [
@@ -140,6 +146,7 @@ export const ActivityEntityType = Object.freeze({
   EVIDENCE: 'Evidence',
   REPORT_SNAPSHOT: 'ReportSnapshot',
   SHARE_LINK: 'ShareLink',
+  SCAN_RUN: 'ScanRun',
 } as const);
 
 export type ActivityEntityTypeName = (typeof ActivityEntityType)[keyof typeof ActivityEntityType];

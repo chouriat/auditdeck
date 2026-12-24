@@ -98,7 +98,7 @@ See docs/PLAN.md for tasks. Mark each task done here when its PR merges.
 ## Milestone 11 — Built-in scanning (docs/SCANNING-SPEC.md)
 
 - [x] 11.1 Signed permission to scan
-- [ ] 11.2 Scan jobs
+- [x] 11.2 Scan jobs
 - [ ] 11.3 Scan server and nuclei
 - [ ] 11.4 Results and scan screen
 - [ ] 11.5 Website scan with ZAP

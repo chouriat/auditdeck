@@ -78,6 +78,8 @@ const AUDITOR_ASSIGNED_ACTIONS: ReadonlySet<PermissionAction> = new Set([
   'risk.manage',
   'timeline.manage',
   'retest.manage',
+  'scan.view',
+  'scan.stop',
 ]);
 
 const VIEWER_ALLOWED_ACTIONS: ReadonlySet<PermissionAction> = new Set([
@@ -134,8 +136,8 @@ describe('Task 1.5: PERMISSION_TABLE structure and shared role tiers', () => {
 });
 
 describe('Task 1.5: exhaustive Role x PermissionAction matrix (SPEC §2)', () => {
-  it('matches SPEC §2 across all 5 roles x 60 actions (300 cells) under empty context {}', () => {
-    expect(PermissionActionValues).toHaveLength(60);
+  it('matches SPEC §2 across all 5 roles x 63 actions (315 cells) under empty context {}', () => {
+    expect(PermissionActionValues).toHaveLength(63);
     let checked = 0;
 
     for (const action of PermissionActionValues) {
@@ -165,10 +167,10 @@ describe('Task 1.5: exhaustive Role x PermissionAction matrix (SPEC §2)', () =>
       }
     }
 
-    expect(checked).toBe(300);
+    expect(checked).toBe(315);
   });
 
-  it('matches SPEC §2 across all 5 roles x 60 actions (300 cells) under maximal permissive context', () => {
+  it('matches SPEC §2 across all 5 roles x 63 actions (315 cells) under maximal permissive context', () => {
     let checked = 0;
 
     for (const action of PermissionActionValues) {
@@ -204,7 +206,7 @@ describe('Task 1.5: exhaustive Role x PermissionAction matrix (SPEC §2)', () =>
       }
     }
 
-    expect(checked).toBe(300);
+    expect(checked).toBe(315);
   });
 });
 

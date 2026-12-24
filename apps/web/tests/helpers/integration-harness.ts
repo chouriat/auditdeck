@@ -2,7 +2,7 @@
  * Shared set-up for the Milestone 8 integration suites: signed-in owners with MFA, invited
  * members, a WEBSITE audit from the system template, and an in-memory S3 server for evidence.
  */
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 
 import { generate as generateTotp } from 'otplib';
 import { expect } from 'vitest';
@@ -12,7 +12,10 @@ import { getRepositories } from '@auditdeck/db';
 
 import { startS3TestServer, type RunningS3TestServer } from '../../e2e/helpers/s3-test-server';
 import { POST as authPost } from '../../src/app/api/auth/[...all]/route';
+import { POST as createAuditeeRoute } from '../../src/app/api/v1/auditees/route';
 import { GET as listAuditItemsRoute } from '../../src/app/api/v1/audits/[id]/items/route';
+import { PATCH as updateAuditRoute } from '../../src/app/api/v1/audits/[id]/route';
+import { POST as transitionAuditRoute } from '../../src/app/api/v1/audits/[id]/transition/route';
 import { POST as createAuditRoute } from '../../src/app/api/v1/audits/route';
 import { GET as getMe } from '../../src/app/api/v1/me/route';
 import { POST as inviteMemberRoute } from '../../src/app/api/v1/org/members/route';
@@ -340,4 +343,169 @@ export async function createWebsiteAudit(
   );
   const { items } = (await itemsRes.json()) as WebsiteAudit;
   return { auditId: audit.id, targetId: target.id, items };
+}
+
+export interface SignedPenTest {
+  readonly auditId: string;
+  readonly targetId: string;
+  readonly host: string;
+  readonly documentEvidenceId: string;
+}
+
+function isoDay(offsetDays: number): string {
+  return new Date(Date.now() + offsetDays * 86_400_000).toISOString().slice(0, 10);
+}
+
+/** Records a signed document as evidence, without a file behind it. */
+export async function createSignedDocument(owner: SignedInOwner, auditId: string): Promise<string> {
+  const id = randomUUID();
+  const row = await getRepositories().evidence.create(owner.orgId, auditId, {
+    storageKey: `orgs/${owner.orgId}/audits/${auditId}/evidence/${id}.pdf`,
+    fileName: 'signed-rules-of-engagement.pdf',
+    contentType: 'application/pdf',
+    size: 2048,
+    sha256: createHash('sha256').update(id).digest('hex'),
+    internalOnly: false,
+    uploadedById: owner.userId,
+  });
+  return row.id;
+}
+
+/** An external pen test in progress whose signed terms allow scanning of its own unique host. */
+export async function createSignedPenTest(
+  owner: SignedInOwner,
+  options?: {
+    readonly kinds?: readonly string[];
+    readonly sourceIp?: string;
+    readonly inScope?: (host: string) => readonly string[];
+    readonly outOfScope?: readonly string[];
+    readonly urls?: (host: string) => readonly string[];
+    readonly signed?: boolean;
+  },
+): Promise<SignedPenTest> {
+  const host = `app-${randomUUID().slice(0, 8)}.scanclient.example`;
+  const call = async <T>(response: Promise<Response>, status: number): Promise<T> => {
+    const res = await response;
+    const text = await res.text();
+    expect(res.status, text).toBe(status);
+    return JSON.parse(text) as T;
+  };
+  const { auditee } = await call<{ auditee: { id: string } }>(
+    createAuditeeRoute(
+      buildRequest('/api/v1/auditees', {
+        method: 'POST',
+        jar: owner.jar,
+        body: {
+          name: 'Scan Client BV',
+          isSelf: false,
+          contacts: [{ name: 'Nora Visser', role: 'CISO', email: 'nora@scanclient.example' }],
+        },
+      }),
+    ),
+    201,
+  );
+  const { target } = await call<{ target: { id: string } }>(
+    createTargetRoute(
+      buildRequest('/api/v1/targets', {
+        method: 'POST',
+        jar: owner.jar,
+        body: {
+          auditeeId: auditee.id,
+          name: 'Customer portal',
+          type: TargetType.WEBSITE,
+          environment: 'staging',
+          identifiers: { urls: options?.urls?.(host) ?? [`https://${host}/`] },
+        },
+      }),
+    ),
+    201,
+  );
+  const { templates } = await call<{ templates: { key: string; versions: { id: string }[] }[] }>(
+    listTemplatesRoute(buildRequest('/api/v1/templates', { jar: owner.jar })),
+    200,
+  );
+  const { audit } = await call<{ audit: { id: string } }>(
+    createAuditRoute(
+      buildRequest('/api/v1/audits', {
+        method: 'POST',
+        jar: owner.jar,
+        body: {
+          title: 'Customer portal penetration test',
+          auditeeId: auditee.id,
+          targetIds: [target.id],
+          party: AuditParty.EXTERNAL,
+          objectives: [AuditObjective.PENETRATION_SOCIAL_ENGINEERING],
+          partyDetails: {
+            assessorFirm: 'Example Security Labs',
+            accreditation: 'OTHER_ACCREDITED',
+            engagementType: 'INDEPENDENT_PENTEST',
+            independenceDeclaration: 'No conflicts of interest.',
+            periodUnderReview: { start: isoDay(-10), end: isoDay(20) },
+          },
+          objectiveDetails: { PENETRATION_SOCIAL_ENGINEERING: { testApproach: 'BLACK_BOX' } },
+          templateVersionIds: [templates.find((t) => t.key === 'owasp-wstg-4-2')!.versions[0]!.id],
+          scope: {
+            inScope: options?.inScope?.(host) ?? [host],
+            outOfScope: options?.outOfScope ?? [],
+            windowStart: isoDay(-5),
+            windowEnd: isoDay(20),
+          },
+          authorization: { name: 'Nora Visser', role: 'CISO', date: isoDay(-6) },
+          toolsUsed: [],
+        },
+      }),
+    ),
+    201,
+  );
+  const documentEvidenceId = await createSignedDocument(owner, audit.id);
+  await call(
+    updateAuditRoute(
+      buildRequest(`/api/v1/audits/${audit.id}`, {
+        method: 'PATCH',
+        jar: owner.jar,
+        body: {
+          objectiveDetails: {
+            PENETRATION_SOCIAL_ENGINEERING: {
+              rulesOfEngagement: {
+                allowedTechniques: ['OWASP WSTG testing'],
+                forbiddenTechniques: ['Denial of service'],
+                testingWindows: 'Not during the monthly billing run.',
+                stopConditions: 'Stop when the shop is slow.',
+                sourceIps: [options?.sourceIp ?? '203.0.113.42'],
+                emergencyStopContact: 'soc@scanclient.example',
+                dataHandling: 'Destroy test logs within 14 days.',
+                automatedScanning: {
+                  kinds: options?.kinds ?? ['KNOWN_VULNERABILITIES'],
+                  maxRequestsPerSecond: 10,
+                },
+                ...(options?.signed === false
+                  ? {}
+                  : {
+                      signedBy: 'Nora Visser, CISO',
+                      signedDate: isoDay(-6),
+                      documentEvidenceId,
+                    }),
+              },
+            },
+          },
+        },
+      }),
+      params({ id: audit.id }),
+    ),
+    200,
+  );
+  if (options?.signed !== false) {
+    await call(
+      transitionAuditRoute(
+        buildRequest(`/api/v1/audits/${audit.id}/transition`, {
+          method: 'POST',
+          jar: owner.jar,
+          body: { status: 'IN_PROGRESS' },
+        }),
+        params({ id: audit.id }),
+      ),
+      200,
+    );
+  }
+  return { auditId: audit.id, targetId: target.id, host, documentEvidenceId };
 }

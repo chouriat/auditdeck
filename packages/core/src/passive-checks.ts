@@ -333,7 +333,7 @@ export function isHostInScope(host: string, scope: PassiveCheckScope): boolean {
   return !patterns(scope.outOfScope).some((p) => matchesPattern(normalized, p));
 }
 
-function parseWindowBoundary(value: string, edge: 'start' | 'end'): number {
+export function parseWindowBoundary(value: string, edge: 'start' | 'end'): number {
   if (/^\d{4}-\d{2}-\d{2}$/.test(value)) {
     return Date.parse(edge === 'start' ? `${value}T00:00:00.000Z` : `${value}T23:59:59.999Z`);
   }

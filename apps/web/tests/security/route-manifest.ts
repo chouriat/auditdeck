@@ -33,6 +33,7 @@ export type FixtureKey =
   | 'responderUser'
   | 'retestItem'
   | 'risk'
+  | 'scanRun'
   | 'seCampaign'
   | 'shareLink'
   | 'target'
@@ -198,6 +199,13 @@ export const ROUTE_MANIFEST: Readonly<Record<string, RouteSpec>> = {
     params: audit,
     bodies: { POST: () => ({ fileName: 'zap.json', content: '{"site":[]}', dryRun: true }) },
   },
+  '/audits/[id]/scans': {
+    kind: 'scoped',
+    params: audit,
+    bodies: {
+      POST: (v) => ({ targetId: v.targetId, kind: 'KNOWN_VULNERABILITIES', confirmedTerms: true }),
+    },
+  },
   '/audits/[id]/passive-checks': { kind: 'scoped', params: audit, bodies: { POST: () => ({}) } },
   '/audits/[id]/ai-drafts': {
     kind: 'scoped',
@@ -322,6 +330,19 @@ export const ROUTE_MANIFEST: Readonly<Record<string, RouteSpec>> = {
     params: { id: 'risk' },
     bodies: { PATCH: () => ({ title: 'xorg' }) },
   },
+  '/scan-worker/claim': {
+    kind: 'public',
+    reason: 'Bearer token of the scan server; covered by scans.integration tests.',
+  },
+  '/scan-worker/runs/[id]/heartbeat': {
+    kind: 'public',
+    reason: 'Bearer token of the scan server plus a one-time lease; covered by scans tests.',
+  },
+  '/scan-worker/runs/[id]/result': {
+    kind: 'public',
+    reason: 'Bearer token of the scan server plus a one-time lease; covered by scans tests.',
+  },
+  '/scans/[id]/stop': { kind: 'scoped', params: { id: 'scanRun' } },
   '/se-campaigns/[id]': { kind: 'scoped', params: { id: 'seCampaign' } },
   '/share-links/[id]': { kind: 'scoped', params: { id: 'shareLink' } },
   '/share/[token]': {

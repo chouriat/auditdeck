@@ -107,6 +107,23 @@ const baseEnvSchema = z.object({
       message: 'SCAN_SOURCE_IP must be a valid IPv4 address',
     },
   ),
+  /**
+   * Shared secret of the scan server (FR-121). Without it the `/api/v1/scan-worker` routes answer
+   * 404 and nobody can scan.
+   */
+  SCAN_WORKER_TOKEN: optionalNonEmptyString.refine((val) => val === undefined || val.length >= 43, {
+    message: 'SCAN_WORKER_TOKEN must hold at least 32 random bytes (openssl rand -hex 32)',
+  }),
+  /**
+   * Comma-separated ids of the organizations that may scan (FR-121). Empty by default, because
+   * anyone can sign up. Nothing in the app can change it.
+   */
+  SCAN_ORG_IDS: optionalNonEmptyString.transform((val): readonly string[] =>
+    (val ?? '')
+      .split(',')
+      .map((id) => id.trim())
+      .filter((id) => id.length > 0),
+  ),
 });
 
 export const envKeys = Object.keys(baseEnvSchema.shape) as ReadonlyArray<

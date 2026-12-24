@@ -292,7 +292,9 @@ type AuditScopedPermissionAction =
   | 'item.update'
   | 'item.createCustom'
   | 'comment.view'
-  | 'comment.create';
+  | 'comment.create'
+  | 'scan.view'
+  | 'scan.start';
 
 function toPlainObject(raw: unknown): Readonly<Record<string, unknown>> {
   if (typeof raw === 'object' && raw !== null && !Array.isArray(raw)) {

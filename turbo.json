@@ -36,7 +36,9 @@
         "AI_PROVIDER",
         "ANTHROPIC_API_KEY",
         "AI_MODEL",
-        "SCAN_SOURCE_IP"
+        "SCAN_SOURCE_IP",
+        "SCAN_WORKER_TOKEN",
+        "SCAN_ORG_IDS"
       ]
     },
     "lint": {
@@ -77,7 +79,9 @@
         "AI_PROVIDER",
         "ANTHROPIC_API_KEY",
         "AI_MODEL",
-        "SCAN_SOURCE_IP"
+        "SCAN_SOURCE_IP",
+        "SCAN_WORKER_TOKEN",
+        "SCAN_ORG_IDS"
       ]
     },
     "db:migrate": {

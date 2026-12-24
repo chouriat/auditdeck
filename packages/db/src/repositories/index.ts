@@ -19,6 +19,7 @@ import { createMembersRepository, type MembersRepository } from './members.js';
 import { createReportsRepository, type ReportsRepository } from './reports.js';
 import { createRetestItemsRepository, type RetestItemsRepository } from './retest-items.js';
 import { createRisksRepository, type RisksRepository } from './risks.js';
+import { createScansRepository, type ScansRepository } from './scans.js';
 import { createSeCampaignsRepository, type SeCampaignsRepository } from './se-campaigns.js';
 import { createTargetsRepository, type TargetsRepository } from './targets.js';
 import { createTemplatesRepository, type TemplatesRepository } from './templates.js';
@@ -41,6 +42,7 @@ export interface Repositories {
   readonly reports: ReportsRepository;
   readonly members: MembersRepository;
   readonly activity: ActivityRepository;
+  readonly scans: ScansRepository;
 }
 
 /**
@@ -66,6 +68,7 @@ export function createRepositories(db: PrismaClient): Repositories {
     reports: createReportsRepository(db),
     members: createMembersRepository(db),
     activity: createActivityRepository(db),
+    scans: createScansRepository(db),
   });
 }
 
@@ -129,6 +132,7 @@ export type {
   ReportsRepository,
   RetestItemsRepository,
   RisksRepository,
+  ScansRepository,
   SeCampaignsRepository,
   TargetsRepository,
   TemplatesRepository,
@@ -225,3 +229,4 @@ export type {
   UpdateAuditeeInput,
   UpdateTargetRepoInput,
 } from './targets.js';
+export type { ScanRunRecord } from './scans.js';
