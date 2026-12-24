@@ -233,6 +233,38 @@ export default tseslint.config(
     },
   },
   {
+    // The scan server holds no customer data and no keys to it (SCANNING-SPEC §2, rule 4), so it
+    // knows nothing of the database or the web app.
+    files: ['apps/scan-worker/**/*.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: [
+                '@auditdeck/*',
+                '!@auditdeck/core',
+                '@prisma/**',
+                'prisma',
+                'pg',
+                '@aws-sdk/**',
+                'better-auth',
+                'better-auth/**',
+                'next',
+                'next/**',
+                '**/packages/**',
+                '**/web/src/**',
+              ],
+              message:
+                'The scan server may only import @auditdeck/core and Node.js (SCANNING-SPEC 11.3).',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
     // Metro loads its config as CommonJS.
     files: ['apps/mobile/metro.config.js'],
     languageOptions: {

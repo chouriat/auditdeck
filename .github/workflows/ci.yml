@@ -121,6 +121,46 @@ jobs:
       - name: Run integration tests
         run: pnpm test:integration
 
+  scan-isolation:
+    name: Scan server isolation (Docker)
+    timeout-minutes: 30
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+          cache: 'pnpm'
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile --filter '@auditdeck/scan-worker...'
+
+      - name: Build the scan server's images
+        working-directory: deploy/scan-server
+        env:
+          AUDITDECK_URL: https://audits.example.test
+          SCAN_WORKER_TOKEN: unused-while-building
+          SCAN_SOURCE_IP: 192.0.2.10
+        run: docker compose --profile tools build
+
+      - name: Fetch the test site's images
+        run: docker pull node:22-bookworm-slim && docker pull alpine:3.22
+
+      - name: Build the shared rules
+        run: pnpm --filter @auditdeck/core run build
+
+      # The test sites are containers on a private network. Nothing on the internet is scanned.
+      - name: Isolation, speed and stop tests
+        run: pnpm --filter @auditdeck/scan-worker run test:docker
+
   e2e:
     name: Playwright E2E
     timeout-minutes: 30
