@@ -478,6 +478,56 @@ describe('draft findings and de-duplication', () => {
     ]);
   });
 
+  it('keeps characters Postgres cannot store out of every saved text field', () => {
+    const uri = 'https://portal.example.com/two\u0000x';
+    const badUrlDraft = buildScannerFindingDraft(issue({ instances: [uri] }), 'WSTG-INPV')!;
+    expect(badUrlDraft.affectedAsset).toBe('https://portal.example.com/two\uFFFDx');
+    expect(badUrlDraft.description).toContain('- https://portal.example.com/two\uFFFDx');
+    expect(badUrlDraft.affectedLocations).toEqual([]);
+
+    const nucleiLine = JSON.stringify({
+      'template-id': 'bad\u0000id',
+      info: {
+        name: 'Bad\u0000name 😀',
+        severity: 'high',
+        description: 'Text\ud800here',
+        remediation: 'Fix\u0000it',
+        reference: ['https://ref.example.com/a\u0000b'],
+        classification: { 'cve-id': ['CVE-\u0000'], 'cwe-id': ['CWE-79'] },
+      },
+      'matched-at': uri,
+    });
+    const issues = parseScannerOutput('nuclei_jsonl', nucleiLine);
+    const [entry] = planScannerImport({
+      issues,
+      availableAreaKeys: WEB_AREAS,
+      existingFindings: [],
+    });
+    const draft = entry!.draft!;
+    expect(draft.title).toBe('Bad\uFFFDname 😀');
+    expect(draft.remediation).toBe('Fix\uFFFDit');
+    for (const text of [
+      draft.fingerprint,
+      draft.title,
+      draft.description,
+      draft.remediation!,
+      draft.affectedAsset!,
+      ...draft.references,
+    ]) {
+      expect(text).not.toMatch(/\0|\p{Surrogate}/u);
+    }
+
+    // Importing the same file again recognises the saved finding.
+    const [again] = planScannerImport({
+      issues,
+      availableAreaKeys: WEB_AREAS,
+      existingFindings: [
+        { code: 'F-001', title: 'Renamed', scannerFingerprint: draft.fingerprint },
+      ],
+    });
+    expect(again).toMatchObject({ skip: 'already_imported', duplicateOf: 'F-001' });
+  });
+
   it('builds a draft with risk from severity and a capped location list', () => {
     const draft = buildScannerFindingDraft(
       issue({

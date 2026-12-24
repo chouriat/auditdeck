@@ -531,7 +531,7 @@ export function AutomatedScanningFields({
                       htmlFor={`${idPrefix}-hours-from`}
                       className="block text-xs font-semibold text-slate-800"
                     >
-                      Start time (24-hour HH:mm) <span className="text-rose-700">*</span>
+                      Start time <span className="text-rose-700">*</span>
                     </label>
                     <input
                       id={`${idPrefix}-hours-from`}
@@ -555,7 +555,7 @@ export function AutomatedScanningFields({
                       htmlFor={`${idPrefix}-hours-to`}
                       className="block text-xs font-semibold text-slate-800"
                     >
-                      End time (24-hour HH:mm) <span className="text-rose-700">*</span>
+                      End time <span className="text-rose-700">*</span>
                     </label>
                     <input
                       id={`${idPrefix}-hours-to`}

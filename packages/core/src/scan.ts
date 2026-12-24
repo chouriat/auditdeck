@@ -57,7 +57,7 @@ export const SCAN_KIND_META: Readonly<Record<ScanKind, ScanKindMeta>> = Object.f
   SIGNED_IN: Object.freeze({
     label: 'Signed-in pages',
     description:
-      'Includes pages behind a login by sending a test account session header with the permitted website scan.',
+      'Includes pages behind a login, using a test account you provide, in the permitted website scan.',
   }),
 });
 

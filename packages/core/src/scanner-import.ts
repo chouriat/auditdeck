@@ -506,19 +506,38 @@ export function mergeScannerIssues(issues: readonly ScannerIssue[]): ScannerIssu
   );
 }
 
+/**
+ * Cleans the text fields before issues are merged, so de-duplication, the preview and the saved
+ * finding all see the same values. URLs stay as reported: `buildAffectedLocations` skips a URL with
+ * characters that cannot be stored instead of saving a different one.
+ */
+function toStorableIssue(issue: ScannerIssue): ScannerIssue {
+  return {
+    ...issue,
+    fingerprint: toStorableText(issue.fingerprint),
+    ruleId: toStorableText(issue.ruleId),
+    title: toStorableText(issue.title),
+    description: toStorableText(issue.description),
+    remediation: issue.remediation === null ? null : toStorableText(issue.remediation),
+    references: issue.references.map(toStorableText),
+    cwe: issue.cwe.map(toStorableText),
+    cve: issue.cve.map(toStorableText),
+  };
+}
+
 export function parseScannerOutput(format: ScannerFormat, content: string): ScannerIssue[] {
   if (content.length > SCANNER_IMPORT_LIMITS.maxContentLength) {
     throw new ScannerParseError('The file is larger than 5 MB.');
   }
   switch (format) {
     case 'zap_json':
-      return mergeScannerIssues(parseZapJson(content));
+      return mergeScannerIssues(parseZapJson(content).map(toStorableIssue));
     case 'zap_xml':
-      return mergeScannerIssues(parseZapXml(content));
+      return mergeScannerIssues(parseZapXml(content).map(toStorableIssue));
     case 'nuclei_jsonl':
-      return mergeScannerIssues(parseNucleiJsonl(content));
+      return mergeScannerIssues(parseNucleiJsonl(content).map(toStorableIssue));
     case 'trivy_json':
-      return mergeScannerIssues(parseTrivyJson(content));
+      return mergeScannerIssues(parseTrivyJson(content).map(toStorableIssue));
     default: {
       const exhaustive: never = format;
       throw new ScannerParseError(`Unknown scanner format ${String(exhaustive)}`);
@@ -690,6 +709,11 @@ function isStorableText(value: string): boolean {
   return !value.includes('\0') && !/\p{Surrogate}/u.test(value);
 }
 
+/** Replaces characters Postgres cannot store, so one bad character never stops an import. */
+function toStorableText(value: string): string {
+  return value.replace(/\0|\p{Surrogate}/gu, '\uFFFD');
+}
+
 function toValidFindingLocation(raw: ScannerInstance): FindingLocation | null {
   const url = raw.uri.trim();
   if (!/^https?:\/\/[^/\s?#][^\r\n]*$/i.test(url) || !isStorableText(url)) {
@@ -750,7 +774,9 @@ export function buildScannerFindingDraft(
   }
   const level = SEVERITY_TO_RISK[issue.severity];
   const { likelihood, impact } = severityToLikelihoodImpact(level);
-  const listed = issue.instances.slice(0, SCANNER_IMPORT_LIMITS.maxInstancesListed);
+  const listed = issue.instances
+    .slice(0, SCANNER_IMPORT_LIMITS.maxInstancesListed)
+    .map(toStorableText);
   const more = issue.instances.length - listed.length;
   const ids = [...issue.cve, ...issue.cwe];
   const parts = [
